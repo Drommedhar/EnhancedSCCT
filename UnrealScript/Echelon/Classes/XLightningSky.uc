@@ -1,0 +1,135 @@
+class XLightningSky extends ELightning
+    //dependson(ELightning)
+    ;
+
+defaultproperties
+{
+    weatherPropArray(0)=(interval=(Min=2.000000,Max=5.000000),flashDuration=(Min=1.000000,Max=1.000000),soundDelay=2.000000)
+    Begin Object Class=BeamEmitter Name=BeamEmitterLightning0
+        BeamDistanceRange=(Min=500.000000,Max=800.000000)
+        BeamEndPoints(0)=(ActorTag="SkyLightning02",offset=(X=(Min=0.000000,Max=0.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000)),Weight=1.000000)
+        DetermineEndPointBy=PTEP_Distance
+        LowFrequencyNoiseRange=(X=(Min=-1.000000,Max=1.000000),Y=(Min=-1.000000,Max=1.000000),Z=(Min=0.000000,Max=0.000000))
+        LowFrequencyPoints=2
+        HighFrequencyNoiseRange=(X=(Min=-50.000000,Max=50.000000),Y=(Min=-50.000000,Max=50.000000),Z=(Min=-20.000000,Max=20.000000))
+        HighFrequencyPoints=8
+        HFScaleFactors(0)=(FrequencyScale=(X=0.800000,Y=0.800000,Z=0.800000),RelativeLength=1.000000)
+        HFScaleFactors(1)=(FrequencyScale=(X=0.200000,Y=0.200000,Z=0.200000),RelativeLength=10.000000)
+        HFScaleFactors(2)=(FrequencyScale=(X=0.600000,Y=0.600000,Z=0.600000),RelativeLength=15.000000)
+        LFScaleRepeats=500.000000
+        UseHighFrequencyScale=True
+        UseLowFrequencyScale=True
+        UseBranching=True
+        BranchProbability=(Min=2.000000,Max=5.000000)
+        BranchEmitter=2
+        BranchSpawnAmountRange=(Min=1.000000,Max=2.000000)
+        LinkupLifetime=True
+        Acceleration=(X=0.000000,Y=0.000000,Z=-100.000000)
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.500000,Color=(B=120,G=63,R=72,A=0))
+        ColorScale(1)=(RelativeTime=1.000000,Color=(B=115,G=51,R=98,A=0))
+        FadeOutStartTime=0.200000
+        FadeOut=True
+        FadeIn=True
+        ResetAfterChange=True
+        RespawnDeadParticles=False
+        AutoDestroy=False
+        StartLocationRange=(X=(Min=-50.000000,Max=50.000000),Y=(Min=-50.000000,Max=50.000000),Z=(Min=30.000000,Max=30.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.500000)
+        SizeScale(1)=(RelativeTime=1.000000,RelativeSize=0.000000)
+        StartSizeRange=(X=(Min=15.000000,Max=15.000000),Y=(Min=1.000000,Max=1.000000),Z=(Min=1.000000,Max=1.000000))
+        Material=SCX_particle_material'SFX_Tex.Lightning.GFX_Lightning_Add'
+        LifetimeRange=(Min=0.500000,Max=0.500000)
+        StartVelocityRange=(X=(Min=-2000.000000,Max=2000.000000),Y=(Min=-2000.000000,Max=2000.000000),Z=(Min=-100.000000,Max=-100.000000))
+    End Object
+    Emitters(0)=BeamEmitter'Echelon.BeamEmitterLightning0'
+    Begin Object Class=SpriteEmitter Name=SpriteEmitterLightning0
+        UseDirectionAs=PTDU_Normal
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.500000,Color=(B=102,G=63,R=62,A=0))
+        ColorScale(1)=(RelativeTime=1.000000,Color=(B=101,G=58,R=90,A=0))
+        ColorScaleRepeats=1.000000
+        FadeOutStartTime=0.200000
+        FadeOut=True
+        MaxParticles=1
+        RespawnDeadParticles=False
+        AutoDestroy=False
+        AutoResetTimeRange=(Min=1.000000,Max=1.000000)
+        RotationOffset=(Pitch=5000,Yaw=5000,Roll=5000)
+        SpinsPerSecondRange=(X=(Min=0.000000,Max=0.000001),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        DampRotation=True
+        RotationNormal=(X=500.000000,Y=500.000000,Z=500.000000)
+        StartSizeRange=(X=(Min=700.000000,Max=700.000000),Y=(Min=1.000000,Max=1.000000),Z=(Min=1.000000,Max=1.000000))
+        UniformSize=True
+        Material=SCX_particle_material'SFX_Tex.Lightning.GFX_Lightning_Cloud_Add'
+        LifetimeRange=(Min=0.500000,Max=0.500000)
+    End Object
+    Emitters(1)=SpriteEmitter'Echelon.SpriteEmitterLightning0'
+    Begin Object Class=BeamEmitter Name=BeamEmitterLightning1
+        BeamDistanceRange=(Min=50.000000,Max=100.000000)
+        DetermineEndPointBy=PTEP_Distance
+        RotatingSheets=1
+        LowFrequencyNoiseRange=(X=(Min=-10.000000,Max=10.000000),Y=(Min=-10.000000,Max=10.000000),Z=(Min=-10.000000,Max=10.000000))
+        LowFrequencyPoints=2
+        HighFrequencyNoiseRange=(X=(Min=-5.000000,Max=5.000000),Y=(Min=-5.000000,Max=5.000000),Z=(Min=-2.000000,Max=2.000000))
+        HighFrequencyPoints=5
+        HFScaleFactors(0)=(FrequencyScale=(X=0.800000,Y=0.800000,Z=0.800000),RelativeLength=5.000000)
+        UseHighFrequencyScale=True
+        UseBranching=True
+        BranchProbability=(Min=0.100000,Max=0.100000)
+        BranchSpawnAmountRange=(Min=1.000000,Max=5.000000)
+        LinkupLifetime=True
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.500000,Color=(B=120,G=63,R=72,A=0))
+        ColorScale(1)=(RelativeTime=1.000000,Color=(B=115,G=51,R=102,A=0))
+        ColorScaleRepeats=1.000000
+        LightingAttenuationFactor=0.000000
+        FadeOutStartTime=0.200000
+        FadeOut=True
+        RespawnDeadParticles=False
+        AutoDestroy=False
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        StartSizeRange=(X=(Min=5.000000,Max=5.000000),Y=(Min=1.000000,Max=1.000000),Z=(Min=1.000000,Max=1.000000))
+        AutomaticInitialSpawning=False
+        Material=SCX_particle_material'SFX_Tex.Lightning.GFX_Lightning_Add'
+        LifetimeRange=(Min=0.200000,Max=0.200000)
+        StartVelocityRange=(X=(Min=-100.000000,Max=100.000000),Y=(Min=-100.000000,Max=100.000000),Z=(Min=0.000000,Max=0.000000))
+    End Object
+    Emitters(2)=BeamEmitter'Echelon.BeamEmitterLightning1'
+    Begin Object Class=SpriteEmitter Name=SpriteEmitterLightning1
+        UseDirectionAs=PTDU_Normal
+        FadeOutStartTime=0.200000
+        FadeOut=True
+        MaxParticles=3
+        ResetAfterChange=True
+        RespawnDeadParticles=False
+        AutoDestroy=False
+        StartSizeRange=(X=(Min=350.000000,Max=500.000000),Y=(Min=1.000000,Max=1.000000),Z=(Min=1.000000,Max=1.000000))
+        UniformSize=True
+        Material=SCX_particle_material'SFX_Tex.Lightning.GFX_Lightning_Cloud_Add'
+        LifetimeRange=(Min=0.500000,Max=0.500000)
+    End Object
+    Emitters(3)=SpriteEmitter'Echelon.SpriteEmitterLightning1'
+    Begin Object Class=SpriteEmitter Name=SpriteEmitterLightning2
+        UseDirectionAs=PTDU_Normal
+        FadeOutStartTime=0.200000
+        FadeOut=True
+        FadeInEndTime=0.200000
+        FadeIn=True
+        MaxParticles=5
+        ResetAfterChange=True
+        RespawnDeadParticles=False
+        AutoDestroy=False
+        StartLocationRange=(X=(Min=-500.000000,Max=500.000000),Y=(Min=-500.000000,Max=500.000000),Z=(Min=0.000000,Max=0.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        StartSizeRange=(X=(Min=1000.000000,Max=1000.000000),Y=(Min=1.000000,Max=1.000000),Z=(Min=1.000000,Max=1.000000))
+        UniformSize=True
+        Material=SCX_particle_material'SFX_Tex.Lightning.GFX_Lightning_Cloud_Add'
+        LifetimeRange=(Min=0.500000,Max=0.500000)
+    End Object
+    Emitters(4)=SpriteEmitter'Echelon.SpriteEmitterLightning2'
+}

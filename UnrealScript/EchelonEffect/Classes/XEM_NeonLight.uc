@@ -1,0 +1,157 @@
+class XEM_NeonLight extends Emitter;
+
+defaultproperties
+{
+    Begin Object Class=SpriteEmitter Name=XEM_NeonLight_SpriteEmitter0
+        UseDirectionAs=PTDU_Right
+        Acceleration=(X=0.000000,Y=0.000000,Z=-440.000000)
+        UseCollision=True
+        ExtentMultiplier=(X=1.000000,Y=1.000000,Z=-5.000000)
+        DampingFactorRange=(X=(Min=0.010000,Max=0.250000),Y=(Min=0.050000,Max=0.250000),Z=(Min=0.050000,Max=0.250000))
+        MaxCollisions=(Min=20.000000,Max=20.000000)
+        SpawnFromOtherEmitter=1
+        SpawnAmount=100
+        SpawnedVelocityScaleRange=(X=(Min=0.000000,Max=0.100000),Y=(Min=0.000000,Max=0.100000),Z=(Min=0.000000,Max=0.100000))
+        MaxParticles=40
+        ResetAfterChange=True
+        RespawnDeadParticles=False
+        StartLocationRange=(X=(Min=-5.000000,Max=5.000000),Y=(Min=-75.000000,Max=75.000000),Z=(Min=0.000000,Max=0.000000))
+        StartLocationPolarRange=(X=(Min=-100.000000,Max=100.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        SpinParticles=True
+        SpinsPerSecondRange=(X=(Min=-0.250000,Max=0.250000),Y=(Min=-0.250000,Max=0.250000),Z=(Min=-0.250000,Max=0.250000))
+        StartSpinRange=(X=(Min=-180.000000,Max=180.000000),Y=(Min=-180.000000,Max=180.000000),Z=(Min=-180.000000,Max=180.000000))
+        DampRotation=True
+        RotationDampingFactorRange=(X=(Min=0.100000,Max=0.200000),Y=(Min=0.100000,Max=0.200000),Z=(Min=0.100000,Max=0.200000))
+        StartSizeRange=(X=(Min=0.100000,Max=4.000000),Y=(Min=0.100000,Max=4.000000),Z=(Min=0.100000,Max=4.000000))
+        InitialParticlesPerSecond=10000.000000
+        AutomaticInitialSpawning=False
+        Material=SCX_particle_material'SFX_Tex.Fragment.GFX_Glass_Peices_Alpha'
+        LifetimeRange=(Min=5.000000,Max=5.000000)
+        StartVelocityRange=(X=(Min=-50.000000,Max=50.000000),Y=(Min=-10.000000,Max=10.000000),Z=(Min=-10.000000,Max=200.000000))
+    End Object
+    Emitters(0)=SpriteEmitter'EchelonEffect.XEM_NeonLight_SpriteEmitter0'
+    Begin Object Class=SpriteEmitter Name=XEM_NeonLight_SpriteEmitter1
+        UseDirectionAs=PTDU_Right
+        Acceleration=(X=0.000000,Y=0.000000,Z=-440.000000)
+        RespawnDeadParticles=False
+        SpinParticles=True
+        SpinsPerSecondRange=(X=(Min=-1.000000,Max=1.000000),Y=(Min=-1.000000,Max=1.000000),Z=(Min=-1.000000,Max=1.000000))
+        StartSpinRange=(X=(Min=-180.000000,Max=180.000000),Y=(Min=-180.000000,Max=180.000000),Z=(Min=-180.000000,Max=180.000000))
+        StartSizeRange=(X=(Min=0.100000,Max=2.000000),Y=(Min=0.100000,Max=2.000000),Z=(Min=0.100000,Max=0.000000))
+        UniformSize=True
+        InitialParticlesPerSecond=1000.000000
+        AutomaticInitialSpawning=False
+        Material=SCX_particle_material'SFX_Tex.Fragment.GFX_Glass_Peices_Alpha'
+        LifetimeRange=(Min=0.100000,Max=2.000000)
+        StartVelocityRange=(X=(Min=-50.000000,Max=50.000000),Y=(Min=-50.000000,Max=50.000000),Z=(Min=50.000000,Max=200.000000))
+    End Object
+    Emitters(1)=SpriteEmitter'EchelonEffect.XEM_NeonLight_SpriteEmitter1'
+    Begin Object Class=SpriteEmitter Name=XEM_NeonLight_SpriteEmitter2
+        UseDirectionAs=PTDU_Normal
+        ProjectionNormal=(X=0.000000,Y=1.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=-440.000000)
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.000000,Color=(B=193,G=24,R=0,A=0))
+        ColorScale(1)=(RelativeTime=0.100000,Color=(B=193,G=24,R=0,A=0))
+        LightingAttenuationFactor=0.000000
+        FadeInEndTime=10.000000
+        MaxParticles=25
+        ResetAfterChange=True
+        RespawnDeadParticles=False
+        AutoReset=True
+        AutoResetTimeRange=(Min=1.000000,Max=1.000000)
+        StartLocationOffset=(X=0.000000,Y=75.000000,Z=-10.000000)
+        StartLocationShape=PTLS_Sphere
+        RotationOffset=(Pitch=1,Yaw=1,Roll=1)
+        StartSpinRange=(X=(Min=-180.000000,Max=180.000000),Y=(Min=-180.000000,Max=180.000000),Z=(Min=-180.000000,Max=180.000000))
+        RotationNormal=(X=1.000000,Y=1.000000,Z=1.000000)
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=-10.000000,RelativeSize=2.000000)
+        SizeScale(1)=(RelativeTime=1.000000,RelativeSize=0.000000)
+        StartSizeRange=(X=(Min=12.000000,Max=50.000000),Y=(Min=1.500000,Max=6.000000),Z=(Min=1.600000,Max=6.000000))
+        InitialParticlesPerSecond=1000.000000
+        AutomaticInitialSpawning=False
+        Material=SCX_particle_material'SFX_Tex.Flare.GFX_Flare_01_Brighten'
+        LifetimeRange=(Min=0.000000,Max=0.500000)
+        InitialDelayRange=(Min=2.000000,Max=2.000000)
+        StartVelocityRange=(X=(Min=0.000000,Max=0.000000),Y=(Min=-50.000000,Max=50.000000),Z=(Min=-500.000000,Max=250.000000))
+        VelocityLossRange=(X=(Min=0.000000,Max=5.000000),Y=(Min=0.000000,Max=5.000000),Z=(Min=10.000000,Max=10.000000))
+        GetVelocityDirectionFrom=PTVD_AddRadial
+        WarmupTicksPerSecond=1.000000
+        RelativeWarmupTime=1.000000
+    End Object
+    Emitters(2)=SpriteEmitter'EchelonEffect.XEM_NeonLight_SpriteEmitter2'
+    Begin Object Class=SpriteEmitter Name=XEM_NeonLight_SpriteEmitter3
+        UseDirectionAs=PTDU_Normal
+        ProjectionNormal=(X=0.000000,Y=1.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=-440.000000)
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.000000,Color=(B=193,G=24,R=0,A=0))
+        ColorScale(1)=(RelativeTime=0.100000,Color=(B=193,G=24,R=0,A=0))
+        LightingAttenuationFactor=0.000000
+        FadeInEndTime=10.000000
+        MaxParticles=25
+        ResetAfterChange=True
+        RespawnDeadParticles=False
+        AutoReset=True
+        AutoResetTimeRange=(Min=1.000000,Max=1.000000)
+        StartLocationOffset=(X=0.000000,Y=50.000000,Z=-10.000000)
+        StartLocationShape=PTLS_Sphere
+        RotationOffset=(Pitch=1,Yaw=1,Roll=1)
+        StartSpinRange=(X=(Min=-180.000000,Max=180.000000),Y=(Min=-180.000000,Max=180.000000),Z=(Min=-180.000000,Max=180.000000))
+        RotationNormal=(X=1.000000,Y=1.000000,Z=1.000000)
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=-10.000000,RelativeSize=2.000000)
+        SizeScale(1)=(RelativeTime=1.000000,RelativeSize=0.000000)
+        StartSizeRange=(X=(Min=12.000000,Max=50.000000),Y=(Min=1.500000,Max=6.000000),Z=(Min=1.600000,Max=6.000000))
+        InitialParticlesPerSecond=1000.000000
+        AutomaticInitialSpawning=False
+        Material=SCX_particle_material'SFX_Tex.Flare.GFX_Flare_01_Brighten'
+        LifetimeRange=(Min=0.000000,Max=0.500000)
+        InitialDelayRange=(Min=5.000000,Max=5.000000)
+        StartVelocityRange=(X=(Min=-25.000000,Max=25.000000),Y=(Min=-50.000000,Max=50.000000),Z=(Min=-500.000000,Max=250.000000))
+        VelocityLossRange=(X=(Min=0.000000,Max=5.000000),Y=(Min=0.000000,Max=5.000000),Z=(Min=10.000000,Max=10.000000))
+        GetVelocityDirectionFrom=PTVD_AddRadial
+        WarmupTicksPerSecond=1.000000
+        RelativeWarmupTime=1.000000
+    End Object
+    Emitters(3)=SpriteEmitter'EchelonEffect.XEM_NeonLight_SpriteEmitter3'
+    Begin Object Class=SpriteEmitter Name=XEM_NeonLight_SpriteEmitter4
+        UseDirectionAs=PTDU_Normal
+        ProjectionNormal=(X=0.000000,Y=1.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=-440.000000)
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.000000,Color=(B=193,G=24,R=0,A=0))
+        ColorScale(1)=(RelativeTime=0.100000,Color=(B=193,G=24,R=0,A=0))
+        LightingAttenuationFactor=0.000000
+        FadeInEndTime=10.000000
+        MaxParticles=25
+        ResetAfterChange=True
+        RespawnDeadParticles=False
+        AutoReset=True
+        AutoResetTimeRange=(Min=1.000000,Max=1.000000)
+        StartLocationOffset=(X=0.000000,Y=-75.000000,Z=-10.000000)
+        StartLocationShape=PTLS_Sphere
+        RotationOffset=(Pitch=1,Yaw=1,Roll=1)
+        StartSpinRange=(X=(Min=-180.000000,Max=180.000000),Y=(Min=-180.000000,Max=180.000000),Z=(Min=-180.000000,Max=180.000000))
+        RotationNormal=(X=1.000000,Y=1.000000,Z=1.000000)
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=-10.000000,RelativeSize=2.000000)
+        SizeScale(1)=(RelativeTime=1.000000,RelativeSize=0.000000)
+        StartSizeRange=(X=(Min=12.000000,Max=50.000000),Y=(Min=1.500000,Max=6.000000),Z=(Min=1.600000,Max=6.000000))
+        InitialParticlesPerSecond=1000.000000
+        AutomaticInitialSpawning=False
+        Material=SCX_particle_material'SFX_Tex.Flare.GFX_Flare_01_Brighten'
+        LifetimeRange=(Min=0.000000,Max=0.500000)
+        InitialDelayRange=(Min=10.000000,Max=10.000000)
+        StartVelocityRange=(X=(Min=-25.000000,Max=25.000000),Y=(Min=-50.000000,Max=50.000000),Z=(Min=-600.000000,Max=250.000000))
+        VelocityLossRange=(X=(Min=0.000000,Max=5.000000),Y=(Min=0.000000,Max=5.000000),Z=(Min=10.000000,Max=10.000000))
+        GetVelocityDirectionFrom=PTVD_AddRadial
+        WarmupTicksPerSecond=1.000000
+        RelativeWarmupTime=1.000000
+    End Object
+    Emitters(4)=SpriteEmitter'EchelonEffect.XEM_NeonLight_SpriteEmitter4'
+}

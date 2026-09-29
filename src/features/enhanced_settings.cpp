@@ -1,0 +1,318 @@
+#include "stdafx.h"
+#include "feature.hpp"
+#include "scct_addrs.h"
+#include "skip_intro.hpp"
+
+// P_EnhancedSettings in options_PC.mgm follows the stock settings page lifecycle and uses the same shared controls.
+// Skip Intro is saved immediately because the options controller only saves and checks changes for the stock handlers.
+constexpr bool bEnhancedSettings = true;
+
+namespace
+{
+    constexpr size_t HandlerSize = 0x80;
+
+    constexpr ptrdiff_t Handler_Package     = 0x34;
+    constexpr ptrdiff_t Handler_Page        = 0x38;
+    constexpr ptrdiff_t Handler_Initialised = 0x3C;    // bool
+    constexpr ptrdiff_t Handler_Modified    = 0x40;    // bool
+
+    constexpr size_t SettingsSlots    = 24;
+    constexpr size_t Slot_OnEvent      = 3;
+    constexpr size_t Slot_Initialise   = 13;
+    constexpr size_t Slot_Uninitialise = 14;
+    constexpr size_t Slot_Bind         = 17;
+    constexpr size_t Slot_Localize     = 18;
+    constexpr size_t Slot_Apply        = 20;
+    constexpr size_t Slot_Refresh      = 21;
+    constexpr size_t Slot_Defaults     = 22;
+
+    constexpr ptrdiff_t Controller_Menus  = 0x00;
+    constexpr ptrdiff_t Controller_Loaded = 0x18;      // bool
+    constexpr ptrdiff_t Menus_GetPackage  = 0x34;
+
+    constexpr uint32_t P_EnhancedSettings = 0xAF2E859E;   // CRC-32 of the page's name
+
+    // Magma names every element by the CRC-32 of its name in the .mgm
+    constexpr uint32_t Crc32(std::string_view text)
+    {
+        uint32_t crc = 0xFFFFFFFF;
+        for (char c : text)
+        {
+            crc ^= static_cast<uint8_t>(c);
+            for (int bit = 0; bit < 8; ++bit)
+                crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1)));
+        }
+        return ~crc;
+    }
+
+    static_assert(Crc32("P_EnhancedSettings") == P_EnhancedSettings);
+    constexpr uint32_t L_SkipIntro      = Crc32("L_SkipIntro");
+    constexpr uint32_t B_SkipIntro      = Crc32("B_SkipIntro");
+    constexpr uint32_t L_SkipIntroValue = Crc32("L_SkipIntroValue");
+
+    constexpr ptrdiff_t Event_Id         = 0x04;
+    constexpr ptrdiff_t Handler_Menus    = 0x14;
+    constexpr ptrdiff_t Menus_Handled    = 0x14;   // bool
+    constexpr ptrdiff_t Child_Element    = 0x08;
+    constexpr ptrdiff_t Check_Checked    = 0x50;   // byte, checkbox state after the click
+    constexpr size_t    Check_SetChecked = 0x1C / sizeof(void*);
+
+    constexpr const wchar_t* Package     = L"Localization\\Enhanced";
+    constexpr const wchar_t* GamePackage = L"Localization\\PreGame_PC";
+    constexpr const wchar_t* GameSection = L"MenuSettings";
+
+    using Controller_t   = bool(__thiscall*)(void* controller);
+    using GetPackage_t   = void*(__thiscall*)(void* menus, const char* name);
+    using FindArea_t     = void*(__thiscall*)(void* package, uint32_t id);
+    using SettingsCtor_t = void*(__thiscall*)(void* self, void* menus);
+    using Initialise_t   = bool(__thiscall*)(void* self, void* package);
+    using Uninitialise_t = bool(__thiscall*)(void* self);
+    using Malloc_t       = void*(__thiscall*)(void* malloc, uint32_t size, const wchar_t* tag);
+    using OnEvent_t      = bool(__thiscall*)(void* self, void* event);
+    using Action_t       = void(__thiscall*)(void* self);
+    using FindChild_t    = uint8_t*(__thiscall*)(void* page, uint32_t id);
+    using SetChecked_t   = void(__thiscall*)(void* child, bool checked);
+    using SetText_t      = void(__thiscall*)(void* element, const wchar_t* text);
+    using SetLocalized_t = bool(__cdecl*)(void* page, uint32_t id, const wchar_t* section, const wchar_t* key,
+                                          const wchar_t* package, bool caps);
+    using Localize_t     = const wchar_t*(__cdecl*)(const wchar_t* section, const wchar_t* key, const wchar_t* package,
+                                                    const wchar_t* language, int unknown, int optional);
+
+    struct Handler
+    {
+        void*    menus;
+        uint8_t* object;
+    };
+
+    SafetyHookInline g_loadOptions{};
+    SafetyHookInline g_unloadOptions{};
+    uintptr_t g_vtable[SettingsSlots]{};
+    std::map<void*, Handler> g_handlers;   // per options controller
+    bool g_skipIntro = false;              // shown on the page
+
+    SettingsCtor_t   g_settingsCtor = nullptr;
+    const uintptr_t* g_settingsVTbl = nullptr;
+    FindArea_t       g_findArea = nullptr;
+    FindChild_t      g_findChild = nullptr;
+    SetText_t        g_setText = nullptr;
+    SetLocalized_t   g_setLocalized = nullptr;
+    Localize_t       g_localize = nullptr;
+
+    template <typename T>
+    T& Field(uint8_t* object, ptrdiff_t offset)
+    {
+        return *reinterpret_cast<T*>(object + offset);
+    }
+
+    uintptr_t BaseSlot(size_t slot)
+    {
+        return g_settingsVTbl[slot];
+    }
+
+    void* FindPage(void* package)
+    {
+        return package ? g_findArea(package, P_EnhancedSettings) : nullptr;
+    }
+
+    uint8_t* FindChild(uint8_t* handler, uint32_t id)
+    {
+        auto page = Field<void*>(handler, Handler_Page);
+        return page ? g_findChild(page, id) : nullptr;
+    }
+
+    void ShowSkipIntro(uint8_t* handler)
+    {
+        auto check = FindChild(handler, B_SkipIntro);
+        if (!check)
+            return;
+
+        if ((Field<uint8_t>(check, Check_Checked) != 0) != g_skipIntro)
+            reinterpret_cast<SetChecked_t>((*reinterpret_cast<uintptr_t**>(check))[Check_SetChecked])(check, g_skipIntro);
+
+        if (auto value = FindChild(handler, L_SkipIntroValue); value && Field<void*>(value, Child_Element))
+            g_setText(Field<void*>(value, Child_Element), g_localize(
+                GameSection, g_skipIntro ? L"ON" : L"OFF", GamePackage, nullptr, 0, 1));
+    }
+
+    bool __fastcall Bind(uint8_t* self, void*)
+    {
+        Field<void*>(self, Handler_Page) = FindPage(Field<void*>(self, Handler_Package));
+        return Field<void*>(self, Handler_Page) != nullptr;
+    }
+
+    bool __fastcall Uninitialise(uint8_t* self, void*)
+    {
+        reinterpret_cast<Uninitialise_t>(BaseSlot(Slot_Uninitialise))(self);
+        Field<bool>(self, Handler_Initialised) = false;
+        return true;
+    }
+
+    void Store(uint8_t* handler, bool skip)
+    {
+        g_skipIntro = skip;
+        ShowSkipIntro(handler);
+        if (g_skipIntro != SkipIntro_Enabled())
+            SkipIntro_Set(g_skipIntro);
+    }
+
+    void __fastcall Apply(uint8_t* self, void*)
+    {
+        Field<bool>(self, Handler_Modified) = false;
+    }
+
+    void __fastcall Refresh(uint8_t* self, void*)
+    {
+        g_skipIntro = SkipIntro_Enabled();
+        ShowSkipIntro(self);
+        Field<bool>(self, Handler_Modified) = false;
+    }
+
+    void __fastcall Defaults(uint8_t* self, void*)
+    {
+        Store(self, false);   // default in EnhancedSCCT.ini
+    }
+
+    void __fastcall Localize(uint8_t* self, void*)
+    {
+        reinterpret_cast<Action_t>(BaseSlot(Slot_Localize))(self);
+
+        if (auto page = Field<void*>(self, Handler_Page))
+            g_setLocalized(page, L_SkipIntro, L"SkipIntro", L"Label", Package, true);
+    }
+
+    bool __fastcall OnEvent(uint8_t* self, void*, uint8_t* event)
+    {
+        const uint32_t id = Field<uint32_t>(event, Event_Id);
+
+        if (id == B_SkipIntro)
+        {
+            if (auto check = FindChild(self, B_SkipIntro))
+                Store(self, Field<uint8_t>(check, Check_Checked) != 0);
+            Field<bool>(Field<uint8_t*>(self, Handler_Menus), Menus_Handled) = true;
+            return true;
+        }
+
+        return reinterpret_cast<OnEvent_t>(BaseSlot(Slot_OnEvent))(self, event);
+    }
+
+    uint8_t* CreateHandler(void* menus)
+    {
+        auto malloc = scct::GMalloc;
+        auto memory = (*reinterpret_cast<Malloc_t**>(malloc))[0](malloc, HandlerSize, L"Menus");
+        if (!memory)
+            return nullptr;
+
+        std::fill_n(static_cast<uint8_t*>(memory), HandlerSize, uint8_t{ 0 });
+        g_settingsCtor(memory, menus);
+        *reinterpret_cast<uintptr_t**>(memory) = g_vtable;
+        return static_cast<uint8_t*>(memory);
+    }
+
+    void Initialise(uint8_t* controller)
+    {
+        auto menus = Field<void*>(controller, Controller_Menus);
+        if (!menus)
+            return;
+
+        auto getPackage = (*reinterpret_cast<GetPackage_t**>(menus))[Menus_GetPackage / sizeof(void*)];
+        auto package = getPackage(menus, "options_PC");
+        if (!FindPage(package))
+        {
+            spdlog::info("EnhancedSettings: options_PC has no P_EnhancedSettings (package {}), stock menus in use", package);
+            return;
+        }
+
+        auto& handler = g_handlers[controller];
+        if (handler.menus != menus || !handler.object)
+            handler = { menus, CreateHandler(menus) };
+        if (!handler.object)
+        {
+            spdlog::error("EnhancedSettings: could not allocate the page handler");
+            return;
+        }
+
+        auto initialise = reinterpret_cast<Initialise_t>(g_vtable[Slot_Initialise]);
+        const bool ok = initialise(handler.object, package);
+        Field<bool>(handler.object, Handler_Initialised) = ok;
+        if (ok)
+            Refresh(handler.object, nullptr);
+        spdlog::info("EnhancedSettings: page handler {} for P_EnhancedSettings {} {}", static_cast<void*>(handler.object),
+            Field<void*>(handler.object, Handler_Page), ok ? "initialised" : "FAILED to initialise");
+    }
+
+    bool __fastcall LoadOptions_Hook(uint8_t* controller, void*)
+    {
+        const bool wasLoaded = Field<bool>(controller, Controller_Loaded);
+        const bool loaded = g_loadOptions.thiscall<bool>(controller);
+
+        if (loaded && !wasLoaded)
+            Initialise(controller);
+
+        return loaded;
+    }
+
+    bool __fastcall UnloadOptions_Hook(uint8_t* controller, void*)
+    {
+        auto it = g_handlers.find(controller);
+        if (it != g_handlers.end() && it->second.object && Field<bool>(it->second.object, Handler_Initialised))
+            Uninitialise(it->second.object, nullptr);
+
+        return g_unloadOptions.thiscall<bool>(controller);
+    }
+}
+
+FEATURE(PreInit, EnhancedSettings)
+{
+    if (!bEnhancedSettings)
+        return;
+
+    auto loadOptions   = hook::pattern("56 8B F1 8A 46 18 84 C0 74 04 B0 01");
+    auto unloadOptions = hook::pattern("56 8B F1 8A 46 18 84 C0 74 24 8B 4E 04");
+    auto settingsCtor  = hook::pattern("8B 44 24 04 56 50 8B F1 E8 ? ? ? ? C7 06 ? ? ? ? C7 46 08 ? ? ? ? C7 46 10 ? ? ? ? C6 46 40 00 8B C6 5E C2 04 00");
+    auto pureCall      = hook::pattern("A1 ? ? ? ? 85 C0 74 02 FF D0 6A 19");
+    auto findArea      = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 14");
+    auto findChild     = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 04");
+    auto setText       = hook::pattern("56 57 8B 7C 24 0C 57 8B F1 E8 ? ? ? ? 83 C4 04 50 57 8D 4E 38");
+    auto setLocalized  = hook::pattern("8B 4C 24 04 83 EC 48 85 C9 0F 84 ? ? ? ? 8B 44 24 50 50 E8 ? ? ? ? 85 C0 0F 84 ? ? ? ? 56 8B 70 08 85 F6 0F 84 ? ? ? ? 8B 4C 24 60 8B 54 24 5C");
+    auto localize      = hook::pattern("81 EC 04 02 00 00 A1 ? ? ? ? 89 84 24 00 02 00 00 A1 ? ? ? ? 56 8B F0 81 E6 FF 00 00 00");
+    if (loadOptions.size() != 1 || unloadOptions.size() != 1 || settingsCtor.size() != 1 || pureCall.size() != 1 ||
+        findArea.size() != 1 || findChild.size() != 1 || setText.size() != 1 || setLocalized.size() != 1 || localize.size() != 1)
+    {
+        spdlog::error("EnhancedSettings: pattern not found, the Enhanced page gets no handler");
+        return;
+    }
+
+    g_settingsCtor = reinterpret_cast<SettingsCtor_t>(settingsCtor.get_first(0));
+    g_settingsVTbl = *settingsCtor.get_first<const uintptr_t*>(15);
+    g_findArea     = reinterpret_cast<FindArea_t>(findArea.get_first(0));
+    g_findChild    = reinterpret_cast<FindChild_t>(findChild.get_first(0));
+    g_setText      = reinterpret_cast<SetText_t>(setText.get_first(0));
+    g_setLocalized = reinterpret_cast<SetLocalized_t>(setLocalized.get_first(0));
+    g_localize     = reinterpret_cast<Localize_t>(localize.get_first(0));
+
+    std::copy_n(g_settingsVTbl, SettingsSlots, g_vtable);
+    for (size_t slot : { Slot_Bind, Slot_Apply, Slot_Refresh, Slot_Defaults })
+    {
+        if (g_vtable[slot] != reinterpret_cast<uintptr_t>(pureCall.get_first(0)))
+        {
+            spdlog::error("EnhancedSettings: settings vtable slot {} is {:08X}, not _purecall; no handler", slot, g_vtable[slot]);
+            return;
+        }
+    }
+    g_vtable[Slot_OnEvent]      = reinterpret_cast<uintptr_t>(&OnEvent);
+    g_vtable[Slot_Localize]     = reinterpret_cast<uintptr_t>(&Localize);
+    g_vtable[Slot_Uninitialise] = reinterpret_cast<uintptr_t>(&Uninitialise);
+    g_vtable[Slot_Bind]         = reinterpret_cast<uintptr_t>(&Bind);
+    g_vtable[Slot_Apply]        = reinterpret_cast<uintptr_t>(&Apply);
+    g_vtable[Slot_Refresh]      = reinterpret_cast<uintptr_t>(&Refresh);
+    g_vtable[Slot_Defaults]     = reinterpret_cast<uintptr_t>(&Defaults);
+
+    auto load   = reinterpret_cast<uintptr_t>(loadOptions.get_first(0));
+    auto unload = reinterpret_cast<uintptr_t>(unloadOptions.get_first(0));
+    g_loadOptions   = safetyhook::create_inline(reinterpret_cast<void*>(load), reinterpret_cast<void*>(LoadOptions_Hook));
+    g_unloadOptions = safetyhook::create_inline(reinterpret_cast<void*>(unload), reinterpret_cast<void*>(UnloadOptions_Hook));
+    if (g_loadOptions && g_unloadOptions)
+        spdlog::info("EnhancedSettings: options load / unload hooks at {:08X} / {:08X} installed", load, unload);
+    else
+        spdlog::error("EnhancedSettings: options load / unload hooks FAILED");
+}

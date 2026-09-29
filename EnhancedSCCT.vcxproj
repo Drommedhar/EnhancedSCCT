@@ -1,0 +1,1095 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{5C1E9A70-42D3-4B8F-A6E1-3D7F0B9C2E64}</ProjectGuid>
+    <RootNamespace>EnhancedSCCT</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+    <WholeProgramOptimization Condition="'$(Configuration)'=='Release'">true</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetExt>.asi</TargetExt>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)src\core;$(ProjectDir)src\engine;$(ProjectDir)src\features;$(ProjectDir)external\injector\include;$(ProjectDir)external\injector\safetyhook\include;$(ProjectDir)external\injector\zydis;$(ProjectDir)external\hooking;$(ProjectDir)external\spdlog\include;$(ProjectDir)external\inipp;$(ProjectDir)external\SDL3\include;$(ProjectDir)external\opus\include;$(ProjectDir)external\miniupnpc\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;MINIUPNP_STATICLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- Not _DEBUG: that switches the CRT headers to libcpmtd, which /MT can't satisfy -->
+      <PreprocessorDefinitions Condition="'$(Configuration)'=='Debug'">ENHANCED_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization Condition="'$(Configuration)'=='Release'">MaxSpeed</Optimization>
+      <!-- SDL3-static.lib is built against LIBCMT, so both configs stay on /MT -->
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(ProjectDir)external\SDL3;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>user32.lib;advapi32.lib;version.lib;bcrypt.lib;gdi32.lib;winmm.lib;imm32.lib;ole32.lib;oleaut32.lib;uuid.lib;setupapi.lib;shell32.lib;cfgmgr32.lib;ws2_32.lib;iphlpapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\core\stdafx.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\core\common.cpp" />
+    <ClCompile Include="src\core\config.cpp" />
+    <ClCompile Include="src\core\feature.cpp" />
+    <ClCompile Include="src\core\logging.cpp" />
+    <ClCompile Include="src\dllmain.cpp" />
+    <ClCompile Include="src\engine\scct_globals.cpp" />
+    <ClCompile Include="src\features\bink_resolution.cpp" />
+    <ClCompile Include="src\features\console_restore.cpp" />
+    <ClCompile Include="src\features\controller_in_use.cpp" />
+    <ClCompile Include="src\features\controller_rumble.cpp" />
+    <ClCompile Include="src\features\coop_netsync.cpp" />
+    <ClCompile Include="src\features\display_mode.cpp" />
+    <ClCompile Include="src\features\display_page.cpp" />
+    <ClCompile Include="src\features\eax_dsound.cpp" />
+    <ClCompile Include="src\features\editor_launch.cpp" />
+    <ClCompile Include="src\features\ucc_launch.cpp" />
+    <ClCompile Include="src\features\enhanced_settings.cpp" />
+    <ClCompile Include="src\features\focus_capture.cpp" />
+    <ClCompile Include="src\features\fov.cpp" />
+    <ClCompile Include="src\features\fps_limit.cpp" />
+    <ClCompile Include="src\features\fullscreen_resize.cpp" />
+    <ClCompile Include="src\features\fullscreen_toggle.cpp" />
+    <ClCompile Include="src\features\game_port.cpp" />
+    <ClCompile Include="src\features\direct_connect.cpp" />
+    <ClCompile Include="src\features\ip_join.cpp" />
+    <ClCompile Include="src\features\voice_options.cpp" />
+    <ClCompile Include="src\features\menu_cursor.cpp" />
+    <ClCompile Include="src\features\hdr_msaa.cpp" />
+    <ClCompile Include="src\features\hit_test.cpp" />
+    <ClCompile Include="src\features\magma_text_packages.cpp" />
+    <ClCompile Include="src\features\magma_tick.cpp" />
+    <ClCompile Include="src\features\menu_navigation.cpp" />
+    <ClCompile Include="src\features\mouse_look.cpp" />
+    <ClCompile Include="src\features\camera_shake.cpp" />
+    <ClCompile Include="src\features\multiple_instances.cpp" />
+    <ClCompile Include="src\features\raw_input.cpp" />
+    <ClCompile Include="src\features\resolution_list.cpp" />
+    <ClCompile Include="src\features\safe_mode.cpp" />
+    <ClCompile Include="src\features\sdl_controller.cpp" />
+    <ClCompile Include="src\features\shadow_resolution.cpp" />
+    <ClCompile Include="src\features\advanced_page.cpp" />
+    <ClCompile Include="src\features\anim_tween.cpp" />
+    <ClCompile Include="src\features\shader_cache.cpp" />
+    <ClCompile Include="src\features\skip_intro.cpp" />
+    <ClCompile Include="src\features\smaa.cpp" />
+    <ClCompile Include="src\features\softbody_tick.cpp" />
+    <ClCompile Include="src\features\steam_overlay.cpp" />
+    <ClCompile Include="src\features\texture_anim_rate.cpp" />
+    <ClCompile Include="src\features\turn_off_distance.cpp" />
+    <ClCompile Include="src\features\umd_extracted_files.cpp" />
+    <ClCompile Include="src\features\upnp.cpp" />
+    <ClCompile Include="src\features\video_skip.cpp" />
+    <ClCompile Include="src\features\voice_chat.cpp" />
+    <ClCompile Include="src\features\voice_chat_audio.cpp" />
+    <ClCompile Include="src\features\voice_chat_com.cpp" />
+    <ClCompile Include="src\features\voice_chat_input.cpp" />
+    <ClCompile Include="src\features\voice_chat_net.cpp" />
+    <ClCompile Include="src\features\voice_chat_peer.cpp" />
+    <ClCompile Include="src\features\vsync.cpp" />
+    <ClCompile Include="src\features\widescreen_hud.cpp" />
+    <ClCompile Include="src\features\window_close.cpp" />
+  </ItemGroup>
+  <PropertyGroup Label="Opus">
+    <OpusIncludeDirectories>$(ProjectDir)external\opus\include;$(ProjectDir)external\opus\celt;$(ProjectDir)external\opus\silk;$(ProjectDir)external\opus\silk\float</OpusIncludeDirectories>
+    <!-- What config.h would carry: a float build with alloca for scratch space, and no run-time CPU dispatch. -->
+    <OpusDefinitions>OPUS_BUILD;USE_ALLOCA;PACKAGE_VERSION="1.5.2"</OpusDefinitions>
+  </PropertyGroup>
+  <ItemGroup Label="Opus">
+    <ClCompile Include="external\opus\celt\bands.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\celt.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\celt_decoder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\celt_encoder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\celt_lpc.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\cwrs.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\entcode.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\entdec.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\entenc.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\kiss_fft.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\laplace.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\mathops.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\mdct.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\modes.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\pitch.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\quant_bands.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\rate.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\vq.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\A2NLSF.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\CNG.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\HP_variable_cutoff.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\LPC_analysis_filter.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\LPC_fit.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\LPC_inv_pred_gain.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\LP_variable_cutoff.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF2A.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_VQ.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_VQ_weights_laroia.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_decode.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_del_dec_quant.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_encode.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_stabilize.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_unpack.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NSQ.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NSQ_del_dec.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\PLC.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\VAD.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\VQ_WMat_EC.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\ana_filt_bank_1.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\biquad_alt.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\bwexpander.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\bwexpander_32.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\check_control_input.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\code_signs.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\control_SNR.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\control_audio_bandwidth.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\control_codec.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\debug.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\dec_API.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_core.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_frame.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_indices.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_parameters.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_pitch.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_pulses.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decoder_set_fs.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\enc_API.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\encode_indices.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\encode_pulses.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\gain_quant.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\init_decoder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\init_encoder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\inner_prod_aligned.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\interpolate.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\lin2log.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\log2lin.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\pitch_est_tables.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\process_NLSFs.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\quant_LTP_gains.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_down2.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_down2_3.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_private_AR2.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_private_IIR_FIR.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_private_down_FIR.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_private_up2_HQ.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_rom.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\shell_coder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\sigm_Q15.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\sort.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_LR_to_MS.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_MS_to_LR.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_decode_pred.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_encode_pred.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_find_predictor.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_quant_pred.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\sum_sqr_shift.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\table_LSF_cos.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_LTP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_NLSF_CB_NB_MB.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_NLSF_CB_WB.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_gain.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_other.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_pitch_lag.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_pulses_per_block.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\LPC_analysis_filter_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\LPC_inv_pred_gain_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\LTP_analysis_filter_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\LTP_scale_ctrl_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\apply_sine_window_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\autocorrelation_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\burg_modified_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\bwexpander_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\corrMatrix_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\encode_frame_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\energy_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\find_LPC_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\find_LTP_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\find_pitch_lags_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\find_pred_coefs_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\inner_product_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\k2a_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\noise_shape_analysis_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\pitch_analysis_core_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\process_gains_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\regularize_correlations_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\residual_energy_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\scale_copy_vector_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\scale_vector_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\schur_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\sort_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\warped_autocorrelation_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\wrappers_FLP.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\analysis.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\extensions.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\mapping_matrix.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\mlp.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\mlp_data.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_decoder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_encoder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_multistream.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_multistream_decoder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_multistream_encoder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_projection_decoder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_projection_encoder.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\repacketizer.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(OpusIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(OpusDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+  </ItemGroup>
+  <PropertyGroup Label="miniupnpc">
+    <MiniupnpcIncludeDirectories>$(ProjectDir)external\miniupnpc\include;$(ProjectDir)external\miniupnpc\src</MiniupnpcIncludeDirectories>
+    <!-- CMakeLists.txt's Windows set; MINIUPNP_STATICLIB comes from the project-wide definitions. -->
+    <MiniupnpcDefinitions>_CRT_SECURE_NO_WARNINGS;_WINSOCK_DEPRECATED_NO_WARNINGS</MiniupnpcDefinitions>
+  </PropertyGroup>
+  <ItemGroup Label="miniupnpc">
+    <ClCompile Include="external\miniupnpc\src\igd_desc_parse.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\miniupnpc.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\minixml.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\minisoap.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\minissdpc.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\miniwget.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\upnpcommands.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\upnpdev.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\upnpreplyparse.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\upnperrors.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\connecthostport.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\portlistingparse.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\receivedata.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\addr_is_reserved.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MiniupnpcIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(MiniupnpcDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup Label="External">
+    <ClCompile Include="external\hooking\Hooking.Patterns.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="external\injector\zydis\Zydis.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\allocator.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\easy.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\inline_hook.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\mid_hook.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\os.windows.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\utility.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\vmt_hook.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\core\common.hpp" />
+    <ClInclude Include="src\core\config.hpp" />
+    <ClInclude Include="src\core\feature.hpp" />
+    <ClInclude Include="src\core\logging.hpp" />
+    <ClInclude Include="src\core\stdafx.h" />
+    <ClInclude Include="src\core\version.h" />
+    <ClInclude Include="src\engine\scct_addrs.h" />
+    <ClInclude Include="src\engine\scct_globals.hpp" />
+    <ClInclude Include="src\features\sdl_controller.hpp" />
+    <ClInclude Include="src\features\smaa_shaders.h" />
+    <ClInclude Include="src\features\smaa_textures.h" />
+    <ClInclude Include="src\features\dvoice_abi.h" />
+    <ClInclude Include="src\features\voice_chat.hpp" />
+    <ClInclude Include="src\features\direct_connect.hpp" />
+    <ClInclude Include="src\features\menu_cursor.hpp" />
+    <ClInclude Include="src\features\display_mode.hpp" />
+    <ClInclude Include="src\features\fps_limit.hpp" />
+    <ClInclude Include="src\features\skip_intro.hpp" />
+    <ClInclude Include="src\features\smaa.hpp" />
+    <ClInclude Include="src\features\turn_off_distance.hpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="src\core\EnhancedSCCT.rc" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

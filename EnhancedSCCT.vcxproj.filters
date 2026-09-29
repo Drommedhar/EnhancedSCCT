@@ -1,0 +1,754 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="core">
+      <UniqueIdentifier>{2b2c0d00-0001-4000-8000-000000000001}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine">
+      <UniqueIdentifier>{2b2c0d00-0001-4000-8000-000000000002}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="features">
+      <UniqueIdentifier>{2b2c0d00-0001-4000-8000-000000000003}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="external">
+      <UniqueIdentifier>{2b2c0d00-0001-4000-8000-000000000004}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\core\stdafx.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\core\common.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\core\config.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\core\feature.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\core\logging.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\dllmain.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\engine\scct_globals.cpp">
+      <Filter>engine</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\console_restore.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\controller_in_use.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\controller_rumble.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\coop_netsync.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\enhanced_settings.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\focus_capture.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\fov.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\fps_limit.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\fullscreen_resize.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\fullscreen_toggle.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\hdr_msaa.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\hit_test.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\magma_text_packages.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\menu_navigation.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\mouse_look.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\camera_shake.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\multiple_instances.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\raw_input.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\magma_tick.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\resolution_list.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\safe_mode.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\sdl_controller.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\shadow_resolution.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\advanced_page.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\anim_tween.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\shader_cache.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\skip_intro.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\smaa.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\softbody_tick.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\steam_overlay.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\texture_anim_rate.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\turn_off_distance.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\umd_extracted_files.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\bink_resolution.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\video_skip.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\voice_chat.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\voice_chat_audio.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\voice_chat_com.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\voice_chat_input.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\voice_chat_net.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\voice_chat_peer.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\upnp.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\game_port.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\direct_connect.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\ip_join.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\voice_options.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\menu_cursor.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\display_mode.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\display_page.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\eax_dsound.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\editor_launch.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\ucc_launch.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\widescreen_hud.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\window_close.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\vsync.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="external\hooking\Hooking.Patterns.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\injector\zydis\Zydis.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\allocator.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\easy.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\inline_hook.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\mid_hook.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\os.windows.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\utility.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\injector\safetyhook\src\vmt_hook.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\core\common.hpp">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\config.hpp">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\feature.hpp">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\logging.hpp">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\stdafx.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\core\version.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\scct_addrs.h">
+      <Filter>engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\engine\scct_globals.hpp">
+      <Filter>engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\sdl_controller.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\smaa_shaders.h">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\smaa_textures.h">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\dvoice_abi.h">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\voice_chat.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\direct_connect.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\menu_cursor.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\display_mode.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\fps_limit.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\skip_intro.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\smaa.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\turn_off_distance.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="src\core\EnhancedSCCT.rc">
+      <Filter>core</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="external\miniupnpc\src\igd_desc_parse.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\miniupnpc.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\minixml.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\minisoap.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\minissdpc.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\miniwget.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\upnpcommands.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\upnpdev.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\upnpreplyparse.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\upnperrors.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\connecthostport.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\portlistingparse.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\receivedata.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\miniupnpc\src\addr_is_reserved.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\bands.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\celt.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\celt_decoder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\celt_encoder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\celt_lpc.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\cwrs.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\entcode.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\entdec.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\entenc.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\kiss_fft.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\laplace.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\mathops.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\mdct.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\modes.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\pitch.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\quant_bands.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\rate.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\celt\vq.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\A2NLSF.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\CNG.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\HP_variable_cutoff.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\LPC_analysis_filter.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\LPC_fit.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\LPC_inv_pred_gain.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\LP_variable_cutoff.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF2A.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_VQ.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_VQ_weights_laroia.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_decode.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_del_dec_quant.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_encode.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_stabilize.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NLSF_unpack.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NSQ.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\NSQ_del_dec.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\PLC.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\VAD.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\VQ_WMat_EC.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\ana_filt_bank_1.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\biquad_alt.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\bwexpander.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\bwexpander_32.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\check_control_input.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\code_signs.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\control_SNR.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\control_audio_bandwidth.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\control_codec.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\debug.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\dec_API.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_core.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_frame.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_indices.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_parameters.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_pitch.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decode_pulses.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\decoder_set_fs.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\enc_API.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\encode_indices.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\encode_pulses.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\gain_quant.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\init_decoder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\init_encoder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\inner_prod_aligned.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\interpolate.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\lin2log.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\log2lin.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\pitch_est_tables.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\process_NLSFs.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\quant_LTP_gains.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_down2.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_down2_3.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_private_AR2.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_private_IIR_FIR.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_private_down_FIR.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_private_up2_HQ.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\resampler_rom.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\shell_coder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\sigm_Q15.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\sort.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_LR_to_MS.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_MS_to_LR.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_decode_pred.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_encode_pred.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_find_predictor.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\stereo_quant_pred.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\sum_sqr_shift.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\table_LSF_cos.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_LTP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_NLSF_CB_NB_MB.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_NLSF_CB_WB.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_gain.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_other.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_pitch_lag.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\tables_pulses_per_block.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\LPC_analysis_filter_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\LPC_inv_pred_gain_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\LTP_analysis_filter_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\LTP_scale_ctrl_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\apply_sine_window_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\autocorrelation_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\burg_modified_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\bwexpander_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\corrMatrix_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\encode_frame_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\energy_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\find_LPC_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\find_LTP_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\find_pitch_lags_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\find_pred_coefs_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\inner_product_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\k2a_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\noise_shape_analysis_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\pitch_analysis_core_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\process_gains_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\regularize_correlations_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\residual_energy_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\scale_copy_vector_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\scale_vector_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\schur_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\sort_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\warped_autocorrelation_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\silk\float\wrappers_FLP.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\analysis.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\extensions.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\mapping_matrix.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\mlp.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\mlp_data.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_decoder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_encoder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_multistream.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_multistream_decoder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_multistream_encoder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_projection_decoder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\opus_projection_encoder.c">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\opus\src\repacketizer.c">
+      <Filter>external</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

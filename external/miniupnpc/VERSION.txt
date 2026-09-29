@@ -1,0 +1,11 @@
+miniupnpc 2.3.3, the release tarball miniupnpc-2.3.3.tar.gz as mirrored by Ubuntu
+(http://archive.ubuntu.com/ubuntu/pool/main/m/miniupnpc/miniupnpc_2.3.3.orig.tar.gz,
+sha256 d52a0afa614ad6c088cc9ddff1ae7d29c8c595ac5fdd321170a05f41e634bd1a). Upstream: https://github.com/miniupnp/miniupnp,
+tag miniupnpc_2_3_3, directory miniupnpc/ - the sources here differ from that tag only in the CVS $Id$ lines.
+
+Trimmed to what EnhancedSCCT.vcxproj compiles: the 14 library sources CMakeLists.txt lists (src/), their
+private headers, and include/. Dropped: the samples (upnpc, listdevices), tests, Python/Java bindings,
+build files and docs.
+
+src/miniupnpcstrings.h is not in the tarball: it is miniupnpcstrings.h.cmake with OS_STRING "Windows" and
+MINIUPNPC_VERSION_STRING "2.3.3", as CMake would generate it.

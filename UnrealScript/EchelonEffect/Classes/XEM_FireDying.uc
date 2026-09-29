@@ -1,0 +1,149 @@
+class XEM_FireDying extends Emitter;
+
+defaultproperties
+{
+    Begin Object Class=SpriteEmitter Name=XEM_FireDying_SpriteEmitter0
+        UseDirectionAs=PTDU_Up
+        ProjectionNormal=(X=0.000000,Y=0.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=5.000000)
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.000000,Color=(B=2,G=0,R=83,A=0))
+        LightingAttenuationFactor=0.000000
+        FadeOut=True
+        FadeInEndTime=0.250000
+        ResetAfterChange=True
+        DisableFogging=True
+        StartLocationOffset=(X=0.000000,Y=-5.000000,Z=0.000000)
+        StartLocationRange=(X=(Min=-10.000000,Max=10.000000),Y=(Min=0.000000,Max=-5.000000),Z=(Min=0.000000,Max=0.000000))
+        SphereRadiusRange=(Min=-10.000000,Max=10.000000)
+        StartSpinRange=(X=(Min=90.000000,Max=90.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.000000)
+        SizeScale(1)=(RelativeTime=5.000000,RelativeSize=0.500000)
+        StartSizeRange=(X=(Min=20.000000,Max=80.000000),Y=(Min=40.000000,Max=80.000000),Z=(Min=10.000000,Max=20.000000))
+        Material=SCX_particle_material'SFX_Tex.Fire.GFX_Flamme'
+        LifetimeRange=(Min=1.000000,Max=1.000000)
+        StartVelocityRange=(X=(Min=0.000000,Max=0.000000),Y=(Min=-5.000000,Max=-5.000000),Z=(Min=5.000000,Max=5.000000))
+    End Object
+    Emitters(0)=SpriteEmitter'EchelonEffect.XEM_FireDying_SpriteEmitter0'
+    Begin Object Class=SpriteEmitter Name=XEM_FireDying_SpriteEmitter1
+        UseDirectionAs=PTDU_Up
+        ProjectionNormal=(X=0.000000,Y=0.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=5.000000)
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.000000,Color=(B=2,G=0,R=83,A=0))
+        LightingAttenuationFactor=0.000000
+        FadeOut=True
+        FadeInEndTime=0.250000
+        ResetAfterChange=True
+        DisableFogging=True
+        StartLocationOffset=(X=0.000000,Y=5.000000,Z=0.000000)
+        StartLocationRange=(X=(Min=-10.000000,Max=10.000000),Y=(Min=0.000000,Max=5.000000),Z=(Min=0.000000,Max=0.000000))
+        SphereRadiusRange=(Min=-10.000000,Max=10.000000)
+        StartSpinRange=(X=(Min=90.000000,Max=90.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.000000)
+        SizeScale(1)=(RelativeTime=5.000000,RelativeSize=0.500000)
+        StartSizeRange=(X=(Min=20.000000,Max=80.000000),Y=(Min=40.000000,Max=80.000000),Z=(Min=10.000000,Max=20.000000))
+        Material=SCX_particle_material'SFX_Tex.Fire.GFX_Flamme'
+        LifetimeRange=(Min=1.000000,Max=1.000000)
+        StartVelocityRange=(X=(Min=0.000000,Max=0.000000),Y=(Min=5.000000,Max=5.000000),Z=(Min=5.000000,Max=5.000000))
+    End Object
+    Emitters(1)=SpriteEmitter'EchelonEffect.XEM_FireDying_SpriteEmitter1'
+    Begin Object Class=SpriteEmitter Name=XEM_FireDying_SpriteEmitter2
+        UseDirectionAs=PTDU_Up
+        ProjectionNormal=(X=0.000000,Y=0.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=5.000000)
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.000000,Color=(B=2,G=0,R=83,A=0))
+        LightingAttenuationFactor=0.000000
+        FadeOut=True
+        FadeInEndTime=0.250000
+        ResetAfterChange=True
+        DisableFogging=True
+        StartLocationOffset=(X=5.000000,Y=0.000000,Z=0.000000)
+        StartLocationRange=(X=(Min=0.000000,Max=5.000000),Y=(Min=-10.000000,Max=10.000000),Z=(Min=0.000000,Max=0.000000))
+        SphereRadiusRange=(Min=-10.000000,Max=10.000000)
+        StartSpinRange=(X=(Min=90.000000,Max=90.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.000000)
+        SizeScale(1)=(RelativeTime=5.000000,RelativeSize=0.500000)
+        StartSizeRange=(X=(Min=20.000000,Max=80.000000),Y=(Min=40.000000,Max=80.000000),Z=(Min=10.000000,Max=20.000000))
+        Material=SCX_particle_material'SFX_Tex.Fire.GFX_Flamme'
+        LifetimeRange=(Min=1.000000,Max=1.000000)
+        StartVelocityRange=(X=(Min=5.000000,Max=5.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=5.000000,Max=5.000000))
+    End Object
+    Emitters(2)=SpriteEmitter'EchelonEffect.XEM_FireDying_SpriteEmitter2'
+    Begin Object Class=SpriteEmitter Name=XEM_FireDying_SpriteEmitter3
+        UseDirectionAs=PTDU_Up
+        ProjectionNormal=(X=0.000000,Y=0.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=5.000000)
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.000000,Color=(B=2,G=0,R=83,A=0))
+        LightingAttenuationFactor=0.000000
+        FadeOut=True
+        FadeInEndTime=0.250000
+        ResetAfterChange=True
+        DisableFogging=True
+        StartLocationOffset=(X=0.000000,Y=5.000000,Z=0.000000)
+        StartLocationRange=(X=(Min=0.000000,Max=-5.000000),Y=(Min=-10.000000,Max=10.000000),Z=(Min=0.000000,Max=0.000000))
+        SphereRadiusRange=(Min=-10.000000,Max=10.000000)
+        StartSpinRange=(X=(Min=90.000000,Max=90.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.000000)
+        SizeScale(1)=(RelativeTime=5.000000,RelativeSize=0.500000)
+        StartSizeRange=(X=(Min=20.000000,Max=80.000000),Y=(Min=40.000000,Max=80.000000),Z=(Min=10.000000,Max=20.000000))
+        Material=SCX_particle_material'SFX_Tex.Fire.GFX_Flamme'
+        LifetimeRange=(Min=1.000000,Max=1.000000)
+        StartVelocityRange=(X=(Min=-5.000000,Max=-5.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=5.000000,Max=5.000000))
+    End Object
+    Emitters(3)=SpriteEmitter'EchelonEffect.XEM_FireDying_SpriteEmitter3'
+    Begin Object Class=SpriteEmitter Name=XEM_FireDying_SpriteEmitter4
+        Acceleration=(X=0.000000,Y=0.000000,Z=1.000000)
+        FadeOutStartTime=-100.000000
+        FadeOut=True
+        MaxParticles=25
+        StartLocationRange=(X=(Min=-20.000000,Max=20.000000),Y=(Min=-20.000000,Max=20.000000),Z=(Min=-20.000000,Max=20.000000))
+        StartLocationShape=PTLS_Sphere
+        SphereRadiusRange=(Min=15.000000,Max=15.000000)
+        SpinsPerSecondRange=(X=(Min=-0.010000,Max=0.010000),Y=(Min=-0.010000,Max=0.010000),Z=(Min=-0.010000,Max=0.010000))
+        StartSpinRange=(X=(Min=-180.000000,Max=180.000000),Y=(Min=-180.000000,Max=180.000000),Z=(Min=-180.000000,Max=180.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.000000)
+        SizeScale(1)=(RelativeTime=1.000000,RelativeSize=2.000000)
+        StartSizeRange=(X=(Min=50.000000,Max=100.000000),Y=(Min=50.000000,Max=100.000000),Z=(Min=50.000000,Max=100.000000))
+        UniformSize=True
+        Material=SCX_particle_material'SFX_Tex.Candle.GFX_Candle_Smoke_Brighten'
+        LifetimeRange=(Min=8.000000,Max=10.000000)
+        StartVelocityRange=(X=(Min=0.000000,Max=0.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=4.000000,Max=8.000000))
+    End Object
+    Emitters(4)=SpriteEmitter'EchelonEffect.XEM_FireDying_SpriteEmitter4'
+    Begin Object Class=SpriteEmitter Name=XEM_FireDying_SpriteEmitter5
+        Acceleration=(X=0.000000,Y=0.000000,Z=25.000000)
+        UseColorScale=True
+        ColorScale(0)=(RelativeTime=0.000000,Color=(B=7,G=180,R=254,A=0))
+        ColorScale(1)=(RelativeTime=10.000000,Color=(B=0,G=0,R=130,A=0))
+        FadeOutStartTime=5.000000
+        FadeOut=True
+        FadeIn=True
+        MaxParticles=5
+        StartLocationRange=(X=(Min=-10.000000,Max=10.000000),Y=(Min=-10.000000,Max=10.000000),Z=(Min=0.000000,Max=0.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.500000)
+        SizeScale(1)=(RelativeTime=8.000000,RelativeSize=0.000000)
+        StartSizeRange=(X=(Min=1.000000,Max=2.000000),Y=(Min=1.000000,Max=2.000000),Z=(Min=1.000000,Max=10.000000))
+        UniformSize=True
+        Material=SCX_particle_material'SFX_Tex.Flare.GFX_Brand_OSC'
+        LifetimeRange=(Min=8.000000,Max=10.000000)
+        StartVelocityRange=(X=(Min=-20.000000,Max=20.000000),Y=(Min=-20.000000,Max=20.000000),Z=(Min=0.000000,Max=50.000000))
+        VelocityLossRange=(X=(Min=0.000000,Max=2.000000),Y=(Min=0.000000,Max=2.000000),Z=(Min=1.000000,Max=2.000000))
+    End Object
+    Emitters(5)=SpriteEmitter'EchelonEffect.XEM_FireDying_SpriteEmitter5'
+    bUnlit=False
+}

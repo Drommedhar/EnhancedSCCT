@@ -1,0 +1,115 @@
+class XEM_ChopperPropellerDust extends Emitter;
+
+defaultproperties
+{
+    Begin Object Class=SpriteEmitter Name=XEM_ChopperPropellerDust_SpriteEmitter0
+        ProjectionNormal=(X=0.000000,Y=1.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=-100.000000)
+        FadeOutStartTime=0.500000
+        FadeOut=True
+        FadeInEndTime=0.500000
+        FadeIn=True
+        MaxParticles=25
+        StartLocationOffset=(X=-100.000000,Y=0.000000,Z=0.000000)
+        StartLocationRange=(X=(Min=-100.000000,Max=100.000000),Y=(Min=-200.000000,Max=200.000000),Z=(Min=0.000000,Max=0.000000))
+        StartLocationPolarRange=(X=(Min=-100.000000,Max=100.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        UseRotationFrom=PTRS_Actor
+        SpinParticles=True
+        SpinsPerSecondRange=(X=(Min=-0.100000,Max=0.100000),Y=(Min=-0.100000,Max=0.100000),Z=(Min=-0.100000,Max=0.100000))
+        StartSpinRange=(X=(Min=-180.000000,Max=180.000000),Y=(Min=-180.000000,Max=180.000000),Z=(Min=-180.000000,Max=180.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.500000)
+        SizeScale(1)=(RelativeTime=2.000000,RelativeSize=10.000000)
+        StartSizeRange=(X=(Min=50.000000,Max=100.000000),Y=(Min=50.000000,Max=100.000000),Z=(Min=50.000000,Max=100.000000))
+        UniformSize=True
+        Material=SCX_particle_material'SFX_Tex.smoke.GFX_SmokeBain_HOK_Brighten'
+        LifetimeRange=(Min=1.000000,Max=2.000000)
+        StartVelocityRange=(X=(Min=-500.000000,Max=-1000.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        VelocityLossRange=(X=(Min=1.000000,Max=2.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+    End Object
+    Emitters(0)=SpriteEmitter'EchelonEffect.XEM_ChopperPropellerDust_SpriteEmitter0'
+    Begin Object Class=SpriteEmitter Name=XEM_ChopperPropellerDust_SpriteEmitter1
+        ProjectionNormal=(X=0.000000,Y=1.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=-100.000000)
+        FadeOutStartTime=0.500000
+        FadeOut=True
+        FadeInEndTime=0.500000
+        FadeIn=True
+        MaxParticles=25
+        StartLocationOffset=(X=100.000000,Y=0.000000,Z=0.000000)
+        StartLocationRange=(X=(Min=-100.000000,Max=100.000000),Y=(Min=-200.000000,Max=200.000000),Z=(Min=0.000000,Max=0.000000))
+        StartLocationPolarRange=(X=(Min=-100.000000,Max=100.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        UseRotationFrom=PTRS_Actor
+        SpinParticles=True
+        SpinsPerSecondRange=(X=(Min=-0.100000,Max=0.100000),Y=(Min=-0.100000,Max=0.100000),Z=(Min=-0.100000,Max=0.100000))
+        StartSpinRange=(X=(Min=-180.000000,Max=180.000000),Y=(Min=-180.000000,Max=180.000000),Z=(Min=-180.000000,Max=180.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.500000)
+        SizeScale(1)=(RelativeTime=2.000000,RelativeSize=10.000000)
+        StartSizeRange=(X=(Min=50.000000,Max=100.000000),Y=(Min=50.000000,Max=100.000000),Z=(Min=50.000000,Max=100.000000))
+        UniformSize=True
+        Material=SCX_particle_material'SFX_Tex.smoke.GFX_SmokeBain_HOK_Brighten'
+        LifetimeRange=(Min=1.000000,Max=2.000000)
+        StartVelocityRange=(X=(Min=500.000000,Max=1000.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        VelocityLossRange=(X=(Min=1.000000,Max=2.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+    End Object
+    Emitters(1)=SpriteEmitter'EchelonEffect.XEM_ChopperPropellerDust_SpriteEmitter1'
+    Begin Object Class=SpriteEmitter Name=XEM_ChopperPropellerDust_SpriteEmitter2
+        ProjectionNormal=(X=1.000000,Y=0.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=-100.000000)
+        FadeOutStartTime=0.500000
+        FadeOut=True
+        FadeInEndTime=0.500000
+        FadeIn=True
+        MaxParticles=25
+        StartLocationOffset=(X=0.000000,Y=100.000000,Z=0.000000)
+        StartLocationRange=(X=(Min=-200.000000,Max=200.000000),Y=(Min=-100.000000,Max=100.000000),Z=(Min=0.000000,Max=0.000000))
+        StartLocationPolarRange=(X=(Min=-100.000000,Max=100.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        UseRotationFrom=PTRS_Actor
+        SpinParticles=True
+        SpinsPerSecondRange=(X=(Min=-0.100000,Max=0.100000),Y=(Min=-0.100000,Max=0.100000),Z=(Min=-0.100000,Max=0.100000))
+        StartSpinRange=(X=(Min=-180.000000,Max=180.000000),Y=(Min=-180.000000,Max=180.000000),Z=(Min=-180.000000,Max=180.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.500000)
+        SizeScale(1)=(RelativeTime=2.000000,RelativeSize=10.000000)
+        StartSizeRange=(X=(Min=50.000000,Max=100.000000),Y=(Min=50.000000,Max=100.000000),Z=(Min=50.000000,Max=100.000000))
+        UniformSize=True
+        Material=SCX_particle_material'SFX_Tex.smoke.GFX_SmokeBain_HOK_Brighten'
+        LifetimeRange=(Min=1.000000,Max=2.000000)
+        StartVelocityRange=(X=(Min=0.000000,Max=0.000000),Y=(Min=500.000000,Max=1000.000000),Z=(Min=0.000000,Max=0.000000))
+        VelocityLossRange=(X=(Min=0.000000,Max=0.000000),Y=(Min=1.000000,Max=2.000000),Z=(Min=0.000000,Max=0.000000))
+    End Object
+    Emitters(2)=SpriteEmitter'EchelonEffect.XEM_ChopperPropellerDust_SpriteEmitter2'
+    Begin Object Class=SpriteEmitter Name=XEM_ChopperPropellerDust_SpriteEmitter3
+        ProjectionNormal=(X=1.000000,Y=0.000000,Z=0.000000)
+        Acceleration=(X=0.000000,Y=0.000000,Z=-100.000000)
+        FadeOutStartTime=0.500000
+        FadeOut=True
+        FadeInEndTime=0.500000
+        FadeIn=True
+        MaxParticles=25
+        StartLocationOffset=(X=0.000000,Y=-100.000000,Z=0.000000)
+        StartLocationRange=(X=(Min=-200.000000,Max=200.000000),Y=(Min=-100.000000,Max=100.000000),Z=(Min=0.000000,Max=0.000000))
+        StartLocationPolarRange=(X=(Min=-100.000000,Max=100.000000),Y=(Min=0.000000,Max=0.000000),Z=(Min=0.000000,Max=0.000000))
+        UseRotationFrom=PTRS_Actor
+        SpinParticles=True
+        SpinsPerSecondRange=(X=(Min=-0.100000,Max=0.100000),Y=(Min=-0.100000,Max=0.100000),Z=(Min=-0.100000,Max=0.100000))
+        StartSpinRange=(X=(Min=-180.000000,Max=180.000000),Y=(Min=-180.000000,Max=180.000000),Z=(Min=-180.000000,Max=180.000000))
+        UseSizeScale=True
+        UseRegularSizeScale=False
+        SizeScale(0)=(RelativeTime=0.000000,RelativeSize=0.500000)
+        SizeScale(1)=(RelativeTime=2.000000,RelativeSize=10.000000)
+        StartSizeRange=(X=(Min=50.000000,Max=100.000000),Y=(Min=50.000000,Max=100.000000),Z=(Min=50.000000,Max=100.000000))
+        UniformSize=True
+        Material=SCX_particle_material'SFX_Tex.smoke.GFX_SmokeBain_HOK_Brighten'
+        LifetimeRange=(Min=1.000000,Max=2.000000)
+        StartVelocityRange=(X=(Min=0.000000,Max=0.000000),Y=(Min=-500.000000,Max=-1000.000000),Z=(Min=0.000000,Max=0.000000))
+        VelocityLossRange=(X=(Min=0.000000,Max=0.000000),Y=(Min=1.000000,Max=2.000000),Z=(Min=0.000000,Max=0.000000))
+    End Object
+    Emitters(3)=SpriteEmitter'EchelonEffect.XEM_ChopperPropellerDust_SpriteEmitter3'
+    NoLightBrightness=50
+    bUnlit=False
+}
