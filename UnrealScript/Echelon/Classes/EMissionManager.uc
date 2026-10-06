@@ -189,7 +189,8 @@ event InitInventory( EPawn pawn,  bool bLoading)
     if(AttachLauncher != 0)
     {
         // Default
-        give(pawn, 1, "EchelonIngredient.EStickyCamera", bLoading);
+		if( pawn.Level.m_eMissionDifficulty != EMISSIONDIFFICULTY_ELITE ) // Joshua - Solo Elite
+        	give(pawn, 1, "EchelonIngredient.EStickyCamera", bLoading);
 
 	    give(pawn, StickyCamera, "EchelonIngredient.EStickyCamera", bLoading);
 	    give(pawn, StickyShocker, "EchelonIngredient.EStickyShocker", bLoading);
@@ -201,7 +202,7 @@ event InitInventory( EPawn pawn,  bool bLoading)
 	give(pawn, SmokeGrenade, "EchelonIngredient.ESmokeGrenade", bLoading);
 	give(pawn, Wallmine, "EchelonIngredient.EWallMine", bLoading);
 
-    // TOCHANGE if we the LoadOut is moved in th PreGame
+    // TOCHANGE if the loadout is moved into PreGame
 	if(pawn.Level.bMultiplayerMap)
 		give(pawn, 1, "EchelonIngredient.EReviveSyringe", bLoading);
 }

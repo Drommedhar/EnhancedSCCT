@@ -195,6 +195,9 @@
     <ClCompile Include="src\features\editor_launch.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\elite_difficulty.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\ucc_launch.cpp">
       <Filter>features</Filter>
     </ClCompile>

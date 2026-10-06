@@ -10,7 +10,7 @@ function BeginPlay()
 	Super.BeginPlay();
 
 	// These should not exist in Silent (Elite) mode
-	if( Level.m_eMissionMode == EMISSIONMODE_SILENT )
+	if( Level.m_eMissionMode == EMISSIONMODE_SILENT || Level.m_eMissionDifficulty == EMISSIONDIFFICULTY_ELITE ) // Joshua - Solo Elite
 		Destroy();
 }
 

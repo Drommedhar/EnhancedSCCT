@@ -66,6 +66,7 @@ enum EMISSIONDIFFICULTY
     EMISSIONDIFFICULTY_EASY,            
     EMISSIONDIFFICULTY_NORMAL,         
     EMISSIONDIFFICULTY_HARD,        
+    EMISSIONDIFFICULTY_ELITE,       // Joshua - Solo Elite, Expert with a reduced loadout and no ammo
 };
 enum EMISSIONMODE
 {

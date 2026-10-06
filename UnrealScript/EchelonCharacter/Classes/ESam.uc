@@ -75,7 +75,7 @@ function PostBeginPlay()
 	{
 		Health = 450;
 	}
-	else if (Level.m_eMissionDifficulty == EMISSIONDIFFICULTY_HARD)
+	else if (Level.m_eMissionDifficulty == EMISSIONDIFFICULTY_HARD || Level.m_eMissionDifficulty == EMISSIONDIFFICULTY_ELITE) // Joshua - Solo Elite
 	{
 		Health = 150;
 	}
