@@ -95,6 +95,7 @@
     <ClCompile Include="src\features\safe_mode.cpp" />
     <ClCompile Include="src\features\sdl_controller.cpp" />
     <ClCompile Include="src\features\shadow_resolution.cpp" />
+    <ClCompile Include="src\features\show_debug.cpp" />
     <ClCompile Include="src\features\advanced_page.cpp" />
     <ClCompile Include="src\features\anim_tween.cpp" />
     <ClCompile Include="src\features\shader_cache.cpp" />
