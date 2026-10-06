@@ -12,12 +12,17 @@ var globalconfig	bool	bInvertMouseUp;
 var globalconfig	bool	bInvertMouseSide;
 var globalconfig	float	MouseSensitivity;
 
+// Joshua - Determines whether diagonal movement is normalized so moving diagonally is no faster than moving in one direction
+native(4001) final function bool NormalizeMovement();
+
 //=============================================================================
 // Input related functions.
 
 // Postprocess the player's input.
 event PlayerInput( float DeltaTime )
 {
+	local float inputMagnitude;
+
 	// Add mouse
 	//log("[PlayerInput update] "$Name$" | aTurn "$aTurn$" | aLookUp "$aLookUp$" | aMouseX "$aMouseX$" | aMouseY "$aMouseY);
 	aTurn += aMouseX / DeltaTime;
@@ -45,6 +50,21 @@ event PlayerInput( float DeltaTime )
 
 		bFire = 0;
 		bAltFire = 0;
+	}
+
+	// Joshua - Normalize movement
+	if (aForward != 0 && aStrafe != 0 && NormalizeMovement())
+	{
+		if (Abs(aForward) == Abs(aStrafe))
+			inputMagnitude = Sqrt(2.0);
+		else
+			inputMagnitude = Sqrt(aForward * aForward + aStrafe * aStrafe);
+
+		if (inputMagnitude > 1.0)
+		{
+			aForward /= inputMagnitude;
+			aStrafe  /= inputMagnitude;
+		}
 	}
 
 	// Handle walking.
