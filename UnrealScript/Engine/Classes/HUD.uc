@@ -187,8 +187,8 @@ function UseHugeFont(Canvas Canvas)
 defaultproperties
 {
     SmallFont=Font'Engine.SmallFont'
-    MedFont=Font'Engine.SmallFont'
-    BigFont=Font'Engine.SmallFont'
-    LargeFont=Font'Engine.SmallFont'
+    MedFont=Font'Engine.MediumFont' // Joshua - Swapped from SmallFont to improve readability at higher resolutions
+    BigFont=Font'Engine.BigFont' // Joshua - Swapped from SmallFont to improve readability at higher resolutions
+    LargeFont=Font'Engine.BigFont'// Joshua - Swapped from SmallFont to improve readability at higher resolutions
     bHidden=true
 }
