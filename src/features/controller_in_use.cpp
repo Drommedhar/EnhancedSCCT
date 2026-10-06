@@ -3,7 +3,7 @@
 #include "scct_addrs.h"
 #include "sdl_controller.hpp"
 
-// EPlayerController.IsUsingController, declared native(4000) in script. The exe fills its whole native table
+// EPlayerController.IsUsingController, declared native(4000) in UnrealScript. The exe fills its whole native table
 // before WinMain, so a free slot written after appInit remains available for the function bound to it later.
 
 namespace

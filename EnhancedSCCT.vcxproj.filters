@@ -198,6 +198,12 @@
     <ClCompile Include="src\features\elite_difficulty.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\normalize_movement.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\session_attributes.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\ucc_launch.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -288,6 +294,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\fps_limit.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\session_attributes.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\skip_intro.hpp">

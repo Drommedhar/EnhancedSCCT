@@ -72,6 +72,8 @@
     <ClCompile Include="src\features\eax_dsound.cpp" />
     <ClCompile Include="src\features\editor_launch.cpp" />
     <ClCompile Include="src\features\elite_difficulty.cpp" />
+    <ClCompile Include="src\features\normalize_movement.cpp" />
+    <ClCompile Include="src\features\session_attributes.cpp" />
     <ClCompile Include="src\features\ucc_launch.cpp" />
     <ClCompile Include="src\features\enhanced_settings.cpp" />
     <ClCompile Include="src\features\focus_capture.cpp" />
@@ -1087,6 +1089,7 @@
     <ClInclude Include="src\features\menu_cursor.hpp" />
     <ClInclude Include="src\features\display_mode.hpp" />
     <ClInclude Include="src\features\fps_limit.hpp" />
+    <ClInclude Include="src\features\session_attributes.hpp" />
     <ClInclude Include="src\features\skip_intro.hpp" />
     <ClInclude Include="src\features\smaa.hpp" />
     <ClInclude Include="src\features\turn_off_distance.hpp" />

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "config.hpp"
 #include "feature.hpp"
+#include "session_attributes.hpp"
 
 static Config::Value nTickRate("Coop", "TickRate", 0);
 static Config::Value nInputDelayFloorMs("Coop", "InputDelayFloorMs", 50);
@@ -18,6 +19,10 @@ namespace
     // Below the real round trip a peer's input arrives after its frame is simulated, and the delay
     // settled at join is kept all mission.
     constexpr int32_t     StockInputDelayFloorMs = 50;
+    constexpr int32_t     StockTickRate = 35;
+
+    constexpr const wchar_t* TickRateKey = L"ESCCT_TickRate";
+    constexpr const wchar_t* InputDelayFloorKey = L"ESCCT_InputDelayFloorMs";
 
     // Off: one late packet would latch the loss for the mission. Both sites must be patched together.
     static constexpr bool AllowZeroInputDelayFrames = false;
@@ -64,64 +69,110 @@ namespace
         return WriteBytes(at, bytes.begin(), bytes.size());
     }
 
-    void PatchCeiling()
+    // The session setters' PUSHes, run at each mission start. A client rewrites them with the host's values
+    // when it joins; hosting puts its own back.
+    uintptr_t g_setters = 0;
+    int32_t   g_tickRate = StockTickRate;
+    int32_t   g_inputDelayFloorMs = StockInputDelayFloorMs;
+
+    int32_t OwnTickRate()
     {
-        auto rate = static_cast<int32_t>(nTickRate);
-        if (rate == 0)
-            return;
-
-        if (rate < 1 || rate > HighestTickRate)
-        {
-            spdlog::error("CoopNetSync: TickRate {} is outside 1..{}, ceiling left alone", rate, HighestTickRate);
-            return;
-        }
-
-        auto setters = hook::pattern(Setters);
-        if (setters.size() != 1)
-        {
-            spdlog::error("CoopNetSync: pattern not found, ceiling left alone");
-            return;
-        }
-
-        auto imm = reinterpret_cast<uintptr_t>(setters.get_first(MaxTickRateImm));
-        if (!WriteBytes(imm, { static_cast<uint8_t>(rate) }))
-        {
-            spdlog::error("CoopNetSync: could not write {:08X}, ceiling left alone", imm);
-            return;
-        }
-
-        spdlog::info("CoopNetSync: ceiling {} Hz, was 35; frames will arrive every {} ms",
-            rate, 1000 / rate);
+        const auto rate = static_cast<int32_t>(nTickRate);
+        return rate >= 1 && rate <= HighestTickRate ? rate : StockTickRate;
     }
 
-    void PatchInputDelayFloor()
+    int32_t OwnInputDelayFloorMs()
     {
-        auto floorMs = static_cast<int32_t>(nInputDelayFloorMs);
-        if (floorMs == StockInputDelayFloorMs)
-            return;
+        const auto floorMs = static_cast<int32_t>(nInputDelayFloorMs);
+        return floorMs >= 0 && floorMs <= HighestInputDelayFloorMs ? floorMs : StockInputDelayFloorMs;
+    }
 
-        if (floorMs < 0 || floorMs > HighestInputDelayFloorMs)
+    bool SetImm(int32_t& current, ptrdiff_t offset, int32_t value)
+    {
+        if (value == current)
+            return true;
+
+        const auto imm = g_setters + offset;
+        if (!WriteBytes(imm, { static_cast<uint8_t>(value) }))
         {
-            spdlog::error("CoopNetSync: InputDelayFloorMs {} is outside 0..{}, floor left alone",
-                floorMs, HighestInputDelayFloorMs);
-            return;
+            spdlog::error("CoopNetSync: could not write {:08X}", imm);
+            return false;
         }
 
+        current = value;
+        return true;
+    }
+
+    bool SetTickRate(int32_t rate)
+    {
+        return SetImm(g_tickRate, MaxTickRateImm, rate);
+    }
+
+    bool SetInputDelayFloorMs(int32_t floorMs)
+    {
+        return SetImm(g_inputDelayFloorMs, MinInputDelayImm, floorMs);
+    }
+
+    // The host's value, or `own` when the host sent none (no EnhancedSCCT, or an older one) or an unusable one
+    int32_t Parse(const wchar_t* value, int32_t lowest, int32_t highest, int32_t own)
+    {
+        if (!value || !*value)
+            return own;
+
+        wchar_t* end = nullptr;
+        const long parsed = wcstol(value, &end, 10);
+        return *end == L'\0' && parsed >= lowest && parsed <= highest ? static_cast<int32_t>(parsed) : own;
+    }
+
+    std::wstring ProvideTickRate()
+    {
+        SetTickRate(OwnTickRate());
+        return std::to_wstring(g_tickRate);
+    }
+
+    std::wstring ProvideInputDelayFloorMs()
+    {
+        SetInputDelayFloorMs(OwnInputDelayFloorMs());
+        return std::to_wstring(g_inputDelayFloorMs);
+    }
+
+    void ReceiveTickRate(const wchar_t* value)
+    {
+        const auto rate = Parse(value, 1, HighestTickRate, OwnTickRate());
+        if (rate != g_tickRate && SetTickRate(rate))
+            spdlog::info("CoopNetSync: ceiling {} Hz, {}", rate, value ? "the host's" : "own (the host sent none)");
+    }
+
+    void ReceiveInputDelayFloorMs(const wchar_t* value)
+    {
+        const auto floorMs = Parse(value, 0, HighestInputDelayFloorMs, OwnInputDelayFloorMs());
+        if (floorMs != g_inputDelayFloorMs && SetInputDelayFloorMs(floorMs))
+            spdlog::info("CoopNetSync: input delay floor {} ms, {}", floorMs, value ? "the host's" : "own (the host sent none)");
+    }
+
+    void PatchSetters()
+    {
         auto setters = hook::pattern(Setters);
         if (setters.size() != 1)
         {
-            spdlog::error("CoopNetSync: pattern not found, floor left alone");
+            spdlog::error("CoopNetSync: pattern not found, ceiling and floor left alone and not shared");
             return;
         }
+        g_setters = reinterpret_cast<uintptr_t>(setters.get_first(0));
 
-        auto imm = reinterpret_cast<uintptr_t>(setters.get_first(MinInputDelayImm));
-        if (!WriteBytes(imm, { static_cast<uint8_t>(floorMs) }))
-        {
-            spdlog::error("CoopNetSync: could not write {:08X}, floor left alone", imm);
-            return;
-        }
+        if (const auto rate = static_cast<int32_t>(nTickRate); rate != 0 && rate != OwnTickRate())
+            spdlog::error("CoopNetSync: TickRate {} is outside 1..{}, the game's 35 is used", rate, HighestTickRate);
+        if (const auto floorMs = static_cast<int32_t>(nInputDelayFloorMs); floorMs != OwnInputDelayFloorMs())
+            spdlog::error("CoopNetSync: InputDelayFloorMs {} is outside 0..{}, the game's 50 is used",
+                floorMs, HighestInputDelayFloorMs);
 
-        spdlog::info("CoopNetSync: input delay floor {} ms, was {}", floorMs, StockInputDelayFloorMs);
+        if (SetTickRate(OwnTickRate()) && g_tickRate != StockTickRate)
+            spdlog::info("CoopNetSync: ceiling {} Hz, was 35; frames will arrive every {} ms", g_tickRate, 1000 / g_tickRate);
+        if (SetInputDelayFloorMs(OwnInputDelayFloorMs()) && g_inputDelayFloorMs != StockInputDelayFloorMs)
+            spdlog::info("CoopNetSync: input delay floor {} ms, was {}", g_inputDelayFloorMs, StockInputDelayFloorMs);
+
+        SessionAttributes_Register(TickRateKey, ProvideTickRate, ReceiveTickRate);
+        SessionAttributes_Register(InputDelayFloorKey, ProvideInputDelayFloorMs, ReceiveInputDelayFloorMs);
     }
 
     void PatchZeroInputDelayFrames()
@@ -174,12 +225,11 @@ namespace
     }
 }
 
-// Both machines need the same values. The session runs at the lowest peer's rate, and different
-// delay floors commit inputs on different frames.
+// Both machines need the same values: the session runs at the lowest peer's rate, and different delay floors
+// commit inputs on different frames. So the host's travel with the session and the client takes them.
 FEATURE(PreInit, CoopNetSync)
 {
-    PatchCeiling();
-    PatchInputDelayFloor();
+    PatchSetters();
     PatchZeroInputDelayFrames();
     PatchDelta();
 }
