@@ -4497,6 +4497,22 @@ function AddNeutralizeStat(Pawn InstigatedBy)
 			EPlayerController(instigatedBy.Controller).MISSION.AddStats(STAT_CivilianKnocked, self);
     }
 }
+
+// Joshua - Release the interaction before the pawn leaves it, since PawnDied
+// runs before s_Dead. Otherwise, EndState calls PostInteract, which can 
+// interrupt the GotoState that called EndState.
+//
+// Fixes a bug where a player knocked out while using a keypad could
+// continue walking around as a ghost.
+function ReleasePlayerInteraction()
+{
+	if( bIsPlayerPawn && Controller != None && Controller.Interaction != None )
+	{
+		Controller.Interaction.PostInteract(Controller);
+		Controller.Interaction = None;
+	}
+}
+
 //------------------------------------------------------------------------
 // Description		
 //		Same as Died, but for unconscious
@@ -4511,6 +4527,9 @@ function Knocked( Pawn InstigatedBy, int PillTag, vector momentum )
 
 	if ( GetStateName() != 's_Grabbed' )
 		InstigatedBy.MakeNoise( KnockedGaspRadius, AI_HEAR_WHISPER, Location, self );
+
+	// Joshua - Leave the interaction first
+	ReleasePlayerInteraction();
 
 	if( Controller != None )
 		Controller.GotoState('s_Unconscious');
@@ -4537,6 +4556,9 @@ function Electrocuted( Pawn InstigatedBy )
 	AddNeutralizeStat(InstigatedBy);
 
 	bWantsElec = (( Controller != None ) && !Controller.ShouldChooseDeathAnim(true)) || bIsPlayerPawn || bIsOtomo;
+
+	// Joshua - Leave the interaction first
+	ReleasePlayerInteraction();
 
 	// Player getting electrocuted
 	if( Controller != None && bIsPlayerPawn )
