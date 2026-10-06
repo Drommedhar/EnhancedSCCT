@@ -83,7 +83,8 @@ secondobjective:
     SendUnrealEvent('reupdate_goals');
     ChangeVariableValue(V02_seoulthree(Level.VarObject).fakejdead_nomatter,1,PEDVMT_SetTo);
     RemoveObjectiveFromMission("1",PSOS_Completed);
-    AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0002", "2", PSOT_Opportunity, 0, PSOT_Objective_Everyone, 0, 2, "Objective_0014");
+    // Joshua - Opportunity objectives were worth 0%, capping the rating at 90%
+    AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0002", "2", PSOT_Opportunity, 5, PSOT_Objective_Everyone, 0, 2, "Objective_0014");
     ChangeVariableValue(colonel_obj_given,1,PEDVMT_SetTo);
     AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0040", "666", PSOT_Primary, 0, PSOT_Objective_Everyone, 0, 0, "Objective_0041");
     PopUpMessage( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "POPUPMESSAGE_0043", false, false);
@@ -92,7 +93,8 @@ nointerrofake_j:
     Log("when we didn't interrogate Fake jong, we cancel the goal instead of completing it.");
     ChangeVariableValue(V02_seoulthree(Level.VarObject).fakejdead_nomatter,1,PEDVMT_SetTo);
     RemoveObjectiveFromMission("1",PSOS_Canceled);
-    AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0050", "2", PSOT_Opportunity, 0, PSOT_Objective_Everyone, 0, 2, "Objective_0051");
+    // Joshua - Opportunity objectives were worth 0%, capping the rating at 90%
+    AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0050", "2", PSOT_Opportunity, 5, PSOT_Objective_Everyone, 0, 2, "Objective_0051");
     ChangeVariableValue(colonel_obj_given,1,PEDVMT_SetTo);
     AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0052", "666", PSOT_Primary, 0, PSOT_Objective_Everyone, 0, 0, "Objective_0053");
     PopUpMessage( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "POPUPMESSAGE_0054", false, false);
@@ -106,7 +108,8 @@ fifthobjective:
 deleteofficer:
     Log("If we don't interrogate the officer in the back alley, we remove the objective.");
     CheckVariables(colonel_obj_given,PEDOT_Equal,1,'check_if_interro_col');
-    AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0055", "2", PSOT_Opportunity, 0, PSOT_Objective_Everyone, 0, 2, "Objective_0056");
+    // Joshua - Opportunity objectives were worth 0%, capping the rating at 90%
+    AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0055", "2", PSOT_Opportunity, 5, PSOT_Objective_Everyone, 0, 2, "Objective_0056");
 check_if_interro_col:
     Log("We check if we interrogated the officer");
     CheckVariables(V02_seoulthree(Level.VarObject).interro_officer,PEDOT_Equal,1,'interro_officer_ok');
@@ -146,7 +149,8 @@ bonus_obj_note:
     Log("We give the boat objective and a note to the players");
     SendUnrealEvent('lambert_boat_speech');
     AddNote( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Note_0021L");
-    AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0022", "9", PSOT_Opportunity, 0, PSOT_Objective_Everyone, 0, 4, "Objective_0023");
+    // Joshua - Opportunity objectives were worth 0%, capping the rating at 90%
+    AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0022", "9", PSOT_Opportunity, 5, PSOT_Objective_Everyone, 0, 4, "Objective_0023");
     ChangeVariableValue(opp_obj_given,1,PEDVMT_SetTo);
     End();
 oppobjcompleted:
@@ -162,7 +166,8 @@ check_vol_deact_already:
     End();
 oppobj_notgiven:
     Log("When we didn't have the objective to destroy the boat but we do it anyway");
-    AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0010", "9", PSOT_Opportunity, 0, PSOT_Objective_Everyone, 0, 4, "Objective_0020");
+    // Joshua - Opportunity objectives were worth 0%, capping the rating at 90%
+    AddObjectiveToMission( "Localization\\P_02_seoulthree", "P_02_Seoulthree_goals_activ", "Objective_0010", "9", PSOT_Opportunity, 5, PSOT_Objective_Everyone, 0, 4, "Objective_0020");
     RemoveObjectiveFromMission("9",PSOS_Completed);
     End();
 backdoorcode:
