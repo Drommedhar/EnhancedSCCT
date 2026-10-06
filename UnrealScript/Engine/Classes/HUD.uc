@@ -10,9 +10,9 @@ class HUD extends Actor
 
 #exec Texture Import File=Textures\Border.pcx NOCONSOLE
 
-#exec Font IMPORT NAME=MediumFont FILE="..\Textures\Font\MediumFont_Page0.bmp" FILE1="..\Textures\Font\MediumFont_Page1.bmp" CHARACTERSPERPAGE=128 FIRSTCHAR=0 REMAP=0 MASKED=0 ALPHATEXTURE=1 NORETAIL
+#exec Font IMPORT NAME=MediumFont FILE="..\Data\Textures\Font\MediumFont_Page0.bmp" FILE1="..\Data\Textures\Font\MediumFont_Page1.bmp" CHARACTERSPERPAGE=128 FIRSTCHAR=0 REMAP=0 MASKED=0 ALPHATEXTURE=1 NORETAIL
 //#exec new TrueTypeFontFactory PACKAGE="Engine" Name=SmallFont FontName="Arial" Height=10 AntiAlias=0 CharactersPerPage=256
-#exec Font IMPORT NAME=SmallFont FILE="..\Textures\Font\SmallFont.bmp" CHARACTERSPERPAGE=256 FIRSTCHAR=0 REMAP=0 NORETAIL
+#exec Font IMPORT NAME=SmallFont FILE="..\Data\Textures\Font\SmallFont.bmp" CHARACTERSPERPAGE=256 FIRSTCHAR=0 REMAP=0 NORETAIL
 //#exec Font Import File=Textures\SmallFont.bmp Name=SmallFont
 
 // Stock fonts.

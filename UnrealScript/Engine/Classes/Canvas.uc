@@ -14,12 +14,12 @@ class Canvas extends Object
 // * BEGIN UBI MODIF 
 // * fschelling (23 mar 2002)
 // ***********************************************************************************************
-#exec Font IMPORT NAME=ETextFont        FILE="..\Textures\Font\txt_integration.pcx" NORETAIL
-#exec Font IMPORT NAME=ETitleFont       FILE="..\Textures\Font\titre_regular_integration.pcx" NORETAIL
-//#exec Font IMPORT NAME=ETitleBoldFont   FILE="..\Textures\Font\titre_bold_integration.pcx"
-//#exec Font IMPORT NAME=EHUDFont         FILE="..\Textures\Font\txt_hud.pcx"
+#exec Font IMPORT NAME=ETextFont        FILE="..\Data\Textures\Font\txt_integration.pcx" NORETAIL
+#exec Font IMPORT NAME=ETitleFont       FILE="..\Data\Textures\Font\titre_regular_integration.pcx" NORETAIL
+//#exec Font IMPORT NAME=ETitleBoldFont   FILE="..\Data\Textures\Font\titre_bold_integration.pcx"
+//#exec Font IMPORT NAME=EHUDFont         FILE="..\Data\Textures\Font\txt_hud.pcx"
 //#exec new TrueTypeFontFactory Name=Verdana FontName="Verdana" Height=12 AntiAlias=1 CharactersPerPage=64
-//#exec Font IMPORT NAME=EMissionFont     FILE="..\Textures\Font\txt_mission.pcx"
+//#exec Font IMPORT NAME=EMissionFont     FILE="..\Data\Textures\Font\txt_mission.pcx"
 
 //var Font ETextFont, ETitleFont, ETitleBoldFont, EHUDFont, Verdana, EMissionFont;
 var Font ETextFont, ETitleFont;
