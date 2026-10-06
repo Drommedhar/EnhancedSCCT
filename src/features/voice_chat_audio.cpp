@@ -65,9 +65,10 @@ namespace
         if (now - talker.reportStart < std::chrono::seconds(10))
             return;
 
-        spdlog::info("VoiceChat: talker {:X} over 10 s: {} frames decoded, {} concealed, {} late, {} skipped, {} rebuffers, queue avg {:.1f} max {}",
-            talker.id, talker.played, talker.plc, talker.late, talker.skipped, talker.rebuffers,
-            talker.pulls ? static_cast<double>(talker.depthSum) / talker.pulls : 0.0, talker.depthMax);
+        if constexpr (bVoiceChatStatsLog)
+            spdlog::info("VoiceChat: talker {:X} over 10 s: {} frames decoded, {} concealed, {} late, {} skipped, {} rebuffers, queue avg {:.1f} max {}",
+                talker.id, talker.played, talker.plc, talker.late, talker.skipped, talker.rebuffers,
+                talker.pulls ? static_cast<double>(talker.depthSum) / talker.pulls : 0.0, talker.depthMax);
 
         talker.reportStart = now;
         talker.played = talker.plc = talker.late = talker.skipped = talker.rebuffers = 0;

@@ -74,6 +74,8 @@ bool VoiceChat_InstallPromotionHook();
 // Formats the executable's known GUID by name, all others as GUID strings
 std::string VoiceChat_GuidName(const GUID& guid);
 
+inline constexpr bool bVoiceChatStatsLog = false;
+
 // Voice is 16 kHz mono S16 on the wire, in 20 ms frames
 constexpr int VoiceChatRate  = 16000;
 constexpr int VoiceChatFrame = 320;

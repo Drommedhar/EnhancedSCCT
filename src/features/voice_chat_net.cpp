@@ -44,8 +44,9 @@ namespace
         {
             // Sends are unordered, so a sequence skipped over and then arrived late is reordering,
             // not loss. Only skipped minus late went missing.
-            spdlog::info("VoiceChat: from {:X}: {} packets, {} bytes, {} out of order, {} missing in the last second",
-                talker, stats.packets, stats.bytes, stats.late, std::max(0, stats.skipped - stats.late));
+            if constexpr (bVoiceChatStatsLog)
+                spdlog::info("VoiceChat: from {:X}: {} packets, {} bytes, {} out of order, {} missing in the last second",
+                    talker, stats.packets, stats.bytes, stats.late, std::max(0, stats.skipped - stats.late));
             stats.windowStart = now;
             stats.packets = 0;
             stats.bytes = 0;

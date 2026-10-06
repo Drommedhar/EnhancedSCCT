@@ -192,9 +192,10 @@ namespace
             const auto now = std::chrono::steady_clock::now();
             if (now - windowStart >= std::chrono::seconds(1))
             {
-                spdlog::info("VoiceChat: peak {} (sample {}), {} INPUTLEVEL posts, {} frames recorded, {} sent ({} bytes of Opus), {} failed{}",
-                    loudestLevel, loudestSample, posts, frames, sent, sentBytes, failed,
-                    failed ? std::format(" (last {:08X})", static_cast<uint32_t>(lastFailure)) : "");
+                if constexpr (bVoiceChatStatsLog)
+                    spdlog::info("VoiceChat: peak {} (sample {}), {} INPUTLEVEL posts, {} frames recorded, {} sent ({} bytes of Opus), {} failed{}",
+                        loudestLevel, loudestSample, posts, frames, sent, sentBytes, failed,
+                        failed ? std::format(" (last {:08X})", static_cast<uint32_t>(lastFailure)) : "");
                 windowStart = now;
                 loudestLevel = 0;
                 loudestSample = 0;
