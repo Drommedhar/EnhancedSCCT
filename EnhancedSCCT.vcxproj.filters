@@ -48,6 +48,9 @@
     <ClCompile Include="src\features\coop_netsync.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\coop_pause_ready.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\enhanced_settings.cpp">
       <Filter>features</Filter>
     </ClCompile>

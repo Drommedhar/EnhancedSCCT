@@ -66,6 +66,7 @@
     <ClCompile Include="src\features\controller_in_use.cpp" />
     <ClCompile Include="src\features\controller_rumble.cpp" />
     <ClCompile Include="src\features\coop_netsync.cpp" />
+    <ClCompile Include="src\features\coop_pause_ready.cpp" />
     <ClCompile Include="src\features\display_mode.cpp" />
     <ClCompile Include="src\features\display_page.cpp" />
     <ClCompile Include="src\features\eax_dsound.cpp" />
