@@ -104,35 +104,36 @@ function MoveAxis( float aUpDown, float aLeftRight )
 
 function ePickLockQuadrant FindCurrentQuadrant( float aUpDown, float aLeftRight )
 {
-
-//	if( aUpDown > 0 && aLeftRight < 0 )
-//		return PL_UpLeft;
-//	else if( aUpDown > 0 && aLeftRight > 0 )
-//		return PL_UpRight;
-//	else if( aUpDown < 0 && aLeftRight < 0 )
-//		return PL_DownLeft;
-//	else if( aUpDown < 0 && aLeftRight > 0 )
-///		return PL_DownRight;
-//	else if( aUpDown == 0 && aLeftRight == 0 )	// only change to None when in full center
-//		return PL_None;
-//	else										// no quadrant change if border lines
-//		return CurrentQuadrant;
+	// Joshua - The thumbstick quadrants for all inputs. On the keyboard, EnhancedSCCT turns the move keys into the stick
+	// while picking, so the input is the same on every machine in co-op.
+	if( aUpDown > 0 && aLeftRight < 0 )
+		return PL_UpLeft;
+	else if( aUpDown > 0 && aLeftRight > 0 )
+		return PL_UpRight;
+	else if( aUpDown < 0 && aLeftRight < 0 )
+		return PL_DownLeft;
+	else if( aUpDown < 0 && aLeftRight > 0 )
+		return PL_DownRight;
+	else if( aUpDown == 0 && aLeftRight == 0 )	// only change to None when in full center
+		return PL_None;
+	else										// no quadrant change if border lines
+		return CurrentQuadrant;
 
 	// LPS: Taken from Pandora PC
 	// For the PC, we want a single direction to avoid the wiggling on the keyboard.
 	// UpLeft == up, UpRigth == right, DownLeft == left, DownRight == right
-	if ( aUpDown > 0.99 )
-		return PL_UpLeft; // up
-	else if( aLeftRight > 0.99 )
-		return PL_UpRight; // right
-	else if( aLeftRight < -0.99 )
-		return PL_DownLeft; // left
-	else if( aUpDown < -0.99 )
-		return PL_DownRight; // down
-	else if( abs(aUpDown) == 1 && abs(aLeftRight) == 1 )	// 2 keys are pressed, invalid selection
-		return PL_None;
-	else										// no quadrant change if border lines
-		return CurrentQuadrant;
+//	if ( aUpDown > 0.99 )
+//		return PL_UpLeft; // up
+//	else if( aLeftRight > 0.99 )
+//		return PL_UpRight; // right
+//	else if( aLeftRight < -0.99 )
+//		return PL_DownLeft; // left
+//	else if( aUpDown < -0.99 )
+//		return PL_DownRight; // down
+//	else if( abs(aUpDown) == 1 && abs(aLeftRight) == 1 )	// 2 keys are pressed, invalid selection
+//		return PL_None;
+//	else										// no quadrant change if border lines
+//		return CurrentQuadrant;
 }
 
 //------------------------------------------------------------------------

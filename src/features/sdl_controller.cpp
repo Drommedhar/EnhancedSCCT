@@ -45,6 +45,7 @@ namespace
     using DirectAxisFn  = void(__thiscall*)(void* input, int key, float value, float delta);
 
     constexpr ptrdiff_t Viewport_Client        = 0x18;
+    constexpr ptrdiff_t Viewport_Actor         = 0x30;    // UPlayer::Actor, the local player's controller
     constexpr ptrdiff_t Viewport_Input         = 0x5C;
     constexpr ptrdiff_t Viewport_LastTime      = 0x80;    // double
     constexpr ptrdiff_t Viewport_CurrentTime   = 0x178;   // double
@@ -68,6 +69,11 @@ namespace
     constexpr ptrdiff_t Input_RecordingEvent   = 0xEC8;   // raised only inside CauseInputEvent
     constexpr ptrdiff_t Input_UseAnalogAsPad   = 0xEBC;
     constexpr ptrdiff_t Input_KeyDownTable     = 0xF7C;   // BYTE[255] of the flags below
+    constexpr ptrdiff_t Input_Bindings         = 0x2AC;   // FString[255], each key's binding
+    constexpr ptrdiff_t FString_Size           = 0x0C;
+    constexpr ptrdiff_t Object_StateFrame      = 0x0C;
+    constexpr ptrdiff_t StateFrame_StateNode   = 0x1C;
+    constexpr ptrdiff_t Object_Name            = 0x20;
     constexpr size_t    Input_DirectAxis       = 29;      // vtable slot, RET 0xC
 
     constexpr uint8_t KeyFlag_Down   = 0x01;
@@ -217,6 +223,104 @@ namespace
         At<int>(input, Input_RecordingEvent) = 1;
         directAxis(input, key, value, delta);
         At<int>(input, Input_RecordingEvent) = 0;
+    }
+
+    // The lockpick reads the stick's diagonals, so while the local player picks, the move keys are the stick: one quadrant
+    // per key, as on PC. Once let go it rests short of full in that quadrant, so a press and a release are each a tilt
+    // and the pin is not dropped. Co-op replays the stick like a pad's, so both machines see the same quadrant.
+    constexpr const wchar_t* kMoveBindings[] = { L"MoveForward", L"MoveBackward", L"StrafeLeft", L"StrafeRight" };
+    constexpr float kPickStick[4][2] = { { -1.0f, 1.0f }, { 1.0f, -1.0f }, { -1.0f, -1.0f }, { 1.0f, 1.0f } };   // x, y
+    constexpr float kPickRest = 0.6f;
+
+    bool    s_picking   = false;
+    int     s_pickKey   = -1;      // the move key pressed last while picking
+    uint8_t s_pickHeld  = 0;       // move keys held last frame, one bit each
+    bool    s_pickStick = false;   // the move keys drive the stick this frame
+    float   s_pickX     = 0.0f;
+    float   s_pickY     = 0.0f;
+    bool    s_pickFed   = false;   // JoyX/JoyY hold the keys' stick, to be centred when the pick ends
+
+    bool LocalPlayerPicking(void* vp)
+    {
+        auto actor = At<uintptr_t>(vp, 0) == g_viewportVtable ? At<void*>(vp, Viewport_Actor) : nullptr;
+        auto frame = actor ? At<void*>(actor, Object_StateFrame) : nullptr;
+        auto node = frame ? At<void*>(frame, StateFrame_StateNode) : nullptr;
+        const char* state = node ? scct::NameAnsi(At<int32_t>(node, Object_Name)) : nullptr;
+        return state && (_stricmp(state, "s_PickLock") == 0 || _stricmp(state, "s_HandCuffed") == 0);
+    }
+
+    uint8_t HeldMoveKeys(void* vp)
+    {
+        auto input = At<uint8_t*>(vp, Viewport_Input);
+        if (!input)
+            return 0;
+
+        uint8_t held = 0;
+        for (int key = 0; key < 0xFF; ++key)
+        {
+            if (!(input[Input_KeyDownTable + key] & (KeyFlag_Down | KeyFlag_Queued)))
+                continue;
+
+            auto binding = At<const wchar_t*>(input, Input_Bindings + key * FString_Size);
+            for (int i = 0; binding && i < 4; ++i)
+                if (_wcsicmp(binding, kMoveBindings[i]) == 0)
+                    held |= 1 << i;
+        }
+        return held;
+    }
+
+    void UpdatePickStick(void* vp)
+    {
+        const bool picking = LocalPlayerPicking(vp);
+        if (picking != s_picking)
+        {
+            s_picking  = picking;
+            s_pickKey  = -1;
+            s_pickHeld = 0;
+        }
+
+        s_pickStick = false;
+        if (!picking)
+            return;
+
+        const uint8_t held = HeldMoveKeys(vp);
+        const uint8_t pressed = held & ~s_pickHeld;
+        s_pickHeld = held;
+
+        for (int i = 0; i < 4; ++i)
+            if (pressed & (1 << i))
+                s_pickKey = i;
+        if (s_pickKey < 0 || !(held & (1 << s_pickKey)))
+            for (int i = 0; i < 4; ++i)
+                if (held & (1 << i))
+                {
+                    s_pickKey = i;
+                    break;
+                }
+        if (s_pickKey < 0)
+            return;
+
+        const float length = (held & (1 << s_pickKey)) ? 1.0f : kPickRest;
+        s_pickX = kPickStick[s_pickKey][0] * length;
+        s_pickY = kPickStick[s_pickKey][1] * length;
+        s_pickStick = true;
+    }
+
+    // After UpdateInput, so a DirectInput device the game reads itself does not overwrite the keys' stick
+    void FeedPickStick(void* vp)
+    {
+        if (s_pickStick)
+        {
+            FeedAxis(vp, IK_JoyX, s_pickX);
+            FeedAxis(vp, IK_JoyY, s_pickY);
+            s_pickFed = true;
+        }
+        else if (s_pickFed)
+        {
+            FeedAxis(vp, IK_JoyX, 0.0f);
+            FeedAxis(vp, IK_JoyY, 0.0f);
+            s_pickFed = false;
+        }
     }
 
     void FeedAnalogDirections(void* vp, float y, float x)
@@ -394,8 +498,16 @@ namespace
         if (bInvertMoveY) ly = -ly;
         if (bInvertLookY) ry = -ry;
 
-        FeedAxis(vp, IK_JoyX, lx);
-        FeedAxis(vp, IK_JoyY, ly);
+        // Moving the stick takes the lockpick back from the keys
+        float sx = lx, sy = ly;
+        if (s_pickStick && (lx != 0.0f || ly != 0.0f))
+            s_pickKey = -1, s_pickStick = false;
+        else if (s_pickStick)
+            sx = s_pickX, sy = s_pickY;
+        s_pickFed = false;
+
+        FeedAxis(vp, IK_JoyX, sx);
+        FeedAxis(vp, IK_JoyY, sy);
         FeedAxis(vp, IK_JoyZ, rx);
         FeedAxis(vp, IK_JoyV, ry);
 
@@ -536,6 +648,9 @@ namespace
 
     void __fastcall UpdateInput_Hook(void* self, void* edx, int reset)
     {
+        UpdatePickStick(self);
+
+        bool padFed = false;
         if (EnsureSdlInit())
         {
             SDL_UpdateGamepads();
@@ -549,7 +664,10 @@ namespace
             s_joystickEnabled = JoystickEnabled(self);
             bool active = s_joystickEnabled && GameHasFocus();
             if (s_pad && active)
+            {
                 PollAndFeed(self);
+                padFed = true;
+            }
             else if (s_pad && s_active)
                 ReleaseAllKeys(self);
             s_active = active;
@@ -559,6 +677,9 @@ namespace
 
         // Feed before the original so its trailing GetKeyState sweep sees our held keys
         g_updateInput.fastcall<void>(self, edx, reset);
+
+        if (!padFed)
+            FeedPickStick(self);
     }
 }
 
