@@ -47,6 +47,7 @@ namespace
     constexpr ptrdiff_t Viewport_Client        = 0x18;
     constexpr ptrdiff_t Viewport_Actor         = 0x30;    // UPlayer::Actor, the local player's controller
     constexpr ptrdiff_t Viewport_Input         = 0x5C;
+    constexpr size_t    Viewport_ApplyJoystickBindings = 62;   // vtable slot, thiscall(viewport): Joysticks.ini -> input
     constexpr ptrdiff_t Viewport_LastTime      = 0x80;    // double
     constexpr ptrdiff_t Viewport_CurrentTime   = 0x178;   // double
     constexpr ptrdiff_t Viewport_Window        = 0x1F0;   // UWindowsViewport::GetWindow returns [+0x1F0]->+4
@@ -68,12 +69,16 @@ namespace
     constexpr ptrdiff_t Engine_bRecordReplay   = 0xB8;
     constexpr ptrdiff_t Input_RecordingEvent   = 0xEC8;   // raised only inside CauseInputEvent
     constexpr ptrdiff_t Input_UseAnalogAsPad   = 0xEBC;
+    constexpr ptrdiff_t Input_RepeatKey        = 0xEA4;   // a pad key held in solo, sent again as IST_Hold from +0xEA8 on
+    constexpr ptrdiff_t Input_RepeatTime       = 0xEA8;   // double
     constexpr ptrdiff_t Input_KeyDownTable     = 0xF7C;   // BYTE[255] of the flags below
     constexpr ptrdiff_t Input_Bindings         = 0x2AC;   // FString[255], each key's binding
     constexpr ptrdiff_t FString_Size           = 0x0C;
     constexpr ptrdiff_t Object_StateFrame      = 0x0C;
     constexpr ptrdiff_t StateFrame_StateNode   = 0x1C;
     constexpr ptrdiff_t Object_Name            = 0x20;
+    constexpr ptrdiff_t EPC_MapFlags           = 0x47C;   // E3DMapSystem::Show sets bit 1 on the controller it shows the map to
+    constexpr uint32_t  EPC_OnMap              = 0x02;
     constexpr size_t    Input_DirectAxis       = 29;      // vtable slot, RET 0xC
 
     constexpr uint8_t KeyFlag_Down   = 0x01;
@@ -82,6 +87,8 @@ namespace
 
     constexpr int IST_Press    = 1;
 
+    constexpr int IK_A         = 0x41;
+    constexpr int IK_Z         = 0x5A;
     constexpr int IK_DPadUp    = 0x97;
     constexpr int IK_DPadDown  = 0x98;
     constexpr int IK_DPadLeft  = 0x99;
@@ -107,6 +114,7 @@ namespace
     bool         s_sdlInitFailed = false;
     uint8_t      s_keyHeld[256] = {};
     uint8_t      s_processed[256] = {};
+    bool         s_feedingMapKey = false;   // a keyboard key pressed for the pad, which keeps the pad in use
 
     using KeyStateFn = SHORT(WINAPI*)(int);
     KeyStateFn s_origGetKeyState = nullptr;
@@ -323,6 +331,79 @@ namespace
         }
     }
 
+    bool LocalPlayerOnMap(void* vp)
+    {
+        auto actor = At<uintptr_t>(vp, 0) == g_viewportVtable ? At<void*>(vp, Viewport_Actor) : nullptr;
+        return actor && (At<uint32_t>(actor, EPC_MapFlags) & EPC_OnMap) != 0;
+    }
+
+    bool IsPadKey(int key)
+    {
+        return (key >= IK_DPadUp && key <= IK_DPadRight) || (key >= IK_AnalogUp && key <= IK_Joy16);
+    }
+
+    // Prefer a letter binding, arrow keys also move menu focus
+    int BoundKey(void* vp, const wchar_t* alias)
+    {
+        auto input = At<uint8_t*>(vp, Viewport_Input);
+        if (!input)
+            return 0;
+
+        int found = 0;
+        for (int key = 1; key < 0xFF; ++key)
+        {
+            auto binding = At<const wchar_t*>(input, Input_Bindings + key * FString_Size);
+            if (IsPadKey(key) || !binding || _wcsicmp(binding, alias) != 0)
+                continue;
+            if (key >= IK_A && key <= IK_Z)
+                return key;
+            if (!found)
+                found = key;
+        }
+        return found;
+    }
+
+    struct MapKey
+    {
+        const wchar_t* alias;
+        int            held = 0;        // the key pressed for the pad, 0 when none
+    };
+    MapKey s_mapPrevious{ L"StrafeRight" };
+    MapKey s_mapNext{ L"StrafeLeft" };
+
+    // A pad key held in solo is sent again as a hold after a delay (the menus' auto-repeat, Input +0xEA4 / +0xEA8, armed
+    // by JoyButton). On the OPSAT map that would step zones again and play the menu's move sound.
+    void ClearRepeat(void* vp, int key)
+    {
+        auto input = At<uint8_t*>(vp, Viewport_Input);
+        if (input && At<int>(input, Input_RepeatKey) == key)
+        {
+            At<int>(input, Input_RepeatKey) = 0;
+            At<double>(input, Input_RepeatTime) = 0.0;
+        }
+    }
+
+    void FeedMapKey(void* vp, MapKey& mapKey, bool down)
+    {
+        if (down == (mapKey.held != 0))
+            return;
+
+        const int key = down ? BoundKey(vp, mapKey.alias) : mapKey.held;
+        if (!key)
+            return;
+
+        // Held for the GetKeyState sweep too, which otherwise releases a keyboard key Windows does not see down in the
+        // same frame, before the map reads its button
+        s_keyHeld[key] = down;
+        s_feedingMapKey = true;
+        FeedDigital(vp, key, down);
+        s_feedingMapKey = false;
+
+        if (down)
+            ClearRepeat(vp, key);
+        mapKey.held = down ? key : 0;
+    }
+
     void FeedAnalogDirections(void* vp, float y, float x)
     {
         auto input = At<void*>(vp, Viewport_Input);
@@ -366,6 +447,8 @@ namespace
             FeedDigital(vp, b.key, false);
         FeedDigital(vp, JoyKey(kTriggerRightJoy), false);
         FeedDigital(vp, JoyKey(kTriggerLeftJoy),  false);
+        FeedMapKey(vp, s_mapPrevious, false);
+        FeedMapKey(vp, s_mapNext, false);
         FeedAnalogDirections(vp, 0.0f, 0.0f);
         SyncHeldKeys(vp);
     }
@@ -511,7 +594,10 @@ namespace
         FeedAxis(vp, IK_JoyZ, rx);
         FeedAxis(vp, IK_JoyV, ry);
 
-        FeedAnalogDirections(vp, ly, lx);
+        const bool onMap = LocalPlayerOnMap(vp);
+
+        // OPSAT Map: no menu directions from the stick (the menu has nothing to move to, and thuds)
+        FeedAnalogDirections(vp, onMap ? 0.0f : ly, onMap ? 0.0f : lx);
 
         for (const auto& b : kButtons)
         {
@@ -521,14 +607,29 @@ namespace
             if (b.sdl == SDL_GAMEPAD_BUTTON_BACK)
                 down = down || SDL_GetGamepadButton(s_pad, SDL_GAMEPAD_BUTTON_TOUCHPAD);
 
+            // OPSAT Map: A is Scope's Joy3 (hide / show), X does nothing, and the D-pad neither switches vision nor
+            // moves the menu, as on Xbox
+            if (onMap && (b.sdl == SDL_GAMEPAD_BUTTON_SOUTH || (b.key >= IK_DPadUp && b.key <= IK_DPadRight)))
+                down = false;
+            else if (onMap && b.sdl == SDL_GAMEPAD_BUTTON_WEST)
+                down = SDL_GetGamepadButton(s_pad, SDL_GAMEPAD_BUTTON_SOUTH);
+
             FeedDigital(vp, b.key, down);
         }
 
         float lt = SDL_GetGamepadAxis(s_pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER)  / 32767.0f;
         float rt = SDL_GetGamepadAxis(s_pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / 32767.0f;
+        const bool ltDown = lt >= fTriggerThreshold;
+        const bool rtDown = rt >= fTriggerThreshold;
 
-        FeedDigital(vp, JoyKey(kTriggerRightJoy), rt >= fTriggerThreshold);
-        FeedDigital(vp, JoyKey(kTriggerLeftJoy),  lt >= fTriggerThreshold);
+        // OPSAT Map: LT / RT hold the zone keys (back / forward), and the right stick holds AltFire's Joy16
+        // (bRightButtonDown) while it turns; a trigger nudges the stick, so that gate is never repeated
+        FeedDigital(vp, JoyKey(kTriggerRightJoy), rtDown && !onMap);
+        FeedDigital(vp, JoyKey(kTriggerLeftJoy),  onMap ? (rx != 0.0f || ry != 0.0f) : ltDown);
+        if (onMap)
+            ClearRepeat(vp, JoyKey(kTriggerLeftJoy));
+        FeedMapKey(vp, s_mapPrevious, onMap && ltDown);
+        FeedMapKey(vp, s_mapNext, onMap && rtDown);
 
         bool used = lx != 0.0f || ly != 0.0f || rx != 0.0f || ry != 0.0f || rt >= fTriggerThreshold || lt >= fTriggerThreshold;
         for (const auto& b : kButtons)
@@ -572,6 +673,9 @@ namespace
         {
             s_registerTries = Tries;
             spdlog::info("SDLController: the game now lists {} joystick(s); CONTROLS > JOYSTICK opens from the next time the page is shown", count);
+
+            (*reinterpret_cast<void(__thiscall***)(void*)>(vp))[Viewport_ApplyJoystickBindings](vp);
+            spdlog::info("SDLController: the joystick's bindings applied");
         }
         else if (s_registerTries == Tries)
             spdlog::warn("SDLController: DirectInput still lists no joystick after {} tries; the Joystick tab stays grayed", Tries);
@@ -637,7 +741,7 @@ namespace
     int __fastcall CauseInputEvent_Hook(void* self, void* edx, int key, int action, float delta)
     {
         const bool padKey = (key >= IK_DPadUp && key <= IK_DPadRight) || (key >= IK_AnalogUp && key <= IK_Joy16);
-        if (action == IST_Press && !padKey)
+        if (action == IST_Press && !padKey && !s_feedingMapKey)
             s_padInUse = false;
 
         return g_causeInputEvent.thiscall<int>(self, key, action, delta);
