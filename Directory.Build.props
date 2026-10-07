@@ -2,7 +2,7 @@
   <Import Project="$(MSBuildThisFileDirectory)Directory.Build.local.props"
           Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.local.props')" />
   <PropertyGroup>
-    <SCCTAsiDir Condition="'$(SCCTSystemDir)' != '' And Exists('$(SCCTSystemDir)')">$(SCCTSystemDir)scripts\</SCCTAsiDir>
+    <SCCTAsiDir Condition="'$(SCCTSystemDir)' != '' And Exists('$(SCCTSystemDir)')">$(SCCTSystemDir)plugins\</SCCTAsiDir>
     <SCCTAsiDir Condition="'$(SCCTAsiDir)' == ''">$(MSBuildThisFileDirectory)bin\$(Configuration)\</SCCTAsiDir>
     <OutDir>$(SCCTAsiDir)</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)build\$(MSBuildProjectName)\$(Configuration)\</IntDir>
