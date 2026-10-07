@@ -189,6 +189,9 @@
     <ClCompile Include="src\features\menu_cursor.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\menu_list_highlight.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\display_mode.cpp">
       <Filter>features</Filter>
     </ClCompile>
