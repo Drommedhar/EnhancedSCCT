@@ -17,11 +17,11 @@ Label=SMAA
 
 [FPSLimit]
 Label=FPS LIMIT
+RefreshRate=REFRESH RATE
 Unlimited=UNLIMITED
-Monitor=MONITOR REFRESH
 
 [SkipIntro]
-Label=SKIP INTRO
+Label=SKIP INTRO VIDEOS
 
 [IPJoin]
 Button=IP JOIN

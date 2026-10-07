@@ -80,7 +80,7 @@ namespace
     constexpr Mode Modes[] = { { 0, L"Fullscreen" }, { 2, L"Windowed" }, { Borderless, L"Borderless" } };
 
     constexpr const wchar_t* FpsSection = L"FPSLimit";
-    constexpr int32_t FpsLimits[] = { 30, 40, 50, 60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 300, 360, 0 };   // 0 = none
+    constexpr int32_t FpsLimits[] = { 30, 40, 50, 60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 300, 360, -1, 0 };   // -1 = refresh rate, 0 = none
     constexpr int32_t DefaultFps  = 60;   // default in EnhancedSCCT.ini
 
     using OnEvent_t      = bool(__thiscall*)(void* self, void* event);
@@ -203,7 +203,7 @@ namespace
     {
         if (fps > 0)
             return std::format(L"{} FPS", fps);
-        return g_localize(FpsSection, fps ? L"Monitor" : L"Unlimited", Package, nullptr, 0, 1);
+        return g_localize(FpsSection, fps ? L"RefreshRate" : L"Unlimited", Package, nullptr, 0, 1);
     }
 
     void ShowFps(uint8_t* handler)
@@ -215,7 +215,7 @@ namespace
         const auto text = FpsText(g_fps);
         g_assign(button + Button_Label, text.c_str(), text.size());
 
-        auto found = std::find(std::begin(FpsLimits), std::end(FpsLimits), g_fps);
+        auto found = std::find(std::begin(FpsLimits), std::end(FpsLimits), g_fps < 0 ? -1 : g_fps);
         if (auto list = Element(FindChild(handler, Lst_FPSLimit)); list && found != std::end(FpsLimits))
             g_listSelect(list, static_cast<int>(found - std::begin(FpsLimits)), 0, 0);
     }
