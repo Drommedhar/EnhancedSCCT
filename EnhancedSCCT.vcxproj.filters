@@ -141,6 +141,12 @@
     <ClCompile Include="src\features\umd_extracted_files.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\umd_extract.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\umd_loose_first.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\bink_resolution.cpp">
       <Filter>features</Filter>
     </ClCompile>

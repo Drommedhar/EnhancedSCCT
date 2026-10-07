@@ -109,7 +109,9 @@
     <ClCompile Include="src\features\steam_overlay.cpp" />
     <ClCompile Include="src\features\texture_anim_rate.cpp" />
     <ClCompile Include="src\features\turn_off_distance.cpp" />
+    <ClCompile Include="src\features\umd_extract.cpp" />
     <ClCompile Include="src\features\umd_extracted_files.cpp" />
+    <ClCompile Include="src\features\umd_loose_first.cpp" />
     <ClCompile Include="src\features\upnp.cpp" />
     <ClCompile Include="src\features\video_skip.cpp" />
     <ClCompile Include="src\features\voice_chat.cpp" />
