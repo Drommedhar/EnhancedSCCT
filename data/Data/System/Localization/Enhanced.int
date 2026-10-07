@@ -1,0 +1,43 @@
+[DisplayMode]
+Label=DISPLAY MODE
+Fullscreen=FULLSCREEN
+Windowed=WINDOWED
+Borderless=BORDERLESS
+
+[ShadowResolution]
+VeryHigh=VERY HIGH
+Ultra=ULTRA
+Maximum=MAXIMUM
+
+[ShadowDistance]
+Label=SHADOW DISTANCE
+
+[SMAA]
+Label=SMAA
+
+[FPSLimit]
+Label=FPS LIMIT
+Unlimited=UNLIMITED
+Monitor=MONITOR REFRESH
+
+[SkipIntro]
+Label=SKIP INTRO
+
+[IPJoin]
+Button=IP JOIN
+Title=IP JOIN
+Instruction=ENTER AN IP ADDRESS
+Connect=CONNECT
+NotFound=NO GAME FOUND AT %s
+NoHost=CANNOT FIND %s
+
+[VoiceOptions]
+Button=VOICE OPTIONS
+Title=VOICE OPTIONS
+Microphone=MICROPHONE
+WindowsDefault=WINDOWS DEFAULT
+PushToTalk=PUSH TO TALK
+PushToTalkHint=HOLD THE WHISTLE KEY TO TALK
+
+[Difficulty]
+Elite=ELITE

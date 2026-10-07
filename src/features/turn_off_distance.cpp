@@ -4,7 +4,7 @@
 #include "scct_globals.hpp"
 #include "turn_off_distance.hpp"
 
-// Scales light turn-off and shadow distances. Zero keeps lights from fading out with distance.
+// Scales light turn-off and shadow distances.
 // Changes apply to existing lights and newly spawned lights. Not applied while running under the editor.
 
 static Config::Float fTurnOffDistanceScale("Graphics", "TurnOffDistanceScale", 1.0f);
@@ -16,9 +16,6 @@ namespace
     constexpr ptrdiff_t Light_TurnOffDistance        = 0x2C0;
     constexpr ptrdiff_t Light_ShadowsTurnOffStart    = 0x2C8;
     constexpr ptrdiff_t Light_ShadowsTurnOffDistance = 0x2CC;
-
-    // Zero moves the shadow fade out of reach. The renderer only recomputes shadow fade while the distance is non-zero.
-    constexpr float kNever = 1e30f;
 
     // A light's address can be reused once it is gone, so an entry is only trusted while the object still sits
     // in its GObjObjects slot, with the same vtable and the distance this feature last wrote
@@ -50,8 +47,8 @@ namespace
         if (known.shadowsDistance <= 0.0f)
             return;
 
-        Field(light, Light_ShadowsTurnOffStart)    = scale == 0.0f ? kNever : known.shadowsStart * scale;
-        Field(light, Light_ShadowsTurnOffDistance) = scale == 0.0f ? kNever * 2.0f : known.shadowsDistance * scale;
+        Field(light, Light_ShadowsTurnOffStart)    = known.shadowsStart * scale;
+        Field(light, Light_ShadowsTurnOffDistance) = known.shadowsDistance * scale;
     }
 
     bool StillOurs(uint8_t* light, const Light& known)
@@ -96,7 +93,7 @@ float TurnOffDistance_Scale()
 
 bool TurnOffDistance_Set(float value)
 {
-    if (value < 0.0f || !shPostBeginPlay)
+    if (value <= 0.0f || !shPostBeginPlay)
         return false;
 
     scale = value;
@@ -119,9 +116,9 @@ FEATURE(PreInit, TurnOffDistance)
 {
     scale = fTurnOffDistanceScale;
 
-    if (scale < 0.0f)
+    if (scale <= 0.0f)
     {
-        spdlog::error("TurnOffDistance: TurnOffDistanceScale = {} is negative, not installed", scale);
+        spdlog::error("TurnOffDistance: TurnOffDistanceScale = {} is not positive, not installed", scale);
         scale = 1.0f;
         return;
     }
@@ -142,8 +139,6 @@ FEATURE(PreInit, TurnOffDistance)
 
     if (scale == 1.0f)
         spdlog::info("TurnOffDistance: light turn-off distances as shipped");
-    else if (scale == 0.0f)
-        spdlog::info("TurnOffDistance: lights never switch off with distance");
     else
         spdlog::info("TurnOffDistance: light turn-off distances x{}", scale);
 }

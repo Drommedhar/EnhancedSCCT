@@ -82,7 +82,7 @@ namespace
     constexpr const wchar_t* GameSection = L"MenuSettings";
 
     constexpr const wchar_t* DistanceSection = L"ShadowDistance";
-    constexpr float Distances[] = { 1.0f, 2.0f, 4.0f, 8.0f, 0.0f };   // TurnOffDistanceScale; 0 = never off
+    constexpr float Distances[] = { 1.0f, 2.0f, 4.0f, 8.0f };   // TurnOffDistanceScale
 
     using OnEvent_t     = bool(__thiscall*)(void* self, void* event);
     using Initialise_t  = bool(__thiscall*)(void* self, void* package);
@@ -182,8 +182,6 @@ namespace
 
     std::wstring DistanceText(float scale)
     {
-        if (scale == 0.0f)
-            return g_localize(DistanceSection, L"Unlimited", Package, nullptr, 0, 1);
         return std::format(L"{}X", scale);
     }
 
