@@ -117,6 +117,9 @@
     <ClCompile Include="src\features\safe_mode.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\screen_quad_coverage.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\sdl_controller.cpp">
       <Filter>features</Filter>
     </ClCompile>
