@@ -78,6 +78,7 @@
     <ClCompile Include="src\features\session_attributes.cpp" />
     <ClCompile Include="src\features\ucc_launch.cpp" />
     <ClCompile Include="src\features\enhanced_settings.cpp" />
+    <ClCompile Include="src\features\fast_mover_tick.cpp" />
     <ClCompile Include="src\features\focus_capture.cpp" />
     <ClCompile Include="src\features\fov.cpp" />
     <ClCompile Include="src\features\fps_limit.cpp" />

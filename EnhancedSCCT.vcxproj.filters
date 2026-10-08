@@ -138,6 +138,9 @@
     <ClCompile Include="src\features\smaa.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\fast_mover_tick.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\softbody_tick.cpp">
       <Filter>features</Filter>
     </ClCompile>
