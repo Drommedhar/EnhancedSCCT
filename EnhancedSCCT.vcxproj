@@ -67,6 +67,7 @@
     <ClCompile Include="src\features\controller_rumble.cpp" />
     <ClCompile Include="src\features\coop_netsync.cpp" />
     <ClCompile Include="src\features\coop_pause_ready.cpp" />
+    <ClCompile Include="src\features\device_reset.cpp" />
     <ClCompile Include="src\features\dare_errors.cpp" />
     <ClCompile Include="src\features\dare_file_overload.cpp" />
     <ClCompile Include="src\features\display_mode.cpp" />

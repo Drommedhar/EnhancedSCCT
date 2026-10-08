@@ -90,6 +90,9 @@
     <ClCompile Include="src\features\camera_shake.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\device_reset.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\dare_errors.cpp">
       <Filter>features</Filter>
     </ClCompile>
