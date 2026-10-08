@@ -2,8 +2,8 @@
 #include "feature.hpp"
 #include "sdl_controller.hpp"
 
-// Game-flow videos only poll the keyboard for skips, so A or Start held during the video and then released is
-// added to the skip test. The Movies page handles pad input like the Xbox version: A or Start skips the teaser, B or Back
+// Game-flow videos only poll the keyboard for skips, so a left or right click, or A or Start, pressed during the video
+// and then released is added to the skip test. The Movies page handles pad input like the Xbox version: A or Start skips the teaser, B or Back
 // closes the credits.
 
 constexpr bool bVideoSkip = true;
@@ -27,12 +27,16 @@ namespace
 
     bool s_sawUp = false;
     bool s_armed = false;
+    bool s_mouseSawUp = false;
+    bool s_mouseArmed = false;
 
     int __fastcall PlayVideo_Hook(void* self, void* edx, const wchar_t* file, int skippable,
                                   int a3, int a4, int a5, int a6)
     {
         s_sawUp = false;
         s_armed = false;
+        s_mouseSawUp = false;
+        s_mouseArmed = false;
 
         return g_playVideo.fastcall<int>(self, edx, file, skippable, a3, a4, a5, a6);
     }
@@ -54,6 +58,31 @@ namespace
         return true;
     }
 
+    // The video loop processes no window messages, so only the async state follows the button
+    bool MouseSkipReleased()
+    {
+        HWND foreground = GetForegroundWindow();
+        DWORD pid = 0;
+        bool focused = foreground && GetWindowThreadProcessId(foreground, &pid) && pid == GetCurrentProcessId();
+
+        bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || (GetAsyncKeyState(VK_RBUTTON) & 0x8000);
+        if (focused && down)
+        {
+            if (s_mouseSawUp && !s_mouseArmed)
+                spdlog::info("VideoSkip: mouse button down during the video");
+            if (s_mouseSawUp)
+                s_mouseArmed = true;
+            return false;
+        }
+
+        s_mouseSawUp = true;
+        if (!s_mouseArmed)
+            return false;
+
+        s_mouseArmed = false;
+        return true;
+    }
+
     int __fastcall SkipTest_Hook(void* self)
     {
         if (g_skipTest.fastcall<int>(self))
@@ -63,7 +92,9 @@ namespace
         using ViewportFn = void*(__thiscall*)(void* self);
         auto viewport = (*reinterpret_cast<ViewportFn**>(self))[Flow_Viewport](self);
 
-        return PadSkipReleased(viewport) ? 1 : 0;
+        bool pad   = PadSkipReleased(viewport);
+        bool mouse = MouseSkipReleased();
+        return pad || mouse ? 1 : 0;
     }
 
     char __fastcall MoviesKey_Hook(void* self, void* edx, void* context, MenuKey* key)
