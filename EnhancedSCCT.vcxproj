@@ -94,6 +94,7 @@
     <ClCompile Include="src\features\magma_text_packages.cpp" />
     <ClCompile Include="src\features\magma_tick.cpp" />
     <ClCompile Include="src\features\map_sound_folders.cpp" />
+    <ClCompile Include="src\features\mission_stats_difficulty.cpp" />
     <ClCompile Include="src\features\menu_navigation.cpp" />
     <ClCompile Include="src\features\mouse_look.cpp" />
     <ClCompile Include="src\features\camera_shake.cpp" />

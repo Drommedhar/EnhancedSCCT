@@ -105,6 +105,9 @@
     <ClCompile Include="src\features\map_sound_folders.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\mission_stats_difficulty.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\resolution_list.cpp">
       <Filter>features</Filter>
     </ClCompile>
