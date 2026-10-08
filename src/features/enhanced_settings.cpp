@@ -2,9 +2,10 @@
 #include "feature.hpp"
 #include "scct_addrs.h"
 #include "skip_intro.hpp"
+#include "unlock_all_missions.hpp"
 
 // P_EnhancedSettings in options_PC.mgm follows the stock settings page lifecycle and uses the same shared controls.
-// Skip Intro is saved immediately because the options controller only saves and checks changes for the stock handlers.
+// Its rows are saved immediately because the options controller only saves and checks changes for the stock handlers.
 constexpr bool bEnhancedSettings = true;
 
 namespace
@@ -49,6 +50,9 @@ namespace
     constexpr uint32_t L_SkipIntro      = Crc32("L_SkipIntro");
     constexpr uint32_t B_SkipIntro      = Crc32("B_SkipIntro");
     constexpr uint32_t L_SkipIntroValue = Crc32("L_SkipIntroValue");
+    constexpr uint32_t L_UnlockAllMissions      = Crc32("L_UnlockAllMissions");
+    constexpr uint32_t B_UnlockAllMissions      = Crc32("B_UnlockAllMissions");
+    constexpr uint32_t L_UnlockAllMissionsValue = Crc32("L_UnlockAllMissionsValue");
 
     constexpr ptrdiff_t Event_Id         = 0x04;
     constexpr ptrdiff_t Handler_Menus    = 0x14;
@@ -89,6 +93,7 @@ namespace
     uintptr_t g_vtable[SettingsSlots]{};
     std::map<void*, Handler> g_handlers;   // per options controller
     bool g_skipIntro = false;              // shown on the page
+    bool g_unlockAllMissions = false;
 
     SettingsCtor_t   g_settingsCtor = nullptr;
     const uintptr_t* g_settingsVTbl = nullptr;
@@ -120,18 +125,24 @@ namespace
         return page ? g_findChild(page, id) : nullptr;
     }
 
-    void ShowSkipIntro(uint8_t* handler)
+    void ShowCheck(uint8_t* handler, uint32_t checkId, uint32_t valueId, bool on)
     {
-        auto check = FindChild(handler, B_SkipIntro);
+        auto check = FindChild(handler, checkId);
         if (!check)
             return;
 
-        if ((Field<uint8_t>(check, Check_Checked) != 0) != g_skipIntro)
-            reinterpret_cast<SetChecked_t>((*reinterpret_cast<uintptr_t**>(check))[Check_SetChecked])(check, g_skipIntro);
+        if ((Field<uint8_t>(check, Check_Checked) != 0) != on)
+            reinterpret_cast<SetChecked_t>((*reinterpret_cast<uintptr_t**>(check))[Check_SetChecked])(check, on);
 
-        if (auto value = FindChild(handler, L_SkipIntroValue); value && Field<void*>(value, Child_Element))
+        if (auto value = FindChild(handler, valueId); value && Field<void*>(value, Child_Element))
             g_setText(Field<void*>(value, Child_Element), g_localize(
-                GameSection, g_skipIntro ? L"ON" : L"OFF", GamePackage, nullptr, 0, 1));
+                GameSection, on ? L"ON" : L"OFF", GamePackage, nullptr, 0, 1));
+    }
+
+    void ShowAll(uint8_t* handler)
+    {
+        ShowCheck(handler, B_SkipIntro, L_SkipIntroValue, g_skipIntro);
+        ShowCheck(handler, B_UnlockAllMissions, L_UnlockAllMissionsValue, g_unlockAllMissions);
     }
 
     bool __fastcall Bind(uint8_t* self, void*)
@@ -147,12 +158,20 @@ namespace
         return true;
     }
 
-    void Store(uint8_t* handler, bool skip)
+    void StoreSkipIntro(uint8_t* handler, bool skip)
     {
         g_skipIntro = skip;
-        ShowSkipIntro(handler);
+        ShowCheck(handler, B_SkipIntro, L_SkipIntroValue, g_skipIntro);
         if (g_skipIntro != SkipIntro_Enabled())
             SkipIntro_Set(g_skipIntro);
+    }
+
+    void StoreUnlockAllMissions(uint8_t* handler, bool unlock)
+    {
+        g_unlockAllMissions = unlock;
+        ShowCheck(handler, B_UnlockAllMissions, L_UnlockAllMissionsValue, g_unlockAllMissions);
+        if (g_unlockAllMissions != UnlockAllMissions_Enabled())
+            UnlockAllMissions_Set(g_unlockAllMissions);
     }
 
     void __fastcall Apply(uint8_t* self, void*)
@@ -163,13 +182,15 @@ namespace
     void __fastcall Refresh(uint8_t* self, void*)
     {
         g_skipIntro = SkipIntro_Enabled();
-        ShowSkipIntro(self);
+        g_unlockAllMissions = UnlockAllMissions_Enabled();
+        ShowAll(self);
         Field<bool>(self, Handler_Modified) = false;
     }
 
     void __fastcall Defaults(uint8_t* self, void*)
     {
-        Store(self, false);   // default in EnhancedSCCT.ini
+        StoreSkipIntro(self, false);   // defaults in EnhancedSCCT.ini
+        StoreUnlockAllMissions(self, false);
     }
 
     void __fastcall Localize(uint8_t* self, void*)
@@ -177,17 +198,26 @@ namespace
         reinterpret_cast<Action_t>(BaseSlot(Slot_Localize))(self);
 
         if (auto page = Field<void*>(self, Handler_Page))
+        {
             g_setLocalized(page, L_SkipIntro, L"SkipIntro", L"Label", Package, true);
+            g_setLocalized(page, L_UnlockAllMissions, L"UnlockAllMissions", L"Label", Package, true);
+        }
     }
 
     bool __fastcall OnEvent(uint8_t* self, void*, uint8_t* event)
     {
         const uint32_t id = Field<uint32_t>(event, Event_Id);
 
-        if (id == B_SkipIntro)
+        if (id == B_SkipIntro || id == B_UnlockAllMissions)
         {
-            if (auto check = FindChild(self, B_SkipIntro))
-                Store(self, Field<uint8_t>(check, Check_Checked) != 0);
+            if (auto check = FindChild(self, id))
+            {
+                const bool on = Field<uint8_t>(check, Check_Checked) != 0;
+                if (id == B_SkipIntro)
+                    StoreSkipIntro(self, on);
+                else
+                    StoreUnlockAllMissions(self, on);
+            }
             Field<bool>(Field<uint8_t*>(self, Handler_Menus), Menus_Handled) = true;
             return true;
         }

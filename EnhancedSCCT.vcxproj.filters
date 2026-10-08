@@ -144,6 +144,9 @@
     <ClCompile Include="src\features\skip_intro.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\unlock_all_missions.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\smaa.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -336,6 +339,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\skip_intro.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\unlock_all_missions.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\smaa.hpp">

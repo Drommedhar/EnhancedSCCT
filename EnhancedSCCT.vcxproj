@@ -121,6 +121,7 @@
     <ClCompile Include="src\features\umd_extract.cpp" />
     <ClCompile Include="src\features\umd_extracted_files.cpp" />
     <ClCompile Include="src\features\umd_loose_first.cpp" />
+    <ClCompile Include="src\features\unlock_all_missions.cpp" />
     <ClCompile Include="src\features\upnp.cpp" />
     <ClCompile Include="src\features\video_skip.cpp" />
     <ClCompile Include="src\features\vision_noise_rate.cpp" />
@@ -1105,6 +1106,7 @@
     <ClInclude Include="src\features\skip_intro.hpp" />
     <ClInclude Include="src\features\smaa.hpp" />
     <ClInclude Include="src\features\turn_off_distance.hpp" />
+    <ClInclude Include="src\features\unlock_all_missions.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="src\core\EnhancedSCCT.rc" />

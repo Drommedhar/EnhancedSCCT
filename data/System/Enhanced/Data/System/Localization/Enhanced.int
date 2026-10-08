@@ -23,6 +23,9 @@ Unlimited=UNLIMITED
 [SkipIntro]
 Label=SKIP INTRO VIDEOS
 
+[UnlockAllMissions]
+Label=UNLOCK ALL MISSIONS
+
 [IPJoin]
 Button=IP JOIN
 Title=IP JOIN
