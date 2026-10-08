@@ -87,6 +87,12 @@
     <ClCompile Include="src\features\camera_shake.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\dare_errors.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\dare_file_overload.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\multiple_instances.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -94,6 +100,9 @@
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\magma_tick.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\map_sound_folders.cpp">
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\resolution_list.cpp">

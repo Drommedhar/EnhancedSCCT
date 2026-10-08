@@ -67,6 +67,8 @@
     <ClCompile Include="src\features\controller_rumble.cpp" />
     <ClCompile Include="src\features\coop_netsync.cpp" />
     <ClCompile Include="src\features\coop_pause_ready.cpp" />
+    <ClCompile Include="src\features\dare_errors.cpp" />
+    <ClCompile Include="src\features\dare_file_overload.cpp" />
     <ClCompile Include="src\features\display_mode.cpp" />
     <ClCompile Include="src\features\display_page.cpp" />
     <ClCompile Include="src\features\eax_dsound.cpp" />
@@ -91,6 +93,7 @@
     <ClCompile Include="src\features\hit_test.cpp" />
     <ClCompile Include="src\features\magma_text_packages.cpp" />
     <ClCompile Include="src\features\magma_tick.cpp" />
+    <ClCompile Include="src\features\map_sound_folders.cpp" />
     <ClCompile Include="src\features\menu_navigation.cpp" />
     <ClCompile Include="src\features\mouse_look.cpp" />
     <ClCompile Include="src\features\camera_shake.cpp" />
