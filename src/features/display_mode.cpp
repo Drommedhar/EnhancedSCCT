@@ -50,6 +50,32 @@ namespace
         return *reinterpret_cast<T*>(static_cast<uint8_t*>(object) + offset);
     }
 
+    // The monitor's desktop mode: in exclusive fullscreen the monitor runs the game's resolution instead
+    bool DesktopArea(HWND hWnd, RECT& area)
+    {
+        MONITORINFOEXW monitor{};
+        monitor.cbSize = sizeof(monitor);
+        if (!GetMonitorInfoW(MonitorFromWindow(hWnd, MONITOR_DEFAULTTOPRIMARY), &monitor))
+            return false;
+
+        area = monitor.rcMonitor;
+
+        DEVMODEW desktop{};
+        desktop.dmSize = sizeof(desktop);
+        if (EnumDisplaySettingsExW(monitor.szDevice, ENUM_REGISTRY_SETTINGS, &desktop, 0) &&
+            desktop.dmPelsWidth > 0 && desktop.dmPelsHeight > 0)
+        {
+            if (desktop.dmFields & DM_POSITION)
+            {
+                area.left = desktop.dmPosition.x;
+                area.top  = desktop.dmPosition.y;
+            }
+            area.right  = area.left + static_cast<LONG>(desktop.dmPelsWidth);
+            area.bottom = area.top + static_cast<LONG>(desktop.dmPelsHeight);
+        }
+        return true;
+    }
+
     const char* Name(int32_t mode)
     {
         return mode == Borderless ? "borderless" : mode == Windowed ? "windowed" : "fullscreen";
@@ -86,17 +112,13 @@ namespace
         auto window = viewport ? *reinterpret_cast<uint8_t**>(viewport + Viewport_Window) : nullptr;
         auto hWnd   = window ? *reinterpret_cast<HWND*>(window + Window_hWnd) : nullptr;
 
-        MONITORINFO monitor{};
-        monitor.cbSize = sizeof(monitor);
-
-        if (g_mode != Borderless || fullscreen || scct::GIsEditor || !hWnd ||
-            !GetMonitorInfoW(MonitorFromWindow(hWnd, MONITOR_DEFAULTTOPRIMARY), &monitor))
+        RECT area{};
+        if (g_mode != Borderless || fullscreen || scct::GIsEditor || !hWnd || !DesktopArea(hWnd, area))
             return g_setRes.thiscall<int>(self, viewport, x, y, fullscreen, colorBytes);
 
         if (bInSetRes)
             return 1;
 
-        const RECT& area = monitor.rcMonitor;
         x = area.right - area.left;
         y = area.bottom - area.top;
 
@@ -154,13 +176,12 @@ bool DisplayMode_NativeSize(int32_t& width, int32_t& height)
     auto window   = viewport ? At<uint8_t*>(viewport, Viewport_Window) : nullptr;
     auto hWnd     = window ? At<HWND>(window, Window_hWnd) : nullptr;
 
-    MONITORINFO monitor{};
-    monitor.cbSize = sizeof(monitor);
-    if (!GetMonitorInfoW(MonitorFromWindow(hWnd, MONITOR_DEFAULTTOPRIMARY), &monitor))
+    RECT area{};
+    if (!DesktopArea(hWnd, area))
         return false;
 
-    width  = monitor.rcMonitor.right - monitor.rcMonitor.left;
-    height = monitor.rcMonitor.bottom - monitor.rcMonitor.top;
+    width  = area.right - area.left;
+    height = area.bottom - area.top;
     return true;
 }
 
