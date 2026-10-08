@@ -101,6 +101,7 @@
     <ClCompile Include="src\features\mouse_look.cpp" />
     <ClCompile Include="src\features\camera_shake.cpp" />
     <ClCompile Include="src\features\multiple_instances.cpp" />
+    <ClCompile Include="src\features\menu_sounds.cpp" />
     <ClCompile Include="src\features\raw_input.cpp" />
     <ClCompile Include="src\features\resolution_list.cpp" />
     <ClCompile Include="src\features\safe_mode.cpp" />

@@ -99,6 +99,9 @@
     <ClCompile Include="src\features\multiple_instances.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\menu_sounds.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\raw_input.cpp">
       <Filter>features</Filter>
     </ClCompile>
