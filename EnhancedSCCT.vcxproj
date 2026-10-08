@@ -103,6 +103,7 @@
     <ClCompile Include="src\features\camera_shake.cpp" />
     <ClCompile Include="src\features\multiple_instances.cpp" />
     <ClCompile Include="src\features\menu_sounds.cpp" />
+    <ClCompile Include="src\features\randomize_lockpick.cpp" />
     <ClCompile Include="src\features\raw_input.cpp" />
     <ClCompile Include="src\features\resolution_list.cpp" />
     <ClCompile Include="src\features\safe_mode.cpp" />
@@ -1104,6 +1105,7 @@
     <ClInclude Include="src\features\display_mode.hpp" />
     <ClInclude Include="src\features\fps_limit.hpp" />
     <ClInclude Include="src\features\session_attributes.hpp" />
+    <ClInclude Include="src\features\randomize_lockpick.hpp" />
     <ClInclude Include="src\features\skip_intro.hpp" />
     <ClInclude Include="src\features\smaa.hpp" />
     <ClInclude Include="src\features\turn_off_distance.hpp" />

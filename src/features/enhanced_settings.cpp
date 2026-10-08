@@ -3,6 +3,7 @@
 #include "scct_addrs.h"
 #include "skip_intro.hpp"
 #include "unlock_all_missions.hpp"
+#include "randomize_lockpick.hpp"
 
 // P_EnhancedSettings in options_PC.mgm follows the stock settings page lifecycle and uses the same shared controls.
 // Its rows are saved immediately because the options controller only saves and checks changes for the stock handlers.
@@ -53,6 +54,9 @@ namespace
     constexpr uint32_t L_UnlockAllMissions      = Crc32("L_UnlockAllMissions");
     constexpr uint32_t B_UnlockAllMissions      = Crc32("B_UnlockAllMissions");
     constexpr uint32_t L_UnlockAllMissionsValue = Crc32("L_UnlockAllMissionsValue");
+    constexpr uint32_t L_RandomizeLockpick      = Crc32("L_RandomizeLockpick");
+    constexpr uint32_t B_RandomizeLockpick      = Crc32("B_RandomizeLockpick");
+    constexpr uint32_t L_RandomizeLockpickValue = Crc32("L_RandomizeLockpickValue");
 
     constexpr ptrdiff_t Event_Id         = 0x04;
     constexpr ptrdiff_t Handler_Menus    = 0x14;
@@ -94,6 +98,7 @@ namespace
     std::map<void*, Handler> g_handlers;   // per options controller
     bool g_skipIntro = false;              // shown on the page
     bool g_unlockAllMissions = false;
+    bool g_randomizeLockpick = false;
 
     SettingsCtor_t   g_settingsCtor = nullptr;
     const uintptr_t* g_settingsVTbl = nullptr;
@@ -143,6 +148,7 @@ namespace
     {
         ShowCheck(handler, B_SkipIntro, L_SkipIntroValue, g_skipIntro);
         ShowCheck(handler, B_UnlockAllMissions, L_UnlockAllMissionsValue, g_unlockAllMissions);
+        ShowCheck(handler, B_RandomizeLockpick, L_RandomizeLockpickValue, g_randomizeLockpick);
     }
 
     bool __fastcall Bind(uint8_t* self, void*)
@@ -174,6 +180,14 @@ namespace
             UnlockAllMissions_Set(g_unlockAllMissions);
     }
 
+    void StoreRandomizeLockpick(uint8_t* handler, bool randomize)
+    {
+        g_randomizeLockpick = randomize;
+        ShowCheck(handler, B_RandomizeLockpick, L_RandomizeLockpickValue, g_randomizeLockpick);
+        if (g_randomizeLockpick != RandomizeLockpick_Enabled())
+            RandomizeLockpick_Set(g_randomizeLockpick);
+    }
+
     void __fastcall Apply(uint8_t* self, void*)
     {
         Field<bool>(self, Handler_Modified) = false;
@@ -183,6 +197,7 @@ namespace
     {
         g_skipIntro = SkipIntro_Enabled();
         g_unlockAllMissions = UnlockAllMissions_Enabled();
+        g_randomizeLockpick = RandomizeLockpick_Enabled();
         ShowAll(self);
         Field<bool>(self, Handler_Modified) = false;
     }
@@ -191,6 +206,7 @@ namespace
     {
         StoreSkipIntro(self, false);   // defaults in EnhancedSCCT.ini
         StoreUnlockAllMissions(self, false);
+        StoreRandomizeLockpick(self, true);
     }
 
     void __fastcall Localize(uint8_t* self, void*)
@@ -201,6 +217,7 @@ namespace
         {
             g_setLocalized(page, L_SkipIntro, L"SkipIntro", L"Label", Package, true);
             g_setLocalized(page, L_UnlockAllMissions, L"UnlockAllMissions", L"Label", Package, true);
+            g_setLocalized(page, L_RandomizeLockpick, L"RandomizeLockpick", L"Label", Package, true);
         }
     }
 
@@ -208,15 +225,17 @@ namespace
     {
         const uint32_t id = Field<uint32_t>(event, Event_Id);
 
-        if (id == B_SkipIntro || id == B_UnlockAllMissions)
+        if (id == B_SkipIntro || id == B_UnlockAllMissions || id == B_RandomizeLockpick)
         {
             if (auto check = FindChild(self, id))
             {
                 const bool on = Field<uint8_t>(check, Check_Checked) != 0;
                 if (id == B_SkipIntro)
                     StoreSkipIntro(self, on);
-                else
+                else if (id == B_UnlockAllMissions)
                     StoreUnlockAllMissions(self, on);
+                else
+                    StoreRandomizeLockpick(self, on);
             }
             Field<bool>(Field<uint8_t*>(self, Handler_Menus), Menus_Handled) = true;
             return true;

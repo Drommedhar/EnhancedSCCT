@@ -26,6 +26,9 @@ Label=SKIP INTRO VIDEOS
 [UnlockAllMissions]
 Label=UNLOCK ALL MISSIONS
 
+[RandomizeLockpick]
+Label=RANDOMIZE LOCKPICK COMBINATIONS
+
 [IPJoin]
 Button=IP JOIN
 Title=IP JOIN

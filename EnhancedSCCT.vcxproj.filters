@@ -144,6 +144,9 @@
     <ClCompile Include="src\features\shader_cache.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\randomize_lockpick.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\skip_intro.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -339,6 +342,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\session_attributes.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\randomize_lockpick.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\skip_intro.hpp">
