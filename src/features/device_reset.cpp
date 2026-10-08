@@ -4,8 +4,18 @@
 
 // Reset the device in place so overlays can survive. If Reset fails,
 // fall back to releasing and recreating the device.
+//
+// Reset changes FPU precision, so restore it to keep the game clock accurate.
 
 constexpr bool bDeviceReset = true;
+
+namespace
+{
+    bool BytesAre(const uint8_t* at, std::initializer_list<uint8_t> expected)
+    {
+        return std::equal(expected.begin(), expected.end(), at);
+    }
+}
 
 FEATURE(PreInit, DeviceReset)
 {
@@ -19,8 +29,17 @@ FEATURE(PreInit, DeviceReset)
         return;
     }
 
+    if (!BytesAre(gate.get_first<uint8_t>(0x40), { 0x68, 0x00, 0x00, 0x03, 0x00, 0x68, 0x00, 0x00, 0x01, 0x00 }))
+    {
+        spdlog::error("DeviceReset: FPU precision restore not found after the Reset arm, not installed");
+        return;
+    }
+
     // The GIsEditor test in front of the Reset arm
     injector::MakeNOP(gate.get_first(8), 2, true);
+
+    // Restore FPU precision after Reset.
+    injector::WriteMemory<uint8_t>(gate.get_first(0x24), 0x1B, true);
 
     spdlog::info("DeviceReset: SetRes resets the device in place instead of recreating it");
 }
