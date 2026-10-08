@@ -83,6 +83,17 @@ namespace
         return true;
     }
 
+    // The loop never reads the window's messages, so every click made during the video is still queued and would
+    // reach the menu once it ends. WM_INPUT is passed to DefWindowProc so the system frees its data.
+    void DropQueuedMouseInput()
+    {
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, WM_MOUSEFIRST, WM_MOUSELAST, PM_REMOVE))
+            ;
+        while (PeekMessageW(&msg, nullptr, WM_INPUT, WM_INPUT, PM_REMOVE))
+            DefWindowProcW(msg.hwnd, msg.message, msg.wParam, msg.lParam);
+    }
+
     int __fastcall SkipTest_Hook(void* self)
     {
         if (g_skipTest.fastcall<int>(self))
@@ -94,6 +105,8 @@ namespace
 
         bool pad   = PadSkipReleased(viewport);
         bool mouse = MouseSkipReleased();
+        if (mouse)
+            DropQueuedMouseInput();
         return pad || mouse ? 1 : 0;
     }
 
