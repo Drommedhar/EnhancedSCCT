@@ -61,6 +61,9 @@ namespace
     constexpr uint32_t L_ShowHUD      = Crc32("L_ShowHUD");
     constexpr uint32_t B_ShowHUD      = Crc32("B_ShowHUD");
     constexpr uint32_t L_ShowHUDValue = Crc32("L_ShowHUDValue");
+    constexpr uint32_t L_ShowGoggleBorder      = Crc32("L_ShowGoggleBorder");
+    constexpr uint32_t B_ShowGoggleBorder      = Crc32("B_ShowGoggleBorder");
+    constexpr uint32_t L_ShowGoggleBorderValue = Crc32("L_ShowGoggleBorderValue");
 
     constexpr ptrdiff_t Event_Id         = 0x04;
     constexpr ptrdiff_t Handler_Menus    = 0x14;
@@ -104,6 +107,7 @@ namespace
     bool g_unlockAllMissions = false;
     bool g_randomizeLockpick = false;
     bool g_showHUD = true;
+    bool g_showGoggleBorder = true;
 
     SettingsCtor_t   g_settingsCtor = nullptr;
     const uintptr_t* g_settingsVTbl = nullptr;
@@ -155,6 +159,7 @@ namespace
         ShowCheck(handler, B_UnlockAllMissions, L_UnlockAllMissionsValue, g_unlockAllMissions);
         ShowCheck(handler, B_RandomizeLockpick, L_RandomizeLockpickValue, g_randomizeLockpick);
         ShowCheck(handler, B_ShowHUD, L_ShowHUDValue, g_showHUD);
+        ShowCheck(handler, B_ShowGoggleBorder, L_ShowGoggleBorderValue, g_showGoggleBorder);
     }
 
     bool __fastcall Bind(uint8_t* self, void*)
@@ -202,6 +207,14 @@ namespace
             ShowHUD_Set(g_showHUD);
     }
 
+    void StoreShowGoggleBorder(uint8_t* handler, bool show)
+    {
+        g_showGoggleBorder = show;
+        ShowCheck(handler, B_ShowGoggleBorder, L_ShowGoggleBorderValue, g_showGoggleBorder);
+        if (g_showGoggleBorder != ShowGoggleBorder_Enabled())
+            ShowGoggleBorder_Set(g_showGoggleBorder);
+    }
+
     void __fastcall Apply(uint8_t* self, void*)
     {
         Field<bool>(self, Handler_Modified) = false;
@@ -213,6 +226,7 @@ namespace
         g_unlockAllMissions = UnlockAllMissions_Enabled();
         g_randomizeLockpick = RandomizeLockpick_Enabled();
         g_showHUD = ShowHUD_Enabled();
+        g_showGoggleBorder = ShowGoggleBorder_Enabled();
         ShowAll(self);
         Field<bool>(self, Handler_Modified) = false;
     }
@@ -223,6 +237,7 @@ namespace
         StoreUnlockAllMissions(self, false);
         StoreRandomizeLockpick(self, true);
         StoreShowHUD(self, true);
+        StoreShowGoggleBorder(self, true);
     }
 
     void __fastcall Localize(uint8_t* self, void*)
@@ -235,6 +250,7 @@ namespace
             g_setLocalized(page, L_UnlockAllMissions, L"UnlockAllMissions", L"Label", Package, true);
             g_setLocalized(page, L_RandomizeLockpick, L"RandomizeLockpick", L"Label", Package, true);
             g_setLocalized(page, L_ShowHUD, L"ShowHUD", L"Label", Package, true);
+            g_setLocalized(page, L_ShowGoggleBorder, L"ShowGoggleBorder", L"Label", Package, true);
         }
     }
 
@@ -242,7 +258,8 @@ namespace
     {
         const uint32_t id = Field<uint32_t>(event, Event_Id);
 
-        if (id == B_SkipIntro || id == B_UnlockAllMissions || id == B_RandomizeLockpick || id == B_ShowHUD)
+        if (id == B_SkipIntro || id == B_UnlockAllMissions || id == B_RandomizeLockpick || id == B_ShowHUD ||
+            id == B_ShowGoggleBorder)
         {
             if (auto check = FindChild(self, id))
             {
@@ -253,8 +270,10 @@ namespace
                     StoreUnlockAllMissions(self, on);
                 else if (id == B_RandomizeLockpick)
                     StoreRandomizeLockpick(self, on);
-                else
+                else if (id == B_ShowHUD)
                     StoreShowHUD(self, on);
+                else
+                    StoreShowGoggleBorder(self, on);
             }
             Field<bool>(Field<uint8_t*>(self, Handler_Menus), Menus_Handled) = true;
             return true;

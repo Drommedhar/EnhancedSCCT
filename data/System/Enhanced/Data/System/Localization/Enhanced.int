@@ -32,6 +32,9 @@ Label=RANDOMIZE LOCKPICK COMBINATIONS
 [ShowHUD]
 Label=SHOW HUD
 
+[ShowGoggleBorder]
+Label=SHOW GOGGLE BORDER
+
 [ToggleHUD]
 Label=Toggle HUD
 

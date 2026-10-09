@@ -10,6 +10,7 @@
 // The stock DisableHud command rebuilds the stack and replays the briefing, so it toggles this setting instead.
 
 static Config::Value bShowHUD("HUD", "ShowHUD", true);
+static Config::Value bShowGoggleBorder("HUD", "ShowGoggleBorder", true);
 
 namespace
 {
@@ -17,7 +18,8 @@ namespace
     constexpr ptrdiff_t Stack_End       = 0x08;
     constexpr ptrdiff_t Stack_First     = 0x10;   // the first entry drawn
     constexpr size_t    Stack_Entry     = 8;
-    constexpr ptrdiff_t Page_Children   = 0x08;   // element* vector, begin and end
+    constexpr ptrdiff_t Container_Children = 0x08;   // element* vector of a page or area, begin and end
+    constexpr ptrdiff_t AreaInst_Area   = 0x1C;   // on an area instance's type object: the area it draws
     constexpr ptrdiff_t Page_Id         = 0x14;
     constexpr ptrdiff_t Element_Id      = 0x04;
     constexpr ptrdiff_t Element_Type    = 0x08;   // per-type object, a list keeps its items there
@@ -52,6 +54,17 @@ namespace
     constexpr uint32_t List_interaction = Crc32("List_interaction");
     constexpr size_t   InteractBoxItems = 2;
 
+    // Hide only the goggle borders, not the background dimming layer used by the OPSAT and computers.
+    constexpr uint32_t GoggleInstances[] = { Crc32("A_Goggles"), Crc32("A_goggles"), Crc32("A_goggles1") };
+    constexpr uint32_t GoggleLens[] =
+    {
+        Crc32("Goggles_border1"),  Crc32("Goggles_border2"),  Crc32("Goggles_border3"),  Crc32("Goggles_border4"),
+        Crc32("Goggles_border01"), Crc32("Goggles_border02"), Crc32("Goggles_border03"), Crc32("Goggles_border04"),
+        Crc32("A_border_white"),   Crc32("check_left"),       Crc32("check_right"),
+    };
+
+    uintptr_t g_areaInstVTable = 0;
+
     using Localize_t = const wchar_t*(__cdecl*)(const wchar_t* section, const wchar_t* key, const wchar_t* package,
                                                 const wchar_t* language, int unknown, int optional);
     using AddKeyRow_t = void(__thiscall*)(void* page, const wchar_t* label, const wchar_t* command, bool localize);
@@ -80,8 +93,8 @@ namespace
 
     std::span<uint8_t*> Children(uint8_t* page)
     {
-        auto begin = At<uint8_t**>(page, Page_Children);
-        auto end   = At<uint8_t**>(page, Page_Children + 4);
+        auto begin = At<uint8_t**>(page, Container_Children);
+        auto end   = At<uint8_t**>(page, Container_Children + 4);
         if (!begin || end < begin || !scct::IsReadable(begin, (end - begin) * sizeof(void*)))
             return {};
         return { begin, end };
@@ -111,9 +124,39 @@ namespace
         return 0;
     }
 
+    void Hide(uint8_t* element, std::vector<uint8_t*>& hidden)
+    {
+        if (!(At<uint8_t>(element, Element_Visible) & 1))
+            return;
+
+        At<uint8_t>(element, Element_Visible) &= ~1;
+        hidden.push_back(element);
+    }
+
+    void HideGoggleLens(uint8_t* page, std::vector<uint8_t*>& hidden)
+    {
+        for (auto child : Children(page))
+        {
+            if (!child || !Contains(GoggleInstances, At<uint32_t>(child, Element_Id)))
+                continue;
+
+            auto type = At<uint8_t*>(child, Element_Type);
+            if (!type || scct::VTableOf(type) != g_areaInstVTable)
+                continue;
+
+            auto area = At<uint8_t*>(type, AreaInst_Area);
+            if (!area || !scct::IsReadable(area + Container_Children, 2 * sizeof(void*)))
+                continue;
+
+            for (auto part : Children(area))
+                if (part && Contains(GoggleLens, At<uint32_t>(part, Element_Id)))
+                    Hide(part, hidden);
+        }
+    }
+
     void __fastcall DrawStack_Hook(uint8_t* stack)
     {
-        if (bShowHUD)
+        if (bShowHUD && bShowGoggleBorder)
         {
             g_drawStack.fastcall<void>(stack);
             return;
@@ -128,21 +171,24 @@ namespace
         for (size_t i = first; i < count; ++i)
         {
             auto page = *reinterpret_cast<uint8_t**>(begin + i * Stack_Entry);
-            if (!page || (At<uint32_t>(page, Page_Id) != P_hud && At<uint32_t>(page, Page_Id) != P_hudCoop))
+            if (!page)
+                continue;
+
+            if (!bShowGoggleBorder)
+                HideGoggleLens(page, hidden);
+
+            if (bShowHUD || (At<uint32_t>(page, Page_Id) != P_hud && At<uint32_t>(page, Page_Id) != P_hudCoop))
                 continue;
 
             bool interactions = InteractionCount(page) >= InteractBoxItems;
             for (auto child : Children(page))
             {
-                if (!child || !(At<uint8_t>(child, Element_Visible) & 1))
+                if (!child)
                     continue;
 
                 uint32_t id = At<uint32_t>(child, Element_Id);
-                if (Contains(AlwaysShown, id) || (interactions && Contains(InteractBox, id)))
-                    continue;
-
-                At<uint8_t>(child, Element_Visible) &= ~1;
-                hidden.push_back(child);
+                if (!Contains(AlwaysShown, id) && !(interactions && Contains(InteractBox, id)))
+                    Hide(child, hidden);
             }
         }
 
@@ -183,6 +229,18 @@ void ShowHUD_Set(bool show)
     spdlog::info("ShowHUD: {}", show ? "on" : "off");
 }
 
+bool ShowGoggleBorder_Enabled()
+{
+    return bShowGoggleBorder;
+}
+
+void ShowGoggleBorder_Set(bool show)
+{
+    bShowGoggleBorder.value = show ? 1.0f : 0.0f;
+    Config::Write(bShowGoggleBorder);
+    spdlog::info("ShowHUD: goggle border {}", show ? "on" : "off");
+}
+
 FEATURE(PreInit, ShowHUD)
 {
     auto drawStack = hook::pattern("A1 ? ? ? ? 56 8B F1 B9 00 00 80 3F 89 88 80 01 00 00 89 88 84 01 00 00");
@@ -190,11 +248,14 @@ FEATURE(PreInit, ShowHUD)
     auto keyboardRows = hook::pattern("56 8B F1 8B 4E 7C E8 ? ? ? ? 8B 8E 80 00 00 00 E8 ? ? ? ? 8B 8E 84 00 00 00 E8 ? ? ? ? 8B 8E 88 00 00 00 E8 ? ? ? ? 8B 8E 8C 00 00 00 E8 ? ? ? ? 6A 00 6A 01 6A 00 C7 46 4C 00 00 00 00");
     auto addKeyRow = hook::pattern("83 EC 18 53 56 57 33 DB 8B F1 8B 4E 7C 53 68 ? ? ? ? E8 ? ? ? ? 8B 4E 7C 53 68 ? ? ? ? E8 ? ? ? ? 38 5C 24 30 8B 7C 24 2C 57 74");
     auto localize  = hook::pattern("81 EC 04 02 00 00 A1 ? ? ? ? 89 84 24 00 02 00 00 A1 ? ? ? ? 56 8B F0 81 E6 FF 00 00 00");
-    if (drawStack.size() != 1 || menuEvent.size() != 1)
+    auto areaInstCtor = hook::pattern("C7 06 ? ? ? ? 74 35 8B 47 04 3B C3 74 1C");
+    if (drawStack.size() != 1 || menuEvent.size() != 1 || areaInstCtor.size() != 1)
     {
         spdlog::error("ShowHUD: pattern not found, not installed");
         return;
     }
+
+    g_areaInstVTable = *areaInstCtor.get_first<uintptr_t>(2);
 
     g_drawStack = safetyhook::create_inline(drawStack.get_first(0), reinterpret_cast<void*>(DrawStack_Hook));
     g_menuEvent = safetyhook::create_inline(menuEvent.get_first(0), reinterpret_cast<void*>(MenuEvent_Hook));
@@ -204,7 +265,8 @@ FEATURE(PreInit, ShowHUD)
         return;
     }
 
-    spdlog::info("ShowHUD: installed, HUD {}", bShowHUD ? "shown" : "hidden");
+    spdlog::info("ShowHUD: installed, HUD {}, goggle border {}", bShowHUD ? "shown" : "hidden",
+        bShowGoggleBorder ? "shown" : "hidden");
 
     if (keyboardRows.size() != 1 || addKeyRow.size() != 1 || localize.size() != 1)
     {
