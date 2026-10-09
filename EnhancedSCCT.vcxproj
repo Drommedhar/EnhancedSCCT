@@ -111,6 +111,7 @@
     <ClCompile Include="src\features\sdl_controller.cpp" />
     <ClCompile Include="src\features\shadow_resolution.cpp" />
     <ClCompile Include="src\features\show_debug.cpp" />
+    <ClCompile Include="src\features\show_hud.cpp" />
     <ClCompile Include="src\features\advanced_page.cpp" />
     <ClCompile Include="src\features\anim_tween.cpp" />
     <ClCompile Include="src\features\shader_cache.cpp" />
@@ -1106,6 +1107,7 @@
     <ClInclude Include="src\features\fps_limit.hpp" />
     <ClInclude Include="src\features\session_attributes.hpp" />
     <ClInclude Include="src\features\randomize_lockpick.hpp" />
+    <ClInclude Include="src\features\show_hud.hpp" />
     <ClInclude Include="src\features\skip_intro.hpp" />
     <ClInclude Include="src\features\smaa.hpp" />
     <ClInclude Include="src\features\turn_off_distance.hpp" />

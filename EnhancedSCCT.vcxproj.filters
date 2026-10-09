@@ -132,6 +132,9 @@
     <ClCompile Include="src\features\show_debug.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\show_hud.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\shadow_resolution.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -345,6 +348,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\randomize_lockpick.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\show_hud.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\skip_intro.hpp">

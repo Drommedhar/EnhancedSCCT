@@ -29,6 +29,12 @@ Label=UNLOCK ALL MISSIONS
 [RandomizeLockpick]
 Label=RANDOMIZE LOCKPICK COMBINATIONS
 
+[ShowHUD]
+Label=SHOW HUD
+
+[ToggleHUD]
+Label=Toggle HUD
+
 [IPJoin]
 Button=IP JOIN
 Title=IP JOIN
