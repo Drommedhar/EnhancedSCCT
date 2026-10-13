@@ -192,6 +192,9 @@
     <ClCompile Include="src\features\vision_noise_rate.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\vision_visibility.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\voice_chat.cpp">
       <Filter>features</Filter>
     </ClCompile>

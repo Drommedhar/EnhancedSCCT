@@ -128,6 +128,7 @@
     <ClCompile Include="src\features\upnp.cpp" />
     <ClCompile Include="src\features\video_skip.cpp" />
     <ClCompile Include="src\features\vision_noise_rate.cpp" />
+    <ClCompile Include="src\features\vision_visibility.cpp" />
     <ClCompile Include="src\features\voice_chat.cpp" />
     <ClCompile Include="src\features\voice_chat_audio.cpp" />
     <ClCompile Include="src\features\voice_chat_com.cpp" />
