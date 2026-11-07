@@ -17,6 +17,11 @@ class EditorEngine extends Engine
 #exec NEW StaticMesh File="models\TexPropCube.Ase" Name="TexPropCube"
 #exec NEW StaticMesh File="models\TexPropSphere.Ase" Name="TexPropSphere"
 
+// Joshua - Fonts for UnrealEd
+#exec Font IMPORT NAME=UnrealEdSmallFont FILE="..\Data\Textures\Font\UnrealEdSmallFont_Page0.bmp" FILE1="..\Data\Textures\Font\UnrealEdSmallFont_Page1.bmp" CHARACTERSPERPAGE=128 FIRSTCHAR=0 REMAP=0 MASKED=0 ALPHATEXTURE=1
+#exec Font IMPORT NAME=UnrealEdMediumFont FILE="..\Data\Textures\Font\UnrealEdMediumFont_Page0.bmp" FILE1="..\Data\Textures\Font\UnrealEdMediumFont_Page1.bmp" CHARACTERSPERPAGE=128 FIRSTCHAR=0 REMAP=0 MASKED=0 ALPHATEXTURE=1
+#exec Font IMPORT NAME=UnrealEdLargeFont FILE="..\Data\Textures\Font\UnrealEdLargeFont_Page0.bmp" FILE1="..\Data\Textures\Font\UnrealEdLargeFont_Page1.bmp" CHARACTERSPERPAGE=128 FIRSTCHAR=0 REMAP=0 MASKED=0 ALPHATEXTURE=1
+
 // Objects.
 var const int         NotifyVtbl;
 var const level       Level;
