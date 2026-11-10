@@ -66,7 +66,10 @@
     <ClCompile Include="src\features\controller_in_use.cpp" />
     <ClCompile Include="src\features\controller_rumble.cpp" />
     <ClCompile Include="src\features\coop_netsync.cpp" />
+    <ClCompile Include="src\features\coop_disconnect_reason.cpp" />
+    <ClCompile Include="src\features\coop_missing_map.cpp" />
     <ClCompile Include="src\features\coop_pause_ready.cpp" />
+    <ClCompile Include="src\features\custom_maps.cpp" />
     <ClCompile Include="src\features\device_reset.cpp" />
     <ClCompile Include="src\features\dare_errors.cpp" />
     <ClCompile Include="src\features\dare_file_overload.cpp" />
@@ -95,6 +98,7 @@
     <ClCompile Include="src\features\hdr_msaa.cpp" />
     <ClCompile Include="src\features\hit_test.cpp" />
     <ClCompile Include="src\features\magma_text_packages.cpp" />
+    <ClCompile Include="src\features\loading_screens.cpp" />
     <ClCompile Include="src\features\magma_tick.cpp" />
     <ClCompile Include="src\features\map_sound_folders.cpp" />
     <ClCompile Include="src\features\mission_stats_difficulty.cpp" />
@@ -107,6 +111,7 @@
     <ClCompile Include="src\features\raw_input.cpp" />
     <ClCompile Include="src\features\resolution_list.cpp" />
     <ClCompile Include="src\features\safe_mode.cpp" />
+    <ClCompile Include="src\features\save_format.cpp" />
     <ClCompile Include="src\features\screen_quad_coverage.cpp" />
     <ClCompile Include="src\features\sdl_controller.cpp" />
     <ClCompile Include="src\features\shadow_resolution.cpp" />
@@ -1102,6 +1107,7 @@
     <ClInclude Include="src\features\smaa_textures.h" />
     <ClInclude Include="src\features\dvoice_abi.h" />
     <ClInclude Include="src\features\voice_chat.hpp" />
+    <ClInclude Include="src\features\custom_maps.hpp" />
     <ClInclude Include="src\features\direct_connect.hpp" />
     <ClInclude Include="src\features\menu_cursor.hpp" />
     <ClInclude Include="src\features\display_mode.hpp" />

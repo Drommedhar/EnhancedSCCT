@@ -2,6 +2,7 @@
 #include "config.hpp"
 #include "feature.hpp"
 #include "unlock_all_missions.hpp"
+#include "custom_maps.hpp"
 
 // Missions are stored in the profile with an unlocked flag, and Load Game > Missions lists only unlocked
 // missions. Skipping the flag check exposes all missions. To avoid leaving gaps when the setting is disabled,
@@ -53,15 +54,16 @@ namespace
         if (!profile)
             return;
 
+        bool changed = CustomMaps_AddMissions(profile);
         auto missions = *reinterpret_cast<Mission**>(profile + Profile_Missions);
         const int32_t count = *reinterpret_cast<int32_t*>(profile + Profile_MissionCount);
 
+        // Custom maps are listed unlocked and say nothing about profile progression
         int32_t furthest = -1;
         for (int32_t i = 0; i < count; ++i)
-            if (missions[i].unlocked && Listed(profile, i))
+            if (missions[i].unlocked && Listed(profile, i) && !CustomMaps_IsCustom(missions[i].map))
                 furthest = i;
 
-        bool changed = false;
         for (int32_t i = 0; i < furthest; ++i)
         {
             if (!missions[i].unlocked && Listed(profile, i))

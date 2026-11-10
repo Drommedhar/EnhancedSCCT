@@ -48,7 +48,16 @@
     <ClCompile Include="src\features\coop_netsync.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\coop_disconnect_reason.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\coop_missing_map.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\coop_pause_ready.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\custom_maps.cpp">
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\enhanced_settings.cpp">
@@ -108,6 +117,9 @@
     <ClCompile Include="src\features\raw_input.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\loading_screens.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\magma_tick.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -121,6 +133,9 @@
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\safe_mode.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\save_format.cpp">
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\screen_quad_coverage.cpp">
@@ -333,6 +348,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\voice_chat.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\custom_maps.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\direct_connect.hpp">

@@ -502,6 +502,10 @@ event PostBeginPlay()
 	//load the the specific variable class
 	VarObjectClassName = class<EVariable>(DynamicLoadObject(ClassName, class'Class'));
 
+	// Joshua - Custom map support to have their own EchelonPattern_<MapName> package
+	if (VarObjectClassName == None)
+		VarObjectClassName = class<EVariable>(DynamicLoadObject("EchelonPattern_" $ temp $ ".V" $ temp, class'Class'));
+
     //log("Variable ClassName : "$ClassName);
 
 	//spawn variable class
