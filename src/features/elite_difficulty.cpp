@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "feature.hpp"
 #include "scct_globals.hpp"
+#include "elite_difficulty.hpp"
 
 #include <array>
 #include <utility>
@@ -18,25 +19,10 @@ namespace
     constexpr ptrdiff_t Level_Actors     = 0x28;    // ULevel.Actors data; [0] is the LevelInfo
     constexpr ptrdiff_t Level_Difficulty = 0x454;   // LevelInfo.m_eMissionDifficulty, byte
     constexpr ptrdiff_t Page_List        = 0x40;    // Lst_Difficulty element of the solo difficulty page
-    constexpr ptrdiff_t List_ItemsBegin  = 0x6C;
-    constexpr ptrdiff_t List_ItemsEnd    = 0x70;
-    constexpr size_t    List_ItemSize    = 0x3C;
     constexpr ptrdiff_t List_Selected    = 0xA8;    // short
-    constexpr ptrdiff_t List_B5          = 0xB5;    // byte the loadout page sets before enabling its list
 
     constexpr ptrdiff_t Manager_LoadoutType = 0x84; // EMissionManager.m_eLoadoutType, byte
     constexpr uint8_t   HostEliteType       = 5;    // co-op Elite: its section name is replaced, and it empties both guns
-
-    constexpr ptrdiff_t Loadout_Menus = 0x10;
-    constexpr ptrdiff_t Menus_Mode    = 0x18;       // 1 = solo
-    constexpr ptrdiff_t Loadout_Type  = 0x28;       // row picked: 0 Redding, 1 Stealth, 2 Assault
-    constexpr ptrdiff_t Loadout_Page  = 0x2C;       // P_LoadOut
-    constexpr ptrdiff_t Loadout_List  = 0x38;       // Lst_Menu element
-    constexpr int       SoloMode      = 1;
-
-    constexpr const wchar_t* GamePackage    = L"Localization\\PreGameMenus";
-    constexpr const wchar_t* LoadoutSection = L"LOADOUT";
-    constexpr const wchar_t* LoadoutKeys[]  = { L"LoadOutType[0]", L"LoadOutType[1]", L"LoadOutType[2]" };
 
     constexpr const wchar_t* Package = L"Localization\\Enhanced";
     constexpr const wchar_t* Section = L"Difficulty";
@@ -45,17 +31,10 @@ namespace
                                                    const wchar_t* language, int unknown, int optional);
     using ListAddItem_t = void(__thiscall*)(void* list, const wchar_t* text, int unknown);
     using FString_t     = void*(__thiscall*)(void* string, const wchar_t* text);
-    using ListClear_t   = void(__thiscall*)(void* list);
-    using ListEnable_t  = void(__thiscall*)(void* list, bool a, bool b);
-    using SetLabel_t    = void(__cdecl*)(void* page, const char* name, const wchar_t* section, const wchar_t* key,
-                                         const wchar_t* package, int caps);
 
     Localize_t    g_localize = nullptr;      // cdecl(section, key, package, 0, 0, 1)
     ListAddItem_t g_listAddItem = nullptr;   // thiscall(list, text, 0), RET 8
     FString_t     g_fstring = nullptr;       // thiscall(string, text), RET 4
-    ListClear_t   g_listClear = nullptr;     // thiscall(list)
-    ListEnable_t  g_listEnable = nullptr;    // thiscall(list, 1, 1), RET 8
-    SetLabel_t    g_setLabel = nullptr;      // cdecl(page, element name, section, key, package, caps)
 
     SafetyHookInline g_fillList{};
     SafetyHookInline g_name{};
@@ -66,7 +45,6 @@ namespace
     SafetyHookMid    g_handGunAmmo{};
     uintptr_t        g_mainGunAmmoAt = 0;
     uintptr_t        g_handGunAmmoAt = 0;
-    SafetyHookInline g_loadoutShow{};
     uintptr_t        g_loadoutTypeAt = 0;
 
     enum class Reg { Eax, Ecx, Edx, Edi };
@@ -218,46 +196,6 @@ namespace
             *reinterpret_cast<const wchar_t**>(ctx.esp) = L"LOADOUT_ELITE";
     }
 
-    void FillLoadoutList(uint8_t* handler, uint8_t* list, bool elite)
-    {
-        auto page = Field<void*>(handler, Loadout_Page);
-
-        g_listClear(list);
-        if (elite)
-        {
-            g_listAddItem(list, EliteText(), 0);
-            g_setLabel(page, "L_LoadOutType", Section, L"Elite", Package, 1);
-        }
-        else
-        {
-            for (auto key : LoadoutKeys)
-                g_listAddItem(list, g_localize(LoadoutSection, key, GamePackage, nullptr, 0, 1), 0);
-
-            const int type = std::clamp(Field<int>(handler, Loadout_Type), 0, int(std::size(LoadoutKeys)) - 1);
-            g_setLabel(page, "L_LoadOutType", LoadoutSection, LoadoutKeys[type], GamePackage, 1);
-        }
-        Field<uint8_t>(list, List_B5) = 1;
-        g_listEnable(list, true, true);
-    }
-
-    // The page builds its three rows once; each showing brings it in line with the difficulty being played
-    void __fastcall LoadoutShow_Hook(uint8_t* handler, void*, uint32_t show, void* map, uint32_t a, uint32_t b)
-    {
-        auto menus = Field<uint8_t*>(handler, Loadout_Menus);
-        auto list  = Field<uint8_t*>(handler, Loadout_List);
-        if (show && menus && Field<int>(menus, Menus_Mode) == SoloMode && list && Field<void*>(handler, Loadout_Page))
-        {
-            const size_t rows  = (Field<uint8_t*>(list, List_ItemsEnd) - Field<uint8_t*>(list, List_ItemsBegin)) / List_ItemSize;
-            const bool   elite = IsElite();
-            if (elite)
-                Field<int>(handler, Loadout_Type) = 0;   // the page's row 0 then never relabels it Redding's
-            if (elite != (rows == 1))
-                FillLoadoutList(handler, list, elite);
-        }
-
-        g_loadoutShow.thiscall<void>(handler, show, map, a, b);
-    }
-
     // Difficulty name for the save list, pause menu and mission info; the game's names stop at 3
     void* __cdecl Name_Hook(void* string, int difficulty, int all)
     {
@@ -265,6 +203,16 @@ namespace
             return g_fstring(string, EliteText());
         return g_name.ccall<void*>(string, difficulty, all);
     }
+}
+
+bool EliteDifficulty_IsElite()
+{
+    return IsElite();
+}
+
+const wchar_t* EliteDifficulty_Text()
+{
+    return EliteText();
 }
 
 FEATURE(PreInit, EliteDifficulty)
@@ -278,14 +226,10 @@ FEATURE(PreInit, EliteDifficulty)
     auto localize    = hook::pattern("81 EC 04 02 00 00 A1 ? ? ? ? 89 84 24 00 02 00 00 A1 ? ? ? ? 56 8B F0 81 E6 FF 00 00 00");
     auto listAddItem = hook::pattern("8B 44 24 08 83 EC 3C 55 8B 6C 24 44");
     auto section     = hook::pattern("83 EC 0C 53 56 8B F1 0F B6 86 84 00 00 00 33 DB 57 33 FF 48 83 F8 05 89 7C 24 0C");
-    auto loadoutShow = hook::pattern("56 57 8B 7C 24 10 8B F1 57 8D 4E 1C E8 ? ? ? ? 8B 44 24 14 8B 4E 10 89 86 80 00 00 00 8A 44 24 0C 84 C0");
-    auto loadoutInit = hook::pattern("E8 ? ? ? ? 8B 46 38 83 C4 18 53 88 98 B5 00 00 00 8B 4E 38 53 E8 ? ? ? ? 88 5E 14 8A C3 5B 5E C3");
-    auto loadoutFill = hook::pattern("8B 4E 38 E8 ? ? ? ? 6A 00 BB 01 00 00 00 53 6A 00 6A 00 68");
     auto mainGunAmmo = hook::pattern("E8 ? ? ? ? 8A 87 84 00 00 00 3C 05 74 21 3C 06 74 1D");
     auto handGunAmmo = hook::pattern("39 9D 64 05 00 00 5E 74 4F 8A 87 84 00 00 00 3C 05 74 2D 3C 06 74 29");
     if (fillList.size() != 1 || pickRow.size() != 1 || nameCall.size() != 1 || localize.size() != 1 ||
-        listAddItem.size() != 1 || section.size() != 1 || loadoutShow.size() != 1 || loadoutInit.size() != 1 ||
-        loadoutFill.size() != 1 || mainGunAmmo.size() != 1 || handGunAmmo.size() != 1)
+        listAddItem.size() != 1 || section.size() != 1 || mainGunAmmo.size() != 1 || handGunAmmo.size() != 1)
     {
         spdlog::error("EliteDifficulty: pattern not found, not installed");
         return;
@@ -341,26 +285,21 @@ FEATURE(PreInit, EliteDifficulty)
     g_localize    = reinterpret_cast<Localize_t>(localize.get_first(0));
     g_listAddItem = reinterpret_cast<ListAddItem_t>(listAddItem.get_first(0));
     g_fstring     = reinterpret_cast<FString_t>(injector::GetBranchDestination(nameFn + 0x54).as_int());
-    g_listClear   = reinterpret_cast<ListClear_t>(injector::GetBranchDestination(loadoutFill.get_first(0x03)).as_int());
-    g_listEnable  = reinterpret_cast<ListEnable_t>(injector::GetBranchDestination(loadoutInit.get_first(0x16)).as_int());
-    g_setLabel    = reinterpret_cast<SetLabel_t>(injector::GetBranchDestination(loadoutInit.get_first(0x00)).as_int());
 
-    // The Elite kit and the page that shows it go in before the row that leads to them
+    // The Elite kit goes in before the row that leads to it
     g_loadoutTypeAt  = reinterpret_cast<uintptr_t>(section.get_first(0x07));
     g_loadoutType    = safetyhook::create_mid(reinterpret_cast<void*>(g_loadoutTypeAt), LoadoutType_Hook);
     g_loadoutSection = safetyhook::create_mid(section.get_first(0x54), LoadoutSection_Hook);
-    g_loadoutShow    = safetyhook::create_inline(loadoutShow.get_first(0), LoadoutShow_Hook);
     g_mainGunAmmoAt  = reinterpret_cast<uintptr_t>(mainGunAmmo.get_first(0x05));
     g_handGunAmmoAt  = reinterpret_cast<uintptr_t>(handGunAmmo.get_first(0x09));
     g_mainGunAmmo    = safetyhook::create_mid(reinterpret_cast<void*>(g_mainGunAmmoAt), MainGunAmmo_Hook);
     g_handGunAmmo    = safetyhook::create_mid(reinterpret_cast<void*>(g_handGunAmmoAt), HandGunAmmo_Hook);
-    if (!g_loadoutType || !g_loadoutSection || !g_loadoutShow || !g_mainGunAmmo || !g_handGunAmmo)
+    if (!g_loadoutType || !g_loadoutSection || !g_mainGunAmmo || !g_handGunAmmo)
     {
-        spdlog::error("EliteDifficulty: loadout hooks failed (type {}, section {}, page {}, guns {}/{}), not installed",
-                      bool(g_loadoutType), bool(g_loadoutSection), bool(g_loadoutShow), bool(g_mainGunAmmo), bool(g_handGunAmmo));
+        spdlog::error("EliteDifficulty: loadout hooks failed (type {}, section {}, guns {}/{}), not installed",
+                      bool(g_loadoutType), bool(g_loadoutSection), bool(g_mainGunAmmo), bool(g_handGunAmmo));
         g_loadoutType = {};
         g_loadoutSection = {};
-        g_loadoutShow = {};
         g_mainGunAmmo = {};
         g_handGunAmmo = {};
         for (auto& hook : g_readers)

@@ -120,6 +120,9 @@
     <ClCompile Include="src\features\loading_screens.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\loadout_page.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\magma_tick.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -360,6 +363,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\display_mode.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\elite_difficulty.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\fps_limit.hpp">
