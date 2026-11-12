@@ -150,6 +150,9 @@
     <ClCompile Include="src\features\show_debug.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\script_log.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\show_hud.cpp">
       <Filter>features</Filter>
     </ClCompile>
