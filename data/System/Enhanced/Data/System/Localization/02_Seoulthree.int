@@ -7,14 +7,14 @@ Briefing_LAMBERT=LAMBERT - This one should be a cake-walk. Jong Pom-chu is a Sou
 [Email]
 
 EmailescapeBody=In the event of an emergency, Jong may need to be relocated again so he is not captured by the Americans or South Koreans. If something goes wrong, there is a boat docked in the fish market. Tell Jong he can use that to escape.
-Emailescapedate=07/07/07
+Emailescapedate=July 7th, 2007
 Emailescapefrom=Sun
 Emailescapesubject=Escape Contingency
 Emailescapeto=Pok
 
 
 EmailbackdoorBody=The doorcode for the back of the hotel is 7649. Make sure this door is secure at all times.
-Emailbackdoordate=07/08/07
+Emailbackdoordate=July 8th, 2007
 Emailbackdoorfrom=Ping
 EmailbackdoorSubject=Hotel Door code
 Emailbackdoorto=Cho

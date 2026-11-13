@@ -6,7 +6,7 @@ Briefing_LAMBERT=LAMBERT - Colonel Kim, the former commanding officer of the mis
 
 [Email]
 EmailDiffusalBody=To disable a bomb in case of emergency, you'll need two men. The two men must simultaneously cut the active wire. This will deactivate the laser link and initiate the second security system. To disable this, they'll need to simultaneously cut a second active wire. The active wire changes from time to time, so be careful. I know it's tricky, but we don't want some lone wolf sneaking in here and disabling our bombs, do we...
-EmailDiffusalDate=October 18
+EmailDiffusalDate=October 18th, 2007
 EmailDiffusalFrom=Ming
 EmailDiffusalSubject=Bomb Diffusal
 EmailDiffusalTo=Jun

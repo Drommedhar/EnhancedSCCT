@@ -19,19 +19,19 @@ CompEmail=Email
 
 [Email]
 EmailISSBody=Contact with the International Space Station has been lost. Technicians fear the station may have been struck by a micrometeor.
-EmailISSDate=June 23, 2007
+EmailISSDate=June 23rd, 2007
 EmailISSFrom=WNM News Wire
 EmailISSSubject=Contact With ISS Lost
 EmailISSTo=Subscriber
 
 EmailMorgenholtBody=The Peruvian government has communicated their suspicions that American Bruce Morgenholt was kidnapped by an organization known as the "People's Voice". The group itself has not released any public statements.
-EmailMorgenholtDate=June 23, 2007
+EmailMorgenholtDate=June 23rd, 2007
 EmailMorgenholtFrom=WNM News Wire
 EmailMorgenholtSubject="People's Voice" Suspected in Morgenholt Kidnapping
 EmailMorgenholtTo=Subscriber
 
 EmailJimboBody=Hey Jimbo. So I took Piedro up on his offer and came camping with his buddies. Turns out they're a bunch of half-organized revolutionaries... kinda harmless though. Anyway, I was looking around in some caves here and spotted some bioluminescent fungus. Or maybe it was fungus that was host to Photobacterium Phosphorium... not sure. I'll try and get you a sample.
-EmailJimboDate=June 23, 2007
+EmailJimboDate=June 23rd, 2007
 EmailJimboFrom=Alphonse
 EmailJimboSubject=PP
 EmailJimboTo=Jim

@@ -32,31 +32,31 @@ CompLobbyAreaDoorcodes=Lobby Area Doorcodes
 
 [Email]
 EmailPowerEvalBody=We have completed our technical evaluation of our on site generators. We expect limited power access to the entire building, and have upgraded the surge protection to protect the building. When City restores the power, we expect immediate restoration of all systems without interrupt.
-EmailPowerEvalDate=Sat, June 30th, 2007
+EmailPowerEvalDate=June 30th, 2007
 EmailPowerEvalFrom=Hantz Center Maintenance
 EmailPowerEvalSubject=Power System Evaluation
 EmailPowerEvalTo=Displace_All
 
 EmailMeetRoomCodeBody=Matt... I got the code to the VIP meeting room. 2346. Talk to some of the guys and see if they know the office code. Don't let Milan found out. I got a bad feeling about that guy.
-EmailMeetRoomCodeDate=Fri, June 29th, 2007
+EmailMeetRoomCodeDate=June 29th, 2007
 EmailMeetRoomCodeFrom=Gilley
 EmailMeetRoomCodeSubject=Meeting Room code
 EmailMeetRoomCodeTo=Matthew
 
 EmailWNMLotteryBody=Pennsylvania steel magnate Brody Masterson-Woods III was today announced the winner of the 1.1 Billion Dollar Stupid Ball Lotto, the largest jackpot in US history. He already has a net worth of 68.4 Billion.
-EmailWNMLotteryDate=Thu, June 28th, 2007
+EmailWNMLotteryDate=June 28th, 2007
 EmailWNMLotteryFrom=WNM News Wire
 EmailWNMLotterySubject=Billionaire Wins Billion Dollar Lottery
 EmailWNMLotteryTo=Subscriber
 
 EmailWNMMasonBody=Defense Secretary Frank Mason was quoted as saying the National Guard was stretched 'impossibly thin'. With National Guardsmen supplementing regular US Army forces in eleven countries overseas, the recent emergency deployments in five states have 'seriously impaired their ability to defend the people'.
-EmailWNMMasonDate=Fri, June 29th, 2007
+EmailWNMMasonDate=June 29th, 2007
 EmailWNMMasonFrom=WNM News Wire
 EmailWNMMasonSubject=Mason: 'National Guard Stretched Thin'
 EmailWNMMasonTo=Subscriber
 
 EmailLobbyCodeBody=Julian... for Tom's visit, I've changed the door codes between the ops room and the main lobby. The new code is 8136. It's the same for both doors.
-EmailLobbyCodeDate=Sat, June 30th, 2007
+EmailLobbyCodeDate=June 30th, 2007
 EmailLobbyCodeFrom=Gordon
 EmailLobbyCodeSubject=Lobby Area Doorcodes
 EmailLobbyCodeTo=Julian

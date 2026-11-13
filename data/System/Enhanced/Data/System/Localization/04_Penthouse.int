@@ -14,25 +14,25 @@ CompPenthouseArchitecturalPlans=Penthouse Architectural Plans
 
 [Email]
 EmailTransactionBody=Senor Dvorak, As per your instructions dated June 24, 2007, the transfer has been made and the payables issued. All transactions have cleared and trace has been shredded and burned as permitted under our charter.
-EmailTransactionDate=06/29/07
+EmailTransactionDate=June 29th, 2007
 EmailTransactionFrom=MCAS Banco de Panama
 EmailTransactionSubject=Transaction Completed
 EmailTransactionTo=Dvorak 
 
 EmailNewsBody=Due to the recent power outage, WNM News Wire servers are temporarily down. We expect the problem to be remedied shortly, and apologize for any interruption in your expected News Wire Service.
-EmailNewsDate=06/29/07
+EmailNewsDate=June 29th, 2007
 EmailNewsFrom=WNM News Wire
 EmailNewsSubject=Automated Message
 EmailNewsTo=Subscriber 
 
 EmailDisplaceBody=I understand. It is never easy to ask professional soldiers to undertake simple guard duty. I will look into increasing the roll-over rate so no one is stuck there too long. I'll put Gerald on the rotation later this week to start.
-EmailDisplaceDate=06/30/07
+EmailDisplaceDate=June 30th, 2007
 EmailDisplaceFrom=PlanningDisplace
 EmailDisplaceSubject=Morale concerns
 EmailDisplaceTo=George
 
 EmailDvorakBody=Failed log attempt noted. June 29, 2007. Contract employee. No intrusion. Initiate Protocol Stream 14. Access code notify. Change. 0280.
-EmailDvorakDate=06/30/07
+EmailDvorakDate=June 30th, 2007
 EmailDvorakFrom=Dvorak 
 EmailDvorakSubject=Protocol Stream 14 Initiated
 EmailDvorakTo=Zherkezhi 

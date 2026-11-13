@@ -32,19 +32,19 @@ CompScanBios=Scan Launcher BIOS
 
 [Email]
 EmailMunitionsBody=Feng, I was looking through the small arms munitions delivery in the warehouse and it looks like you ordered NATO 5.56. I didn't think that was possible... but regardless, we have no weapons that fire it. What are we going to do with it?
-EmailMunitionsDate=July 6, 2007
+EmailMunitionsDate=July 6th, 2007
 EmailMunitionsFrom=Ho
 EmailMunitionsSubject=Munitions delivery error
 EmailMunitionsTo=Feng
 
 EmailBloodyBody=Bong, I know you have that problem with your nose when you're underground for too long, so I ordered another medical kit and had it installed in the missile bay control room in case you need it.
-EmailBloodyDate=July 6, 2007
+EmailBloodyDate=July 6th, 2007
 EmailBloodyFrom=Chen
 EmailBloodySubject=bloody nose
 EmailBloodyTo=Bong
 
 EmailUndeliverableBody=The message sent to Subscriber at this server has been blocked by the Administrator.
-EmailUndeliverableDate=July 6, 2007
+EmailUndeliverableDate=July 6th, 2007
 EmailUndeliverableFrom=System Administrator
 EmailUndeliverableSubject=WNM News Wire - Undeliverable
 EmailUndeliverableTo=User
