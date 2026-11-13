@@ -2,9 +2,9 @@
 #include "feature.hpp"
 #include "sdl_controller.hpp"
 
-// Game-flow videos only poll the keyboard for skips, so a left or right click, or A or Start, pressed during the video
-// and then released is added to the skip test. The Movies page handles pad input like the Xbox version: A or Start skips the teaser, B or Back
-// closes the credits.
+// Game-flow videos only poll the keyboard for skips, so A or Start held during the video and then released is
+// added to the skip test. The Movies page handles pad input like the Xbox version: A or Start skips the teaser,
+// B or Back closes the credits.
 
 constexpr bool bVideoSkip = true;
 
@@ -27,16 +27,16 @@ namespace
 
     bool s_sawUp = false;
     bool s_armed = false;
-    bool s_mouseSawUp = false;
-    bool s_mouseArmed = false;
+//    bool s_mouseSawUp = false;
+//    bool s_mouseArmed = false;
 
     int __fastcall PlayVideo_Hook(void* self, void* edx, const wchar_t* file, int skippable,
                                   int a3, int a4, int a5, int a6)
     {
         s_sawUp = false;
         s_armed = false;
-        s_mouseSawUp = false;
-        s_mouseArmed = false;
+//        s_mouseSawUp = false;
+//        s_mouseArmed = false;
 
         return g_playVideo.fastcall<int>(self, edx, file, skippable, a3, a4, a5, a6);
     }
@@ -58,41 +58,41 @@ namespace
         return true;
     }
 
-    // The video loop processes no window messages, so only the async state follows the button
-    bool MouseSkipReleased()
-    {
-        HWND foreground = GetForegroundWindow();
-        DWORD pid = 0;
-        bool focused = foreground && GetWindowThreadProcessId(foreground, &pid) && pid == GetCurrentProcessId();
+//    // The video loop processes no window messages, so only the async state follows the button
+//    bool MouseSkipReleased()
+//    {
+//        HWND foreground = GetForegroundWindow();
+//        DWORD pid = 0;
+//        bool focused = foreground && GetWindowThreadProcessId(foreground, &pid) && pid == GetCurrentProcessId();
 
-        bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || (GetAsyncKeyState(VK_RBUTTON) & 0x8000);
-        if (focused && down)
-        {
-            if (s_mouseSawUp && !s_mouseArmed)
-                spdlog::info("VideoSkip: mouse button down during the video");
-            if (s_mouseSawUp)
-                s_mouseArmed = true;
-            return false;
-        }
+//        bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || (GetAsyncKeyState(VK_RBUTTON) & 0x8000);
+//        if (focused && down)
+//        {
+//            if (s_mouseSawUp && !s_mouseArmed)
+//                spdlog::info("VideoSkip: mouse button down during the video");
+//            if (s_mouseSawUp)
+//                s_mouseArmed = true;
+//            return false;
+//        }
 
-        s_mouseSawUp = true;
-        if (!s_mouseArmed)
-            return false;
+//        s_mouseSawUp = true;
+//        if (!s_mouseArmed)
+//            return false;
 
-        s_mouseArmed = false;
-        return true;
-    }
+//        s_mouseArmed = false;
+//        return true;
+//    }
 
-    // The loop never reads the window's messages, so every click made during the video is still queued and would
-    // reach the menu once it ends. WM_INPUT is passed to DefWindowProc so the system frees its data.
-    void DropQueuedMouseInput()
-    {
-        MSG msg;
-        while (PeekMessageW(&msg, nullptr, WM_MOUSEFIRST, WM_MOUSELAST, PM_REMOVE))
-            ;
-        while (PeekMessageW(&msg, nullptr, WM_INPUT, WM_INPUT, PM_REMOVE))
-            DefWindowProcW(msg.hwnd, msg.message, msg.wParam, msg.lParam);
-    }
+//    // The loop never reads the window's messages, so every click made during the video is still queued and would
+//    // reach the menu once it ends. WM_INPUT is passed to DefWindowProc so the system frees its data.
+//    void DropQueuedMouseInput()
+//    {
+//        MSG msg;
+//        while (PeekMessageW(&msg, nullptr, WM_MOUSEFIRST, WM_MOUSELAST, PM_REMOVE))
+//            ;
+//        while (PeekMessageW(&msg, nullptr, WM_INPUT, WM_INPUT, PM_REMOVE))
+//            DefWindowProcW(msg.hwnd, msg.message, msg.wParam, msg.lParam);
+//    }
 
     int __fastcall SkipTest_Hook(void* self)
     {
@@ -104,10 +104,11 @@ namespace
         auto viewport = (*reinterpret_cast<ViewportFn**>(self))[Flow_Viewport](self);
 
         bool pad   = PadSkipReleased(viewport);
-        bool mouse = MouseSkipReleased();
-        if (mouse)
-            DropQueuedMouseInput();
-        return pad || mouse ? 1 : 0;
+//        bool mouse = MouseSkipReleased();
+//        if (mouse)
+//            DropQueuedMouseInput();
+//        return pad || mouse ? 1 : 0;
+        return pad ? 1 : 0;
     }
 
     char __fastcall MoviesKey_Hook(void* self, void* edx, void* context, MenuKey* key)
@@ -137,9 +138,9 @@ FEATURE(PreInit, VideoSkip)
     if (!bVideoSkip)
         return;
 
-    auto playVideo = hook::pattern("83 EC 10 53 55 56 8B F1 8B 86 D8 00 00 00"); // 10A75D70
-    auto skipTest  = hook::pattern("56 57 8B F9 8B 07 33 F6 FF 50 48 85 C0"); // 10A75630
-    auto moviesKey = hook::pattern("53 56 8B F1 8A 46 68 32 DB 84 C0 74 24"); // 10B529F0
+    auto playVideo = hook::pattern("83 EC 10 53 55 56 8B F1 8B 86 D8 00 00 00");
+    auto skipTest  = hook::pattern("56 57 8B F9 8B 07 33 F6 FF 50 48 85 C0");
+    auto moviesKey = hook::pattern("53 56 8B F1 8A 46 68 32 DB 84 C0 74 24");
     if (playVideo.size() != 1 || skipTest.size() != 1 || moviesKey.size() != 1)
     {
         spdlog::error("VideoSkip: pattern not found, videos not skippable from the pad");
