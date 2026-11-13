@@ -3,11 +3,11 @@ POPUPMESSAGE_0008=Alarm Stage One
 Speech_-001L=(null)
 Speech_0001L=LAMBERT - Fisher, be careful with the alarms, you're in a building full of mercenaries.
 POPUPMESSAGE_0009=Alarm Stage Two - Enemies Equipping Body Armor
-Note_0012L=Enemies are wearing body armor
+Note_0012L=Enemies are wearing body armor.
 Speech_-001L=(null)
 Speech_0002L=LAMBERT - I'm serious Sam...too many alarms these mercenaries will be after you.
 POPUPMESSAGE_0010=Alarm Stage Three - Enemies Equipping Helmets
-Note_0013L=Enemies are wearing helmets
+Note_0013L=Enemies are wearing helmets.
 Speech_-001L=(null)
 Speech_0003L=LAMBERT - Fisher... be careful! One more alarm and you'll be in big trouble.
 POPUPMESSAGE_0011=Alarm Stage Four - Full Alert - Enemies Fortifying Positions
@@ -48,7 +48,7 @@ Speech_0044L=-DisExc_Julian- Right. And I'll tell you why. Because the cost of a
 Speech_0051L=-NYCCiv_Tom- Hmm... well... you maybe got a point there Julian.
 Speech_0052L=-DisExc_Julian- Of course I have a point. Let's go talk to Mikey.
 Speech_-001L=(null)
-Speech_0031L=-DISP_NARRATOR- Displace International is a PMC - or Private Military Company. We specialize in situation resolution and consulting.
+Speech_0031L=NARRATOR - Displace International is a PMC - or Private Military Company. We specialize in situation resolution and consulting.
 Speech_-001L=(null)
 Speech_0032L=-DISP_NARRATOR- Our Mission is to offer governments and similar recognized and legal clients the capability to quickly and professionally resolve conflict-potential situations in a responsible manner.
 Speech_-001L=(null)
@@ -69,7 +69,7 @@ Speech_0039L=-DISP_NARRATOR- Contracting Displace is a multi-stage process that 
 [P_05_Displace01_DeactivationTimer]
 
 [P_05_Displace01_DHackSequence]
-POPUPMESSAGE_0032=Retrieve the server access algorithm.
+POPUPMESSAGE_0032=Retrieve the server access algorithm
 Speech_-001L=(null)
 Speech_0007L=GRIMSDOTTIR - Sam, give them a chance to stand still and you might have time to wirelessly hack into the laptop.
 Speech_0008L=FISHER - I'm working on it Grim.
@@ -82,8 +82,8 @@ Speech_0012L=FISHER - Grim, this is not as easy as it looks.
 Speech_-001L=(null)
 Speech_0015L=GRIMSDOTTIR - Well, I guess that's one way to deal with it.
 Speech_0016L=FISHER - Finesse is for the young and the cocky.
-POPUPMESSAGE_0033=Retrieve the server access algorithm.
-POPUPMESSAGE_0034=Retrieve the server access algorithm.
+POPUPMESSAGE_0033=Retrieve the server access algorithm
+POPUPMESSAGE_0034=Retrieve the server access algorithm
 Speech_0035L=-GRIMSDOTTIR- Dammit, Sam, that laptop had the server access algorithm on it... you'll need to see if he has the info backed up on another server.
 Speech_0022L=GRIMSDOTTIR - Dammit, Sam, that laptop had the access algorithm for Displace's Central Server. You'll need to find another way to get it.
 Speech_0023L=FISHER - Any ideas?
@@ -332,7 +332,7 @@ Speech_0013L=-DisSol_Paul- Please... I'm scared of heights...
 Speech_0015L=-DisSol_Paul- I won't tell anyone you were here.
 
 [P_05_Displace01_Lambert]
-POPUPMESSAGE_0081=Retrieve the server access algorithm.
+POPUPMESSAGE_0081=Retrieve the server access algorithm
 Speech_0089L=-GRIMSDOTTIR- Sam, you need the access codes form the Executive's laptop. See if you can tap into it wirelessly.
 Speech_0017L=GRIMSDOTTIR - Fisher, that executive...he probably has the daily access algorithm for the Displace central servers stored on his laptop.
 Speech_0018L=FISHER - Lambert gave me pretty strict non-lethal parameters.
@@ -406,7 +406,7 @@ Speech_0051L=GRIMSDOTTIR - Displace's Offices are on the top three floors of the
 Speech_-001L=(null)
 Speech_0052L=REDDING - Satellite confirms Grim's data. Displace is up and running at near-to-full capacity. It looks like they might be holding a meeting with members of New York City Council... possibly making a bid for protection or policing services to supplement the National Guard. They're prepared and opportunistic, that's for sure, but I wouldn't expect anything different. My money says they're playing fair, but if the boss wants to take a closer look, then that's what we'll do.
 Speech_-001L=(null)
-Speech_0055L=LAMBERT - Fisher, this is  a recon mission. Find out if Displace and Zherkezhi are working together and do not kill anyone
+Speech_0055L=LAMBERT - Fisher, this is a recon mission. Find out if Displace and Zherkezhi are working together and do not kill anyone.
 Speech_-001L=(null)
 Speech_0056L=GRIMSDOTTIR - Sam, you're going to need to manually restore power to Displace's elevators before you can get to the upper floors.
 Speech_-001L=(null)
@@ -422,7 +422,7 @@ Speech_0068L=O'DELL - Meanwhile, the USS Walsh sailed past Pearl Harbor, Hawaii 
 [P_05_Displace01_LobbyEvent]
 
 [P_05_Displace01_LobbyGFConvo]
-POPUPMESSAGE_0008=Retrieve the server access algorithm.
+POPUPMESSAGE_0008=Retrieve the server access algorithm
 Speech_-001L=(null)
 Speech_0008L=-NYCCiv_Tom- So what did you wanna show me?
 Speech_0002L=-DisExc_Julian- In the lobby of the Empire State Building there are four brass rondelles. Art Deco pieces. Each rondelle represents one of the four disciplines of skyscraper construction.
@@ -433,7 +433,7 @@ Speech_0006L=-DisExc_Julian- My point is that every single day five million New 
 Speech_0007L=-NYCCiv_Tom- So...
 
 [P_05_Displace01_LobbyMezzConvo]
-POPUPMESSAGE_0009=Retrieve the server access algorithm.
+POPUPMESSAGE_0009=Retrieve the server access algorithm
 Speech_-001L=(null)
 Speech_0008L=-NYCCiv_Tom- So what did you wanna show me?
 Speech_0002L=-DisExc_Julian- In the lobby of the Empire State Building there are four brass rondelles. Art Deco pieces. Each rondelle represents one of the four disciplines of skyscraper construction.
@@ -442,12 +442,12 @@ Speech_0004L=-DisExc_Julian- Machines. Concrete. Decoration. Elevators. Elevator
 Speech_0005L=-NYCCiv_Tom- Hunh. Ok, Julian. What's your point?
 Speech_0006L=-DisExc_Julian- My point is that every single day five million New York executives ride elevators. Elevators that they can't do their jobs without.
 Speech_0007L=-NYCCiv_Tom- So...
-POPUPMESSAGE_0010=Retrieve the server access algorithm.
+POPUPMESSAGE_0010=Retrieve the server access algorithm
 
 [P_05_Displace01_LobbySecGuard]
 
 [P_05_Displace01_LobbyWindow]
-POPUPMESSAGE_0005=Retrieve the server access algorithm.
+POPUPMESSAGE_0005=Retrieve the server access algorithm
 Speech_-001L=(null)
 Speech_0004L=-DisExc_Julian- Lemme just get these windows before we go.
 Speech_0002L=-NYCCiv_Tom- Ah...man...I love that. We have to get some of those at City Hall.
@@ -466,7 +466,7 @@ Objective_0038=Retrieve the server access algorithm.
 Objective_0096=Recover Displace's Central Server access algorithm by hacking the laptop of the executive in the meeting room or checking for a back-up in the training area.
 Objective_0039=Access the Central Server in the server room
 Objective_0097=Access the Central Server to determine if Displace is complicit in Zherkezhi's possible crimes. Find a way in through the R&D section.
-POPUPMESSAGE_0113=Don't kill anyone.
+POPUPMESSAGE_0113=Don't kill anyone
 Speech_0121L=-LAMBERT- Fisher, this is  a recon mission. Find out if Displace and Zherkezhi are working together and do not kill anyone.
 Speech_0013L=LAMBERT - Fisher, we need to find out if Displace and Zherkezhi are working together.
 Speech_0043L=FISHER - But until we know, you want me to keep it quiet.
@@ -484,7 +484,7 @@ Objective_0011=Discover who is in charge of the Zherkezhi protection detail.
 Objective_0099=Search Displace's servers to find any information about the Zherkezhi protection detail and who is in charge.
 Objective_0008=Exfiltrate from the primary extraction point.
 Objective_0100=Exfiltrate to the roof using the fire stairs on the south side of the top floor.
-POPUPMESSAGE_0114=Exfiltrate from the primary extraction point.
+POPUPMESSAGE_0114=Exfiltrate from the primary extraction point
 Objective_0094=Find information linking Displace and Zherkhezi
 Objective_0101=User 'mnedich' has removed files relating to the Zherkezhi protection detail from the Central Server. Check his personal computer in his office on the top floor.
 Objective_0125=Discover the real identity of Milan Nedich.
@@ -494,7 +494,7 @@ POPUPMESSAGE_0115=Find information linking Displace and Zherkhezi
 Speech_-001L=(null)
 Speech_0054L=LAMBERT - Damn. It looks like someone has shunted the data we need off the server... Login name, M Nedich.
 Speech_-001L=(null)
-Speech_0020L=FISHER-  Milan Nedich?
+Speech_0020L=FISHER - Milan Nedich?
 Speech_0057L=LAMBERT - That name is coming up an awful lot, but we still don't have anything on him.
 Speech_0119L=-LAMBERT- Hmm... the data appears to have been moved to the terminal of Mnedich...Displace VP of Protection Operations... we'll need access to his computer in the Upper Offices.
 Speech_0058L=FISHER - M Nedich? Who's that?
@@ -502,7 +502,7 @@ Speech_0059L=LAMBERT - Hmm... fragments here... looks like he's VP of Protection
 Speech_0060L=FISHER - He protected Zherkezhi and Morgenholt? Hmm. Either he's not very good at his job, or he's dirty.
 Speech_0061L=LAMBERT - Echelon has nothing on him. Looks like he's been zeroed.
 Speech_-001L=(null)
-Speech_0062L=-FISHER- Probably a pseudonym. I'll see if I can find out who he really is.
+Speech_0062L=FISHER - Probably a pseudonym. I'll see if I can find out who he really is.
 Speech_0063L=LAMBERT - In any case, we need to get access to his computer. His office should be on the upper floors somewhere.
 Objective_0107=Find information linking Displace and Zherkhezi
 Objective_0108=User 'mnedich' has removed files relating to the Zherkezhi protection detail from the Central Server. Check his personal computer in his office on the top floor.
@@ -511,7 +511,7 @@ Speech_-001L=(null)
 Speech_0109L=LAMBERT - Hmm... the data appears to have been moved to the terminal of Mnedich...Displace VP of Protection Operations... we'll need access to his computer in the Upper Offices.
 Objective_0128=Exfiltrate from the primary extraction point.
 Objective_0129=Exfiltrate to the roof using the fire stairs on the south side of the top floor.
-POPUPMESSAGE_0130=Exfiltrate from the primary extraction point.
+POPUPMESSAGE_0130=Exfiltrate from the primary extraction point
 Speech_0120L=(null)
 Speech_0064L=LAMBERT - Hokkaido.
 Speech_0067L=FISHER - Isn't Hokkaido like the Alaska of Japan?
@@ -520,7 +520,7 @@ Speech_0069L=FISHER - Interesting... now we definitely need to talk to Shetland.
 Speech_0070L=LAMBERT - We'll let State Department handle that mess. You're going to Hokkaido. We're sending a helicopter to evac you from the roof.
 Objective_0131=Exfiltrate from the primary extraction point.
 Objective_0132=Exfiltrate to the roof using the fire stairs on the south side of the top floor.
-POPUPMESSAGE_0133=Exfiltrate from the primary extraction point.
+POPUPMESSAGE_0133=Exfiltrate from the primary extraction point
 Speech_-001L=(null)
 Speech_0106L=LAMBERT - Looks like Milan Nedich has secretly relocated Zherkezhi to Hokkaido, Japan. We're sending a helicopter to evac you from the roof.
 Speech_0123L=-REDDING- Milan Nowak... that's Nedich's real name. Turns out he's the Barber of Bosnia. Suspected war criminal from the Bosnian conflict.
@@ -534,7 +534,7 @@ Speech_0081L=REDDING - That's okay... I think my money's safer on the Nikkei.
 Speech_-001L=(null)
 Speech_0112L=REDDING - Milan Nowak... that's Nedich's real name. Turns out he's the Barber of Bosnia. Suspected war criminal from the Bosnian conflict.
 Objective_0092=Recover technical specifications for the Infrasound Generator
-Objective_0103=Displaces R&D Division is prototyping a new LTL munition that uses infrasound. Try to find the technical specifications.
+Objective_0103=Displace's R&D Division is prototyping a new LTL munition that uses infrasound. Try to find the technical specifications.
 Objective_0093=Recover technical reports into ongoing Displace turret research
 Objective_0104=Displace's R&D Division is conducting research into automated turrets. Try to find the technical specifications.
 Speech_-001L=(null)
@@ -545,7 +545,7 @@ Speech_0085L=GRIMSDOTTIR - Good work Sam. Upload that program to the last server
 Speech_0086L=FISHER - You're easy to please.
 Speech_0087L=GRIMSDOTTIR - Access is a girl's best friend.
 Speech_0124L=-GRIMSDOTTIR- Way to go Sam. Now I can peruse Displace's divisional files at my leisure.
-Speech_0088L=GRIMSDOTTIR - Thanks Sam... that's the last one. I can't wait to sniff around in Displace's laundry basket
+Speech_0088L=GRIMSDOTTIR - Thanks Sam... that's the last one. I can't wait to sniff around in Displace's laundry basket.
 Speech_0089L=FISHER - Awww...
 Speech_0090L=GRIMSDOTTIR - What?
 Speech_0091L=FISHER - Laundry... I totally forgot...
@@ -567,7 +567,7 @@ Speech_0024L=-DisExc_Julian- C'mon... I wanna show you something...
 [P_05_Displace01_OfficeLoungeRadio]
 
 [P_05_Displace01_OfficeOpsConvo]
-POPUPMESSAGE_0008=Retrieve the server access algorithm.
+POPUPMESSAGE_0008=Retrieve the server access algorithm
 Speech_-001L=(null)
 Speech_0007L=-DisExc_Julian- Heya, Mike. Brought Tom to see you.
 Speech_0002L=-DisTech_Micheal- Hi Jules. Hi Tom. Look, I think we're about ready to go with the presentation...
@@ -680,7 +680,7 @@ Speech_0055L=-DisSol_Paul- I think we should try and get on his PC in the execut
 Speech_0057L=-DisSol_Matthew- The code to the area is 2346, but I don't know the code for his actual office.
 Speech_0058L=-DisSol_Paul- Alright...well, if I find out what it is, we'll go together.
 Speech_0059L=-DisSol_Matthew- Alright.
-Note_0066L=The key code for the CEOs meeting room is 2346
+Note_0066L=The key code for the CEO's meeting room is 2346
 
 [P_05_Displace01_VIPLaserMic]
 Speech_-001L=(null)

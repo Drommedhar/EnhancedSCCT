@@ -3,7 +3,7 @@
 [P_06_Hokkaido_AlarmComms]
 POPUPMESSAGE_0001=Alarm Stage One
 Speech_-001L=(null)
-Speech_0002L=LAMBERT - Fisher...we're already in hot water. Try and  keep it quiet.
+Speech_0002L=LAMBERT - Fisher...we're already in hot water. Try and keep it quiet.
 POPUPMESSAGE_0003=Alarm Stage Two - Enemies Equipping Body Armor
 Note_0013L=Enemies are wearing body armor.
 Speech_-001L=(null)
@@ -22,12 +22,12 @@ Speech_0011L=LAMBERT - That's base alert Fisher. Complete your objectives and ge
 Speech_0012L=LAMBERT - Black hell, Fisher... the whole place is alerted. You're going to have to fight your way out... get out of there.
 
 [P_06_Hokkaido_CommSummaries]
-Speech_0022L=Fisher, if I can't throw the Joint Chiefs a bone, we'll be at war in the next twenty-four. I need you to bring in Zherkezhi for questioning. Milan Nedich has moved him to Hokkaido for protection. I have no idea if Shetland is aware or involved, but I'd like to find out. However it turns out, don't let your personal concerns get in the way.
-Speech_0023L=In my opinion, there are too many coincidences here. Zherkezhi is the only living person who could have orchestrated the sinking of the Walsh. Even if the Korea did launch the missile, it would almost certainly have required Zherkezhi's help to actually hit the ship. And this business with Displace... I know you don't want to hear it... but I think Shetland's dirty. The kidnapping of Morgenholt, the protection of Zherkezhi... relocating him after the blackout... it stinks.
-Speech_0024L=Looks like Displace has rented out the entire retreat. It's low tech and quiet. Don't expect servers and security. Expect aware guards, in tune with the environment. You're going to need to rely on more traditional methods... up close and personal.
-Speech_0025L=Japanese I-SDF conducts low level monitoring of the activities of anyone employed by a PMC for as long as they are in the country. We discovered yesterday that Displace has rented this retreat, and a number of our agents planted microphones in the location. Unfortunately, we were not adequately prepared for the increased importance of the location. The microphones are detectable using standard tools. Needless to say, it would be best if Displace did not find them.
-Speech_0026L=North Korean officials continue to deny that the missile attack reported to have struck and destroyer the USS Walsh initiated from within their borders. No counter explanation has yet been offered in face of the overwhelming evidence now coming in from various sources around the world.
-Speech_0027L=Reports indicate that over five thousand Americans are still without power in the aftermath of the blackout that struck both Japan and the Eastern United States five nights ago. Electrical workers report ongoing difficulties in sequencing the restart of several large power stations in the Maine, New Hampshire and Rhode Island.
+Speech_0022L=LAMBERT - Fisher, if I can't throw the Joint Chiefs a bone, we'll be at war in the next twenty-four. I need you to bring in Zherkezhi for questioning. Milan Nedich has moved him to Hokkaido for protection. I have no idea if Shetland is aware or involved, but I'd like to find out. However it turns out, don't let your personal concerns get in the way.
+Speech_0023L=GRIMSDOTTIR - In my opinion, there are too many coincidences here. Zherkezhi is the only living person who could have orchestrated the sinking of the Walsh. Even if the Korea did launch the missile, it would almost certainly have required Zherkezhi's help to actually hit the ship. And this business with Displace... I know you don't want to hear it... but I think Shetland's dirty. The kidnapping of Morgenholt, the protection of Zherkezhi... relocating him after the blackout... it stinks.
+Speech_0024L=REDDING - Looks like Displace has rented out the entire retreat. It's low tech and quiet. Don't expect servers and security. Expect aware guards, in tune with the environment. You're going to need to rely on more traditional methods... up close and personal.
+Speech_0025L=OTOMO - Japanese I-SDF conducts low level monitoring of the activities of anyone employed by a PMC for as long as they are in the country. We discovered yesterday that Displace has rented this retreat, and a number of our agents planted microphones in the location. Unfortunately, we were not adequately prepared for the increased importance of the location. The microphones are detectable using standard tools. Needless to say, it would be best if Displace did not find them.
+Speech_0026L=O'DELL - North Korean officials continue to deny that the missile attack reported to have struck and destroyer the USS Walsh initiated from within their borders. No counter explanation has yet been offered in face of the overwhelming evidence now coming in from various sources around the world.
+Speech_0027L=O'DELL - Reports indicate that over five thousand Americans are still without power in the aftermath of the blackout that struck both Japan and the Eastern United States five nights ago. Electrical workers report ongoing difficulties in sequencing the restart of several large power stations in the Maine, New Hampshire and Rhode Island.
 Speech_0001L=LAMBERT - Fisher, if we're going to prevent open war, we need to abduct Zherkezhi and take down Nedich while we're at it.
 Speech_0002L=LAMBERT - Fisher, you have civilians up ahead. Watch your fire.
 Speech_0003L=LAMBERT - That's two civilians down. This mission is a disaster. Complete your primary objectives and forget about the rest.
@@ -57,7 +57,7 @@ Speech_0003L=LAMBERT - Nedich is another story.
 Speech_0006L=FISHER - Isolate. Simplify. Complete.
 Speech_0007L=LAMBERT - We're on the same page?
 Speech_0008L=FISHER - Affirmative.
-POPUPMESSAGE_0143=Discover the real identity of Milan Nedich.
+POPUPMESSAGE_0143=Discover the real identity of Milan Nedich
 Note_0145L=The license plates of the trucks can be scanned with the EEV.
 Speech_-001L=(null)
 Speech_0078L=REDDING - Sam, use your EEV to scan the license plates on those trucks, I might be able to dig up some info on our friend Nedich.
@@ -73,7 +73,7 @@ Speech_0069L=REDDING - Guess not.
 Speech_0121L=LAMBERT - Fisher, you have civilians up ahead. Watch your fire.
 Speech_0009L=LAMBERT - Fisher, looks like Displace has kept a small staff on to take care of the retreat.
 Speech_0010L=FISHER - Civilians?
-Speech_0011L=LAMBERT - That's right.  Don't let any of them get killed.
+Speech_0011L=LAMBERT - That's right. Don't let any of them get killed.
 Speech_0012L=FISHER - I won't.
 Speech_0122L=LAMBERT - You just killed a civilian Fisher. Control yourself.
 Speech_0013L=LAMBERT - Dammit Fisher...that's a civilian down. Control yourself.
@@ -114,7 +114,7 @@ Speech_0116L=FISHER - Zherkezhi's inside?
 Speech_0117L=LAMBERT - That's our best guess. Gather as much info as you can before making your move. We might only get one shot at this.
 Speech_0125L=LAMBERT - Fisher...objective update...take down Shetland.
 Speech_0017L=LAMBERT - My god, Fisher! Don't let Shetland escape!
-Speech_0020L=FISHER - Is he a target.
+Speech_0020L=FISHER - Is he a target?
 Speech_0021L=LAMBERT - He's the target.
 Speech_0126L=LAMBERT - Fisher, kill Shetland.
 Speech_0022L=LAMBERT - Fisher, kill Shetland.
@@ -343,15 +343,20 @@ Speech_0019L=I'm not the one in charge...
 [P_06_Hokkaido_JeepChat]
 Speech_-001L=(null)
 Speech_0001L=Five speed, 240 horse power automatic transmission.
-Speech_0002L=Eight liter turbo diesel V8 with four hundred and sixty 
+Speech_0002L=Eight liter turbo diesel V8 with four hundred and sixty 
+
 foot pounds of torque.
-Speech_0003L=Independent front and rear double A frame suspension 
+Speech_0003L=Independent front and rear double A frame suspension 
+
 on a six quad steel box section.
-Speech_0004L=Four wheel drive ABS and torque-biasing differential 
+Speech_0004L=Four wheel drive ABS and torque-biasing differential 
+
 with 40:1 gear reduction.
-Speech_0005L=Puncture resistant 17 inch tires, quarter inch aluminum 
+Speech_0005L=Puncture resistant 17 inch tires, quarter inch aluminum 
+
 rocker panel and steel grid drive-train protection.
-Speech_0006L=Windshield projected infrared night vision heads-up 
+Speech_0006L=Windshield projected infrared night vision heads-up 
+
 display.
 Speech_0007L=And a 640 gig MP3 player.
 Speech_0008L=.standard.
@@ -385,7 +390,7 @@ Speech_-001L=(null)
 Speech_0009L=Our offices got turned over in New York and he's worried about a leak. He's coming here to 'tie up some loose ends'...
 
 [P_06_Hokkaido_MeetingPalace]
-POPUPMESSAGE_0043=Eliminate Milan Nedich.
+POPUPMESSAGE_0043=Eliminate Milan Nedich
 Speech_-001L=(null)
 Speech_0005L=Yes...
 Speech_-001L=(null)
@@ -448,7 +453,7 @@ Speech_-001L=(null)
 Speech_0020L=What...what are you...no!
 
 [P_06_Hokkaido_MicrophoneATalk]
-POPUPMESSAGE_0002=Retrieve the hidden microphones.
+POPUPMESSAGE_0002=Retrieve the hidden microphones
 Speech_-001L=(null)
 Speech_0001L=Microphones...phft...what a waste of time... Nobody uses hidden microphones to spy on anybody anymore... they use satellites. This is so ridiculous. I feel like an idiot.
 
@@ -495,10 +500,10 @@ Note_0025L=Paper walls are breakable and guards can be grabbed through them.
 Note_0026L=Microphones can be pried out of the walls using the knife.
 Note_0027L=Microphones can be seen in thermal vision.
 Note_0028L=Microphones can be seen with EMF Vision.
-POPUPMESSAGE_0029=Eliminate Milan Nedich.
+POPUPMESSAGE_0029=Eliminate Milan Nedich
 Objective_0002=Discover the real identity of Milan Nedich
 Objective_0019=Third Echelon's files draw a blank on the name Milan Nedich, Displace's VP of Protection Services. Scan his license plate to find out his real identity.
-POPUPMESSAGE_0031=Eliminate Douglas Shetland.
+POPUPMESSAGE_0031=Eliminate Douglas Shetland
 Objective_0006=Eliminate Douglas Shetland
 Objective_0020=Shetland murdered Zherkezhi to cover up information that may prevent a world war. He is also trading in classified weaponized algorithms. Exercise any opportunity to eliminate him.
 Objective_0003=Retrieve the hidden microphones
@@ -507,14 +512,14 @@ Objective_0012=Record the conversation between Shetland and Zherkezhi
 Objective_0022=(null)
 Objective_0013=Interrogate Milan Nedich
 Objective_0023=(null)
-POPUPMESSAGE_0033=Exfiltrate to the primary extraction point.
+POPUPMESSAGE_0033=Exfiltrate to the primary extraction point
 Objective_0016=Exfiltrate to the primary extraction point
 Objective_0024=Exfiltrate from the shore of the lake where you were inserted.
 
 [P_06_Hokkaido_PatrolTriggers]
 
 [P_06_Hokkaido_ShetlandGuards]
-POPUPMESSAGE_0001=Eliminate Milan Nedich.
+POPUPMESSAGE_0001=Eliminate Milan Nedich
 
 [P_06_Hokkaido_Sitting_Guard]
 

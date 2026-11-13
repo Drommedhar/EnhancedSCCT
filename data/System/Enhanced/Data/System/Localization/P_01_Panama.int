@@ -1,50 +1,50 @@
 [P_01_Panama_AlarmSystem]
-POPUPMESSAGE_0001=Alarm Stage One.
-POPUPMESSAGE_0002=Alarm Stage Two: Enemies Equipping Body Armor.
+POPUPMESSAGE_0001=Alarm Stage One
+POPUPMESSAGE_0002=Alarm Stage Two - Enemies Equipping Body Armor
 Note_0003L=Enemies are wearing body armor.
-POPUPMESSAGE_0004=Alarm Stage Three: Enemies Equipping Helmets.
+POPUPMESSAGE_0004=Alarm Stage Three - Enemies Equipping Helmets
 Note_0005L=Enemies are wearing helmets.
-POPUPMESSAGE_0006=Alarm Stage Four: Enemies Fortifying Positions.
+POPUPMESSAGE_0006=Alarm Stage Four - Full Alert - Enemies Fortifying Positions
 Note_0007L=Enemies have fortified their positions.
 
 [P_01_Panama_ArchiveRoom]
 
 [P_01_Panama_Communications]
 Speech_-001L=(null)
-Speech_0024L=Listen up. To make the grade as an official (unofficial) Splinter Cell, you need to keep a low profile. Your first objective is to get information from the Archives. Do not, under any circumstances, kill Vice President de Medeiros.
+Speech_0024L=LAMBERT - Listen up. To make the grade as an official (unofficial) Splinter Cell, you need to keep a low profile. Your first objective is to get information from the Archives. Do not, under any circumstances, kill Vice President de Medeiros.
 Speech_-001L=(null)
-Speech_0007L=This is the Archive room. The easiest way in will be to use the Vice President himself on one of those scanners. Anyone else in the building will do for the other.
+Speech_0007L=LAMBERT - This is the Archive room. The easiest way in will be to use the Vice President himself on one of those scanners. Anyone else in the building will do for the other.
 Speech_-001L=(null)
-Speech_0008L=Well, this is the Archive room, but with the Vice President unconscious, you're going to need to hack through those scanners.
+Speech_0008L=LAMBERT - Well, this is the Archive room, but with the Vice President unconscious, you're going to need to hack through those scanners.
 Speech_-001L=(null)
-Speech_0009L=Here's the Archive room. Use the Vice President on one of the scanners. Anyone else in the building will do for the other.
+Speech_0009L=LAMBERT - Here's the Archive room. Use the Vice President on one of the scanners. Anyone else in the building will do for the other.
 Speech_-001L=(null)
-Speech_0010L=Use the Vice President on one of the scanners. Anyone else in the building will do for the other.
+Speech_0010L=LAMBERT - Use the Vice President on one of the scanners. Anyone else in the building will do for the other.
 Speech_-001L=(null)
-Speech_0011L=You need to activate both scanners at the same time.
+Speech_0011L=LAMBERT - You need to activate both scanners at the same time.
 Speech_-001L=(null)
-Speech_0012L=Good job. Now access the Archives and we'll see what we can find out.
+Speech_0012L=LAMBERT - Good job. Now access the Archives and we'll see what we can find out.
 Speech_-001L=(null)
-Speech_0013L=Damn. It looks like these files are incomplete. The Archives were backed up the Main Server this morning. You'll need to access it. First floor, other side of the building.
+Speech_0013L=LAMBERT - Damn. It looks like these files are incomplete. The Archives were backed up the Main Server this morning. You'll need to access it. First floor, other side of the building.
 Speech_-001L=(null)
-Speech_0025L=You're straying out of you're A.O. You need to access the Archives before we can plan our next move.
+Speech_0025L=LAMBERT - You're straying out of you're A.O. You need to access the Archives before we can plan our next move.
 Speech_-001L=(null)
-Speech_0026L=This is some kind of emergency fire door. Don't stray from you're A.O. Get to the Archive room.
+Speech_0026L=LAMBERT - This is some kind of emergency fire door. Don't stray from you're A.O. Get to the Archive room.
 Speech_-001L=(null)
-Speech_0014L=Not good. The Senor is taking bribes from half the... my god! Jong Pom-chu! that's a name I didn't want to see. Get back to the truck for extraction, I might have another mission for you.
+Speech_0014L=LAMBERT - Not good. The Senor is taking bribes from half the... my god! Jong Pom-chu! that's a name I didn't want to see. Get back to the truck for extraction, I might have another mission for you.
 Speech_-001L=(null)
-Speech_0015L=God Dammit! I told you not to kill the Vice President. Neither one of you will ever qualify as full-fledged Splinter Cells. Mission Over!
+Speech_0015L=LAMBERT - God Dammit! I told you not to kill the Vice President. Neither one of you will ever qualify as full-fledged Splinter Cells. Mission Over!
 Speech_-001L=(null)
-Speech_0016L=Well, too late now, but someone with that level of access is usually more useful to you when he's conscious. Keep it in mind for next time.
+Speech_0016L=LAMBERT - Well, too late now, but someone with that level of access is usually more useful to you when he's conscious. Keep it in mind for next time.
 Speech_-001L=(null)
-Speech_0027L=What are you doing? Now you won't be able to use him on the retinal scanners outside the Archive room. Not smart.
+Speech_0027L=LAMBERT - What are you doing? Now you won't be able to use him on the retinal scanners outside the Archive room. Not smart.
 Speech_-001L=(null)
-Speech_0017L=Before you go destroying everything, remember that enemy computer systems are valuable sources of intelligence.
+Speech_0017L=LAMBERT - Before you go destroying everything, remember that enemy computer systems are valuable sources of intelligence.
 Speech_-001L=(null)
-Speech_0021L=Welcome to the big leagues. I know you're both still in training, but something's come up, and we don't have any other assets available. We recently recovered evidence from the MCAS Bank of Panama indicating that Vice President Senor Segundo Ruiz de Medeiros has been accepting bribes to allow ships to bypass spot inspections as they move through the Canal Zone. We need to find any records that Senor de Medeiros might have kept.
+Speech_0021L=LAMBERT - Welcome to the big leagues. I know you're both still in training, but something's come up, and we don't have any other assets available. We recently recovered evidence from the MCAS Bank of Panama indicating that Vice President Senor Segundo Ruiz de Medeiros has been accepting bribes to allow ships to bypass spot inspections as they move through the Canal Zone. We need to find any records that Senor de Medeiros might have kept.
 Speech_-001L=(null)
-Speech_0022L=...in other news, Director Liu of the Chinese National Space Administration publicly offered to attempt a rescue of the astronauts stranded aboard the International Space Station, stating that the CNSA has a Shenzhue rocket which could be fueled and prepped for emergency launch within seventy-two hours... as yet there has been no response from NASA or ESA officials.
-Speech_0023L=MCAS Banco de Panama filed an insurance claim today against the theft of fifty-million dollars in negotiable government bearer bonds from their vault last night. The bonds are reported to be the property of the government of France. Investigation into the spectacular theft, and who might have committed it, are ongoing. 
+Speech_0022L=O'DELL - ...in other news, Director Liu of the Chinese National Space Administration publicly offered to attempt a rescue of the astronauts stranded aboard the International Space Station, stating that the CNSA has a Shenzhue rocket which could be fueled and prepped for emergency launch within seventy-two hours... as yet there has been no response from NASA or ESA officials.
+Speech_0023L=O'DELL - MCAS Banco de Panama filed an insurance claim today against the theft of fifty-million dollars in negotiable government bearer bonds from their vault last night. The bonds are reported to be the property of the government of France. Investigation into the spectacular theft, and who might have committed it, are ongoing. 
 Speech_0028L=Records recovered from MCAS Bank indicate that Vice President de Medeiros of the Panama Canal Administration has been accepting bribes to allow certain vessels to bypass inspection. Echelon would like to investigate this threat more closely.
 
 [P_01_Panama_Courtyard]
@@ -72,14 +72,14 @@ Note_0004L=Records recovered from MCAS Bank indicate that Vice President de Mede
 Note_0005L=The key code between the server room side and the Exposition area is 1534.
 Note_0006L=The key code in the hall outside the billiards room is 1523.
 Note_0007L=The key code inside the Exposition area is 2341.
-Note_0008L=The key code between the VPs Office and his gallery is 3245.
-Note_0009L=The key code to the VPs private elevator access is 3298.
+Note_0008L=The key code between the VP's Office and his gallery is 3245.
+Note_0009L=The key code to the VP's private elevator access is 3298.
 Note_0010L=Disable the laser grid using the Jammer.
-Note_0011L=The key code between the VPs Office and his gallery is 3245.
-Note_0012L=The key code to the VPs private elevator access is 3298.
-POPUPMESSAGE_0013=Access the archives.
-POPUPMESSAGE_0014=Access the main server.
-POPUPMESSAGE_0015=Exfiltrate to the primary extraction point.
+Note_0011L=The key code between the VP's Office and his gallery is 3245.
+Note_0012L=The key code to the VP's private elevator access is 3298.
+POPUPMESSAGE_0013=Access the archives
+POPUPMESSAGE_0014=Access the main server
+POPUPMESSAGE_0015=Exfiltrate to the primary extraction point
 
 [P_01_Panama_Objectives]
 Objective_0001=Access the archives.

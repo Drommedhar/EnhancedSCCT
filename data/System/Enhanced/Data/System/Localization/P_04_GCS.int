@@ -29,14 +29,14 @@ Speech_-001L=(null)
 Speech_0005L=LAMBERT - Good work you two. That's all of the bombs. Now hurry up and get up into the station, we need to find out what Kim is up to.
 Speech_-001L=(null)
 Speech_0042L=LAMBERT - Don't get too far ahead of yourselves. You need to go back and disarm those bombs before Kim takes out all of Train Station.
-POPUPMESSAGE_0046=Deactivate the bombs under Train Station.
+POPUPMESSAGE_0046=Deactivate the bombs under Train Station
 Speech_-001L=(null)
 Speech_0043L=LAMBERT - I'm betting the second bomb is somewhere around these turbines... find it and disarm it.
 Speech_-001L=(null)
 Speech_0029L=LAMBERT - Slow down. Get back into the old maintenance area and disarm that bomb.
 Speech_-001L=(null)
 Speech_0030L=LAMBERT - Slow down. Head back into the turbine room and find that second bomb.
-POPUPMESSAGE_0047=Bug the telephone in Train Station Hall before Chu reaches it.
+POPUPMESSAGE_0047=Bug the telephone in Train Station Hall before Chu reaches it
 Speech_-001L=(null)
 Speech_0006L=LAMBERT - Good. Chu will be receiving a call from the payphone in the center of the station. You need to bug that phone without being detected, or Chu will panic, and we're finished. Don't get detected.
 Speech_-001L=(null)
@@ -143,34 +143,34 @@ Speech_0003L=Ah... ugh... what... who is it? I... I can't see... my eyes... help
 [P_04_GCS_MetroTrain]
 
 [P_04_GCS_Objectives]
-Objective_0001=Figure out what Colonel Kims real agenda is.
+Objective_0001=Figure out what Colonel Kim's real agenda is.
 Objective_0008=Colonel Kim and his men have taken over Train Station, but have not yet issued any demands. Discover what their plans are and stop them.
-POPUPMESSAGE_0030=Figure out what Colonel Kims real agenda is.
+POPUPMESSAGE_0030=Figure out what Colonel Kim's real agenda is
 Objective_0002=Deactivate the bombs under Train Station.
-Objective_0009=Kims men have planted three bombs in the subway tunnels. The bombs are extremely powerful and could collapse several city blocks. The bombs must be disarmed.
+Objective_0009=Kim's men have planted three bombs in the subway tunnels. The bombs are extremely powerful and could collapse several city blocks. The bombs must be disarmed.
 Objective_0003=Bug the telephone in Train Station Hall before Chu reaches it.
-Objective_0010=Chu, and agent of Kims, will be receiving a telephone call on a payphone in the main hall. Bug the telephone before the call comes in order to overhear the conversation.
-POPUPMESSAGE_0031=Deactivate the bombs under Train Station.
+Objective_0010=Chu, and agent of Kim's, will be receiving a telephone call on a payphone in the main hall. Bug the telephone before the call comes in order to overhear the conversation.
+POPUPMESSAGE_0031=Deactivate the bombs under Train Station
 Objective_0014=Get the antidote from the locker.
 Objective_0015=Chu is going to recover a sample of the antidote from a locker. Discover which locker and neutralize Chu before he uses the antidote himself.
 Objective_0042=Eliminate the contaminated soldier in the bathroom.
 Objective_0043=Use the antidote to enter the washroom without becoming infected, then eliminate the infected soldier.
 Objective_0044=Follow Chu to the locker.
 Objective_0045=Follow Chu to the locker.
-POPUPMESSAGE_0032=Get the antidote from the locker.
+POPUPMESSAGE_0032=Get the antidote from the locker
 Objective_0046=Secure the chemical toxin in possession of the infected soldier.
 Objective_0047=Secure the chemical toxin in possession of the infected soldier.
-POPUPMESSAGE_0048=Eliminate the contaminated soldier in the bathroom.
-Objective_0018=Stop Kims men from leaving with the rest of the toxin.
-Objective_0019=Get to the subway platform and stop the rest of Kims men from escaping before its too late.
+POPUPMESSAGE_0048=Eliminate the contaminated soldier in the bathroom
+Objective_0018=Stop Kim's men from leaving with the rest of the toxin.
+Objective_0019=Get to the subway platform and stop the rest of Kim's men from escaping before it's too late.
 Objective_0006=Jump on the subway car to follow it to its destination.
-Objective_0013=It is too late to stop Kims men from escaping. Jump down onto the roof of the passing subway car and follow them to their next destination.
-POPUPMESSAGE_0034=Jump on the subway car to follow it to its destination.
+Objective_0013=It is too late to stop Kim's men from escaping. Jump down onto the roof of the passing subway car and follow them to their next destination.
+POPUPMESSAGE_0034=Jump on the subway car to follow it to its destination
 Objective_0022=Recover schematics for the bombs.
 Objective_0023=Recover schematics for the bombs.
-POPUPMESSAGE_0035=Deactivate the bombs under Train Station.
-POPUPMESSAGE_0036=Get the antidote and toxin from the locker.
-POPUPMESSAGE_0037=Eliminate the contaminated soldier in the bathroom.
+POPUPMESSAGE_0035=Deactivate the bombs under Train Station
+POPUPMESSAGE_0036=Get the antidote and toxin from the locker
+POPUPMESSAGE_0037=Eliminate the contaminated soldier in the bathroom
 
 [P_04_GCS_ShootLaptop]
 
