@@ -39,9 +39,6 @@
     <ClCompile Include="src\features\console_restore.cpp">
       <Filter>features</Filter>
     </ClCompile>
-    <ClCompile Include="src\features\controller_in_use.cpp">
-      <Filter>features</Filter>
-    </ClCompile>
     <ClCompile Include="src\features\controller_rumble.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -127,6 +124,9 @@
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\map_sound_folders.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\medkit_checkpoint.cpp">
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\mission_stats_difficulty.cpp">

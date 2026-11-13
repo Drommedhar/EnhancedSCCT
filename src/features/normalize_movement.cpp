@@ -4,7 +4,7 @@
 #include "scct_addrs.h"
 #include "session_attributes.hpp"
 
-// PlayerInput.NormalizeMovement, declared native(4001) in UnrealScript. Determines whether diagonal movement
+// PlayerInput.NormalizeMovement, declared native(4000) in UnrealScript. Determines whether diagonal movement
 // is normalized so moving diagonally is no faster than moving in one direction.
 // 
 // Co-op uses the host's setting to prevent desyncs, as input is passed between both players' machines.
@@ -13,7 +13,7 @@ static Config::Value bNormalizeMovement("Input", "NormalizeMovement", true);
 
 namespace
 {
-    constexpr int       kNative        = 4001;          // 3973..4095 are unused by the exe and the script
+    constexpr int       kNative        = 4000;         // 3973..4095 are unused by the exe and the script
     constexpr uint8_t   EX_DebugInfo   = 0x42;
     constexpr const wchar_t* SessionKey = L"ESCCT_NormalizeMovement";
 

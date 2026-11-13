@@ -594,11 +594,15 @@ event bool PerformWalkCoopAction() {return false;}
 event NotifyTouchWall(vector HitNormal, actor Wall);
 event NotifySwitchObject(Actor switchobject);
 
+// Joshua - True only while a medkit checkpoint save is running
+native(4001) final function bool IsCheckpointSaving();
+
 event bool CanSaveGame()
 {
 //LPS: bStopInput is always true in the pause menu. Why prevent players of saving when this is true ?
 	return ((Pawn != None) &&							// Player has to be alive
 			(Pawn.Health > 0) &&
+			(Level.m_eMissionDifficulty != EMISSIONDIFFICULTY_ELITE || IsCheckpointSaving()) && // Joshua - Solo Elite, checkpoint saves only
 //			(!bStopInput) &&							// Has control of input
 			MISSION != None &&								// In a mission
 			MISSION.m_eMissionStatus == eMissionStatus_none && // Mission isn't complete yet (success or failure)

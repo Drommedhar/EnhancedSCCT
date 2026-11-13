@@ -56,3 +56,6 @@ PushToTalkHint=HOLD THE WHISTLE KEY TO TALK
 
 [Difficulty]
 Elite=ELITE
+
+[MedKit]
+CheckpointName=CHECKPOINT

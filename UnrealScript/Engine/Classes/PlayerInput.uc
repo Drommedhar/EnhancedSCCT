@@ -13,7 +13,7 @@ var globalconfig	bool	bInvertMouseSide;
 var globalconfig	float	MouseSensitivity;
 
 // Joshua - Determines whether diagonal movement is normalized so moving diagonally is no faster than moving in one direction
-native(4001) final function bool NormalizeMovement();
+native(4000) final function bool NormalizeMovement();
 
 //=============================================================================
 // Input related functions.

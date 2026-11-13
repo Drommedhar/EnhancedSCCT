@@ -63,7 +63,6 @@
     <ClCompile Include="src\engine\scct_globals.cpp" />
     <ClCompile Include="src\features\bink_resolution.cpp" />
     <ClCompile Include="src\features\console_restore.cpp" />
-    <ClCompile Include="src\features\controller_in_use.cpp" />
     <ClCompile Include="src\features\controller_rumble.cpp" />
     <ClCompile Include="src\features\coop_netsync.cpp" />
     <ClCompile Include="src\features\coop_disconnect_reason.cpp" />
@@ -102,6 +101,7 @@
     <ClCompile Include="src\features\loadout_page.cpp" />
     <ClCompile Include="src\features\magma_tick.cpp" />
     <ClCompile Include="src\features\map_sound_folders.cpp" />
+    <ClCompile Include="src\features\medkit_checkpoint.cpp" />
     <ClCompile Include="src\features\mission_stats_difficulty.cpp" />
     <ClCompile Include="src\features\menu_navigation.cpp" />
     <ClCompile Include="src\features\mouse_look.cpp" />
