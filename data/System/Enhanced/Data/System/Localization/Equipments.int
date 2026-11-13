@@ -83,10 +83,9 @@ NameShort=Sniper attachment Ammo
 Description=Sniper attachment Ammo
 HowToUseMe=
 
-
 [AK47]
-Name=AK 47
-NameShort=AK 47
+Name=AK-47
+NameShort=AK-47
 Description=The AK-47 is chambered in 7.62x39 and features hardwood furniture with a fixed stock.
 HowToUseMe=
 
@@ -156,8 +155,8 @@ Description=
 HowToUseMe=
 
 [LIQUIDNITROGEN]
-Name=Liquid nitrogen
-NameShort=Liquid nitrogen
+Name=Liquid Nitrogen
+NameShort=Liquid Nitrogen
 Description=
 HowToUseMe=
 
@@ -180,8 +179,8 @@ Description=
 HowToUseMe=
 
 [OPTICCABLE]
-Name=OpticCable
-NameShort=OpticCable
+Name=Optic Cable
+NameShort=Optic Cable
 Description=
 HowToUseMe=
 
@@ -245,4 +244,3 @@ Name=Cryo Blood Vial
 NameShort=Cryo Blood Vial
 Description=Cryo bla
 HowToUseMe=Cryo bla
-

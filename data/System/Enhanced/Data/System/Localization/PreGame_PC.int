@@ -43,13 +43,13 @@ Name=NAME
 DateTime=DATE / TIME
 DeleteSaveTitle=DELETE SAVE
 DeleteSaveMsg=ARE YOU SURE YOU WANT TO DELETE THIS SAVE?
-LoadSaveMsg=ARE YOU SURE YOU WANT TO LOAD THIS SAVEGAME? YOUR CURRENT PROGRESS WILL BE LOST.
+LoadSaveMsg=ARE YOU SURE YOU WANT TO LOAD THIS SAVE GAME? YOUR CURRENT PROGRESS WILL BE LOST.
 LoadMissionMsg=ARE YOU SURE YOU WANT TO REPLAY THIS LEVEL IN MISSION MODE?
 
 [MenuSaveGame]
 Title=SAVE GAME
-WarningOverwriteExistingSaveGame=WARNING: YOU ARE ABOUT TO OVERWRITE A PREVIOUS SAVEGAME. DO YOU WANT TO CONTINUE?
-WaringNoSaveGameName=SORRY, NO SAVEGAME NAME ENTERED.
+WarningOverwriteExistingSaveGame=WARNING: YOU ARE ABOUT TO OVERWRITE A PREVIOUS SAVE GAME. DO YOU WANT TO CONTINUE?
+WaringNoSaveGameName=SORRY, NO SAVE GAME NAME ENTERED.
 
 [MenuProfileManagement]
 Title=PROFILES
@@ -240,8 +240,8 @@ AddToFriendCaption=ADD FRIEND
 SendCaption=SEND
 
 [CDKeyMenu]
-Title=CD-KEY
-Prompt=PLEASE ENTER YOUR CD-KEY
+Title=CD KEY
+Prompt=PLEASE ENTER YOUR CD KEY
 Instruction=(This number is written on your game manual)
 
 [ESRB]
@@ -428,7 +428,7 @@ VoiceChatEnable=VOICE CHAT
 VoiceChatEnableUnAvail=VOICE CHAT (UNAVAILABLE)
 VoiceChatErrorTitle=VOICE CHAT UNAVAILABLE
 VoiceChatMsg=TO USE THE VOICE CHAT OPTION, YOU NEED TO SET UP THE MICROPHONE IN THE CONFIGURATION UTILITY. QUIT THE GAME AND OPEN THE CONFIGURATION UTILITY IN THE SPLINTER CELL: CHAOS THEORY START MENU FOLDER.
-VoiceConfig=VOICE ENVIRONMENT SENSIBILITY
+VoiceConfig=VOICE ENVIRONMENT SENSITIVITY
 OriginalVoices=USE NATIVE LANGUAGES
 
 [Keys]
@@ -437,12 +437,12 @@ K_MoveForward=Move Forward
 K_MoveBackward=Move Backward
 K_StrafeLeft=Move Left
 K_StrafeRight=Move Right
-K_Duck=Crouch / Stand up
-K_DuckJoystick=Crouch / Stand up / Exit Interaction
-K_Accel=Zoom in / Accelerate
-K_Decell=Zoom out / Decelerate
-k_BackToWall=Back to wall / Switch Hand
-K_SwitchHandZoom=Back to wall / Switch Hand / Zoom In Out
+K_Duck=Crouch / Stand Up
+K_DuckJoystick=Crouch / Stand Up / Exit Interaction
+K_Accel=Zoom In / Accelerate
+K_Decell=Zoom Out / Decelerate
+k_BackToWall=Back to Wall / Switch Hand
+K_SwitchHandZoom=Back to Wall / Switch Hand / Zoom In/Out
 
 Title_Actions=ACTIONS
 K_Fire=Fire
@@ -460,12 +460,12 @@ K_InteractionReload=Interaction / Reload
 K_CoopWhistle=Whistle / Coop Action
 
 Title_Visions=VISION MODES
-K_Opsat=Opsat
-K_ZoomToggle=EEV vision / Zoom / Sniper
-K_NightVision=Night vision
-K_HeatVision=Heat vision
-K_EEVVision=EMF vision
-K_StickyCam=Sticky camera vision
+K_Opsat=OPSAT
+K_ZoomToggle=EEV Vision / Zoom / Sniper
+K_NightVision=Night Vision
+K_HeatVision=Thermal Vision
+K_EEVVision=EMF Vision
+K_StickyCam=Sticky Camera Vision
 
 Title_Inventory=INVENTORY
 K_QuickInventory=Quick Inventory
@@ -475,7 +475,7 @@ K_PrevGadget=Previous Weapon
 K_QuickInventoryJoystick=Quick Inventory / Switch Attachment
 
 Title_Coop=COOP
-K_ShowChatIngame=Show Chat Ingame
+K_ShowChatIngame=Show In-Game Chat
 K_CoopAction=Coop Action
 
 Title_System=SYSTEM
@@ -484,15 +484,15 @@ K_QuickSave=Quick Save
 K_QuickLoad=Quick Load
 
 MENU=MENU
-CTRLOpsat=Opsat
+CTRLOpsat=OPSAT
 CTRLPauseMenu=Pause Menu
 
 [Interactions]
 IK_None=None
-IK_DPadUp=DPad Up
-IK_DPadDown=DPad Down
-IK_DPadLeft=DPad Left
-IK_DPadRight=DPad Right
+IK_DPadUp=D-Pad Up
+IK_DPadDown=D-Pad Down
+IK_DPadLeft=D-Pad Left
+IK_DPadRight=D-Pad Right
 IK_XButton4=Mouse Button 4
 IK_XButton5=Mouse Button 5
 //
@@ -517,7 +517,7 @@ IK_Shift=Shift
 IK_Ctrl=Control
 IK_Alt=Alt
 IK_Pause=Pause
-IK_CapsLock=CapsLock
+IK_CapsLock=Caps Lock
 IK_Unknown15=Unknown15
 IK_Unknown16=Unknown16
 IK_Unknown17=Unknown17
@@ -541,7 +541,7 @@ IK_Down=Down
 IK_Select=Select
 IK_Print=Print
 IK_Execute=Execute
-IK_PrintScrn=PrintScrn
+IK_PrintScrn=Print Screen
 IK_Insert=Insert
 IK_Delete=Delete
 IK_Help=Help
@@ -557,22 +557,22 @@ IK_Unknown5C=Unknown5C
 IK_Unknown5D=Unknown5D
 IK_Unknown5E=Unknown5E
 IK_Unknown5F=Unknown5F
-IK_NumPad0=KP 0
-IK_NumPad1=KP 1
-IK_NumPad2=KP 2
-IK_NumPad3=KP 3
-IK_NumPad4=KP 4
-IK_NumPad5=KP 5
-IK_NumPad6=KP 6
-IK_NumPad7=KP 7
-IK_NumPad8=KP 8
-IK_NumPad9=KP 9
-IK_GreyStar=KP *
-IK_GreyPlus=KP +
+IK_NumPad0=NumPad 0
+IK_NumPad1=NumPad 1
+IK_NumPad2=NumPad 2
+IK_NumPad3=NumPad 3
+IK_NumPad4=NumPad 4
+IK_NumPad5=NumPad 5
+IK_NumPad6=NumPad 6
+IK_NumPad7=NumPad 7
+IK_NumPad8=NumPad 8
+IK_NumPad9=NumPad 9
+IK_GreyStar=NumPad *
+IK_GreyPlus=NumPad +
 IK_Separator=Separator
-IK_GreyMinus=KP -
-IK_NumPadPeriod=KP .
-IK_GreySlash=KP /
+IK_GreyMinus=NumPad -
+IK_NumPadPeriod=NumPad .
+IK_GreySlash=NumPad /
 IK_Unknown88=Unknown88
 IK_Unknown89=Unknown89
 IK_Unknown8A=Unknown8A
@@ -581,8 +581,8 @@ IK_Unknown8C=Unknown8C
 IK_Unknown8D=Unknown8D
 IK_Unknown8E=Unknown8E
 IK_Unknown8F=Unknown8F
-IK_NumLock=NumLock
-IK_ScrollLock=ScrollLock
+IK_NumLock=Num Lock
+IK_ScrollLock=Scroll Lock
 IK_Unknown92=Unknown92
 IK_Unknown93=Unknown93
 IK_Unknown94=Unknown94
@@ -688,16 +688,16 @@ IK_PA1=PA1
 IK_OEMClear=OEMClear
 
 [OPTIONSTITLE]
-VoiceOriginal=VERSION ORIGINALE
+VoiceOriginal=VERSION ORIGINAL
 
 [CDKEY]
-VerifyingCDKey=Verifying CDKey ...
-RetryingCDKeyVerification=Retrying CDKey Verification ...
-IncompleteCDKey=The CDKey you entered is incomplete.
-InvalidCDKey=The CDKey you entered is invalid.
-CDKeyAlreayOnline=The CDKey you entered is already used by another player.
-CDkeyServerError=The Ubi.com CDKey server returned an error, please try again.
-CDkeyServerTimeout=Timeout while trying to reach Ubi.com CDKey server.
+VerifyingCDKey=Verifying CD Key...
+RetryingCDKeyVerification=Retrying CD Key Verification...
+IncompleteCDKey=The CD Key you entered is incomplete.
+InvalidCDKey=The CD Key you entered is invalid.
+CDKeyAlreayOnline=The CD Key you entered is already used by another player.
+CDkeyServerError=The Ubi.com CD Key server returned an error, please try again.
+CDkeyServerTimeout=Timeout while trying to reach Ubi.com CD Key server.
 
 [CHAT]
 ChatUnavailable=CHAT CURRENTLY UNAVAILABLE
@@ -730,8 +730,8 @@ ErrorRouterPlayerNotConnected=THIS PLAYER IS NOT CURRENTLY CONNECTED TO THE GAME
 ErrorRouterPlayerNotRegistered=THIS PLAYER IS NOT REGISTERED ON THE GAMESERVICE.
 ErrorRouterPlayerConnected=THE NAME YOU CHOSE IS ALREADY USED BY ANOTHER PLAYER.
 ErrorRouterPlayerAlreadyRegistered=YOU ARE ALREADY REGISTERED.
-ErrorRouterClientVersionTooOld=THE VERSION OF SPLINTERCELL: CHAOS THEORY YOU ARE USING IS TOO OLD AND CAN'T BE UPGRADED.
-ErrorRouterClientIncompatible=THE VERSION OF SPLINTERCELL: CHAOS THEORY IS INCOMPATIBLE, CHECK FOR UPDATES.
+ErrorRouterClientVersionTooOld=THE VERSION OF SPLINTER CELL: CHAOS THEORY YOU ARE USING IS TOO OLD AND CAN'T BE UPGRADED.
+ErrorRouterClientIncompatible=THE VERSION OF SPLINTER CELL: CHAOS THEORY IS INCOMPATIBLE, CHECK FOR UPDATES.
 ErrorRouterUnknownError=UNKNOWN ERROR WITH THE AUTHENTICATION SERVER. PLEASE TRY AGAIN LATER.
 LogoffWarning=DO YOU WISH TO DISCONNECT FROM THE GAMESERVICE NETWORK?
 
@@ -749,8 +749,6 @@ ErrorFriendsSearchPlayerFinished=THE PLAYER SEARCH IS FINISHED
 ErrorFriendsCoreOnline=THE PLAYER CANNOT RECEIVE MESSAGES AT THE MOMENT
 ErrorFriendsInboxFull=THE PLAYER'S INBOX IS FULL. NO MORE MESSAGES CANS BE SAVED
 ErrorFriendsUnknownError=UNKNOWN ERROR WITH THE FRIENDS SERVER. PLEASE TRY AGAIN
-
-
 
 [LOBBY]
 LobbyMsgJoiningBaseLobby=JOINING LOBBY: %s
@@ -801,8 +799,6 @@ ErrorNoPlayerToKick=NO PLAYER TO KICK.
 LobbyPlayerBanned=YOU WERE KICKED FROM THE SERVER.
 ServerPasswordProtectionTitle=SERVER PASSWORD PROTECTION
 ServerPasswordEditCaption=ENTER PASSWORD TO JOIN THIS SERVER
-
-
 
 [MessageWindow]
 DirectXInitFailure=DirectX Initialization Failure
