@@ -1,0 +1,61 @@
+[DisplayMode]
+Label=MODE D'AFFICHAGE
+Fullscreen=PLEIN ECRAN
+Windowed=FENÊTRÉ
+Borderless=SANS BORDURE
+
+[ShadowResolution]
+VeryHigh=TRÈS HAUT
+Ultra=ULTRA
+Maximum=MAXIMUM
+
+[ShadowDistance]
+Label=DISTANCE DE L'OMBRE
+
+[SMAA]
+Label=SMAA
+
+[FPSLimit]
+Label=LIMITE DE FPS
+RefreshRate=TAUX DE RAFRAÎCHISSEMENT
+Unlimited=ILLIMITÉ
+
+[SkipIntro]
+Label=PASSER LES VIDÉOS D'INTRO
+
+[UnlockAllMissions]
+Label=DÉVERROUILLER TOUTES LES MISSIONS
+
+[RandomizeLockpick]
+Label=RANDOMISER LES COMBINAISONS DE CROCHETAGE
+
+[ShowHUD]
+Label=AFFICHER LE HUD
+
+[ShowGoggleBorder]
+Label=AFFICHER LE CONTOUR DES LUNETTES
+
+[ToggleHUD]
+Label=Afficher/Masquer l'interface
+
+[IPJoin]
+Button=REJOINDRE PAR IP
+Title=REJOINDRE PAR IP
+Instruction=ENTREZ UNE ADRESSE IP
+Connect=CONNEXION
+NotFound=AUCUNE PARTIE TROUVÉE À %s
+NoHost=IMPOSSIBLE DE TROUVER %s
+
+[VoiceOptions]
+Button=OPTIONS VOCALES
+Title=OPTIONS VOCALES
+Microphone=MICROPHONE
+WindowsDefault=PAR DÉFAUT DE WINDOWS
+PushToTalk=APPUYER POUR PARLER
+PushToTalkHint=MAINTENEZ LA TOUCHE SIFFLER POUR PARLER
+
+[Difficulty]
+Elite=ELITE
+
+[MedKit]
+CheckpointName=POINTDECONTROLE

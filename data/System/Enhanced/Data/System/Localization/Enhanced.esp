@@ -1,0 +1,61 @@
+[DisplayMode]
+Label=MODO DE PANTALLA
+Fullscreen=PANTALLA COMPLETA
+Windowed=VENTANA
+Borderless=SIN BORDES
+
+[ShadowResolution]
+VeryHigh=MUY ALTA
+Ultra=ULTRA
+Maximum=MÁXIMA
+
+[ShadowDistance]
+Label=DISTANCIA DE SOMBRA
+
+[SMAA]
+Label=SMAA
+
+[FPSLimit]
+Label=LÍMITE DE FPS
+RefreshRate=FRECUENCIA DE REFRESCO
+Unlimited=ILIMITADO
+
+[SkipIntro]
+Label=OMITIR VÍDEOS DE INTRODUCCIÓN
+
+[UnlockAllMissions]
+Label=DESBLOQUEAR TODAS LAS MISIONES
+
+[RandomizeLockpick]
+Label=ALEATORIZAR COMBINACIONES DE GANZÚA
+
+[ShowHUD]
+Label=MOSTRAR HUD
+
+[ShowGoggleBorder]
+Label=MOSTRAR BORDE DE LAS GAFAS
+
+[ToggleHUD]
+Label=Alternar HUD
+
+[IPJoin]
+Button=UNIRSE POR IP
+Title=UNIRSE POR IP
+Instruction=INTRODUCE UNA DIRECCIÓN IP
+Connect=CONECTAR
+NotFound=NO SE HA ENCONTRADO NINGUNA PARTIDA EN %s
+NoHost=NO SE ENCUENTRA %s
+
+[VoiceOptions]
+Button=OPCIONES DE VOZ
+Title=OPCIONES DE VOZ
+Microphone=MICRÓFONO
+WindowsDefault=PREDETERMINADO DE WINDOWS
+PushToTalk=PULSAR PARA HABLAR
+PushToTalkHint=MANTÉN PULSADA LA TECLA DE SILBAR PARA HABLAR
+
+[Difficulty]
+Elite=ÉLITE
+
+[MedKit]
+CheckpointName=PUNTODECONTROL

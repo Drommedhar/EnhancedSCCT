@@ -1,0 +1,61 @@
+[DisplayMode]
+Label=MODALITÀ SCHERMO
+Fullscreen=SCHERMO INTERO
+Windowed=FINESTRA
+Borderless=SENZA BORDI
+
+[ShadowResolution]
+VeryHigh=MOLTO ALTO
+Ultra=ULTRA
+Maximum=MASSIMO
+
+[ShadowDistance]
+Label=DISTANZA DELL'OMBRA
+
+[SMAA]
+Label=SMAA
+
+[FPSLimit]
+Label=LIMITE FPS
+RefreshRate=FREQUENZA DEL MONITOR
+Unlimited=ILLIMITATO
+
+[SkipIntro]
+Label=SALTA I VIDEO INTRODUTTIVI
+
+[UnlockAllMissions]
+Label=SBLOCCA TUTTE LE MISSIONI
+
+[RandomizeLockpick]
+Label=RANDOMIZZA LE COMBINAZIONI DEL GRIMALDELLO
+
+[ShowHUD]
+Label=MOSTRA HUD
+
+[ShowGoggleBorder]
+Label=MOSTRA BORDO DEL VISORE
+
+[ToggleHUD]
+Label=Attiva/Disattiva HUD
+
+[IPJoin]
+Button=PARTECIPA TRAMITE IP
+Title=PARTECIPA TRAMITE IP
+Instruction=INSERISCI UN INDIRIZZO IP
+Connect=CONNETTI
+NotFound=NESSUNA PARTITA TROVATA SU %s
+NoHost=IMPOSSIBILE TROVARE %s
+
+[VoiceOptions]
+Button=OPZIONI VOCE
+Title=OPZIONI VOCE
+Microphone=MICROFONO
+WindowsDefault=PREDEFINITO DI WINDOWS
+PushToTalk=PREMI PER PARLARE
+PushToTalkHint=TIENI PREMUTO IL TASTO FISCHIA PER PARLARE
+
+[Difficulty]
+Elite=ELITE
+
+[MedKit]
+CheckpointName=CHECKPOINT

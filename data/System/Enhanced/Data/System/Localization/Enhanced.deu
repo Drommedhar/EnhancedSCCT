@@ -1,0 +1,61 @@
+[DisplayMode]
+Label=ANZEIGEMODUS
+Fullscreen=VOLLBILD
+Windowed=FENSTER
+Borderless=RAHMENLOS
+
+[ShadowResolution]
+VeryHigh=SEHR HOCH
+Ultra=ULTRA
+Maximum=MAXIMUM
+
+[ShadowDistance]
+Label=SCHATTENABSTAND
+
+[SMAA]
+Label=SMAA
+
+[FPSLimit]
+Label=FPS-LIMIT
+RefreshRate=BILDWIEDERHOLRATE
+Unlimited=UNBEGRENZT
+
+[SkipIntro]
+Label=INTRO-VIDEOS ÜBERSPRINGEN
+
+[UnlockAllMissions]
+Label=ALLE MISSIONEN FREISCHALTEN
+
+[RandomizeLockpick]
+Label=ZUFÄLLIGE DIETRICH-KOMBINATIONEN
+
+[ShowHUD]
+Label=HUD ANZEIGEN
+
+[ShowGoggleBorder]
+Label=BRILLENRAND ANZEIGEN
+
+[ToggleHUD]
+Label=HUD umschalten
+
+[IPJoin]
+Button=IP-BEITRITT
+Title=IP-BEITRITT
+Instruction=IP-ADRESSE EINGEBEN
+Connect=VERBINDEN
+NotFound=KEIN SPIEL UNTER %s GEFUNDEN
+NoHost=%s NICHT GEFUNDEN
+
+[VoiceOptions]
+Button=SPRACHOPTIONEN
+Title=SPRACHOPTIONEN
+Microphone=MIKROFON
+WindowsDefault=WINDOWS-STANDARD
+PushToTalk=PUSH-TO-TALK
+PushToTalkHint=PFEIFEN-TASTE GEDRÜCKT HALTEN, UM ZU SPRECHEN
+
+[Difficulty]
+Elite=ELITE
+
+[MedKit]
+CheckpointName=KONTROLLPUNKT
