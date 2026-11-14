@@ -139,6 +139,7 @@ QuickMatchCaption=QUICKGAME
 MatchNameCaption=NAME
 MatchModeCaption=MODE
 MatchMapCaption=MISSION
+LobbyMapCaption=MISSION:
 MatchDifficultyCaption=DIFFICULTY:
 MatchSkillsCaption=SKILLS:
 MatchLanguageCaption=LANGUAGE:
@@ -196,7 +197,7 @@ JoinWrongTeammateMsg=UNABLE TO JOIN THIS MATCH. YOU DONT HAVE THE SAME SAVED GAM
 
 [Match]
 HeaderAgents=AGENTS
-MatchInfoCaption=INFOS
+MatchInfoCaption=BRIEFING
 MatchLaunchCaption=LAUNCH
 MatchReadyCaption=READY
 VoiceCaption=VOICE

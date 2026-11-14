@@ -139,6 +139,7 @@ QuickMatchCaption=PARTIE RAPIDE
 MatchNameCaption=NOM
 MatchModeCaption=MODE
 MatchMapCaption=MISSION
+LobbyMapCaption=MISSION :
 MatchDifficultyCaption=DIFFICULTE :
 MatchSkillsCaption=COMPÉTENCES :
 MatchLanguageCaption=LANGUE :

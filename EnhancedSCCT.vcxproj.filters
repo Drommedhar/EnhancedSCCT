@@ -246,6 +246,9 @@
     <ClCompile Include="src\features\ip_join.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\coop_saves.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\voice_options.cpp">
       <Filter>features</Filter>
     </ClCompile>

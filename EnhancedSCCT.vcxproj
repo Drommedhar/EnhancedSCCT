@@ -90,6 +90,7 @@
     <ClCompile Include="src\features\game_port.cpp" />
     <ClCompile Include="src\features\direct_connect.cpp" />
     <ClCompile Include="src\features\ip_join.cpp" />
+    <ClCompile Include="src\features\coop_saves.cpp" />
     <ClCompile Include="src\features\voice_options.cpp" />
     <ClCompile Include="src\features\menu_cursor.cpp" />
     <ClCompile Include="src\features\menu_list_highlight.cpp" />

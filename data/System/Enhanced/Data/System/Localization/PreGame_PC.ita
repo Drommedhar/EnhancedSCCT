@@ -139,6 +139,7 @@ QuickMatchCaption=PARTITA VELOCE
 MatchNameCaption=NOME
 MatchModeCaption=MODALITÀ
 MatchMapCaption=MISSIONE
+LobbyMapCaption=MISSIONE:
 MatchDifficultyCaption=DIFFICOLTÀ:
 MatchSkillsCaption=ABILITÀ:
 MatchLanguageCaption=LINGUA:

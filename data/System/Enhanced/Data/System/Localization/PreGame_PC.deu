@@ -139,6 +139,7 @@ QuickMatchCaption=SCHNELLSPIEL
 MatchNameCaption=NAME
 MatchModeCaption=MODUS
 MatchMapCaption=MISSION
+LobbyMapCaption=MISSION:
 MatchDifficultyCaption=SCHWIERIGKEIT:
 MatchSkillsCaption=FÄHIGKEITEN:
 MatchLanguageCaption=SPRACHE:
