@@ -30,6 +30,7 @@ namespace
     constexpr size_t Slot_Defaults     = 22;
 
     constexpr ptrdiff_t Controller_Menus  = 0x00;
+    constexpr ptrdiff_t Controller_Controls = 0x0C;    // keyboard controls handler
     constexpr ptrdiff_t Controller_Loaded = 0x18;      // bool
     constexpr ptrdiff_t Menus_GetPackage  = 0x34;
 
@@ -49,6 +50,7 @@ namespace
     }
 
     static_assert(Crc32("P_EnhancedSettings") == P_EnhancedSettings);
+    constexpr uint32_t B_Display        = Crc32("B_Display");
     constexpr uint32_t L_SkipIntro      = Crc32("L_SkipIntro");
     constexpr uint32_t B_SkipIntro      = Crc32("B_SkipIntro");
     constexpr uint32_t L_SkipIntroValue = Crc32("L_SkipIntroValue");
@@ -69,6 +71,7 @@ namespace
     constexpr ptrdiff_t Handler_Menus    = 0x14;
     constexpr ptrdiff_t Menus_Handled    = 0x14;   // bool
     constexpr ptrdiff_t Child_Element    = 0x08;
+    constexpr ptrdiff_t Child_Flags      = 0x4C;   // bit 1: enabled
     constexpr ptrdiff_t Check_Checked    = 0x50;   // byte, checkbox state after the click
     constexpr size_t    Check_SetChecked = 0x1C / sizeof(void*);
 
@@ -87,6 +90,7 @@ namespace
     using Action_t       = void(__thiscall*)(void* self);
     using FindChild_t    = uint8_t*(__thiscall*)(void* page, uint32_t id);
     using SetChecked_t   = void(__thiscall*)(void* child, bool checked);
+    using SetEnabled_t   = void(__thiscall*)(void* child, bool enabled);
     using SetText_t      = void(__thiscall*)(void* element, const wchar_t* text);
     using SetLocalized_t = bool(__cdecl*)(void* page, uint32_t id, const wchar_t* section, const wchar_t* key,
                                           const wchar_t* package, bool caps);
@@ -101,6 +105,7 @@ namespace
 
     SafetyHookInline g_loadOptions{};
     SafetyHookInline g_unloadOptions{};
+    SafetyHookInline g_showOptions{};
     uintptr_t g_vtable[SettingsSlots]{};
     std::map<void*, Handler> g_handlers;   // per options controller
     bool g_skipIntro = false;              // shown on the page
@@ -114,6 +119,7 @@ namespace
     FindArea_t       g_findArea = nullptr;
     FindChild_t      g_findChild = nullptr;
     SetText_t        g_setText = nullptr;
+    SetEnabled_t     g_setEnabled = nullptr;
     SetLocalized_t   g_setLocalized = nullptr;
     Localize_t       g_localize = nullptr;
 
@@ -338,6 +344,22 @@ namespace
         return loaded;
     }
 
+    // Disable the Display tab in co-op sessions, matching the stock behavior of the Controls/Sounds tabs
+    void __fastcall ShowOptions_Hook(uint8_t* controller, void*)
+    {
+        g_showOptions.thiscall(controller);
+
+        auto it = g_handlers.find(controller);
+        auto controls = Field<uint8_t*>(controller, Controller_Controls);
+        if (it == g_handlers.end() || !it->second.object || !controls)
+            return;
+
+        auto stock = FindChild(controls, B_Display);
+        auto ours = FindChild(it->second.object, B_Display);
+        if (stock && ours)
+            g_setEnabled(ours, (Field<uint8_t>(stock, Child_Flags) & 2) != 0);
+    }
+
     bool __fastcall UnloadOptions_Hook(uint8_t* controller, void*)
     {
         auto it = g_handlers.find(controller);
@@ -356,6 +378,8 @@ FEATURE(PreInit, EnhancedSettings)
     auto loadOptions   = hook::pattern("56 8B F1 8A 46 18 84 C0 74 04 B0 01");
     auto unloadOptions = hook::pattern("56 8B F1 8A 46 18 84 C0 74 24 8B 4E 04");
     auto settingsCtor  = hook::pattern("8B 44 24 04 56 50 8B F1 E8 ? ? ? ? C7 06 ? ? ? ? C7 46 08 ? ? ? ? C7 46 10 ? ? ? ? C6 46 40 00 8B C6 5E C2 04 00");
+    auto showOptions   = hook::pattern("51 57 8B F9 8B 07 8B 48 04 85 C9 74 07 E8 ? ? ? ? EB 02 33 C0 8B 88 A8 00 00 00 85 C9 74 0A");
+    auto setEnabled    = hook::pattern("8A 51 4C 8A 44 24 04 53 8A DA D0 EB 80 E3 01 3A D8 5B 74 22");
     auto pureCall      = hook::pattern("A1 ? ? ? ? 85 C0 74 02 FF D0 6A 19");
     auto findArea      = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 14");
     auto findChild     = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 04");
@@ -376,6 +400,15 @@ FEATURE(PreInit, EnhancedSettings)
     g_setText      = reinterpret_cast<SetText_t>(setText.get_first(0));
     g_setLocalized = reinterpret_cast<SetLocalized_t>(setLocalized.get_first(0));
     g_localize     = reinterpret_cast<Localize_t>(localize.get_first(0));
+
+    if (showOptions.size() == 1 && setEnabled.size() == 1)
+    {
+        g_setEnabled  = reinterpret_cast<SetEnabled_t>(setEnabled.get_first(0));
+        g_showOptions = safetyhook::create_inline(showOptions.get_first(0), reinterpret_cast<void*>(ShowOptions_Hook));
+    }
+    if (!g_showOptions)
+        spdlog::error("EnhancedSettings: show options {} / enable button {} not hooked, Display tab stays open from the Enhanced page in co-op",
+            showOptions.size(), setEnabled.size());
 
     std::copy_n(g_settingsVTbl, SettingsSlots, g_vtable);
     for (size_t slot : { Slot_Bind, Slot_Apply, Slot_Refresh, Slot_Defaults })
