@@ -26,27 +26,27 @@ var		bool			bExitCamera;
 var float current_fov;
 
 
-function Select( EInventory Inv )
+function Select(EInventory Inv)
 {
 	Super.Select(Inv);
 	EPlayerController(Controller).ePawn.PlaySound(Sound'Interface.Play_FisherEquipStickyCam', SLOT_Interface);
 }
 
-function GiveView( bool bFromPlayer )
+function GiveView(bool bFromPlayer)
 {
 	//Log(self@"GiveView");
 	EPC.RemoveViewSharingInteraction();
 	GotoState('');
-	
+
 	// Restore vision
 	EPC.eFishEyeState = eFishEyeType_None;
 	EPC.PopCamera(self);
-	if( bUsedUp || bUnaccessible )
+	if (bUsedUp || bUnaccessible)
 		EPC.Goggle.RemoveCam(self);
 
 	// UnBlock the PlayerController
 	// May not be yet in control if camera gets destroyed before getting in
-	if( EPC.Base == self )
+	if (EPC.Base == self)
 	{
 		EPC.m_camera.GotoState('s_Following');
 		EPC.SetRotation(EPC.backupRotation);
@@ -54,7 +54,7 @@ function GiveView( bool bFromPlayer )
 		EPC.RestoreView(ePlayerView_Camera);
 	}
 
-	if( !bFromPlayer )
+	if (!bFromPlayer)
 		return;
 
 	Controller = None;
@@ -62,14 +62,14 @@ function GiveView( bool bFromPlayer )
 }
 
 // False: Called from goggles when switching to another
-function HudView( bool bIn )	
+function HudView(bool bIn)
 {
 	//log("HudView"@bIn);
 	GiveView(false);
 }
 
 // On contact from launcher
-function AmmoContact( vector HitDirection, vector HitNormal, actor Hit )
+function AmmoContact(vector HitDirection, vector HitNormal, actor Hit)
 {
 	//log("AmmoContact");
 	Super.AmmoContact(HitDirection, HitNormal, Hit);
@@ -82,7 +82,7 @@ function AmmoContact( vector HitDirection, vector HitNormal, actor Hit )
 	SetRotation(Normalize(Rotator(HitNormal)));
 	RenderingMode = REN_DynLight;
 	current_fov	  = MaxFov;
-	camera_rotation = rot(0,0,0);
+	camera_rotation = rot(0, 0, 0);
 
 	// When camera hits a surface, send into '' state.
 	// Do this to prevent going back to s_Inventory and hidding camera
@@ -101,7 +101,7 @@ function BeginEvent()
 	bExitCamera = false;
 	EPC.backupRotation = EPC.Rotation;
 	EPC.SetBase(self);
-	EPC.SetRelativeLocation(CameraAdjustment*Vect(1,0,0));
+	EPC.SetRelativeLocation(CameraAdjustment * Vect(1, 0, 0));
 	EPC.SetRelativeRotation(camera_rotation);
 	EPC.m_camera.GoToState('s_Fixed');
 
@@ -110,7 +110,7 @@ function BeginEvent()
 	EPC.eFishEyeState = eFishEyeType_Cam;
 	EPC.ChangeView(ePlayerView_Camera);
 	bPendingIn = false;
-	
+
 	GotoState('s_Camera');
 }
 // Gets voluntary out of camera mode (from goggles)
@@ -120,10 +120,10 @@ function EndEvent()
 	GiveView(true);
 }
 
-function bool NotifyPrePickup( Controller Instigator )
+function bool NotifyPrePickup(Controller Instigator)
 {
 	// If destroyed while viewing, get out
-	if( EPC.Base == self )
+	if (EPC.Base == self)
 		EPC.Goggle.SwitchCam(CAM_InOut);
 
 	// Remove cam from goggles array
@@ -145,20 +145,20 @@ event float GetMaxFOV()
 function BaseChange()
 {
 	Super.BaseChange();
-	if( Base != None )
+	if (Base != None)
 		return;
 
 	// Remove from list
-	if( EPC != None && EPC.Base != self )
+	if (EPC != None && EPC.Base != self)
 		EPC.Goggle.RemoveCam(self);
-		TakeHit();
+	TakeHit();
 }
 
 // As soon as it takes damage, destroy it
-function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag)
 {
 	Super.TakeDamage(Damage, instigatedBy, HitLocation, HitNormal, Momentum, DamageType, PillTag);
-	if( EPC != None && EPC.Base == self )
+	if (EPC != None && EPC.Base == self)
 		ReleaseGaz(EPC.Rotation);
 	else
 		ReleaseGaz(Rotation);
@@ -167,24 +167,24 @@ function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector H
 function Destructed()
 {
 	// If destroyed while viewing, get out
-	if( bPendingIn )
+	if (bPendingIn)
 		EndEvent();
-	else if( EPC.Base == self )
+	else if (EPC.Base == self)
 		EPC.Goggle.SwitchCam(CAM_InOut);
 
 	// Release gaz on destroy
 	ReleaseGaz(Rotation);
 
 	// Remove from list
-	if( EPC != None )
+	if (EPC != None)
 		EPC.Goggle.RemoveCam(self);
 
 	Super.Destructed();
 }
 
-event ReleaseGaz( Rotator gazRotation )
+event ReleaseGaz(Rotator gazRotation)
 {
-	if( bUsedUp )
+	if (bUsedUp)
 		return;
 	bUsedUp = true;
 	// Remove pickup interaction
@@ -192,21 +192,21 @@ event ReleaseGaz( Rotator gazRotation )
 	ResetInteraction();
 
 	// gaz
-	Gaz = spawn(class'ECo2', self,,, gazRotation);
-	
+	Gaz = spawn(class'ECo2', self, , , gazRotation);
+
 	// to get stats from stickycam smoke
-	if(Gaz != None && EPC != None)
+	if (Gaz != None && EPC != None)
 		ECo2(Gaz).InstigatorPawn = EPC.Pawn;
 
 	PlaySound(Sound'FisherEquipement.Play_StickyCamGas', SLOT_SFX, 0.0f, FADE_LINEAR, 60.0f);
 	AddSoundRequest(Sound'FisherEquipement.Stop_StickyCamGas', SLOT_SFX, 5.0f);
-	MakeNoise( GetSoundRad(60.0f), AI_HEAR_GAZ, Location, self );
+	MakeNoise(GetSoundRad(60.0f), AI_HEAR_GAZ, Location, self);
 }
 
-function LostChild( Actor Other )
+function LostChild(Actor Other)
 {
 	Super.LostChild(Other);
-	if( Other == Gaz )
+	if (Other == Gaz)
 	{
 		Gaz = None;
 		DestroyObject();
@@ -216,13 +216,13 @@ function LostChild( Actor Other )
 function bool CheckSwitchCams()
 {
 	// last
-	if( EPC.bStrafeLeft != 0 )
+	if (EPC.bStrafeLeft != 0)
 	{
 		EPC.Goggle.SwitchCam(CAM_Previous);
 		EPC.bStrafeLeft = 0;
 		return true;
 	}
-	else if( EPC.bStrafeRight != 0 )
+	else if (EPC.bStrafeRight != 0)
 	{
 		EPC.Goggle.SwitchCam(CAM_Next);
 		EPC.bStrafeRight = 0;
@@ -237,7 +237,7 @@ function DoExit()
 
 function bool CheckExit()
 {
-	if( EPC.bDuck != 0 || bExitCamera)
+	if (EPC.bDuck != 0 || bExitCamera)
 	{
 		bExitCamera = false;
 		EPC.SwitchCam();
@@ -255,7 +255,7 @@ state s_Camera
 		EPC.mouseWheelFactorEnabled = false;
 		EPC.bMustZoomIn = false;
 		EPC.bMustZoomOut = false;
-		if(Level.bMultiplayerMap)
+		if (Level.bMultiplayerMap)
 		{
 			EPC.EnableViewSharingInteraction();
 		}
@@ -268,15 +268,15 @@ state s_Camera
 
 		EPC.mouseWheelFactorEnabled = true;
 		bExitCamera = false;
-		if( Level.bMultiplayerMap )
+		if (Level.bMultiplayerMap)
 		{
 			peerEPC = ECoopPlayerController(EPC.GetPeerEPC());
 			peerEPC.ShareViewInteraction.bActive = false;
 			peerEPC.Imanager.RemoveInteractionObj(peerEPC.ShareViewInteraction);
-			if(peerEPC.GetStateName() == 's_coopViewSharing')
+			if (peerEPC.GetStateName() == 's_coopViewSharing')
 			{
 				//log("[StickyCamera::s_Camera] EndState | Before calling Peer END");
-				peerEPC.GotoState(,'End');
+				peerEPC.GotoState(, 'End');
 			}
 		}
 
@@ -287,25 +287,25 @@ state s_Camera
 	}
 
 	// same as Normalize for a rotator but for an int only
-	function int CenterToZero( int v )
+	function int CenterToZero(int v)
 	{
-		v = v & 65535; 
-		if( v >= 32769 ) 
+		v = v & 65535;
+		if (v >= 32769)
 			v -= 65536;
 		return v;
 	}
 
-	function int GetIntInRange( int iStart, int iRange, int iCur )
+	function int GetIntInRange(int iStart, int iRange, int iCur)
 	{
 		local int iDelta;
 		iDelta = CenterToZero(iCur - iStart);
-		if(iDelta < 0)
+		if (iDelta < 0)
 			return CenterToZero(iStart + Max(-iRange, iDelta));
 		else
 			return CenterToZero(iStart + Min(iRange, iDelta));
 	}
 
-	function Tick( float DeltaTime )
+	function Tick(float DeltaTime)
 	{
 		local Rotator previous_rotation, delta_rotation, clamped_rotation;
 		local float deltaMov;
@@ -314,11 +314,11 @@ state s_Camera
 
 		previous_rotation = camera_rotation;
 
-		if( !bControllable )
+		if (!bControllable)
 			return;
 
 		// Unavailble cam won't allow anything except getting out.
-		if( bUnaccessible )
+		if (bUnaccessible)
 		{
 			CheckSwitchCams();
 			CheckExit();
@@ -326,14 +326,14 @@ state s_Camera
 		}
 
 		//
-        // Visions
+		// Visions
 		//
 		// night
-        if( EPC.bDPadLeft != 0 )
+		if (EPC.bDPadLeft != 0)
 		{
-			if( RenderingMode != REN_NightVision )
+			if (RenderingMode != REN_NightVision)
 			{
-				if( RenderingMode != REN_ThermalVision )
+				if (RenderingMode != REN_ThermalVision)
 					EPC.Pawn.PlaySound(Sound'FisherEquipement.Play_GoggleRun', SLOT_Interface);
 				else
 					EPC.ePawn.PlaySound(Sound'Interface.Play_FisherSwitchGoggle', SLOT_Interface);
@@ -342,25 +342,25 @@ state s_Camera
 			}
 			else
 				RenderingMode = REN_DynLight;
-			
+
 			EPC.SetCameraMode(self, RenderingMode);
 			EPC.bDPadLeft	= 0;
 		}
 		// thermal
-		else if( EPC.bDPadRight != 0 )
+		else if (EPC.bDPadRight != 0)
 		{
-			if( RenderingMode != REN_ThermalVision )
+			if (RenderingMode != REN_ThermalVision)
 			{
-				if( RenderingMode != REN_NightVision )
+				if (RenderingMode != REN_NightVision)
 					EPC.Pawn.PlaySound(Sound'FisherEquipement.Play_GoggleRun', SLOT_Interface);
 				else
 					EPC.ePawn.PlaySound(Sound'Interface.Play_FisherSwitchGoggle', SLOT_Interface);
 
-				RenderingMode = REN_ThermalVision;				
+				RenderingMode = REN_ThermalVision;
 			}
 			else
 				RenderingMode = REN_DynLight;
-			
+
 			EPC.SetCameraMode(self, RenderingMode);
 
 			EPC.bDPadRight		= 0;
@@ -369,36 +369,36 @@ state s_Camera
 		//
 		// Switch cam
 		//
-		if( CheckSwitchCams() )
+		if (CheckSwitchCams())
 			return;
 
 		//
 		// Diversion
 		//
-		if( EPC.bAltFire != 0 )
+		if (EPC.bAltFire != 0)
 		{
 			EPC.Pawn.PlaySound(Sound'FisherEquipement.Play_Random_StickyCamNoise', SLOT_Interface, 0.0f, FADE_LINEAR, 60.0f);
 			MakeNoise(GetSoundRad(60.0f), AI_HEAR_WHISTLE, Location, self);
 
 			EPC.bAltFire = 0;
 		}
-		else if( EPC.Goggle.CanToggle() )
+		else if (EPC.Goggle.CanToggle())
 		{
-			if( EPC.bFire != 0 && !bUsedUp )			// Only if ready to get out
+			if (EPC.bFire != 0 && !bUsedUp)			// Only if ready to get out
 			{
 				// Release gaz
 				ReleaseGaz(EPC.Rotation);
 				EPC.bFire = 0;
 				return;
 			}
-			else if( CheckExit() )
+			else if (CheckExit())
 				return;
 		}
 
 		//
 		// Zooms
 		//
-		if( EPC.aForward != 0 || EPC.bMustZoomIn || EPC.bMustZoomOut )
+		if (EPC.aForward != 0 || EPC.bMustZoomIn || EPC.bMustZoomOut)
 		{
 			LastFOV = current_fov;
 
@@ -421,12 +421,12 @@ state s_Camera
 			// Modify vision fov
 			EPC.SetCameraFOV(self, current_fov);
 
-			if ( current_fov != LastFOV )
+			if (current_fov != LastFOV)
 			{
 				if (!EPC.Pawn.IsPlaying(Sound'FisherEquipement.Play_StickyCamZoom'))
 					EPC.Pawn.PlaySound(Sound'FisherEquipement.Play_StickyCamZoom', SLOT_Interface);
 				EPC.RumbleVibrate(0.03f, 0.3, 0.0);
-				if(FRand() > 0.5)
+				if (FRand() > 0.5)
 					EPC.m_camera.Hit(30, 30000, true);
 				else
 					EPC.m_camera.Hit(-30, 30000, true);
@@ -445,7 +445,7 @@ state s_Camera
 
 		// Calculate zoom factor
 		MaxDamping = Damping * DeltaTime;
-		MaxDamping /= (MaxFov)/current_fov;
+		MaxDamping /= (MaxFov) / current_fov;
 
 		// Set camera rotation from player camera movement.
 		// MaxDamping is set in sub-classes depending on camera type
@@ -458,10 +458,10 @@ state s_Camera
 
 		// Motor rumble
 		delta_rotation = previous_rotation - camera_rotation;
-		if( delta_rotation != Rot(0,0,0) )
+		if (delta_rotation != Rot(0, 0, 0))
 		{
-			deltaMov = (FMax(Abs(delta_rotation.pitch), Abs(delta_rotation.yaw))/MaxDamping);
-			if(FRand() > 0.5)
+			deltaMov = (FMax(Abs(delta_rotation.pitch), Abs(delta_rotation.yaw)) / MaxDamping);
+			if (FRand() > 0.5)
 				EPC.m_camera.Hit(60 * deltaMov, 20000, true);
 			else
 				EPC.m_camera.Hit(-60 * deltaMov, 20000, true);
@@ -472,11 +472,11 @@ state s_Camera
 		EPC.m_camera.UpdateView(camera_rotation, true);
 
 		//Update the remote player cam if in view sharing mode
-		if( Level.bMultiplayerMap )
+		if (Level.bMultiplayerMap)
 		{
 			//If other player has entered the view sharing mode
 			peerEPC = ECoopPlayerController(EPC.GetPeerEPC());
-			if(peerEPC.GetStateName() == 's_coopViewSharing' && peerEPC.ViewSharingCam == self)
+			if (peerEPC.GetStateName() == 's_coopViewSharing' && peerEPC.ViewSharingCam == self)
 			{
 				//log("[StickyCame::Tick] Updating player cam for "$peerEPC.Name);
 				peerEPC.SetCameraFOV(self, current_fov);
@@ -486,7 +486,7 @@ state s_Camera
 		}
 
 		// if player is dead, stop processing
-		if( EPC.Pawn.Health <= 0 )
+		if (EPC.Pawn.Health <= 0)
 			EndEvent();
 	}
 }
@@ -507,10 +507,10 @@ defaultproperties
     ZoomSpeedMouseWheel=105.0000000
     Damping=10000.0000000
     ItemName="StickyCamera"
-    bShareable=true
-    bElectricObject=true
-    ChangeListWhenThrown=false
-    bUseSimpleCol=true
+    bShareable=True
+    bElectricObject=True
+    ChangeListWhenThrown=False
+    bUseSimpleCol=True
     StaticMesh=StaticMesh'Ingredients_obj.Equipment_SAM.20mmCam_SAM'
     SoundRadiusSaturation=1000.0000000
     CollisionRadius=2.0000000

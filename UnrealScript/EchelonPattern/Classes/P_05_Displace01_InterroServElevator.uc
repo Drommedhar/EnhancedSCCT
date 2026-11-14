@@ -12,11 +12,11 @@ var int InterroComplete;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterroComplete=0;
+		bInit = true;
+    InterroComplete = 0;
     }
 
 }
@@ -62,10 +62,10 @@ PEDBegin:
     Log("Interrogation of the electrical room elevator reactivating guard");
 BeginInterro:
     Log("Triggered if Sam grabs the guard who turns on the elevator");
-    CheckVariables(V05_Displace01(Level.VarObject).ElevatorPower,PEDOT_Equal,1,'RandomLoop');
-    CheckVariables(InterroComplete,PEDOT_Equal,1,'RandomLoop');
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(V05_Displace01(Level.VarObject).ElevatorPower, PEDOT_Equal, 1, 'RandomLoop');
+    CheckVariables(InterroComplete, PEDOT_Equal, 1, 'RandomLoop');
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_100_01:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_100_01Fis', 0, , , 0, false);
 INT_05_100_02:
@@ -82,7 +82,7 @@ INT_05_100_06:
     End();
 RandomLoop:
     Log("These lines randomly loop at the end of the interrogation if continued");
-    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , , ); 
+    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , ,);
     End();
 Alt1:
     Log("Alternative line 1");

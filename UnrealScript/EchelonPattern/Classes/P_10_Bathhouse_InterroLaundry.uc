@@ -12,11 +12,11 @@ var int InterrogationPlayed;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterrogationPlayed=0;
+		bInit = true;
+    InterrogationPlayed = 0;
     }
 
 }
@@ -61,9 +61,9 @@ auto state Pattern
 PEDBegin:
 StartInterrogateGuard:
     Log("This pattern handles the interrogation of the guard in the laundry.");
-    CheckVariables(InterrogationPlayed,PEDOT_Equal,1,'InterrogateGuardLoops');
-    ChangeVariableValue(InterrogationPlayed,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterrogationPlayed, PEDOT_Equal, 1, 'InterrogateGuardLoops');
+    ChangeVariableValue(InterrogationPlayed, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_010_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_010_02Edw', 1, , , 0, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_010_03Fis', 0, , , 0, false);
@@ -74,7 +74,7 @@ StartInterrogateGuard:
     End();
 InterrogateGuardLoops:
     Log("");
-    JumpRandom('InterrogateGuardLoopA', 0.34, 'InterrogateGuardLoopB', 0.67, 'InterrogateGuardLoopC', 1.00, , , , ); 
+    JumpRandom('InterrogateGuardLoopA', 0.34, 'InterrogateGuardLoopB', 0.67, 'InterrogateGuardLoopC', 1.00, , , ,);
 InterrogateGuardLoopA:
     Log("");
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_010_07Edw', 1, , , 0, false);

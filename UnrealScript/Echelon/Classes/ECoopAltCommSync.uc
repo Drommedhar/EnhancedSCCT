@@ -23,6 +23,6 @@ cpptext
 defaultproperties
 {
     iPriority=-1
-    bExclusive=false
-    bUseCollision=false
+    bExclusive=False
+    bUseCollision=False
 }

@@ -1,5 +1,5 @@
 class EHelpNote extends Actor
-	hideCategories(Advanced,AI,CollFlag,Collision,Display,DL,EchelonHeat,EchelonModifier,Events,Havok,Interaction,LightList,Object,Sound,Surface,Wind)
+	hideCategories(Advanced, AI, CollFlag, Collision, Display, DL, EchelonHeat, EchelonModifier, Events, Havok, Interaction, LightList, Object, Sound, Surface, Wind)
 	native
 	placeable;
 
@@ -14,7 +14,7 @@ cpptext
 
 defaultproperties
 {
-    bStatic=true
-    bNoDelete=true
+    bStatic=True
+    bNoDelete=True
     Texture=Texture'Engine.S_Note'
 }

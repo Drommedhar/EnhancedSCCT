@@ -5,7 +5,7 @@ class ETarget extends KeyPoint;
 
 defaultproperties
 {
-    bStatic=false
-    bNoDelete=true
+    bStatic=False
+    bNoDelete=True
     Texture=Texture'Echelon.S_LookTarget'
 }

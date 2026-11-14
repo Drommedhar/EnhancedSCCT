@@ -3,13 +3,13 @@
 //=============================================================================
 class V04_GCS extends EVariable;
 
-var int AgentInjectedAntidote; 
-var int AllBombsDisarmed; 
-var int BombADisarmed; 
-var int BombBDisarmed; 
-var int BombCDisarmed; 
-var int CheckChemical; 
-var int ChuHangedUpPhone; 
+var int AgentInjectedAntidote;
+var int AllBombsDisarmed;
+var int BombADisarmed;
+var int BombBDisarmed;
+var int BombCDisarmed;
+var int CheckChemical;
+var int ChuHangedUpPhone;
 
 
 // GetLevelVariableValueStrings

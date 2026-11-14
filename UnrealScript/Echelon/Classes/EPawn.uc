@@ -9,7 +9,7 @@
 //=============================================================================
 
 class EPawn extends Pawn
-	hideCategories(EchelonModifier,Havok,Pawn,Surface,Wind)
+	hideCategories(EchelonModifier, Havok, Pawn, Surface, Wind)
 	abstract
 	native;
 
@@ -335,7 +335,7 @@ struct native AnimSet
 	var Name	m_CrouchTurnRightC;
 	var float	m_fCrRWalkAnimStartPos;
 	var vector	m_vCrRRootPos;
- };
+};
 
 struct native SDefend
 {
@@ -452,7 +452,7 @@ enum ECTEModes
 };
 
 var()(CTE) editconst ECTEModes	eCTEMode;				//used for Sam when he is in CTE
-                                                                                        
+
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -527,7 +527,7 @@ var		name					AStandUpF,
 								ASitDownF,
 								AWaitSitT,
 								AWaitSitS,
-						
+
 								ASitFront1R,
 								ASitFront1L,
 								ASitFront2,
@@ -695,7 +695,7 @@ var		name					AWait,
 								AWkXRStNmRR,
 
 								AWalkStNmRS,
-								AWalkStNmRS_Light,				
+								AWalkStNmRS_Light,
 								AWalkStGDFA,
 								AWalkStGDFA_Light,
 								AWalkStGDFB,
@@ -741,12 +741,12 @@ var		name					AWait,
 								AHurtHandRight,
 								AHurtFootLeft,
 								AHurtFootRight,
-                                AHurtHead,
-                                ADeadHead,
-                                ADeadLegLeft,
-                                ADeadLegRight,
-                                ADeadArmLeft,
-                                ADeadArmRight,
+								AHurtHead,
+								ADeadHead,
+								ADeadLegLeft,
+								ADeadLegRight,
+								ADeadArmLeft,
+								ADeadArmRight,
 								AStunBegin,
 								AStunned,					// don't specify AStunned in subclasses - this is a looping anim for s_Stunned that can be variable
 								AStunEnd,
@@ -777,11 +777,11 @@ var		name					AWait,
 								ABackWait,
 								ABackPeekR,
 								ABackPeekL,
-							
+
 								ARetinalScanBegin,
 								ARetinalScan,
 								ARetinalScanEnd,
-			
+
 								AKeyPadPress,
 
 								ANLUpRight,
@@ -842,7 +842,7 @@ var		name					AWait,
 								AReloStGUNt,
 								AReloCrPkNt,
 								AReloStPkNt,
-											
+
 								AConvStNmTA,
 								AConvStNmTB,
 
@@ -945,9 +945,9 @@ var		name					AWait,
 								AWalkStNmSw,
 								AWalkStGDSw,
 
-								AFlashlightAdd_GU, 
+								AFlashlightAdd_GU,
 								AFlashlightAdd_Nm,
-								AFlashlightAdd_Pk, 
+								AFlashlightAdd_Pk,
 								AFlashlightAdd_GUCr,
 								AFlashlightAdd_PkCr,
 								AFlashlightAdd_PkCrShootL,
@@ -964,15 +964,15 @@ var		name					AWait,
 								AElectrocutionSit,
 
 								AReacStNmCU,
-                                AJumpStDnBg,
-                                AJumpStDnBgH,
-                                AJumpStDnNt,
-                                AJumpStDnEd;
-								
+								AJumpStDnBg,
+								AJumpStDnBgH,
+								AJumpStDnNt,
+								AJumpStDnEd;
+
 var name						WeaponBone,
 								TwoHandAwayBone,
 								FlareBlendBone;
- 
+
 // for state s_Transition:
 
 enum ETransitionNotifyType
@@ -991,7 +991,7 @@ struct native STransitionInfo
 	var float					TransitionTime;					// how long to transition for, if not the length of the animation
 	var float					TransitionTween;				// tween time during non-root motion transition
 	var bool					bRootMotionTransition;			// does transition anim use root motion?
-	var bool					bTransitionWithRotation;		// should we allowing turning when PlayWaitingBlend is called during s_Tran?	
+	var bool					bTransitionWithRotation;		// should we allowing turning when PlayWaitingBlend is called during s_Tran?
 	var bool					bBackwards;						// play animation backwards
 	var ETransitionNotifyType	NotifyType;						// if transition handles a Notify, specify type here.
 };
@@ -1004,11 +1004,11 @@ var Array<STransitionInfo> TransitionQueue;		// series of transitions to be play
 //
 struct native SampleBrightness4Bones
 {
-    var name BoneName;
-    var float Brightness;
+	var name BoneName;
+	var float Brightness;
 };
 
-var notextexport Array<SampleBrightness4Bones>	PawnSampleBrightness;	
+var notextexport Array<SampleBrightness4Bones>	PawnSampleBrightness;
 var	notextexport Color								RelevantAmbientColor;
 var notextexport Array<Actor>						RelevantLights;
 
@@ -1105,7 +1105,7 @@ function AssignAnimCrPack(SAnimPack inPack)
 
 event bool IsTransitionQueueEmpty()
 {
-	if(TransitionQueue.Length == 0)
+	if (TransitionQueue.Length == 0)
 		return true;
 
 	return false;
@@ -1113,7 +1113,7 @@ event bool IsTransitionQueueEmpty()
 
 event bool CanSplash()
 {
-	if(Controller != None)
+	if (Controller != None)
 		return Controller.CanSplash();
 	else
 		return true;
@@ -1123,9 +1123,9 @@ function EWeapon GetWeaponForFireEffect()
 {
 	local EWeapon l_weapon;
 	local Actor l_retrieve;
-	l_weapon=None;
+	l_weapon = None;
 	//will make the gun flash like firing a bullet and spawn the according sound
-	log("NotifyWeaponFireEffect "$Self$" curweapon= "$CurrentWeapon$" muzzle= "$CurrentWeapon.MuzzleFlash$" Handitem= "$HandItem);
+	log("NotifyWeaponFireEffect " $ Self $ " curweapon= " $ CurrentWeapon $ " muzzle= " $ CurrentWeapon.MuzzleFlash $ " Handitem= " $ HandItem);
 	if (CurrentWeapon != None)
 	{
 		l_weapon = CurrentWeapon;
@@ -1145,7 +1145,7 @@ function EWeapon GetWeaponForFireEffect()
 			l_retrieve = GetAttachedItems('OneHandWeaponBone'); //
 			if (l_retrieve != None)
 			{
-				log("NotifyWeaponFireEffect "$Self$" OneHandWeaponBone= "$l_retrieve$" isaweapon= "$l_retrieve.IsA('EWeapon'));
+				log("NotifyWeaponFireEffect " $ Self $ " OneHandWeaponBone= " $ l_retrieve $ " isaweapon= " $ l_retrieve.IsA('EWeapon'));
 				if (l_retrieve.IsA('EWeapon'))
 				{
 					l_weapon = EWeapon(l_retrieve);
@@ -1156,7 +1156,7 @@ function EWeapon GetWeaponForFireEffect()
 				l_retrieve = GetDummyAttachedItems(0); //
 				if (l_retrieve != None)
 				{
-					log("NotifyWeaponFireEffectDummy "$Self$" OneHandWeaponBone= "$l_retrieve$" isaweapon= "$l_retrieve.IsA('EWeapon'));
+					log("NotifyWeaponFireEffectDummy " $ Self $ " OneHandWeaponBone= " $ l_retrieve $ " isaweapon= " $ l_retrieve.IsA('EWeapon'));
 					if (l_retrieve.IsA('EWeapon'))
 					{
 						l_weapon = EWeapon(l_retrieve);
@@ -1172,10 +1172,10 @@ function NotifyPutWeaponAway()
 {
 	AttachWeaponToHand(true);
 	//Resetting this variable should eventually be made in AttachWeaponToHand.
-	HandItem=None;
+	HandItem = None;
 
-	if(!bHasHolster)
-		CurrentWeapon.bHidden = true;		
+	if (!bHasHolster)
+		CurrentWeapon.bHidden = true;
 }
 
 function NotifyDrawWeapon()
@@ -1195,7 +1195,7 @@ function NotifyWeaponFireEffect()
 		{
 			l_weapon.MuzzleFlash.bStasis = false;
 			l_weapon.MuzzleFlash.Flash(0.05);
-			PlaySound(l_weapon.FireSingleShotSound, SLOT_SFXNoOcc );
+			PlaySound(l_weapon.FireSingleShotSound, SLOT_SFXNoOcc);
 		}
 	}
 }
@@ -1219,46 +1219,48 @@ function NotifyWeaponFireEffectStop()
 
 event vector GetSplashPos()
 {
-	if(Controller != None)
+	if (Controller != None)
 		return Controller.GetSplashPos();
 	else
 		return Location;
 }
 
-event UpdatePeekingAnimationSet(int bIsRight, bool bCrouch, bool bBTW){}
+event UpdatePeekingAnimationSet(int bIsRight, bool bCrouch, bool bBTW)
+{
+}
 
 event bool CheckForSettingOffFeetIK()
 {
 	local bool l_ret;
-	l_ret = (	(GetStateName() == 's_Inert') || 
+	l_ret = ((GetStateName() == 's_Inert') ||
 				(GetStateName() == 's_Unconscious') ||
 				(GetStateName() == 's_Dying') ||
-				(GetStateName() == 's_Electrocuted') || 
+				(GetStateName() == 's_Electrocuted') ||
 				(GetStateName() == 's_Grabbed'));
 	if (l_ret == false)
 		l_ret = IsDisableFeetIKFlag();
 	return l_ret;
 }
-// NATIVE FUNCTIONS 
+// NATIVE FUNCTIONS
 
 native(1375) final function ResetRootBone();
-native(1376) final function HavokReturnSkeletalActorToAnimationSystem(vector reviverPos, optional bool bUseGoalAnim ); 
+native(1376) final function HavokReturnSkeletalActorToAnimationSystem(vector reviverPos, optional bool bUseGoalAnim);
 native(1377) final function GetPelvinSpineOrigin(out vector pelvis, out vector spine);
 native(1196) final function ChooseDeath(int PillTag, vector momentum, EDamageType DamageType);
-native(1503) final function bool ReachedDestination( vector Direction, Actor GoalActor );
-native(1537) final function ExitRootMotion( name TargetAnim );
+native(1503) final function bool ReachedDestination(vector Direction, Actor GoalActor);
+native(1537) final function ExitRootMotion(name TargetAnim);
 
 native(1083) final function AddExtraLinkTest();
 
-native(1531) final function PlayAnimOnly( name Sequence, optional float Rate, optional float TweenTime, optional bool bBackward, optional bool bContinueAtFrame, optional bool bNoResetAction, optional bool bNoFade);
-native(1533) final function LoopAnimOnly( name Sequence, optional float Rate, optional float TweenTime, optional bool bBackward, optional bool bContinueAtFrame, optional bool bSkipTweenTarget);
-native(1538) final function BlendAnimOverCurrent( name Sequence, optional float BlendStrength, optional name BoneName, optional float Rate, optional float TweenTime, optional int Channel, optional bool bBackward, optional float BlendTime, optional bool in_loop, optional float in_pauseatframe);
-native(1542) final function PlayBlend( SAnimBlend anims, Rotator lookDir, vector moveDir, float minForwardRatio, float tweenTime, optional bool noloop);
-native(1543) final function PlayMove( SAnimBlend anims, Rotator lookDir, vector moveDir, float tweenTime, optional bool FBNeg , optional bool LRNeg, optional bool FFNeg  );
-native(1544) final function PlayWait( float turnSpeed, optional float waitTween, optional bool in_snapanims );
-native(1547) final function SetFacial( optional name FacialName );
-native(1548) final function bool IsAnimPastFrame( INT in_channel, FLOAT in_frame );
-native(1549) final function bool IsAnimTweening( INT in_channel );
+native(1531) final function PlayAnimOnly(name Sequence, optional float Rate, optional float TweenTime, optional bool bBackward, optional bool bContinueAtFrame, optional bool bNoResetAction, optional bool bNoFade);
+native(1533) final function LoopAnimOnly(name Sequence, optional float Rate, optional float TweenTime, optional bool bBackward, optional bool bContinueAtFrame, optional bool bSkipTweenTarget);
+native(1538) final function BlendAnimOverCurrent(name Sequence, optional float BlendStrength, optional name BoneName, optional float Rate, optional float TweenTime, optional int Channel, optional bool bBackward, optional float BlendTime, optional bool in_loop, optional float in_pauseatframe);
+native(1542) final function PlayBlend(SAnimBlend anims, Rotator lookDir, vector moveDir, float minForwardRatio, float tweenTime, optional bool noloop);
+native(1543) final function PlayMove(SAnimBlend anims, Rotator lookDir, vector moveDir, float tweenTime, optional bool FBNeg , optional bool LRNeg, optional bool FFNeg);
+native(1544) final function PlayWait(float turnSpeed, optional float waitTween, optional bool in_snapanims);
+native(1547) final function SetFacial(optional name FacialName);
+native(1548) final function bool IsAnimPastFrame(INT in_channel, FLOAT in_frame);
+native(1549) final function bool IsAnimTweening(INT in_channel);
 native(2301) final function CopyAnimation(INT FromChannel, INT ToChannel);
 native(1005) final function FromHavokToAnim(vector reviverPos);
 native(1687) final function int GetNumDummyAttachs(name inAnimName);
@@ -1279,7 +1281,7 @@ native(1113) final function Recoil(vector aimDir, float RecoilStrength, float Re
 native(1126) final function RollPawn(int targetRoll);
 
 // LIPSYNC
-native(1167) final function StartLipSynch( Sound _hSound );
+native(1167) final function StartLipSynch(Sound _hSound);
 
 native(1143) final function EyeBlink();
 native(1420) final function SetTweenTarget(int Channel, float TweenTarget);
@@ -1287,7 +1289,7 @@ native(1420) final function SetTweenTarget(int Channel, float TweenTarget);
 native(1145) final function CreateHavokShape();
 native(1192) final function DestroyHavokShape();
 
-native(3053) final function float GetMoveSpeed( MoveFlags MoveFlag );
+native(3053) final function float GetMoveSpeed(MoveFlags MoveFlag);
 native(3052) final function bool RotateTowardsRotator(rotator Target, optional int TurnSpeed, optional float Damping);
 native(1194) final function vector GetRotationVector();
 native(1699) final function SetRunningState();
@@ -1298,11 +1300,11 @@ native(1703) final function ResetRelax(optional float in_time);
 native(1704) final function BreathReset();
 native(1006) final function ApplyHavokImpulse(int havokIndex, vector Impulse);
 native(1323) final function ApplyHavokSpasm(float strength);
-native(1007) final function ManageEffect( vector dir, EDamageType type );
-native(1008) final function AttenuateEffect( float attChances, optional int nbSfxToAttenuate );
+native(1007) final function ManageEffect(vector dir, EDamageType type);
+native(1008) final function AttenuateEffect(float attChances, optional int nbSfxToAttenuate);
 native(1009) final function bool IsBodyEffected();
-native(1010) final function ToggleLight( bool bOn );
-native(1011) final function ShowFlashlight( bool bOn );
+native(1010) final function ToggleLight(bool bOn);
+native(1011) final function ShowFlashlight(bool bOn);
 native(1655) final function DropDummyAttachItems();
 native(1656) final function DropItem(EGameplayObject item);
 native(1659) final function DropAttachedItems(optional bool bDropAll);
@@ -1313,34 +1315,34 @@ native(2517) final function TagAnim(name inTagName, rotator in_rotateto, vector 
 native(2518) final function ClearTagAnim(name inTagName);
 native(2519) final function bool IsDisableFeetIKFlag();
 native(2521) final function SpawnSplash(bool leftfoot, optional BYTE type);
-native(2523) final function actor GetAttachedItems( name BoneOrTagName );
-native(2524) final function actor GetDummyAttachedItems( int Channel, optional int DummyIndex );
-native(2526) final function StartMouthMotion( Sound in_sound );
-native(2527) final function StopMouthMotion( );
+native(2523) final function actor GetAttachedItems(name BoneOrTagName);
+native(2524) final function actor GetDummyAttachedItems(int Channel, optional int DummyIndex);
+native(2526) final function StartMouthMotion(Sound in_sound);
+native(2527) final function StopMouthMotion();
 // OVERRIDEN FUNCTIONALITY
 // Pawn functions we don't want to use - override here...
 // Will probably want to remove from base Pawn class entirely in the future ..
-event SetDammageAnims( optional bool bShortAnim );
+event SetDammageAnims(optional bool bShortAnim);
 
-event SpecialTick( float DeltaTime )
+event SpecialTick(float DeltaTime)
 {
 	local int DamageThisTick;
 	local float CumulativeDamage;
 	local EDamageType Type;
 	local Pawn	Instigator;
-	
+
 	// If Npc is dead .. reduce HeatIntensity
-	if( Health <= 0 )
+	if (Health <= 0)
 	{
 		// Reduce body heat to 0
-		if( HeatIntensity > 0 )
+		if (HeatIntensity > 0)
 			HeatIntensity -= deltaTime / 45.f/*seconds*/;
 		else
 			HeatIntensity = 0.f;
 	}
 
 	CumulativeDamage = AmbientDamagePerSeconds + AmbientDamageFromFire;
-	if( AmbientDamageFromFire > 0 )
+	if (AmbientDamageFromFire > 0)
 	{
 		Type = DM_Fire;
 		Instigator = self;
@@ -1349,7 +1351,7 @@ event SpecialTick( float DeltaTime )
 		Type = DM_Ambient;
 
 	// If no more ambient pain, reset and return
-	if( CumulativeDamage == 0 )
+	if (CumulativeDamage == 0)
 	{
 		ResidualAmbientDamage = 0;
 		return;
@@ -1357,19 +1359,19 @@ event SpecialTick( float DeltaTime )
 
 	ResidualAmbientDamage += CumulativeDamage * DeltaTime;
 	DamageThisTick = ResidualAmbientDamage;
-	
+
 	//Log(self$" SpecialTick ambientDam["$AmbientDamagePerSeconds$"] AmbientFire["$AmbientDamageFromFire$"] ResidualAmbientDamage["$ResidualAmbientDamage$"] DamageThisTick["$DamageThisTick$"]");
 
-	if( DamageThisTick > 0 )
+	if (DamageThisTick > 0)
 	{
 		bAmbientDamage = true;
 		ResidualAmbientDamage -= DamageThisTick;
-		TakeDamage(DamageThisTick, Instigator, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), Type);
+		TakeDamage(DamageThisTick, Instigator, Vect(0, 0, 0), Vect(0, 0, 0), Vect(0, 0, 0), Type);
 		bAmbientDamage = false;
 	}
 }
 
-event AddAmbientDamage( optional int Ambient, optional int Fire )
+event AddAmbientDamage(optional int Ambient, optional int Fire)
 {
 	AmbientDamagePerSeconds = Max(0, AmbientDamagePerSeconds + Ambient);
 	AmbientDamageFromFire = Max(0, AmbientDamageFromFire + Fire);
@@ -1384,7 +1386,7 @@ event EndCrouch(float HeightAdjust)
 	// Reset timer
 	IdleTime = 0;
 
-	if( Controller != None && Controller.bIsPlayer )
+	if (Controller != None && Controller.bIsPlayer)
 		EPlayerController(Controller).NotifyEndCrouch();
 }
 
@@ -1397,7 +1399,7 @@ event StartCrouch(float HeightAdjust)
 	// Reset timer
 	IdleTime = 0;
 
-	if( Controller != None && Controller.bIsPlayer )
+	if (Controller != None && Controller.bIsPlayer)
 		EPlayerController(Controller).NotifyStartCrouch();
 }
 
@@ -1406,18 +1408,18 @@ singular event BaseChange()
 	local EPawn npc;
 	npc = EPawn(Base);
 
-	if( npc == None )
+	if (npc == None)
 		return;
 
-	if( !npc.bIsPlayerPawn)
+	if (!npc.bIsPlayerPawn)
 	{
-		npc.TakeDamage(npc.Health / 2, self, npc.Location, vect(0,0,1), vect(0,0,-1), DM_Knock, P_Head);
+		npc.TakeDamage(npc.Health / 2, self, npc.Location, vect(0, 0, 1), vect(0, 0, -1), DM_Knock, P_Head);
 		SetPhysics(PHYS_Falling);
 	}
 	else
 	{
 		// New Base is Sam
-		if( npc.Controller.GetStateName() == 's_NarrowLadder' ||
+		if (npc.Controller.GetStateName() == 's_NarrowLadder' ||
 			npc.Controller.GetStateName() == 's_NarrowLadderSlideDown')
 		{
 			// Make Sam fall from ladder
@@ -1426,40 +1428,40 @@ singular event BaseChange()
 			EPlayerController(npc.Controller).DuckRelease();
 			SetBase(None);
 		}
-		if( npc.Controller.GetStateName() != 's_Grab' &&
+		if (npc.Controller.GetStateName() != 's_Grab' &&
 			npc.Controller.GetStateName() != 's_GrabTargeting' &&
 			npc.Controller.GetStateName() != 's_Carry')
 		{
 			// Fall tru Sam
 			SetPhysics(PHYS_Falling);
-			Move(vect(0,0,-5));
+			Move(vect(0, 0, -5));
 		}
 
 	}
 }
 
 
-function AnimEnd( int Channel )
+function AnimEnd(int Channel)
 {
-	if( Base != None && Base.Base != None && Base.Base.DrawType == DT_Mesh )
+	if (Base != None && Base.Base != None && Base.Base.DrawType == DT_Mesh)
 		Base.Base.UnTrigger(Base, self);
 }
 
 function plog(coerce string S)
 {
-	log(Name $ " - " $ Controller.Name $ " -- STATE:  " $ GetStateName() $ " -- " $ S,,LAICONTROLLER);
+	log(Name $ " - " $ Controller.Name $ " -- STATE:  " $ GetStateName() $ " -- " $ S, , LAICONTROLLER);
 }
 
-function Trigger( actor Other, pawn EventInstigator , optional Name EventID)
+function Trigger(actor Other, pawn EventInstigator , optional Name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
 }
 
 //---------------------------------------[Frederic Blais - 10 Apr 2001]-----
-// 
+//
 // Description
 //		Initialization (pre-controller possession)
-// 
+//
 //------------------------------------------------------------------------
 function PreBeginPlay()
 {
@@ -1485,7 +1487,7 @@ function PostBeginPlay()
 	StandHeight = CollisionHeight;
 	StandRadius = CollisionRadius;
 
-	// set up anims 
+	// set up anims
 	InitAnims();
 
 	BaseMoveFlags = MOVE_StandWalk;
@@ -1493,19 +1495,19 @@ function PostBeginPlay()
 	// Set Initial Health
 	InitialHealth = Health;
 
-	SwitchAnims();			
+	SwitchAnims();
 	m_currentHand = CHNONE;
 
 	BreathReset();
-	BInspire=true;	
-	BDelta=0.0f;
-	BScared=0.0f;
-	
-	if(bDynamicAvoidance)
-		Level.NavObstacles[Level.NavObstacles.Length]=self;	
+	BInspire = true;
+	BDelta = 0.0f;
+	BScared = 0.0f;
+
+	if (bDynamicAvoidance)
+		Level.NavObstacles[Level.NavObstacles.Length] = self;
 	SetPhysics(BasicPhysics);
 
-	m_pDummy = spawn( Class'EDummyActor', self );
+	m_pDummy = spawn(Class'EDummyActor', self);
 
 	Super.PostBeginPlay();
 }
@@ -1527,52 +1529,52 @@ event   TagFR()
 
 event int GetWeaponHandedNess()
 {
-	return WeaponHandedness; //use for hand IK 
+	return WeaponHandedness; //use for hand IK
 }
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Show actor stealth and lighting info
 //------------------------------------------------------------------------
 function show_lighting_debug_info(canvas Canvas)
 {
-    local int i,offset_x,offset_y,inc_y;
+	local int i, offset_x, offset_y, inc_y;
 
-	offset_x=20;
-	offset_y=20;
-	inc_y=10;
-	
+	offset_x = 20;
+	offset_y = 20;
+	inc_y = 10;
+
 	Canvas.Font = Canvas.ETextFont;
-	Canvas.SetPos(offset_x,offset_y);			       
-	Canvas.DrawText("Actor Visibility : " $ VisibilityTableLookup(LuminosityFactor),false);
-	offset_y=offset_y+inc_y;
-		
-	Canvas.SetPos(offset_x,offset_y);
-	Canvas.DrawText("Base Luminosity : " $ LuminosityFactor,false);
-	offset_y=offset_y+inc_y;
-		    
-	Canvas.SetPos(offset_x,offset_y);	
-	Canvas.DrawText("number of light : " $ RelevantLights.Length,false);
-	offset_y=offset_y+inc_y;
-	
-	Canvas.SetPos(offset_x,offset_y);	
-	Canvas.DrawText("ambient light Color: R="$RelevantAmbientColor.R$" G="$RelevantAmbientColor.G$" B="$RelevantAmbientColor.B$" A=" $ RelevantAmbientColor.A,false);
-	offset_y=offset_y+inc_y;
+	Canvas.SetPos(offset_x, offset_y);
+	Canvas.DrawText("Actor Visibility : " $ VisibilityTableLookup(LuminosityFactor), false);
+	offset_y = offset_y + inc_y;
 
-	for(i=0;i<RelevantLights.Length;i++)
-	{		  	    
-	    Canvas.SetPos(offset_x,offset_y);
-		Canvas.DrawText("light name : " $ RelevantLights[i].Name,false);
-		offset_y=offset_y+inc_y;
+	Canvas.SetPos(offset_x, offset_y);
+	Canvas.DrawText("Base Luminosity : " $ LuminosityFactor, false);
+	offset_y = offset_y + inc_y;
+
+	Canvas.SetPos(offset_x, offset_y);
+	Canvas.DrawText("number of light : " $ RelevantLights.Length, false);
+	offset_y = offset_y + inc_y;
+
+	Canvas.SetPos(offset_x, offset_y);
+	Canvas.DrawText("ambient light Color: R=" $ RelevantAmbientColor.R $ " G=" $ RelevantAmbientColor.G $ " B=" $ RelevantAmbientColor.B $ " A=" $ RelevantAmbientColor.A, false);
+	offset_y = offset_y + inc_y;
+
+	for (i = 0; i < RelevantLights.Length; i++)
+	{
+		Canvas.SetPos(offset_x, offset_y);
+		Canvas.DrawText("light name : " $ RelevantLights[i].Name, false);
+		offset_y = offset_y + inc_y;
 	}
 }
 
 
 //---------------------------------------[Frederic Blais - 22 Oct 2001]-----
-// 
+//
 // Description
 //		Return a wait cycle depending on the current MoveFlags.
 //		Should be redefined in subclasses.
-// 
+//
 //------------------------------------------------------------------------
 
 event GetRandomWaitAnim(out name ReturnName)
@@ -1580,10 +1582,10 @@ event GetRandomWaitAnim(out name ReturnName)
 	ReturnName = AWait;
 }
 
-event SetVolumeZone( bool bEntering, EVolume Volume )
+event SetVolumeZone(bool bEntering, EVolume Volume)
 {
 	// Entering volume
-	if( bEntering )
+	if (bEntering)
 	{
 		/*
 		// Cold
@@ -1621,7 +1623,7 @@ event SetVolumeZone( bool bEntering, EVolume Volume )
 	else
 	{
 		// Cold
-		if( Volume.bColdZone && BreathEmitter != None )
+		if (Volume.bColdZone && BreathEmitter != None)
 		{
 			BreathEmitter.Kill();
 
@@ -1631,16 +1633,16 @@ event SetVolumeZone( bool bEntering, EVolume Volume )
 	}
 }
 
-function SpawnDust( name Bone )
+function SpawnDust(name Bone)
 {
 	//spawn(class'ELedgeDust', self,,GetBoneCoords(Bone).Origin + (Vect(4,0,4)>>Rotation));
 }
 
 //---------------------------------------[Frederic Blais - 25 Apr 2001]-----
-// 
+//
 // Description
 //		Called by Notifications in animations.
-// 
+//
 //------------------------------------------------------------------------
 
 function Touch(Actor Other)
@@ -1650,24 +1652,24 @@ function Touch(Actor Other)
 	local EPawn Touched;
 
 	Super.Touch(Other);
-	
+
 	// While EVolumeTrigger is not a volume
 	volume			= EVolume(Other);
 	volumeTrigger	= EVolumeTrigger(Other);
 	Touched         = ePawn(Other);
 
-	if(volumeTrigger!=None && volumeTrigger.iDirtynessFactor!=0)
+	if (volumeTrigger != None && volumeTrigger.iDirtynessFactor != 0)
 	{
-		currentDirtynessFactor=volumeTrigger.iDirtynessFactor;
+		currentDirtynessFactor = volumeTrigger.iDirtynessFactor;
 	}
-	else if (volume!=None && volume.iDirtynessFactor!=0)
+	else if (volume != None && volume.iDirtynessFactor != 0)
 	{
-		currentDirtynessFactor=volume.iDirtynessFactor;
+		currentDirtynessFactor = volume.iDirtynessFactor;
 	}
 
 	if (Touched != None)
 	{
-		if ( Touched.IsBodyEffected()  && bIsPlayerPawn )
+		if (Touched.IsBodyEffected()  && bIsPlayerPawn)
 		{
 			AddAmbientDamage(, FIREDAMAGEPEREFFECT);
 		}
@@ -1681,21 +1683,21 @@ function UnTouch(Actor Other)
 	local EPawn Touched;
 
 	Super.Touch(Other);
-	
+
 	// While EVolumeTrigger is not a volume
 	volume			= EVolume(Other);
 	volumeTrigger	= EVolumeTrigger(Other);
-	Touched         = ePawn(Other);	
+	Touched         = ePawn(Other);
 
-	if((volumeTrigger != None && volumeTrigger.iDirtynessFactor!=0) ||
-	   (volume != None && volume.iDirtynessFactor!=0))
-	{		
-		currentDirtynessFactor=0;
+	if ((volumeTrigger != None && volumeTrigger.iDirtynessFactor != 0) ||
+	   (volume != None && volume.iDirtynessFactor != 0))
+	{
+		currentDirtynessFactor = 0;
 	}
 
 	if (Touched != None)
 	{
-		if ( Touched.IsBodyEffected() )
+		if (Touched.IsBodyEffected())
 		{
 			AddAmbientDamage(, -FIREDAMAGEPEREFFECT);
 		}
@@ -1710,24 +1712,24 @@ function ProcessFootPrint(bool rightFoot, out int footDirtyness, coords footCoor
 	local Material		HitMaterial;
 	local Primitive		HitPrimitive;
 	local Actor			hitActor;
-		
+
 	local int			slice;
 	local int			i;
 	local EchelonLevelInfo eLevel;
 
 	eLevel = EchelonLevelInfo(Level);
-	
-	footStepRotator=OrthoRotation(footCoord.XAxis, footCoord.YAxis, footCoord.ZAxis);
 
-	if (currentDirtynessFactor!=0)
+	footStepRotator = OrthoRotation(footCoord.XAxis, footCoord.YAxis, footCoord.ZAxis);
+
+	if (currentDirtynessFactor != 0)
 	{
-		footDirtyness=currentDirtynessFactor;
+		footDirtyness = currentDirtynessFactor;
 	}
 
 	//hitActor=TraceBone(pill,
-	//				   HitLocation, 
-	//				   HitNormal, 
-	//				   footCoord.Origin + vect(0, 0, -100), 
+	//				   HitLocation,
+	//				   HitNormal,
+	//				   footCoord.Origin + vect(0, 0, -100),
 	//			       footCoord.Origin,
 	//				   HitMaterial,
 	//				   false);
@@ -1736,28 +1738,28 @@ function ProcessFootPrint(bool rightFoot, out int footDirtyness, coords footCoor
 		hitActor = CastFeetRay(HitLocation, HitNormal, footCoord.Origin, HitMaterial, HitPrimitive, RAYSID_RIGHTFEET);
 	else
 		hitActor = CastFeetRay(HitLocation, HitNormal, footCoord.Origin, HitMaterial, HitPrimitive, RAYSID_LEFTFEET);
-	
-	while(Modifier(HitMaterial) != none)
+
+	while (Modifier(HitMaterial) != none)
 	{
-		HitMaterial=Modifier(HitMaterial).Material;
+		HitMaterial = Modifier(HitMaterial).Material;
 	}
 
-	if (hitActor != none && HitMaterial!=none && (HitMaterial.bLeaveFootStep==true || footDirtyness!=0) && Level.pProjTexture != none)
+	if (hitActor != none && HitMaterial != none && (HitMaterial.bLeaveFootStep == true || footDirtyness != 0) && Level.pProjTexture != none)
 	{
-		if( hitActor.bBSPGeometry || (hitActor.DrawType == DT_StaticMesh && !hitActor.bIsGamePlayObject))
+		if (hitActor.bBSPGeometry || (hitActor.DrawType == DT_StaticMesh && !hitActor.bIsGamePlayObject))
 		{
-			footStepRotator.Pitch=-16384;
-			footStepRotator.Roll=0;
+			footStepRotator.Pitch = -16384;
+			footStepRotator.Roll = 0;
 
-			for(i=0; i<eLevel.FootStepSurfaceToSubTexLink.Length; i++)
+			for (i = 0; i < eLevel.FootStepSurfaceToSubTexLink.Length; i++)
 			{
-				if ( hitMaterial.SurfaceType == eLevel.FootStepSurfaceToSubTexLink[i].surfType )
+				if (hitMaterial.SurfaceType == eLevel.FootStepSurfaceToSubTexLink[i].surfType)
 				{
 					break;
 				}
 			}
-			
-			if (i!=eLevel.FootStepSurfaceToSubTexLink.Length)
+
+			if (i != eLevel.FootStepSurfaceToSubTexLink.Length)
 			{
 				if (!rightFoot)
 					eLevel.AddImpact(HitLocation + Vect(0.0f, 0.0f, 1.0f), footStepRotator, footStepRotator, true, true, i);
@@ -1767,7 +1769,7 @@ function ProcessFootPrint(bool rightFoot, out int footDirtyness, coords footCoor
 		}
 	}
 
-	if (footDirtyness!=0)
+	if (footDirtyness != 0)
 		footDirtyness--;
 }
 
@@ -1821,7 +1823,7 @@ function SpawnSplashUnderRightFeet()
 
 function PlayRightFootStepBwd()
 {
-	if (bStrafeBack==true)
+	if (bStrafeBack == true)
 	{
 		ProcessRightFootStep();
 	}
@@ -1829,7 +1831,7 @@ function PlayRightFootStepBwd()
 
 function PlayRightFootStep()
 {
-	if (bStrafeBack==false)
+	if (bStrafeBack == false)
 	{
 		ProcessRightFootStep();
 	}
@@ -1837,7 +1839,7 @@ function PlayRightFootStep()
 
 function PlayLeftFootStepBwd()
 {
-	if (bStrafeBack==true)
+	if (bStrafeBack == true)
 	{
 		ProcessLeftFootStep();
 	}
@@ -1845,7 +1847,7 @@ function PlayLeftFootStepBwd()
 
 function PlayLeftFootStep()
 {
-	if (bStrafeBack==false)
+	if (bStrafeBack == false)
 	{
 		ProcessLeftFootStep();
 	}
@@ -1863,7 +1865,7 @@ function ProcessRightFootStep()
 
 	l_velo = Velocity;
 	l_velo.Z = 0;
-	if(VSize(l_velo) > 200.0f)
+	if (VSize(l_velo) > 200.0f)
 		SpawnSplash(false, 0);
 	else
 		SpawnSplash(false, 1);
@@ -1871,9 +1873,9 @@ function ProcessRightFootStep()
 	PlaySound(Sounds_Move, SLOT_SFX);
 
 
-	if ( Epc != None ) //only for Sam
+	if (Epc != None) //only for Sam
 	{
-		GenerateAINoise( Sounds_Move, LastAction, LastMaterial );
+		GenerateAINoise(Sounds_Move, LastAction, LastMaterial);
 	}
 
 	ProcessFootPrint(true, rightFootDirtyness, GetBoneCoords(ToeRightBoneName));
@@ -1890,16 +1892,16 @@ function ProcessLeftFootStep()
 
 	l_velo = Velocity;
 	l_velo.Z = 0;
-	if(VSize(l_velo) > 200.0f)
+	if (VSize(l_velo) > 200.0f)
 		SpawnSplash(true, 0);
 	else
 		SpawnSplash(true, 1);
 
 	PlaySound(Sounds_Move, SLOT_SFX);
 
-	if ( Epc != None ) //only for Sam
+	if (Epc != None) //only for Sam
 	{
-		GenerateAINoise( Sounds_Move, LastAction, LastMaterial );
+		GenerateAINoise(Sounds_Move, LastAction, LastMaterial);
 	}
 
 	ProcessFootPrint(false, leftFootDirtyness, GetBoneCoords(ToeLeftBoneName));
@@ -1947,7 +1949,7 @@ function PlayRightHand()
 	Epc = EPlayerController(Controller);
 	CurrentFoot = true;
 
-	PlaySound(Sound'FisherFoley.Play_Switch_FisherLedgeHand', SLOT_SFX, 0.0f, FADE_LINEAR );
+	PlaySound(Sound'FisherFoley.Play_Switch_FisherLedgeHand', SLOT_SFX, 0.0f, FADE_LINEAR);
 
 	SpawnDust('B R hand');
 }
@@ -1958,39 +1960,39 @@ function PlayLeftHand()
 	Epc = EPlayerController(Controller);
 	CurrentFoot = false;
 
-	PlaySound(Sound'FisherFoley.Play_Switch_FisherLedgeHand', SLOT_SFX, 0.0f, FADE_LINEAR );
-	
+	PlaySound(Sound'FisherFoley.Play_Switch_FisherLedgeHand', SLOT_SFX, 0.0f, FADE_LINEAR);
+
 	SpawnDust('B L Hand');
 }
 
 function PlayQuietLand()
 {
 	PlaySound(Sound'SCX_Special.Play_Sam_LandQuiet', SLOT_SFX);
-	GenerateAINoise( Sound'SCX_Special.Play_Sam_LandQuiet', SA_QuietLand, LastMaterial );
+	GenerateAINoise(Sound'SCX_Special.Play_Sam_LandQuiet', SA_QuietLand, LastMaterial);
 }
 
 function PlayLandHard()
 {
 	PlaySound(Sound'SCX_Special.Play_Sam_Land', SLOT_SFX);
-	GenerateAINoise( Sound'SCX_Special.Play_Sam_Land', SA_LandHard, LastMaterial );
+	GenerateAINoise(Sound'SCX_Special.Play_Sam_Land', SA_LandHard, LastMaterial);
 }
 
 function PlayJump()
 {
 	PlaySound(Sound'SCX_Special.Play_Sam_Jump', SLOT_SFX);
-	GenerateAINoise( Sound'SCX_Special.Play_Sam_Jump', SA_Jump, LastMaterial );
+	GenerateAINoise(Sound'SCX_Special.Play_Sam_Jump', SA_Jump, LastMaterial);
 }
 
 function PlayRunJump()
 {
 	PlaySound(Sound'SCX_Special.Play_Sam_RunJump', SLOT_SFX);
-	GenerateAINoise( Sound'SCX_Special.Play_Sam_RunJump', SA_JumpRun, LastMaterial );
+	GenerateAINoise(Sound'SCX_Special.Play_Sam_RunJump', SA_JumpRun, LastMaterial);
 }
 
 function PlayBodyFall()
 {
 	PlaySound(Sound'SCX_Special.Play_Sam_BodyFall', SLOT_SFX);
-	GenerateAINoise( Sound'SCX_Special.Play_Sam_BodyFall', SA_BodyFall, LastMaterial );
+	GenerateAINoise(Sound'SCX_Special.Play_Sam_BodyFall', SA_BodyFall, LastMaterial);
 }
 
 function PlayFenceFoot()
@@ -2034,37 +2036,37 @@ function PlayHorizontalPipeHand()
 }
 
 function PlayFenceVibration()
-{	
+{
 	local EPlayerController Epc;
 	Epc = EPlayerController(Controller);
 
 	PlaySound(Sound'FisherFoley.Play_Random_FisherFenceVib', SLOT_SFX, 0.0, FADE_LINEAR, 30.0f, false);
-	MakeNoise( GetSoundRad(30.0f), AI_HEAR_QUIET_FOOTSTEP, Location, self );
+	MakeNoise(GetSoundRad(30.0f), AI_HEAR_QUIET_FOOTSTEP, Location, self);
 }
 
 function PlayGearRun()
 {
-	if ( SoundWalkingRatio > 0.65f )
+	if (SoundWalkingRatio > 0.65f)
 		PlaySound(Sound'SCX_FisherFoleyFinal.Play_random_Fol_JoggStNmFd0', SLOT_SFX);
 }
 
 function PlayGearCarry()
 {
-	if ( SoundWalkingRatio <= 0.65f )
+	if (SoundWalkingRatio <= 0.65f)
 		PlaySound(Sound'SCX_FisherFoleyFinal.Play_random_Fol_CaryStAlFd0', SLOT_SFX);
 }
 
 function PlayGearRoll()
 {
-	if ( EPlayerController(Controller).CurrentVolume != None && EPlayerController(Controller).CurrentVolume.bLiquid == true )
+	if (EPlayerController(Controller).CurrentVolume != None && EPlayerController(Controller).CurrentVolume.bLiquid == true)
 	{
-		PlaySound(Sound'FisherFoley.Play_FisherRollWater', SLOT_SFX, 0.0f, FADE_LINEAR, 30.0f, false );
-		MakeNoise( GetSoundRad(30.0f), AI_HEAR_QUIET_FOOTSTEP,Location, self );
+		PlaySound(Sound'FisherFoley.Play_FisherRollWater', SLOT_SFX, 0.0f, FADE_LINEAR, 30.0f, false);
+		MakeNoise(GetSoundRad(30.0f), AI_HEAR_QUIET_FOOTSTEP, Location, self);
 	}
 	else
 	{
-		PlaySound(Sound'FisherFoley.Play_FisherRollGear', SLOT_SFX, 0.0f, FADE_LINEAR, 10.0f, false );
-		MakeNoise( GetSoundRad(10.0f), AI_HEAR_QUIET_FOOTSTEP,Location, self );
+		PlaySound(Sound'FisherFoley.Play_FisherRollGear', SLOT_SFX, 0.0f, FADE_LINEAR, 10.0f, false);
+		MakeNoise(GetSoundRad(10.0f), AI_HEAR_QUIET_FOOTSTEP, Location, self);
 	}
 }
 
@@ -2075,217 +2077,217 @@ function PlayPivot()
 
 function PlayAttackMove()
 {
-    PlaySound(Sounds_AttackMove, SLOT_Barks);
+	PlaySound(Sounds_AttackMove, SLOT_Barks);
 }
 
 function PlayAttackGetDown()
 {
-    PlaySound(Sounds_AttackGetDown, SLOT_Barks);    
+	PlaySound(Sounds_AttackGetDown, SLOT_Barks);
 }
 
 function PlayAttackStop()
 {
-    PlaySound(Sounds_AttackStop, SLOT_Barks);
+	PlaySound(Sounds_AttackStop, SLOT_Barks);
 }
 
 function PlayKnifeCut()
 {
-	if ( ESBSlashInteraction(Controller.Interaction) != None )
+	if (ESBSlashInteraction(Controller.Interaction) != None)
 	{
-		if ( ESBSlashInteraction(Controller.Interaction).ToBeSlashed != None )
+		if (ESBSlashInteraction(Controller.Interaction).ToBeSlashed != None)
 		{
-			if ( ESBSlashInteraction(Controller.Interaction).ToBeSlashed.SB_Type == SB_Tent )
-				PlaySound( Sound'SCX_FisherFoleyFinal.Play_Fol_cut_Tent', SLOT_SFX );
-			else if ( ESBSlashInteraction(Controller.Interaction).ToBeSlashed.SB_Type == SB_Plastic )
-				PlaySound( Sound'SCX_FisherFoleyFinal.Play_Fol_cut_Plastic', SLOT_SFX );
+			if (ESBSlashInteraction(Controller.Interaction).ToBeSlashed.SB_Type == SB_Tent)
+				PlaySound(Sound'SCX_FisherFoleyFinal.Play_Fol_cut_Tent', SLOT_SFX);
+			else if (ESBSlashInteraction(Controller.Interaction).ToBeSlashed.SB_Type == SB_Plastic)
+				PlaySound(Sound'SCX_FisherFoleyFinal.Play_Fol_cut_Plastic', SLOT_SFX);
 		}
 	}
 }
 
 function PlayNPCMop_1()
 {
-	PlaySound( Sound'SCX_NpcFoley.Play_random_Fol_NPCMop_1', SLOT_SFX );
+	PlaySound(Sound'SCX_NpcFoley.Play_random_Fol_NPCMop_1', SLOT_SFX);
 }
 
 function PlayNPCMop_2()
 {
-	PlaySound( Sound'SCX_NpcFoley.Play_random_Fol_NPCMop_2', SLOT_SFX );
+	PlaySound(Sound'SCX_NpcFoley.Play_random_Fol_NPCMop_2', SLOT_SFX);
 }
 
 function PlayCoinConH()
 {
-	PlaySound( Sound'SCX_NpcFoley.Play_random_Fol_CoinConH', SLOT_SFX );
+	PlaySound(Sound'SCX_NpcFoley.Play_random_Fol_CoinConH', SLOT_SFX);
 }
 
 function PlaySaberWoosh()
 {
-	PlaySound( Sound'SCX_NpcFoley.Play_Fol_SaberWoosh', SLOT_SFX );
+	PlaySound(Sound'SCX_NpcFoley.Play_Fol_SaberWoosh', SLOT_SFX);
 }
 
 function PlayMorgenDeath()
 {
-	PlaySound( Sound'SCX_NpcFoley.Play_Fol_MorgenDeath', SLOT_SFX );
+	PlaySound(Sound'SCX_NpcFoley.Play_Fol_MorgenDeath', SLOT_SFX);
 }
 
 function PlayNPCZippo()
 {
-	PlaySound( Sound'SCX_NpcFoley.Play_Fol_NPCZippo', SLOT_SFX );
+	PlaySound(Sound'SCX_NpcFoley.Play_Fol_NPCZippo', SLOT_SFX);
 }
 
 function PlayCandleLight()
 {
-	PlaySound( Sound'SCX_NpcFoley.Play_Fol_CandleLight', SLOT_SFX );
+	PlaySound(Sound'SCX_NpcFoley.Play_Fol_CandleLight', SLOT_SFX);
 }
 
 function PlayTVHit()
 {
-	PlaySound( Sound'SCX_NpcFoley.Play_Fol_TVHit', SLOT_SFX );
+	PlaySound(Sound'SCX_NpcFoley.Play_Fol_TVHit', SLOT_SFX);
 }
 
 function Play_COOP_FO_RaplNmWlkRt()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_RaplNmWlkRt', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_RaplNmWlkRt', SLOT_SFX);
 }
 
 function Stop_COOP_FO_RaplNmWlkRt()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Stop_COOP_FO_RaplNmWlkRt', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Stop_COOP_FO_RaplNmWlkRt', SLOT_SFX);
 }
 
 function Play_COOP_FO_RaplNmWlkLt()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_RaplNmWlkLt', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_RaplNmWlkLt', SLOT_SFX);
 }
 
 function Stop_COOP_FO_RaplNmWlkLt()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Stop_COOP_FO_RaplNmWlkLt', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Stop_COOP_FO_RaplNmWlkLt', SLOT_SFX);
 }
 
-function Play_COOP_FO_HckUp() 
+function Play_COOP_FO_HckUp()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_HckUp', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_HckUp', SLOT_SFX);
 }
 
 function Play_COOP_FO_HckRopeLp()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_HckRopeLp', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_HckRopeLp', SLOT_SFX);
 }
 
 function Stop_COOP_FO_HckRopeLp()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Stop_COOP_FO_HckRopeLp', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Stop_COOP_FO_HckRopeLp', SLOT_SFX);
 }
 
 function Play_COOP_FO_HckPc()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_HckPc', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_HckPc', SLOT_SFX);
 }
 
 function Stop_COOP_FO_HckPc()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Stop_COOP_FO_HckPc', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Stop_COOP_FO_HckPc', SLOT_SFX);
 }
 
 function Play_COOP_FO_HckMidUp()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_HckMidUp', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_HckMidUp', SLOT_SFX);
 }
 
 function Play_COOP_FO_HckMidDown()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_HckMidDown', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_HckMidDown', SLOT_SFX);
 }
 
 function Play_COOP_FO_HckMidUp_Reverse()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_HckMidDown', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_HckMidDown', SLOT_SFX);
 }
 
 function PlayKnockOut()
 {
-	if(bIsPlayerPawn)
+	if (bIsPlayerPawn)
 	{
-		if(Controller != None)
+		if (Controller != None)
 			Controller.RumbleShake(1.0, 0.5, -1.0);
 
-		if( EPlayerController(Controller).m_AttackTarget.bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kno_Out', SLOT_Barks );
+		if (EPlayerController(Controller).m_AttackTarget.bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kno_Out', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kno_Out', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kno_Out', SLOT_Barks);
 	}
 	else
 	{
-		if( bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kno_Out', SLOT_Barks );
+		if (bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kno_Out', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kno_Out', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kno_Out', SLOT_Barks);
 	}
 }
 
 function PlayKnifeHit()
 {
 
-	if(bIsPlayerPawn)
-	{	
-		
-		
-		if(Controller != None)
+	if (bIsPlayerPawn)
+	{
+
+
+		if (Controller != None)
 			Controller.RumbleShake(1.0, 0.5, -1.0);
 
-		if( EPlayerController(Controller).m_AttackTarget.bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kni_Hit', SLOT_Barks );
+		if (EPlayerController(Controller).m_AttackTarget.bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kni_Hit', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kni_Hit', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kni_Hit', SLOT_Barks);
 	}
 	else
-	{		
-		if( bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kni_Hit', SLOT_Barks );
+	{
+		if (bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kni_Hit', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kni_Hit', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kni_Hit', SLOT_Barks);
 	}
 }
 
 function PlayKnifeDie()
 {
-	if(bIsPlayerPawn)
+	if (bIsPlayerPawn)
 	{
-		if(Controller != None)
+		if (Controller != None)
 			Controller.RumbleShake(1.0, 0.5, -1.0);
 
-		if( EPlayerController(Controller).m_AttackTarget.bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kni_Dy', SLOT_Barks );
+		if (EPlayerController(Controller).m_AttackTarget.bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kni_Dy', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kni_Dy', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kni_Dy', SLOT_Barks);
 	}
 	else
 	{
-		if( bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kni_Dy', SLOT_Barks );
+		if (bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Kni_Dy', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kni_Dy', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Kni_Dy', SLOT_Barks);
 	}
 }
 
 function PlayCutThroat()
 {
 
-	if ( bIsPlayerPawn )
+	if (bIsPlayerPawn)
 	{
-	
-	
-		if( EPlayerController(Controller).m_AttackTarget.bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Cut_Thr', SLOT_Barks );
+
+
+		if (EPlayerController(Controller).m_AttackTarget.bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Cut_Thr', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Cut_Thr', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Cut_Thr', SLOT_Barks);
 	}
 	else
 	{
-		if( bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Cut_Thr', SLOT_Barks );
+		if (bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Cut_Thr', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Cut_Thr', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Cut_Thr', SLOT_Barks);
 	}
 }
 
@@ -2293,106 +2295,106 @@ function PlaySuffocate()
 {
 
 
-	if ( bIsPlayerPawn )
+	if (bIsPlayerPawn)
 	{
-		if( EPlayerController(Controller).m_AttackTarget.bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Suf_Gas', SLOT_Barks );
+		if (EPlayerController(Controller).m_AttackTarget.bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Suf_Gas', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Suf_Gas', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Suf_Gas', SLOT_Barks);
 	}
 	else
 	{
-		if( bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Suf_Gas', SLOT_Barks );
+		if (bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Suf_Gas', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Suf_Gas', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Suf_Gas', SLOT_Barks);
 	}
 }
 
 function PlayNeckCreak()
 {
-	if ( bIsPlayerPawn )
+	if (bIsPlayerPawn)
 	{
-		if( EPlayerController(Controller).m_AttackTarget.bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Nec_Cre', SLOT_Barks );
+		if (EPlayerController(Controller).m_AttackTarget.bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Nec_Cre', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Nec_Cre', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Nec_Cre', SLOT_Barks);
 	}
 	else
 	{
-		if( bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Nec_Cre', SLOT_Barks );
+		if (bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Nec_Cre', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Nec_Cre', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Nec_Cre', SLOT_Barks);
 	}
 }
 
 function PlayHandMouth()
 {
-	if ( bIsPlayerPawn )
+	if (bIsPlayerPawn)
 	{
-		if( EPlayerController(Controller).m_AttackTarget.bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Han_Mou', SLOT_Barks );
+		if (EPlayerController(Controller).m_AttackTarget.bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Han_Mou', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Han_Mou', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Han_Mou', SLOT_Barks);
 	}
 	else
 	{
-		if( bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Han_Mou', SLOT_Barks );
+		if (bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Han_Mou', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Han_Mou', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Han_Mou', SLOT_Barks);
 	}
 }
 
-function Play_COOP_FO_BGC_Pipe() 
+function Play_COOP_FO_BGC_Pipe()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_BGC_Pipe', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_BGC_Pipe', SLOT_SFX);
 }
 
 function Play_COOP_FO_HckHoldDown()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_HckHoldDown', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_HckHoldDown', SLOT_SFX);
 }
 
 function Play_COOP_FO_HckDown()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_HckDown', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_HckDown', SLOT_SFX);
 }
 
 function Play_COOP_FO_DulRapEWlkRt()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_DulRapEWlkRt', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_DulRapEWlkRt', SLOT_SFX);
 }
 
 function Stop_COOP_FO_DulRapEWlkRt()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Stop_COOP_FO_DulRapEWlkRt', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Stop_COOP_FO_DulRapEWlkRt', SLOT_SFX);
 }
 
 function Play_COOP_FO_DulRapEWlkLt()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_DulRapEWlkLt', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_DulRapEWlkLt', SLOT_SFX);
 }
 
 function Stop_COOP_FO_DulRapEWlkLt()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Stop_COOP_FO_DulRapEWlkLt', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Stop_COOP_FO_DulRapEWlkLt', SLOT_SFX);
 }
 
 function Play_COOP_FO_BtwAlUpBgP()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_BtwAlUpBgP', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_BtwAlUpBgP', SLOT_SFX);
 }
 
 function Play_COOP_FO_BoostOver()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_BoostOver', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_BoostOver', SLOT_SFX);
 }
 
 function Play_COOP_FO_HckHoldUp()
 {
-	PlaySound( Sound'Coop_FoleyMoves.Play_COOP_FO_HckHoldUp', SLOT_SFX );
+	PlaySound(Sound'Coop_FoleyMoves.Play_COOP_FO_HckHoldUp', SLOT_SFX);
 }
 
 function PlayPadButton()
@@ -2409,418 +2411,418 @@ function PlayPadNOK()
 
 function PlayOrganicFallHigh()
 {
-	if( bInexperienced )
-		PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Fal_Hig', SLOT_Barks,,,30.0f, false );
+	if (bInexperienced)
+		PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Fal_Hig', SLOT_Barks, , , 30.0f, false);
 	else
-		PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Fal_Hig', SLOT_Barks,,,30.0f, false );
-    MakeNoise( 200.0f, AI_HEAR_VOICE, Location, self );
+		PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Fal_Hig', SLOT_Barks, , , 30.0f, false);
+	MakeNoise(200.0f, AI_HEAR_VOICE, Location, self);
 }
 
-event GenerateAINoise( Sound Snd, ESoundAction iAction, ESurfaceType iSurface, optional float Speed )
+event GenerateAINoise(Sound Snd, ESoundAction iAction, ESurfaceType iSurface, optional float Speed)
 {
 	local float NoiseLevel;
 	local vector TargetLoc;
 
-	TargetLoc = Location + tmpVect(0,0,CollisionHeight);
+	TargetLoc = Location + tmpVect(0, 0, CollisionHeight);
 
-	switch(iAction)
+	switch (iAction)
 	{
-	case SA_QuietLand:
-		switch ( iSurface )
-		{
-		case SURFACE_Carpet:
-		case SURFACE_RoofCanevas:
-		case SURFACE_SnowPowder:
-		case SURFACE_Grass:
-		case SURFACE_Sand:
-		case SURFACE_Generic:
-		case SURFACE_ConcreteHard:
-		case SURFACE_ConcreteDirt:
-		case SURFACE_WoodHard:
-		case SURFACE_MetalHard:
-		case SURFACE_WoodBoomy:
-		case SURFACE_PlasticSheet:
-		case SURFACE_RoofTile:
-		case SURFACE_Scaffolding:
-		case SURFACE_Mud:
-		case SURFACE_None:
-		case SURFACE_Plastic:
-		case SURFACE_SandBag:
-		case SURFACE_Plant:
-		case SURFACE_WaterPuddle:
-			//No noise
+		case SA_QuietLand:
+			switch (iSurface)
+			{
+				case SURFACE_Carpet:
+				case SURFACE_RoofCanevas:
+				case SURFACE_SnowPowder:
+				case SURFACE_Grass:
+				case SURFACE_Sand:
+				case SURFACE_Generic:
+				case SURFACE_ConcreteHard:
+				case SURFACE_ConcreteDirt:
+				case SURFACE_WoodHard:
+				case SURFACE_MetalHard:
+				case SURFACE_WoodBoomy:
+				case SURFACE_PlasticSheet:
+				case SURFACE_RoofTile:
+				case SURFACE_Scaffolding:
+				case SURFACE_Mud:
+				case SURFACE_None:
+				case SURFACE_Plastic:
+				case SURFACE_SandBag:
+				case SURFACE_Plant:
+				case SURFACE_WaterPuddle:
+					//No noise
+					break;
+				case SURFACE_MetalReverb:
+				case SURFACE_MetalSheet:
+				case SURFACE_Snow:
+					Add_dBInfo_ToSound(20.0f, Snd, false);
+					MakeNoise(GetSoundRad(20.0f), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_MediumWater:
+				case SURFACE_BubbleWrap:
+				case SURFACE_BreakingGlass:
+				case SURFACE_Gravel:
+					Add_dBInfo_ToSound(40.0f, Snd, false);
+					MakeNoise(GetSoundRad(40.0f), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self);
+					break;
+			}
 			break;
-		case SURFACE_MetalReverb:
-		case SURFACE_MetalSheet:
-		case SURFACE_Snow:
-			Add_dBInfo_ToSound( 20.0f, Snd, false );
-			MakeNoise( GetSoundRad(20.0f), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_MediumWater:
-		case SURFACE_BubbleWrap:
-		case SURFACE_BreakingGlass:
-		case SURFACE_Gravel:
-			Add_dBInfo_ToSound( 40.0f, Snd, false );
-			MakeNoise( GetSoundRad(40.0f), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self );
-			break;
-		}
-		break;
-	case SA_Sneak:
-		switch ( iSurface )
-		{
-		case SURFACE_Carpet:
-		case SURFACE_RoofCanevas:
-		case SURFACE_SnowPowder:
-		case SURFACE_Grass:
-		case SURFACE_Sand:
-		case SURFACE_ConcreteDirt:
-		case SURFACE_Generic:
-		case SURFACE_ConcreteHard:
-		case SURFACE_WoodHard:
-		case SURFACE_MetalHard:
-		case SURFACE_WoodBoomy:
-		case SURFACE_PlasticSheet:
-		case SURFACE_RoofTile:
-		case SURFACE_Scaffolding:
-		case SURFACE_Mud:
-		case SURFACE_None:
-		case SURFACE_Plastic:
-		case SURFACE_SandBag:
-		case SURFACE_Plant:
-		case SURFACE_WaterPuddle:
-		case SURFACE_MetalReverb:
-		case SURFACE_MetalSheet:
-		case SURFACE_Snow:
-			//No noise
-			break;
-		
-		case SURFACE_MediumWater:
-		case SURFACE_BubbleWrap:
-		case SURFACE_BreakingGlass:
-		case SURFACE_Gravel:
-			NoiseLevel = 20.0f * ( SoundWalkingRatio / 0.65f );
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			if ( !NONoisewhenCrouched )
-				MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self );
-			break;
-		}
-		break;
-	case SA_Walk:
-		switch ( iSurface )
-		{
-		case SURFACE_Carpet:
-		case SURFACE_RoofCanevas:
-		case SURFACE_SnowPowder:
-		case SURFACE_Grass:
-			NoiseLevel = 5.0f * ( SoundWalkingRatio / 0.65f );
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_Sand:
-		case SURFACE_ConcreteHard:
-		case SURFACE_ConcreteDirt:
-		case SURFACE_Generic:
-		case SURFACE_WoodHard:
-		case SURFACE_MetalHard:
-			NoiseLevel = 20.0f * ( SoundWalkingRatio / 0.65f );
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_WoodBoomy:
-		case SURFACE_PlasticSheet:
-		case SURFACE_RoofTile:
-		case SURFACE_Scaffolding:
-        case SURFACE_Mud:
-		case SURFACE_None:
-		case SURFACE_Plastic:
-		case SURFACE_SandBag:
-		case SURFACE_Plant:
-		case SURFACE_WaterPuddle:
-		case SURFACE_MetalReverb:
-		case SURFACE_MetalSheet:
-		case SURFACE_Snow:
-		case SURFACE_MediumWater:
-		case SURFACE_BubbleWrap:
-		case SURFACE_BreakingGlass:
-		case SURFACE_Gravel:
-			NoiseLevel = 40.0f * ( SoundWalkingRatio / 0.65f );
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self );
-			break;
-		}
-		break;
-	case SA_RunCrouched:
-		switch ( iSurface )
-		{
-		case SURFACE_Carpet:
-		case SURFACE_RoofCanevas:
-		case SURFACE_SnowPowder:
-		case SURFACE_Grass:
-			NoiseLevel = 20.0f * ( (SoundWalkingRatio - 0.65f) / 0.35f );
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			if ( !NONoisewhenCrouched )
-				MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_Sand:
-		case SURFACE_ConcreteHard:
-		case SURFACE_ConcreteDirt:
-		case SURFACE_WoodHard:
-		case SURFACE_Generic:
-		case SURFACE_MetalHard:
-		case SURFACE_WoodBoomy:
-		case SURFACE_PlasticSheet:
-		case SURFACE_RoofTile:
-		case SURFACE_Scaffolding:
-		case SURFACE_Mud:
-		case SURFACE_None:
-		case SURFACE_Plastic:
-		case SURFACE_SandBag:
-		case SURFACE_Plant:
-		case SURFACE_WaterPuddle:
-			NoiseLevel = 50.0f * ( (SoundWalkingRatio - 0.65f) / 0.35f );
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			if ( !NONoisewhenCrouched )
-				MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_MetalReverb:
-		case SURFACE_MetalSheet:
-		case SURFACE_Snow:
-			NoiseLevel = 65.0f * ( (SoundWalkingRatio - 0.65f) / 0.35f );
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			if ( !NONoisewhenCrouched )
-				MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_MediumWater:
-		case SURFACE_BubbleWrap:
-		case SURFACE_BreakingGlass:
-		case SURFACE_Gravel:
-			NoiseLevel = ( 45.0f * ( (SoundWalkingRatio - 0.65f) / 0.35f )) + 20.0f;
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			if ( !NONoisewhenCrouched )
-				MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self );
-			break;
-		}
-		break;
-	case SA_Jump:
-		switch ( iSurface )
-		{
-		case SURFACE_Carpet:
-		case SURFACE_RoofCanevas:
-		case SURFACE_SnowPowder:
-		case SURFACE_Grass:
-			Add_dBInfo_ToSound( 20.0f, Snd, false );
-			MakeNoise( GetSoundRad(20.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_Sand:
-		case SURFACE_ConcreteHard:
-		case SURFACE_ConcreteDirt:
-		case SURFACE_Generic:
-		case SURFACE_WoodHard:
-		case SURFACE_MetalHard:
-		case SURFACE_WoodBoomy:
-		case SURFACE_PlasticSheet:
-		case SURFACE_RoofTile:
-		case SURFACE_Scaffolding:
-		case SURFACE_Mud:
-		case SURFACE_None:
-		case SURFACE_Plastic:
-		case SURFACE_SandBag:
-		case SURFACE_Plant:
-		case SURFACE_WaterPuddle:
-			Add_dBInfo_ToSound( 30.0f, Snd, false );
-			MakeNoise( GetSoundRad(30.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_MetalReverb:
-		case SURFACE_MetalSheet:
-		case SURFACE_Snow:
-		case SURFACE_MediumWater:
-		case SURFACE_BubbleWrap:
-		case SURFACE_BreakingGlass:
-		case SURFACE_Gravel:
-			Add_dBInfo_ToSound( 40.0f, Snd, false );
-			MakeNoise( GetSoundRad(40.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		}
-		break;
-	case SA_Run:
-		switch ( iSurface )
-		{
-		case SURFACE_Carpet:
-		case SURFACE_RoofCanevas:
-		case SURFACE_SnowPowder:
-		case SURFACE_Grass:
-			NoiseLevel = ( 35.0f * ( (SoundWalkingRatio - 0.65f) / 0.35f )) + 5.0f;
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_Sand:
-		case SURFACE_ConcreteHard:
-		case SURFACE_ConcreteDirt:
-		case SURFACE_Generic:
-		case SURFACE_WoodHard:
-		case SURFACE_MetalHard:
-			NoiseLevel = ( 40.0f * ( (SoundWalkingRatio - 0.65f) / 0.35f )) + 20.0f;
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_WoodBoomy:
-		case SURFACE_PlasticSheet:
-		case SURFACE_RoofTile:
-		case SURFACE_Scaffolding:
-		case SURFACE_Mud:
-		case SURFACE_None:
-		case SURFACE_Plastic:
-		case SURFACE_SandBag:
-		case SURFACE_Plant:
-		case SURFACE_WaterPuddle:
-			NoiseLevel = ( 20.0f * ( (SoundWalkingRatio - 0.65f) / 0.35f )) + 40.0f;
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_MetalReverb:
-		case SURFACE_MetalSheet:
-		case SURFACE_Snow:
-			NoiseLevel = ( 25.0f * ( (SoundWalkingRatio - 0.65f) / 0.35f )) + 40.0f;
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_MediumWater:
-		case SURFACE_BubbleWrap:
-		case SURFACE_BreakingGlass:
-		case SURFACE_Gravel:
-			NoiseLevel = ( 30.0f * ( (SoundWalkingRatio - 0.65f) / 0.35f )) + 40.0f;
-			Add_dBInfo_ToSound( NoiseLevel, Snd, false );
-			MakeNoise( GetSoundRad(NoiseLevel), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		}
-		break;
-	case SA_JumpRun:
-	case SA_LandHard:
-		switch ( iSurface )
-		{
-		case SURFACE_Carpet:
-		case SURFACE_RoofCanevas:
-		case SURFACE_SnowPowder:
-		case SURFACE_Grass:
-			Add_dBInfo_ToSound( 40.0f, Snd, false );
-			MakeNoise( GetSoundRad(40.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_Sand:
-		case SURFACE_ConcreteHard:
-		case SURFACE_ConcreteDirt:
-		case SURFACE_Generic:
-		case SURFACE_WoodHard:
-		case SURFACE_MetalHard:
-		case SURFACE_WoodBoomy:
-		case SURFACE_PlasticSheet:
-		case SURFACE_RoofTile:
-		case SURFACE_Scaffolding:
-		case SURFACE_Mud:
-		case SURFACE_None:
-		case SURFACE_Plastic:
-		case SURFACE_SandBag:
-		case SURFACE_Plant:
-		case SURFACE_WaterPuddle:
-			Add_dBInfo_ToSound( 60.0f, Snd, false );
-			MakeNoise( GetSoundRad(60.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_MetalReverb:
-		case SURFACE_MetalSheet:
-		case SURFACE_Snow:
-			Add_dBInfo_ToSound( 65.0f, Snd, false );
-			MakeNoise( GetSoundRad(65.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		case SURFACE_MediumWater:
-		case SURFACE_BubbleWrap:
-		case SURFACE_BreakingGlass:
-		case SURFACE_Gravel:
-			Add_dBInfo_ToSound( 70.0f, Snd, false );
-			MakeNoise( GetSoundRad(70.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self );
-			break;
-		}
-		break;
-	case SA_BodyFall:
-		
-		//If the body is an NPC and he is dead and he as not been killed by the player don't makenoise
-		if( bIsNPCPawn && Health<=0 && !bKilledByPlayer )
-			break;
+		case SA_Sneak:
+			switch (iSurface)
+			{
+				case SURFACE_Carpet:
+				case SURFACE_RoofCanevas:
+				case SURFACE_SnowPowder:
+				case SURFACE_Grass:
+				case SURFACE_Sand:
+				case SURFACE_ConcreteDirt:
+				case SURFACE_Generic:
+				case SURFACE_ConcreteHard:
+				case SURFACE_WoodHard:
+				case SURFACE_MetalHard:
+				case SURFACE_WoodBoomy:
+				case SURFACE_PlasticSheet:
+				case SURFACE_RoofTile:
+				case SURFACE_Scaffolding:
+				case SURFACE_Mud:
+				case SURFACE_None:
+				case SURFACE_Plastic:
+				case SURFACE_SandBag:
+				case SURFACE_Plant:
+				case SURFACE_WaterPuddle:
+				case SURFACE_MetalReverb:
+				case SURFACE_MetalSheet:
+				case SURFACE_Snow:
+					//No noise
+					break;
 
-		if ( BodyFallType == BF_None )
-			return;
-		else if ( BodyFallType == BF_Quiet )
-			NoiseLevel = 0.1f;
-		else if ( BodyFallType == BF_Medium )
-			NoiseLevel = 0.75f;
-		else if ( BodyFallType == BF_Loud )
-			NoiseLevel = 1.0f;
-		else if ( BodyFallType == BF_Speed )
-		{
-			if ( Speed <= 2.5f )
+				case SURFACE_MediumWater:
+				case SURFACE_BubbleWrap:
+				case SURFACE_BreakingGlass:
+				case SURFACE_Gravel:
+					NoiseLevel = 20.0f * (SoundWalkingRatio / 0.65f);
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					if (!NONoisewhenCrouched)
+						MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self);
+					break;
+			}
+			break;
+		case SA_Walk:
+			switch (iSurface)
+			{
+				case SURFACE_Carpet:
+				case SURFACE_RoofCanevas:
+				case SURFACE_SnowPowder:
+				case SURFACE_Grass:
+					NoiseLevel = 5.0f * (SoundWalkingRatio / 0.65f);
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_Sand:
+				case SURFACE_ConcreteHard:
+				case SURFACE_ConcreteDirt:
+				case SURFACE_Generic:
+				case SURFACE_WoodHard:
+				case SURFACE_MetalHard:
+					NoiseLevel = 20.0f * (SoundWalkingRatio / 0.65f);
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_WoodBoomy:
+				case SURFACE_PlasticSheet:
+				case SURFACE_RoofTile:
+				case SURFACE_Scaffolding:
+				case SURFACE_Mud:
+				case SURFACE_None:
+				case SURFACE_Plastic:
+				case SURFACE_SandBag:
+				case SURFACE_Plant:
+				case SURFACE_WaterPuddle:
+				case SURFACE_MetalReverb:
+				case SURFACE_MetalSheet:
+				case SURFACE_Snow:
+				case SURFACE_MediumWater:
+				case SURFACE_BubbleWrap:
+				case SURFACE_BreakingGlass:
+				case SURFACE_Gravel:
+					NoiseLevel = 40.0f * (SoundWalkingRatio / 0.65f);
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self);
+					break;
+			}
+			break;
+		case SA_RunCrouched:
+			switch (iSurface)
+			{
+				case SURFACE_Carpet:
+				case SURFACE_RoofCanevas:
+				case SURFACE_SnowPowder:
+				case SURFACE_Grass:
+					NoiseLevel = 20.0f * ((SoundWalkingRatio - 0.65f) / 0.35f);
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					if (!NONoisewhenCrouched)
+						MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_Sand:
+				case SURFACE_ConcreteHard:
+				case SURFACE_ConcreteDirt:
+				case SURFACE_WoodHard:
+				case SURFACE_Generic:
+				case SURFACE_MetalHard:
+				case SURFACE_WoodBoomy:
+				case SURFACE_PlasticSheet:
+				case SURFACE_RoofTile:
+				case SURFACE_Scaffolding:
+				case SURFACE_Mud:
+				case SURFACE_None:
+				case SURFACE_Plastic:
+				case SURFACE_SandBag:
+				case SURFACE_Plant:
+				case SURFACE_WaterPuddle:
+					NoiseLevel = 50.0f * ((SoundWalkingRatio - 0.65f) / 0.35f);
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					if (!NONoisewhenCrouched)
+						MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_MetalReverb:
+				case SURFACE_MetalSheet:
+				case SURFACE_Snow:
+					NoiseLevel = 65.0f * ((SoundWalkingRatio - 0.65f) / 0.35f);
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					if (!NONoisewhenCrouched)
+						MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_MediumWater:
+				case SURFACE_BubbleWrap:
+				case SURFACE_BreakingGlass:
+				case SURFACE_Gravel:
+					NoiseLevel = (45.0f * ((SoundWalkingRatio - 0.65f) / 0.35f)) + 20.0f;
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					if (!NONoisewhenCrouched)
+						MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_QUIET_FOOTSTEP, TargetLoc, self);
+					break;
+			}
+			break;
+		case SA_Jump:
+			switch (iSurface)
+			{
+				case SURFACE_Carpet:
+				case SURFACE_RoofCanevas:
+				case SURFACE_SnowPowder:
+				case SURFACE_Grass:
+					Add_dBInfo_ToSound(20.0f, Snd, false);
+					MakeNoise(GetSoundRad(20.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_Sand:
+				case SURFACE_ConcreteHard:
+				case SURFACE_ConcreteDirt:
+				case SURFACE_Generic:
+				case SURFACE_WoodHard:
+				case SURFACE_MetalHard:
+				case SURFACE_WoodBoomy:
+				case SURFACE_PlasticSheet:
+				case SURFACE_RoofTile:
+				case SURFACE_Scaffolding:
+				case SURFACE_Mud:
+				case SURFACE_None:
+				case SURFACE_Plastic:
+				case SURFACE_SandBag:
+				case SURFACE_Plant:
+				case SURFACE_WaterPuddle:
+					Add_dBInfo_ToSound(30.0f, Snd, false);
+					MakeNoise(GetSoundRad(30.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_MetalReverb:
+				case SURFACE_MetalSheet:
+				case SURFACE_Snow:
+				case SURFACE_MediumWater:
+				case SURFACE_BubbleWrap:
+				case SURFACE_BreakingGlass:
+				case SURFACE_Gravel:
+					Add_dBInfo_ToSound(40.0f, Snd, false);
+					MakeNoise(GetSoundRad(40.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+			}
+			break;
+		case SA_Run:
+			switch (iSurface)
+			{
+				case SURFACE_Carpet:
+				case SURFACE_RoofCanevas:
+				case SURFACE_SnowPowder:
+				case SURFACE_Grass:
+					NoiseLevel = (35.0f * ((SoundWalkingRatio - 0.65f) / 0.35f)) + 5.0f;
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_Sand:
+				case SURFACE_ConcreteHard:
+				case SURFACE_ConcreteDirt:
+				case SURFACE_Generic:
+				case SURFACE_WoodHard:
+				case SURFACE_MetalHard:
+					NoiseLevel = (40.0f * ((SoundWalkingRatio - 0.65f) / 0.35f)) + 20.0f;
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_WoodBoomy:
+				case SURFACE_PlasticSheet:
+				case SURFACE_RoofTile:
+				case SURFACE_Scaffolding:
+				case SURFACE_Mud:
+				case SURFACE_None:
+				case SURFACE_Plastic:
+				case SURFACE_SandBag:
+				case SURFACE_Plant:
+				case SURFACE_WaterPuddle:
+					NoiseLevel = (20.0f * ((SoundWalkingRatio - 0.65f) / 0.35f)) + 40.0f;
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_MetalReverb:
+				case SURFACE_MetalSheet:
+				case SURFACE_Snow:
+					NoiseLevel = (25.0f * ((SoundWalkingRatio - 0.65f) / 0.35f)) + 40.0f;
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_MediumWater:
+				case SURFACE_BubbleWrap:
+				case SURFACE_BreakingGlass:
+				case SURFACE_Gravel:
+					NoiseLevel = (30.0f * ((SoundWalkingRatio - 0.65f) / 0.35f)) + 40.0f;
+					Add_dBInfo_ToSound(NoiseLevel, Snd, false);
+					MakeNoise(GetSoundRad(NoiseLevel), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+			}
+			break;
+		case SA_JumpRun:
+		case SA_LandHard:
+			switch (iSurface)
+			{
+				case SURFACE_Carpet:
+				case SURFACE_RoofCanevas:
+				case SURFACE_SnowPowder:
+				case SURFACE_Grass:
+					Add_dBInfo_ToSound(40.0f, Snd, false);
+					MakeNoise(GetSoundRad(40.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_Sand:
+				case SURFACE_ConcreteHard:
+				case SURFACE_ConcreteDirt:
+				case SURFACE_Generic:
+				case SURFACE_WoodHard:
+				case SURFACE_MetalHard:
+				case SURFACE_WoodBoomy:
+				case SURFACE_PlasticSheet:
+				case SURFACE_RoofTile:
+				case SURFACE_Scaffolding:
+				case SURFACE_Mud:
+				case SURFACE_None:
+				case SURFACE_Plastic:
+				case SURFACE_SandBag:
+				case SURFACE_Plant:
+				case SURFACE_WaterPuddle:
+					Add_dBInfo_ToSound(60.0f, Snd, false);
+					MakeNoise(GetSoundRad(60.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_MetalReverb:
+				case SURFACE_MetalSheet:
+				case SURFACE_Snow:
+					Add_dBInfo_ToSound(65.0f, Snd, false);
+					MakeNoise(GetSoundRad(65.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+				case SURFACE_MediumWater:
+				case SURFACE_BubbleWrap:
+				case SURFACE_BreakingGlass:
+				case SURFACE_Gravel:
+					Add_dBInfo_ToSound(70.0f, Snd, false);
+					MakeNoise(GetSoundRad(70.0f), AI_HEAR_HEAVY_FOOTSTEP, TargetLoc, self);
+					break;
+			}
+			break;
+		case SA_BodyFall:
+
+			//If the body is an NPC and he is dead and he as not been killed by the player don't makenoise
+			if (bIsNPCPawn && Health <= 0 && !bKilledByPlayer)
+				break;
+
+			if (BodyFallType == BF_None)
+				return;
+			else if (BodyFallType == BF_Quiet)
 				NoiseLevel = 0.1f;
-			else if ( Speed > 2.5f && Speed <= 5.0f )
-				NoiseLevel = 0.5f;
-			else
+			else if (BodyFallType == BF_Medium)
+				NoiseLevel = 0.75f;
+			else if (BodyFallType == BF_Loud)
 				NoiseLevel = 1.0f;
-		}
+			else if (BodyFallType == BF_Speed)
+			{
+				if (Speed <= 2.5f)
+					NoiseLevel = 0.1f;
+				else if (Speed > 2.5f && Speed <= 5.0f)
+					NoiseLevel = 0.5f;
+				else
+					NoiseLevel = 1.0f;
+			}
 
-		switch ( iSurface )
-		{
-		case SURFACE_Carpet:
-		case SURFACE_RoofCanevas:
-		case SURFACE_SnowPowder:
-		case SURFACE_Grass:
-			Add_dBInfo_ToSound( 40.0f * NoiseLevel, Snd, false );
-			KillerActor.MakeNoise( GetSoundRad(40.0f * NoiseLevel), AI_HEAR_WHISPER, TargetLoc, self);
-			break;
-		case SURFACE_Sand:
-		case SURFACE_ConcreteHard:
-		case SURFACE_ConcreteDirt:
-		case SURFACE_Generic:
-		case SURFACE_WoodHard:
-		case SURFACE_MetalHard:
-		case SURFACE_WoodBoomy:
-		case SURFACE_PlasticSheet:
-		case SURFACE_RoofTile:
-		case SURFACE_Scaffolding:
-		case SURFACE_Mud:
-		case SURFACE_None:
-		case SURFACE_Plastic:
-		case SURFACE_SandBag:
-		case SURFACE_Plant:
-		case SURFACE_WaterPuddle:
-			Add_dBInfo_ToSound( 60.0f * NoiseLevel, Snd, false );
-			KillerActor.MakeNoise( GetSoundRad(60.0f * NoiseLevel), AI_HEAR_WHISPER, TargetLoc, self );
-			break;
-		case SURFACE_MetalReverb:
-		case SURFACE_MetalSheet:
-		case SURFACE_Snow:
-			Add_dBInfo_ToSound( 65.0f * NoiseLevel, Snd, false );
-			KillerActor.MakeNoise( GetSoundRad(65.0f * NoiseLevel), AI_HEAR_WHISPER, TargetLoc, self );
-			break;
-		case SURFACE_MediumWater:
-		case SURFACE_BubbleWrap:
-		case SURFACE_BreakingGlass:
-		case SURFACE_Gravel:
-			Add_dBInfo_ToSound( 70.0f * NoiseLevel, Snd, false );
-			KillerActor.MakeNoise( GetSoundRad(70.0f * NoiseLevel), AI_HEAR_WHISPER, TargetLoc, self );
-			break;
-		}
+			switch (iSurface)
+			{
+				case SURFACE_Carpet:
+				case SURFACE_RoofCanevas:
+				case SURFACE_SnowPowder:
+				case SURFACE_Grass:
+					Add_dBInfo_ToSound(40.0f * NoiseLevel, Snd, false);
+					KillerActor.MakeNoise(GetSoundRad(40.0f * NoiseLevel), AI_HEAR_WHISPER, TargetLoc, self);
+					break;
+				case SURFACE_Sand:
+				case SURFACE_ConcreteHard:
+				case SURFACE_ConcreteDirt:
+				case SURFACE_Generic:
+				case SURFACE_WoodHard:
+				case SURFACE_MetalHard:
+				case SURFACE_WoodBoomy:
+				case SURFACE_PlasticSheet:
+				case SURFACE_RoofTile:
+				case SURFACE_Scaffolding:
+				case SURFACE_Mud:
+				case SURFACE_None:
+				case SURFACE_Plastic:
+				case SURFACE_SandBag:
+				case SURFACE_Plant:
+				case SURFACE_WaterPuddle:
+					Add_dBInfo_ToSound(60.0f * NoiseLevel, Snd, false);
+					KillerActor.MakeNoise(GetSoundRad(60.0f * NoiseLevel), AI_HEAR_WHISPER, TargetLoc, self);
+					break;
+				case SURFACE_MetalReverb:
+				case SURFACE_MetalSheet:
+				case SURFACE_Snow:
+					Add_dBInfo_ToSound(65.0f * NoiseLevel, Snd, false);
+					KillerActor.MakeNoise(GetSoundRad(65.0f * NoiseLevel), AI_HEAR_WHISPER, TargetLoc, self);
+					break;
+				case SURFACE_MediumWater:
+				case SURFACE_BubbleWrap:
+				case SURFACE_BreakingGlass:
+				case SURFACE_Gravel:
+					Add_dBInfo_ToSound(70.0f * NoiseLevel, Snd, false);
+					KillerActor.MakeNoise(GetSoundRad(70.0f * NoiseLevel), AI_HEAR_WHISPER, TargetLoc, self);
+					break;
+			}
 
-		BodyFallType = BF_None;
-			
-		break;
+			BodyFallType = BF_None;
+
+			break;
 	}
 }
 
 //-------------------------------[Matthew Clarke - August 16th 2002]-----
-// 
+//
 // Description
 //
-// 
+//
 //------------------------------------------------------------------------
 event bool ICanBark()
 {
-    return false;
+	return false;
 }
 
 //************************************************************************
@@ -2832,39 +2834,45 @@ event bool ICanBark()
 //************************************************************************
 
 //------------------------------------------------------------------------
-// 
+//
 // Description
 //		Called when Pawn anim state changes - also called to setup
 //		initial animations.  MUST BE DEFINED IN SUBCLASS.
 //
 //------------------------------------------------------------------------
-function InitAnims() {}
-event SwitchAnims() {}
+function InitAnims()
+{
+}
+event SwitchAnims()
+{
+}
 
 // Called from certain animation (context specific)
 function NotifyAction();
 
 //---------------------------------------[Frederic Blais - 19 Jun 2001]-----
-// 
+//
 // Description
 //		Makes sure BaseMoveFlags and current AMove<..> anim set are coherent.
 //		Check for potential transition animation and goto transition state
 //		if necessary.
-// 
+//
 // Input
 //		NewMoveFlags : Current set of movement animations to choose.
 //		bForceUpdate : will update even if MoveFlags are the same (called when changing weapons, e.g.)
-// 
+//
 //------------------------------------------------------------------------
 
-event UpdateAnimationSet(MoveFlags NewMoveFlags, optional bool bForceUpdate){}
+event UpdateAnimationSet(MoveFlags NewMoveFlags, optional bool bForceUpdate)
+{
+}
 
 
 //----------------------------------------[Frederic Blais - 9 Apr 2001]-----
-// 
+//
 // Description
 //		Get a weapon from our inventory.
-// 
+//
 //------------------------------------------------------------------------
 event SelectWeapon(optional bool bSelectOneHanded)
 {
@@ -2874,60 +2882,60 @@ event SelectWeapon(optional bool bSelectOneHanded)
 	local int i;
 
 	// Parse Extras Category and if find a weapon, select it
-	if(bSelectOneHanded)
+	if (bSelectOneHanded)
 		NewItem = FullInventory.GetItemByClass('EOneHandedWeapon');
 	else
 		NewItem = FullInventory.GetItemByClass('ETwoHandedWeapon');
 
-	if ( NewItem == none ) 
+	if (NewItem == none)
 		NewItem = FullInventory.GetItemByClass('EWeapon');
 
-	if( NewItem == none )
+	if (NewItem == none)
 	{
 		//Check if we had one handed gun in DynInitialInventory
 		//If so, spawn one in FullInventory
-		bItemAdded=false;
-		for(i=0; i<DynInitialInventory.Length; i++)
+		bItemAdded = false;
+		for (i = 0; i < DynInitialInventory.Length; i++)
 		{
 			if (DynInitialInventory[i] != none)
 			{
-				if(ClassIsChildOf( DynInitialInventory[i], class'EOneHandedWeapon' ))
+				if (ClassIsChildOf(DynInitialInventory[i], class'EOneHandedWeapon'))
 				{
 					item = Spawn(DynInitialInventory[i], Controller);
-					if( item == None )
+					if (item == None)
 					{
-						Log(self$" ERROR: Bad inventory item in DynInitialInventory at index"@i);
+						Log(self $ " ERROR: Bad inventory item in DynInitialInventory at index" @ i);
 						continue;
 					}
 
-					if( FullInventory.CanAddItem(item) )
+					if (FullInventory.CanAddItem(item))
 					{
-						bItemAdded=true;
+						bItemAdded = true;
 						item.Add(Controller, Controller, FullInventory);
 					}
 					else
 					{
-						Log(self$" ERROR: Can't add item in Pawn's inventory from DynInitialInventory ["$item$"]");
+						Log(self $ " ERROR: Can't add item in Pawn's inventory from DynInitialInventory [" $ item $ "]");
 						item.Destroy();
 					}
 				}
 			}
 		}
 
-		if ( bItemAdded ) 
+		if (bItemAdded)
 		{
 			NewItem = FullInventory.GetItemByClass('EWeapon');
-			log(self$"###### new item spawned in FullInventory ######"$NewItem);
+			log(self $ "###### new item spawned in FullInventory ######" $ NewItem);
 		}
 	}
 
-	if ( NewItem != none ) 
+	if (NewItem != none)
 	{
 		CurrentWeapon	= EWeapon(NewItem);
 
 		SetWeaponLethalness();
-		
-		if ( NewItem.IsA('EOneHandedWeapon') )
+
+		if (NewItem.IsA('EOneHandedWeapon'))
 			WeaponHandedness = 1;
 		else
 			WeaponHandedness = 2;
@@ -2947,29 +2955,29 @@ event SelectWeapon(optional bool bSelectOneHanded)
 
 function SetWeaponLethalness()
 {
-	if( CurrentWeapon != None )
+	if (CurrentWeapon != None)
 	{
-		if(bUseNonLethalWeapon)
+		if (bUseNonLethalWeapon)
 		{
 			fBulletDamage = 0;
 			CurrentWeapon.AmmoPool.BulletType = BU_Shocker;
 			CurrentWeapon.bOnlySingle = true;
-			CurrentWeapon.BackupSound=CurrentWeapon.FireSingleShotSound;
-			CurrentWeapon.FireSingleShotSound=Sound'FisherEquipement.Play_FN2000Launch';
-			if(CurrentWeapon.MuzzleFlash != None)
+			CurrentWeapon.BackupSound = CurrentWeapon.FireSingleShotSound;
+			CurrentWeapon.FireSingleShotSound = Sound'FisherEquipement.Play_FN2000Launch';
+			if (CurrentWeapon.MuzzleFlash != None)
 			{
 				CurrentWeapon.MuzzleFlash.Destroy();
-				CurrentWeapon.MuzzleFlash=None;
+				CurrentWeapon.MuzzleFlash = None;
 			}
 		}
-		else if(bUseLethalWeapon)
+		else if (bUseLethalWeapon)
 		{
 			fBulletDamage = default.fBulletDamage;
 			CurrentWeapon.AmmoPool.BulletType = BU_Standard;
 			CurrentWeapon.bOnlySingle = false;
-			CurrentWeapon.FireSingleShotSound=CurrentWeapon.BackupSound;
-			CurrentWeapon.BackupSound=None;
-			if(CurrentWeapon.MuzzleFlash == None)
+			CurrentWeapon.FireSingleShotSound = CurrentWeapon.BackupSound;
+			CurrentWeapon.BackupSound = None;
+			if (CurrentWeapon.MuzzleFlash == None)
 			{
 				CurrentWeapon.RefreshMuzzleFlash();
 			}
@@ -2978,42 +2986,44 @@ function SetWeaponLethalness()
 }
 
 //---------------------------------------[Frederic Blais - 25 Sep 2001]-----
-// 
+//
 // Description
-//		Intended to check EAIController state and ensure that our 
+//		Intended to check EAIController state and ensure that our
 //		MoveFlags match the current state.
 //
 //		Redefined in EAIPawn.
 //
 // Input
-//		NewMoveFlags : 
+//		NewMoveFlags :
 //
 //------------------------------------------------------------------------
 
-event MoveFlags UpdateMoveFlagState( MoveFlags NewMoveFlags , optional bool _bForceAware )
+event MoveFlags UpdateMoveFlagState(MoveFlags NewMoveFlags , optional bool _bForceAware)
 {
 	return NewMoveFlags;
 }
 
 //---------------------------------------[Frederic Blais - 25 Mar 2002]-----
-// 
+//
 // Description
 //		Return appropriate Reaction Animation based on character and anim state.
-// 
+//
 //------------------------------------------------------------------------
 
-function GetReactionAnim(out name Anim, out name AnimB, out float BlendAlpha, optional eReactionAnimGroup ReactionGroup) {}
+function GetReactionAnim(out name Anim, out name AnimB, out float BlendAlpha, optional eReactionAnimGroup ReactionGroup)
+{
+}
 
 
 //---------------------------------------[Frederic Blais - 13 Aug 2001]-----
-// 
+//
 // Description
-//		Check for possible transition animation between 
+//		Check for possible transition animation between
 //		our current BaseMoveFlags and the input NewMoveFlags.
-// 
+//
 //------------------------------------------------------------------------
 
-event CheckForTransition(MoveFlags NewMoveFlags );
+event CheckForTransition(MoveFlags NewMoveFlags);
 
 
 
@@ -3041,18 +3051,18 @@ function int PlayFenceBlend(float rate, float deltaTime)
 
 	SetPhysics(PHYS_Fence);
 
-	if(VSize(Velocity) == 0.0)
+	if (VSize(Velocity) == 0.0)
 	{
 		return l_dir;
 	}
 
 	vMoveDir = Normal(Velocity);
 //	l_willtween = false;
-	if( vMoveDir.Z > -0.1 )
+	if (vMoveDir.Z > -0.1)
 	{
 		//if (IsTweening(BASEMOVEMENTCHANNEL) ||
 		//    ((GetAnimName(BASEMOVEMENTCHANNEL) != ABlendFence.m_forward) ||
-		//	  ((GetAnimName(BASEMOVEMENTCHANNEL) == ABlendFence.m_forward) && 
+		//	  ((GetAnimName(BASEMOVEMENTCHANNEL) == ABlendFence.m_forward) &&
 		//	   (IsAnimBackward(BASEMOVEMENTCHANNEL)))))
 		//{
 		//	log("willtween1 "$IsTweening(BASEMOVEMENTCHANNEL)$" "$GetAnimName(BASEMOVEMENTCHANNEL)$" "$ABlendFence.m_forward$" "$IsAnimBackward(BASEMOVEMENTCHANNEL));
@@ -3065,7 +3075,7 @@ function int PlayFenceBlend(float rate, float deltaTime)
 	{
 		//if (IsTweening(BASEMOVEMENTCHANNEL) ||
 		//	((GetAnimName(BASEMOVEMENTCHANNEL) != ABlendFence.m_forward) ||
-		//	 ((GetAnimName(BASEMOVEMENTCHANNEL) == ABlendFence.m_forward) && 
+		//	 ((GetAnimName(BASEMOVEMENTCHANNEL) == ABlendFence.m_forward) &&
 		//	  (IsAnimBackward(BASEMOVEMENTCHANNEL)==false))))
 		//{
 		//	log("willtween2 "$IsTweening(BASEMOVEMENTCHANNEL)$" "$GetAnimName(BASEMOVEMENTCHANNEL)$" "$ABlendFence.m_forward$" "$IsAnimBackward(BASEMOVEMENTCHANNEL));
@@ -3075,18 +3085,18 @@ function int PlayFenceBlend(float rate, float deltaTime)
 		l_dir = 2;
 	}
 
-	if(Abs(vMoveDir.Z) < 0.999)
+	if (Abs(vMoveDir.Z) < 0.999)
 	{
 		newratio = Acos(Abs(vMoveDir.Z)) * TWOOVERPI;
 		GetBlendParams(BLENDMOVEMENTCHANNEL, blendalpha, blendtarget, blendtime);
 		fRatio = DampFloat(blendalpha, newratio, 1, deltaTime);
 
-		if((ToWorldDir(vect(0,1,0)) dot vMoveDir) > 0)
+		if ((ToWorldDir(vect(0, 1, 0)) dot vMoveDir) > 0)
 		{
 			//make sure there are not 2 channel that will tween, avoids pops
-			//if (l_willtween && 
+			//if (l_willtween &&
 			//	((GetAnimName(BLENDMOVEMENTCHANNEL) != ABlendFence.m_forwardRight) ||
-			//	  ((GetAnimName(BLENDMOVEMENTCHANNEL) == ABlendFence.m_forwardRight) && 
+			//	  ((GetAnimName(BLENDMOVEMENTCHANNEL) == ABlendFence.m_forwardRight) &&
 			//		(IsAnimBackward(BLENDMOVEMENTCHANNEL)) ||
 			//		(blendalpha <0.0001f))))
 			//{
@@ -3096,17 +3106,17 @@ function int PlayFenceBlend(float rate, float deltaTime)
 			//else
 			//{
 			//	log("notween1 "$l_willtween$" "$GetAnimName(BLENDMOVEMENTCHANNEL)$" "$ABlendFence.m_forwardRight$" "$IsAnimBackward(BLENDMOVEMENTCHANNEL)$" "$blendalpha);
-				SynchAnim(ABlendFence.m_forwardRight, BLENDMOVEMENTCHANNEL, true, 0.1, fRatio);
-				if (l_dir <= 1)
-					l_dir = 8;
-			//}
+			SynchAnim(ABlendFence.m_forwardRight, BLENDMOVEMENTCHANNEL, true, 0.1, fRatio);
+			if (l_dir <= 1)
+				l_dir = 8;
+		//}
 		}
 		else
 		{
 			//make sure there are not 2 channel that will tween, avoids pops
-			//if (l_willtween && 
+			//if (l_willtween &&
 			//	 ((GetAnimName(BLENDMOVEMENTCHANNEL) != ABlendFence.m_forwardRight) ||
-			//	  ((GetAnimName(BLENDMOVEMENTCHANNEL) == ABlendFence.m_forwardRight) && 
+			//	  ((GetAnimName(BLENDMOVEMENTCHANNEL) == ABlendFence.m_forwardRight) &&
 			//	    (IsAnimBackward(BLENDMOVEMENTCHANNEL)==false) ||
 			//	    (blendalpha <0.0001f))))
 			//{
@@ -3116,10 +3126,10 @@ function int PlayFenceBlend(float rate, float deltaTime)
 			//else
 			//{
 			//	log("notween2 "$l_willtween$" "$GetAnimName(BLENDMOVEMENTCHANNEL)$" "$ABlendFence.m_forwardRight$" "$IsAnimBackward(BLENDMOVEMENTCHANNEL)$" "$blendalpha);
-				SynchAnim(ABlendFence.m_forwardRight, BLENDMOVEMENTCHANNEL, true, 0.1, fRatio,,, true);
-				if (l_dir <= 1)
-					l_dir = 4;
-			//}
+			SynchAnim(ABlendFence.m_forwardRight, BLENDMOVEMENTCHANNEL, true, 0.1, fRatio, , , true);
+			if (l_dir <= 1)
+				l_dir = 4;
+		//}
 		}
 	}
 	else
@@ -3131,27 +3141,27 @@ function PlaySTWAnim(name animSt, name animCr, float rate, float tweenTime, bool
 {
 	MirrorAnim(m_currentHand == CHRIGHT);
 
-	if(bIsCrouched)
+	if (bIsCrouched)
 		LoopAnimOnly(animCr, rate, tweenTime, , continueAtFrame, skipTweenTarget);
 	else
 		LoopAnimOnly(animSt, rate, tweenTime, , continueAtFrame, skipTweenTarget);
 }
 
 //---------------------------------------[Frederic Blais - 25 Apr 2001]-----
-// 
+//
 // Description
-//		For EAIController - calls PlayAnimOnly and makes sure the 
+//		For EAIController - calls PlayAnimOnly and makes sure the
 //		character stops moving.
 //
-//		Returns TRUE if animation gets played.  
-// 
+//		Returns TRUE if animation gets played.
+//
 //------------------------------------------------------------------------
 
-event bool PlayAnimNoMovement( name Sequence, optional float Rate, optional float TweenTime, optional bool bBackward )
+event bool PlayAnimNoMovement(name Sequence, optional float Rate, optional float TweenTime, optional bool bBackward)
 {
-	Acceleration = vect(0,0,0);       // stop moving dammit
+	Acceleration = vect(0, 0, 0);       // stop moving dammit
 	GroundSpeed  = 0;
-	
+
 	if (Sequence == '')
 		PlayAnimOnly(AWait, Rate, TweenTime, bBackward);
 	else
@@ -3195,11 +3205,11 @@ function vector GetCrouchExtent()
 }
 
 //----------------------------------------[Frederic Blais - 9 Apr 2001]-----
-// 
+//
 // Description
 //		Called after Controller possesses us so we know it's time to initialize.
 //		Spawn & Add Inventory to Controller.
-// 
+//
 //------------------------------------------------------------------------
 function PossessedBy(Controller C)
 {
@@ -3213,40 +3223,40 @@ function PossessedBy(Controller C)
 	ELevel = EchelonLevelInfo(Level);
 
 	// Load all special sequence anims specified per maps
-	if( bIsPlayerPawn )
+	if (bIsPlayerPawn)
 	{
-		for( i=0; i<elevel.SpecialEventAnimsPlayer.Length; i++ )
+		for (i = 0; i < elevel.SpecialEventAnimsPlayer.Length; i++)
 		{
-			LinkSkelAnim( elevel.SpecialEventAnimsPlayer[i] );
+			LinkSkelAnim(elevel.SpecialEventAnimsPlayer[i]);
 		}
 	}
 	else
 	{
-		for( i=0; i<elevel.SpecialEventAnims.Length; i++ )
+		for (i = 0; i < elevel.SpecialEventAnims.Length; i++)
 		{
-			LinkSkelAnim( elevel.SpecialEventAnims[i] );
+			LinkSkelAnim(elevel.SpecialEventAnims[i]);
 		}
 	}
 
 	if (C != none)
 	{
 		// spawn & add inventory items to our controller
-		for(i=0; i<DynInitialInventory.Length; i++)
+		for (i = 0; i < DynInitialInventory.Length; i++)
 		{
 			if (DynInitialInventory[i] != none)
 			{
 				item = Spawn(DynInitialInventory[i], C);
-				if( item == None )
+				if (item == None)
 				{
-					Log(self$" ERROR: Bad inventory item in DynInitialInventory at index"@i);
+					Log(self $ " ERROR: Bad inventory item in DynInitialInventory at index" @ i);
 					continue;
 				}
 
-				if( FullInventory.CanAddItem(item) )
+				if (FullInventory.CanAddItem(item))
 					item.Add(C, C, FullInventory);
 				else
 				{
-					Log(self$" ERROR: Can't add item in Pawn's inventory from DynInitialInventory ["$item$"]");
+					Log(self $ " ERROR: Can't add item in Pawn's inventory from DynInitialInventory [" $ item $ "]");
 					item.Destroy();
 				}
 			}
@@ -3258,23 +3268,23 @@ function PossessedBy(Controller C)
 }
 
 //----------------------------------------[Frederic Blais - 6 Apr 2001]-----
-// 
+//
 // Description
-//		Given position, rotate Pawn around Z so that it is oriented 
+//		Given position, rotate Pawn around Z so that it is oriented
 //		towards that position.
 //
 // Input
 //		Target : position of target
-//		deltaTime : 
+//		deltaTime :
 //
 //------------------------------------------------------------------------
 event bool RotateTowardsPosition(vector Target, optional int TurnSpeed)
 {
 	local vector vDirection;
-	
+
 	vDirection		= Target - location;		// get difference between our position and target position
 	vDirection		= Normal(vDirection);		// normalize
-	
+
 	return RotateTowardsRotator(Rotator(vDirection), TurnSpeed);
 }
 
@@ -3289,10 +3299,10 @@ event bool RotateTowardsPosition(vector Target, optional int TurnSpeed)
 //************************************************************************
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Quick wrapper around old AnimSequence
 //------------------------------------------------------------------------
-event name GetAnimName( optional int Channel )
+event name GetAnimName(optional int Channel)
 {
 	local name CurrentAnimSeq;
 	local float CurrentFrame, CurrentRate, NumFrames;
@@ -3300,7 +3310,7 @@ event name GetAnimName( optional int Channel )
 	return CurrentAnimSeq;
 }
 
-event float GetAnimBlendAlpha( optional int Channel )
+event float GetAnimBlendAlpha(optional int Channel)
 {
 	local float blendalpha, blendtarget, blendtime;
 	GetBlendParams(Channel, blendalpha, blendtarget, blendtime);
@@ -3310,29 +3320,29 @@ event float GetAnimBlendAlpha( optional int Channel )
 event bool ShouldPlaySpecialWait()
 {
 	local bool bRet;
-	
+
 	bRet = WeaponStance == 0	&&		// Pevent the case where it would continue to loop an extra anim with gun in hand
 			!IsExtraWaiting()	&&
 			!IsPawnTalking()		&&
-			EPlayerController(Controller).CanPlayBoredSounds() && 
+			EPlayerController(Controller).CanPlayBoredSounds() &&
 			IdleTime != 0		&&
 			Level.TimeSeconds - IdleTime > 60.f;
 
-	if ( bRet )
+	if (bRet)
 		IdleTime = 0.0f;
 
 	return bRet;
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Is playing specific waiting anims
 //		f=0 stand or crouch, f=1 stand only, f=2 crouch only
 //------------------------------------------------------------------------
-event bool IsExtraWaiting( optional int f );
+event bool IsExtraWaiting(optional int f);
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		is playing any waiting anims
 //------------------------------------------------------------------------
 event bool IsWaiting()
@@ -3341,33 +3351,33 @@ event bool IsWaiting()
 	CurrentAnimSeq = GetAnimName();
 
 	return (IsExtraWaiting()					||
-			CurrentAnimSeq == ARelax			|| 
-			CurrentAnimSeq == AWait				|| 
-			CurrentAnimSeq == ARelaxCrouch		|| 
-			CurrentAnimSeq == AWaitCrouch		|| 
+			CurrentAnimSeq == ARelax			||
+			CurrentAnimSeq == AWait				||
+			CurrentAnimSeq == ARelaxCrouch		||
+			CurrentAnimSeq == AWaitCrouch		||
 			CurrentAnimSeq == AWaitCrouchIn);
 }
 
 
 //---------------------------------------[Frederic Blais - 29 Aug 2001]-----
-// 
+//
 // Description
 //
 //		For the NPC : Wait while facing Focus with body oriented on ForwardRotation.
 //		Handles turning, etcetera.
-// 
+//
 //------------------------------------------------------------------------
 
-event PlayWaitingBlend( vector ForwardDirection, vector FocusDirection, float YawDiff, float TweenTime )
+event PlayWaitingBlend(vector ForwardDirection, vector FocusDirection, float YawDiff, float TweenTime)
 {
 	local name CurrentAnimSeq;
 	local float CurrentFrame, CurrentRate;
 	local vector vCross;
 	local int i;
 
-	plog("PlayWaitingBlend in default state... AWaitIn: "$AWaitIn$" AWait: "$AWait);
+	plog("PlayWaitingBlend in default state... AWaitIn: " $ AWaitIn $ " AWait: " $ AWait);
 
-	if ( AWaitIn != '' )
+	if (AWaitIn != '')
 	{
 		// special stop transition anim
 		//AddTransition('s_Waiting', AWaitIn,, 0.45f, 0.3f,,true);
@@ -3377,16 +3387,16 @@ event PlayWaitingBlend( vector ForwardDirection, vector FocusDirection, float Ya
 		// tweening to wait anims
 		//AddTransition('s_Waiting', AWait,, 0.275f, 0.3f,,true);
 	}
-		
-	if ( TransitionQueue.Length > 0 ) 
+
+	if (TransitionQueue.Length > 0)
 		GotoState('s_Transition');
-	
+
 }
 
 function PlayMoveTo(Rotator ViewRotation, optional Actor ViewTarget)
 {
-	if( !bIsCrouched )
-		LoopAnimOnly(AWalk,,0.2);
+	if (!bIsCrouched)
+		LoopAnimOnly(AWalk, , 0.2);
 //	else
 //		LoopAnim(AWalkCrouch,,0.2);
 }
@@ -3396,9 +3406,9 @@ function DoJumping()
 	Velocity.Z = JumpZ;
 	bWantsToCrouch = false;
 
-    // if we are on a platform
-	if ( Base != None && Base.bIsMover )
-		Velocity.Z += Base.Velocity.Z; 
+	// if we are on a platform
+	if (Base != None && Base.bIsMover)
+		Velocity.Z += Base.Velocity.Z;
 }
 
 event bool IsJumpingForward()
@@ -3419,24 +3429,24 @@ function bool PlayJumpStart(int GEOProbability)
 
 	horiSpeed = Velocity;
 	horiSpeed.Z = 0;
-	if(VSize(horiSpeed) <= 10.0 )
+	if (VSize(horiSpeed) <= 10.0)
 	{
-		Velocity = vect(0,0,0);
-		Acceleration = vect(0,0,0);
+		Velocity = vect(0, 0, 0);
+		Acceleration = vect(0, 0, 0);
 
-		if(GEOProbability == 0)
+		if (GEOProbability == 0)
 			AJumpStart = 'jumpStAlUm0';
 		else
 			AJumpStart = 'jumpStAlUp0';
 
-		if( bWantsToCrouch )
+		if (bWantsToCrouch)
 		{
 			SetAnimFrame(0, 0.1);
 			PlayAnimOnly(AJumpStart, , 0.2, , true);
 		}
 		else
 		{
-			if(GetAnimName() == 'BkWlStNrFd0')
+			if (GetAnimName() == 'BkWlStNrFd0')
 				PlayAnimOnly(AJumpStart, , 0.2);
 			else
 				PlayAnimOnly(AJumpStart);
@@ -3446,14 +3456,14 @@ function bool PlayJumpStart(int GEOProbability)
 	}
 	else
 	{
-		if(bIsCrouched)
+		if (bIsCrouched)
 			tweenTime = 0.1;
 		else
 			tweenTime = 0.03;
-		if( CurrentFrame < 0.10 || CurrentFrame > 0.70  )
-			PlayAnimOnly(AJumpForwardR,,tweenTime);
+		if (CurrentFrame < 0.10 || CurrentFrame > 0.70)
+			PlayAnimOnly(AJumpForwardR, , tweenTime);
 		else
-			PlayAnimOnly(AJumpForwardL,,tweenTime);
+			PlayAnimOnly(AJumpForwardL, , tweenTime);
 	}
 
 	return false;
@@ -3463,110 +3473,110 @@ function PlayInAir()
 {
 	local name AnimName;
 
-	if ( !Controller.bIsPlayer )
+	if (!Controller.bIsPlayer)
 		return;
 
 	AnimName = GetAnimName();
 
-	if(AnimName == ALandAttack)
+	if (AnimName == ALandAttack)
 		return;
 
-	switch( AnimName )
+	switch (AnimName)
 	{
-	case AJumpStart :
-		if( !IsAnimating() )
-		{
-			if(AJumpStart == 'jumpStAlUm0')
-				LoopAnimOnly(AFall, , 0.75);
-			else
-				LoopAnimOnly(AFall, 1.0, 1.2);
-		}
-		break;
-
-	case AJumpForwardR :
-	case AJumpForwardL :
-		if( IsAnimating() )
-			return;
-
-		if(SpecialAnim != '')
-			LoopAnimOnly(SpecialAnim,,0.2);
-		else
-		{
-			if( !bWantsToCrouch )
+		case AJumpStart :
+			if (!IsAnimating())
 			{
-				LoopAnimOnly(AFall,,0.2);
+				if (AJumpStart == 'jumpStAlUm0')
+					LoopAnimOnly(AFall, , 0.75);
+				else
+					LoopAnimOnly(AFall, 1.0, 1.2);
 			}
-			else
-				LoopAnimOnly(AFallQuiet,,0.3);
-		}
-		break;
+			break;
 
-	case AFall :
-	case AFallQuiet :
-	case AFallFree :
-		// Play fall to death animation if velocity is exceeding defined value
-		if( Abs(Velocity.Z) >= (eGame.MaxBeforeDeath + 100.0) ) // 100.0 is for safety, not to play sound before really dying
-		{
-			if ( Health > 0 && (!EPlayerController(Controller).bInvincible) &&
-				(EPlayerController(Controller).CurrentVolume == None || !EPlayerController(Controller).CurrentVolume.bLiquid) )
+		case AJumpForwardR :
+		case AJumpForwardL :
+			if (IsAnimating())
+				return;
+
+			if (SpecialAnim != '')
+				LoopAnimOnly(SpecialAnim, , 0.2);
+			else
 			{
-				if ( !Level.bMultiplayerMap )
+				if (!bWantsToCrouch)
 				{
-					if ( !IsPlaying(Sound'FisherVoice.Play_SamFallDeath') )
-						PlaySound(Sound'FisherVoice.Play_SamFallDeath', SLOT_SFX);
+					LoopAnimOnly(AFall, , 0.2);
 				}
 				else
-				{
-					if ( !IsPlaying(Sound'FisherVoice.Play_CO_FallDeath') )
-						PlaySound(Sound'FisherVoice.Play_CO_FallDeath', SLOT_SFX);
-				}
+					LoopAnimOnly(AFallQuiet, , 0.3);
 			}
-			LoopAnimOnly(AFallFree,,0.2);
-			return;
-		}
-	default :
-		if(SpecialAnim != '')
-			LoopAnimOnly(SpecialAnim,,0.2);
-		else
-		{
-			if( !bWantsToCrouch )
+			break;
+
+		case AFall :
+		case AFallQuiet :
+		case AFallFree :
+			// Play fall to death animation if velocity is exceeding defined value
+			if (Abs(Velocity.Z) >= (eGame.MaxBeforeDeath + 100.0)) // 100.0 is for safety, not to play sound before really dying
 			{
-				if (Controller.bIsPlayer)
+				if (Health > 0 && (!EPlayerController(Controller).bInvincible) &&
+					(EPlayerController(Controller).CurrentVolume == None || !EPlayerController(Controller).CurrentVolume.bLiquid))
 				{
-					if (AnimName != AFall)
+					if (!Level.bMultiplayerMap)
 					{
-						LoopAnimOnly(AFall,,0.2);
-						BlendAnimOverCurrent(ALandQuiet, 0.2f, /*bonename*/,/*rate*/,/*tweentime*/,BLENDMOVEMENTCHANNEL,/*backward*/,0.3f,true);
+						if (!IsPlaying(Sound'FisherVoice.Play_SamFallDeath'))
+							PlaySound(Sound'FisherVoice.Play_SamFallDeath', SLOT_SFX);
+					}
+					else
+					{
+						if (!IsPlaying(Sound'FisherVoice.Play_CO_FallDeath'))
+							PlaySound(Sound'FisherVoice.Play_CO_FallDeath', SLOT_SFX);
 					}
 				}
-				else
-					LoopAnimOnly(AFall,,0.2);
-
+				LoopAnimOnly(AFallFree, , 0.2);
+				return;
 			}
+		default :
+			if (SpecialAnim != '')
+				LoopAnimOnly(SpecialAnim, , 0.2);
 			else
 			{
-				LoopAnimOnly(AFallQuiet,,0.3);
+				if (!bWantsToCrouch)
+				{
+					if (Controller.bIsPlayer)
+					{
+						if (AnimName != AFall)
+						{
+							LoopAnimOnly(AFall, , 0.2);
+							BlendAnimOverCurrent(ALandQuiet, 0.2f, /*bonename*/, /*rate*/, /*tweentime*/, BLENDMOVEMENTCHANNEL, /*backward*/, 0.3f, true);
+						}
+					}
+					else
+						LoopAnimOnly(AFall, , 0.2);
+
+				}
+				else
+				{
+					LoopAnimOnly(AFallQuiet, , 0.3);
+				}
 			}
-		}
-		break;
+			break;
 	}
 }
 
-function PlayDoorOpen( optional bool RightSide )
-{		
-	if( RightSide )
+function PlayDoorOpen(optional bool RightSide)
+{
+	if (RightSide)
 	{
-		if( !bIsCrouched )
-			PlayAnimOnly(ADoorOpenRt,,0.20);
+		if (!bIsCrouched)
+			PlayAnimOnly(ADoorOpenRt, , 0.20);
 		else
-			BlendAnimOverCurrent(ADoorOpenRt, 1, UpperBodyBoneName,,0.2);
+			BlendAnimOverCurrent(ADoorOpenRt, 1, UpperBodyBoneName, , 0.2);
 	}
 	else
 	{
-		if( !bIsCrouched )
-			PlayAnimOnly(ADoorOpenLt,,0.20);
+		if (!bIsCrouched)
+			PlayAnimOnly(ADoorOpenLt, , 0.20);
 		else
-			BlendAnimOverCurrent(ADoorOpenLt, 1, UpperBodyBoneName,,0.2);
+			BlendAnimOverCurrent(ADoorOpenLt, 1, UpperBodyBoneName, , 0.2);
 	}
 }
 
@@ -3574,23 +3584,23 @@ function PlayReload(optional bool upperOnly, optional bool bigTween, optional na
 {
 	local name BoneName;
 	local float tweenTime;
-	if(bigTween)
+	if (bigTween)
 		tweenTime = 0.3;
 	else
 		tweenTime = 0.2;
-	if( VSize(Velocity) > 0 || upperOnly)
+	if (VSize(Velocity) > 0 || upperOnly)
 		BoneName = UpperBodyBoneName;
 
-	if(AnimName != '')
+	if (AnimName != '')
 	{
-		BlendAnimOverCurrent(AnimName, 1, BoneName, ,tweenTime);
+		BlendAnimOverCurrent(AnimName, 1, BoneName, , tweenTime);
 	}
 	else
 	{
-		if( !bIsCrouched )
-			BlendAnimOverCurrent(AReload, 1, BoneName, ,tweenTime);
+		if (!bIsCrouched)
+			BlendAnimOverCurrent(AReload, 1, BoneName, , tweenTime);
 		else
-			BlendAnimOverCurrent(AReloadCrouch, 1, BoneName, ,tweenTime);
+			BlendAnimOverCurrent(AReloadCrouch, 1, BoneName, , tweenTime);
 	}
 }
 
@@ -3598,8 +3608,8 @@ event bool IsReloading()
 {
 	local name CurrentAnimSeq;
 	CurrentAnimSeq = GetAnimName(ACTIONCHANNEL);
-	
-	return ( (CurrentAnimSeq == AReload || CurrentAnimSeq == AReloadCrouch) && IsAnimating(ACTIONCHANNEL));
+
+	return ((CurrentAnimSeq == AReload || CurrentAnimSeq == AReloadCrouch) && IsAnimating(ACTIONCHANNEL));
 }
 
 function ForceWaitingPose(EPhysics inPhysictype, optional bool bForceRelax, optional float in_framepct, optional float in_tween, optional float in_relaxtime)
@@ -3625,17 +3635,17 @@ function ForceWaitingPose(EPhysics inPhysictype, optional bool bForceRelax, opti
 
 //	Log("pct="$in_framepct$" fram="$in_tween);
 
-	if(bForceRelax==false)
+	if (bForceRelax == false)
 		ResetRelax();
 
-	if(bIsCrouched)
+	if (bIsCrouched)
 	{
 		if (bIsNPCPawn)
 			PlayAnimOnly(AWaitCrouch);		//since NPC don't have the same walk/wait system pose than Sam
 		else
 		{
 			PlayAnimOnly(AWalkCrouch);
-			if(bForceRelax)
+			if (bForceRelax)
 				ForceRelax(1.0, in_relaxtime);
 			ResetToIdlePose(in_framepct, in_tween);
 		}
@@ -3647,7 +3657,7 @@ function ForceWaitingPose(EPhysics inPhysictype, optional bool bForceRelax, opti
 		else
 		{
 			PlayAnimOnly(AWalk, 1.0f, in_tween);	//should be commented sine ResetBoneRoot must be called
-			if(bForceRelax)
+			if (bForceRelax)
 				ForceRelax(1.0, in_relaxtime);
 			ResetToIdlePose(in_framepct, in_tween);
 		}
@@ -3671,12 +3681,12 @@ function PlayNarrowLadderInBottom()
 function PlayNarrowLadderInTop()
 {
 	SetPhysics(PHYS_Linear);
-	PlayAnimOnly(ANLInTop,,0.1f);
+	PlayAnimOnly(ANLInTop, , 0.1f);
 }
 
 function PlayNarrowLadderOutBottom()
 {
-	if(m_currentHand == CHLEFT)
+	if (m_currentHand == CHLEFT)
 		PlayAnimOnly(ANLOutBottomRight, , 0.15, true);
 	else
 		PlayAnimOnly(ANLOutBottomLeft, , 0.15, true);
@@ -3684,39 +3694,39 @@ function PlayNarrowLadderOutBottom()
 
 function PlayNarrowLadderUp(float rate)
 {
-	switch(m_currentHand)
+	switch (m_currentHand)
 	{
-	case CHNONE:
-		PlayAnimOnly('LaddStAlBgR', rate);
-		m_currentHand = CHLEFT;
-		break;
-	case CHLEFT:
-		PlayAnimOnly(ANLUpLeft, rate);
-		m_currentHand = CHRIGHT;
-		break;
-	case CHRIGHT:
-		PlayAnimOnly(ANLUpRight, rate);
-		m_currentHand = CHLEFT;
-		break;
+		case CHNONE:
+			PlayAnimOnly('LaddStAlBgR', rate);
+			m_currentHand = CHLEFT;
+			break;
+		case CHLEFT:
+			PlayAnimOnly(ANLUpLeft, rate);
+			m_currentHand = CHRIGHT;
+			break;
+		case CHRIGHT:
+			PlayAnimOnly(ANLUpRight, rate);
+			m_currentHand = CHLEFT;
+			break;
 	}
 }
 
 function bool PlayNarrowLadderDown(float rate)
 {
-	switch(m_currentHand)
+	switch (m_currentHand)
 	{
-	case CHNONE:
-		PlayAnimOnly(ANLTopUpRight, rate, , true);
-		m_currentHand = CHLEFT;
-		return true;
-	case CHLEFT:
-		PlayAnimOnly(ANLUpRight, rate, , true);
-		m_currentHand = CHRIGHT;
-		return false;
-	case CHRIGHT:
-		PlayAnimOnly(ANLUpLeft, rate, , true);
-		m_currentHand = CHLEFT;
-		return false;
+		case CHNONE:
+			PlayAnimOnly(ANLTopUpRight, rate, , true);
+			m_currentHand = CHLEFT;
+			return true;
+		case CHLEFT:
+			PlayAnimOnly(ANLUpRight, rate, , true);
+			m_currentHand = CHRIGHT;
+			return false;
+		case CHRIGHT:
+			PlayAnimOnly(ANLUpLeft, rate, , true);
+			m_currentHand = CHLEFT;
+			return false;
 	}
 }
 
@@ -3728,23 +3738,23 @@ function PlayNarrowLadderSlideDown(float tweenTime)
 
 function PlayNarrowLadderWait(float tweenTime)
 {
-	switch(m_currentHand)
+	switch (m_currentHand)
 	{
-	case CHNONE:
-		LoopAnimOnly(ANLWaitTop, , tweenTime);
-		break;
-	case CHLEFT:
-		LoopAnimOnly(ANLWaitRight, , tweenTime);
-		break;
-	case CHRIGHT:
-		LoopAnimOnly(ANLWaitLeft, , tweenTime);
-		break;
+		case CHNONE:
+			LoopAnimOnly(ANLWaitTop, , tweenTime);
+			break;
+		case CHLEFT:
+			LoopAnimOnly(ANLWaitRight, , tweenTime);
+			break;
+		case CHRIGHT:
+			LoopAnimOnly(ANLWaitLeft, , tweenTime);
+			break;
 	}
 }
 
 function PlayNarrowLadderTopUp(float rate)
 {
-	switch(m_currentHand)
+	switch (m_currentHand)
 	{
 		case CHLEFT:
 			PlayAnimOnly(ANLTopUpRight, rate);
@@ -3768,13 +3778,13 @@ function bool PlayNLPLand(bool crouch, float zSpeed)
 	local name AnimName;
 
 	MirrorAnim(false);
-	if(crouch)
+	if (crouch)
 		AnimName = ALandQuiet;
-	else if(zSpeed < -400.0f)
+	else if (zSpeed < -400.0f)
 		AnimName = ALandLow;
 	SetPhysics(PHYS_Walking);
 
-	if(AnimName != '')
+	if (AnimName != '')
 	{
 		PlayAnimOnly(AnimName, , 0.1);
 		return true;
@@ -3798,11 +3808,11 @@ function PlayZipLineWait(bool crouched)
 	local name CurrentAnimSeq;
 	CurrentAnimSeq = GetAnimName();
 
-	if((CurrentAnimSeq == 'ZippStAlBg0' || CurrentAnimSeq == 'ZippCrAlEd0' || CurrentAnimSeq == 'ZippCrAlBg0') &&
+	if ((CurrentAnimSeq == 'ZippStAlBg0' || CurrentAnimSeq == 'ZippCrAlEd0' || CurrentAnimSeq == 'ZippCrAlBg0') &&
 		IsAnimating())
 		return;
 
-	if(crouched)
+	if (crouched)
 		LoopAnimOnly('ZippCrAlDn0', 1.0, 0.1);
 	else
 		LoopAnimOnly('ZippStAlDn0', 1.0, 0.1);
@@ -3812,10 +3822,10 @@ function PlayZipLineTransition(bool crouched)
 {
 	local name CurrentAnimSeq;
 	CurrentAnimSeq = GetAnimName();
-	
-	if( crouched && CurrentAnimSeq != 'ZippCrAlBg0' )
+
+	if (crouched && CurrentAnimSeq != 'ZippCrAlBg0')
 		PlayAnimOnly('ZippCrAlBg0', 1.0, 0.1);
-	else if( !crouched && CurrentAnimSeq != 'ZippCrAlEd0' )
+	else if (!crouched && CurrentAnimSeq != 'ZippCrAlEd0')
 		PlayAnimOnly('ZippCrAlBg0', 1.0, 0.1, true);
 }
 
@@ -3836,13 +3846,13 @@ function bool ZipInTrans()
 //************************************************************************
 function FlipHands()
 {
-	if(m_currentHand == CHLEFT)
+	if (m_currentHand == CHLEFT)
 		m_currentHand = CHRIGHT;
 	else
 		m_currentHand = CHLEFT;
 }
 
-function PlayPipe(	name rAnim,
+function PlayPipe(name rAnim,
 					float rate,
 					optional float tween,
 					optional bool reverse,
@@ -3850,23 +3860,23 @@ function PlayPipe(	name rAnim,
 					optional bool flipMirror,
 					optional bool noLoop)
 {
-	if(m_currentHand == CHLEFT)
+	if (m_currentHand == CHLEFT)
 		MirrorAnim(!flipMirror);
 	else
 		MirrorAnim(flipMirror);
 
-	if(!noLoop)
+	if (!noLoop)
 		LoopAnimOnly(rAnim, rate, tween, reverse);
 	else
 		PlayAnimOnly(rAnim, rate, tween, reverse);
 
-	if(!noFlip)
+	if (!noFlip)
 		FlipHands();
 }
 
 function PlayPipeOutBottom()
 {
-	if(m_currentHand == CHLEFT)
+	if (m_currentHand == CHLEFT)
 	{
 		MirrorAnim(true);
 		PlayAnimOnly('pipvstalior', , 0.15, true);
@@ -3882,10 +3892,10 @@ function PlayRoll()
 {
 	local name CurrentAnimSeq;
 	local float CurrentFrame, CurrentRate, NumFrame;
-	
+
 	GetAnimParams(0, CurrentAnimSeq, CurrentFrame, CurrentRate, NumFrame);
 
-	if(CurrentFrame > 0.25 && CurrentFrame < 0.75)
+	if (CurrentFrame > 0.25 && CurrentFrame < 0.75)
 		PlayAnimOnly('RollStAlFdL', , 0.1);
 	else
 		PlayAnimOnly('RollStAlFdR', , 0.1);
@@ -3903,48 +3913,48 @@ event bool IsHurt()
 	return (float(Health) / float(InitialHealth)) < 0.2;
 }
 
-function GetApproxPillFromHit( out int PillTag, eDamageType DType, Vector HitLocation )
+function GetApproxPillFromHit(out int PillTag, eDamageType DType, Vector HitLocation)
 {
 	local Vector	Y, HitDir;
 	local float		DotY, Percent;
 
 	// Always keep a valid PillTag and even if 0, if Damage == DM_None, keep this (ShotGun)
-	if( PillTag != 0 || DType == DM_None )
+	if (PillTag != 0 || DType == DM_None)
 		return;
 
-	Y		= Vect(0,1,0) >> Rotation;
+	Y		= Vect(0, 1, 0) >> Rotation;
 	HitDir	= HitLocation - Location;
 	HitDir.Z = 0;
 	HitDir	= Normal(HitDir);
 	DotY	= HitDir Dot Y;
-	Percent = (HitLocation.Z - Location.Z)/CollisionHeight;
+	Percent = (HitLocation.Z - Location.Z) / CollisionHeight;
 
 	// Head zone
-	if( Percent > 0.68 )
+	if (Percent > 0.68)
 		PillTag = P_Head;
-	
+
 	// Middle zone .. Check for chest(front) or arms(left/right)
-	else if( Percent >= 0 )
+	else if (Percent >= 0)
 	{
 		// Chest
-		if( DotY < 0 ) 
+		if (DotY < 0)
 			PillTag = P_LBody;
 		else
 			PillTag = P_RBody;
 	}
-	
+
 	// legs
 	else
 	{
-		if( DotY < 0 )
+		if (DotY < 0)
 			PillTag = P_LThigh;
 		else
 			PillTag = P_RThigh;
 	}
 
-	if( PillTag == 0 )
+	if (PillTag == 0)
 		Log("ERROR in GetApproxBoneFromHit to calculate pill from cylinder");
-	
+
 	//log("GetApproxPillFromHit returned pill"@PillTag);
 }
 
@@ -3963,11 +3973,11 @@ function ValidateFacial(INT in_facial, FLOAT in_fadein)
 	if (in_facial == Emotions.EMT_Whistle)
 	{
 		//use for whistle purpose !
-		Emotions.SetMood(in_facial, 255, in_fadein, 0.05f, 0.5f, true);	
+		Emotions.SetMood(in_facial, 255, in_fadein, 0.05f, 0.5f, true);
 	}
 	else if (in_facial == Emotions.EMT_Unconscious)
 	{
-		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, -1, true);	
+		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, -1, true);
 	}
 	else if (in_facial == Emotions.EMT_Drop)
 	{
@@ -3975,7 +3985,7 @@ function ValidateFacial(INT in_facial, FLOAT in_fadein)
 		if (Emotions.GetRemainingTime(in_facial) < 0)
 		{
 			l_holdfacialtime = (FRand() * 1.0f) + 3.0f; //from 3 to 4 seconds;
-			Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);	
+			Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);
 		}
 	}
 	//else if (in_facial == Emotions.EMT_Grab)
@@ -3984,7 +3994,7 @@ function ValidateFacial(INT in_facial, FLOAT in_fadein)
 	//	if (Emotions.GetRemainingTime(in_facial) < 0)
 	//	{
 	//		l_holdfacialtime = (FRand() * 2.5f) + 1.5f; //from 1.5 to 4 seconds
-	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);	
+	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);
 	//	}
 	//}
 	//else if (in_facial == Emotions.EMT_Grabbed)
@@ -3993,16 +4003,16 @@ function ValidateFacial(INT in_facial, FLOAT in_fadein)
 	//	if (Emotions.GetRemainingTime(in_facial) < 0)
 	//	{
 	//		l_holdfacialtime = (FRand() * 2.5f) + 1.5f; //from 1.5 to 4 seconds
-	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);	
+	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);
 	//	}
 	//}
 	//else if (in_facial == Emotions.EMT_Electrocution)
 	//{
-	//	//the guy is getting electrocuted, 
+	//	//the guy is getting electrocuted,
 	//	if (Emotions.GetRemainingTime(in_facial) < 0)
 	//	{
 	//		l_holdfacialtime = (FRand() * 1.5f) + 0.5f; //from 0.5 to 2 seconds
-	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);	
+	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);
 	//	}
 	//}
 	//else if (in_facial == Emotions.EMT_AtWork)
@@ -4011,7 +4021,7 @@ function ValidateFacial(INT in_facial, FLOAT in_fadein)
 	//	if (Emotions.GetRemainingTime(in_facial) < 0)
 	//	{
 	//		l_holdfacialtime = (FRand() * 2.5f) + 1.5f; //from 1.5 to 4 seconds
-	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);	
+	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);
 	//	}
 	//}
 	//else if (in_facial == Emotions.EMT_Precision)
@@ -4020,7 +4030,7 @@ function ValidateFacial(INT in_facial, FLOAT in_fadein)
 	//	if (Emotions.GetRemainingTime(in_facial) < 0)
 	//	{
 	//		l_holdfacialtime = (FRand() * 2.0f) + 2.0f; //from 2 to 4 seconds;
-	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);	
+	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);
 	//	}
 	//}
 	//else if (in_facial == Emotions.EMT_Pickup)
@@ -4029,7 +4039,7 @@ function ValidateFacial(INT in_facial, FLOAT in_fadein)
 	//	if (Emotions.GetRemainingTime(in_facial) < 0)
 	//	{
 	//		l_holdfacialtime = (FRand() * 1.0f) + 3.0f; //from 3 to 4 seconds;
-	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);	
+	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);
 	//	}
 	//}
 	//else if (in_facial == Emotions.EMT_Falls)
@@ -4038,7 +4048,7 @@ function ValidateFacial(INT in_facial, FLOAT in_fadein)
 	//	if (Emotions.GetRemainingTime(in_facial) < 0)
 	//	{
 	//		l_holdfacialtime = (FRand() * 1.8f) + 0.2f; //from 0.2 to 2 seconds;
-	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);	
+	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);
 	//	}
 	//}
 	//else if (in_facial == Emotions.EMT_Relief)
@@ -4047,35 +4057,35 @@ function ValidateFacial(INT in_facial, FLOAT in_fadein)
 	//	if (Emotions.GetRemainingTime(in_facial) < 0)
 	//	{
 	//		l_holdfacialtime = 2.0f; //2 seconds;
-	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);	
+	//		Emotions.SetMood(in_facial, 255, in_fadein, 0.1f, l_holdfacialtime, true);
 	//	}
 	//}
-	//EMT_Neutral	  
-	//EMT_Stress		  
-	//EMT_Hurt	  
+	//EMT_Neutral
+	//EMT_Stress
+	//EMT_Hurt
 	//EMT_OutofBreath
-	//EMT_Surprise 
-	//EMT_Pain	  
+	//EMT_Surprise
+	//EMT_Pain
 	//EMT_Relief
-	//EMT_Curious	  
+	//EMT_Curious
 	//EMT_Satisfaction
-	//EMT_Deception	  
-	//EMT_Precision	  
-	//EMT_AtWork		  
-	//EMT_Dead	  
+	//EMT_Deception
+	//EMT_Precision
+	//EMT_AtWork
+	//EMT_Dead
 	//EMT_Unconscious
-	//EMT_Waiting 
-	//EMT_Falls		  
-	//EMT_Grab		  
+	//EMT_Waiting
+	//EMT_Falls
+	//EMT_Grab
 	//EMT_Electrocution
-	//EMT_Fire	
+	//EMT_Fire
 	//EMT_Pickup
-	//EMT_Drop		
+	//EMT_Drop
 	//EMT_Rappeling
-	//EMT_Trade			
+	//EMT_Trade
 	//EMT_Balance
 	//EMT_PartnerDied
-	//EMT_Grabbed	
+	//EMT_Grabbed
 	//EMT_GrabMove
 }
 
@@ -4093,78 +4103,78 @@ function ApplyFacialDamageEmotion(float in_pctloss, EDamageType DamageType)
 	//if (DamageType == DM_Stun)
 	//if (DamageType == DM_Crush)
 	//if (DamageType == DM_Knife)
-	
+
 	//if character loses more than 0.25% of his health, make full Hurt facial
 	l_alpha = FClamp(in_pctloss, 0.0f, 0.25f);
 	l_alpha = l_alpha / 0.25f;
-    
+
 	//log("apply damage ["$in_pctloss$"] = "$l_alpha);
 	if (Emotions != None)
-		Emotions.SetMood( Emotions.EMT_Pain, l_alpha*255, 0.0f, 0.1f, 1.0f, true);
+		Emotions.SetMood(Emotions.EMT_Pain, l_alpha * 255, 0.0f, 0.1f, 1.0f, true);
 }
 
 
-function PlayDamageSound( EDamageType damageType, Sound DamageSound, float fNoiseEventRange, AIEventType EventType )
+function PlayDamageSound(EDamageType damageType, Sound DamageSound, float fNoiseEventRange, AIEventType EventType)
 {
-	if( Controller.GetStateName() != 's_Unconscious' && Health > 0 && !bIsInert )
+	if (Controller.GetStateName() != 's_Unconscious' && Health > 0 && !bIsInert)
 	{
-		MakeNoise( fNoiseEventRange, EventType, Location, self );
+		MakeNoise(fNoiseEventRange, EventType, Location, self);
 
-		if( damageType == DM_None )
-			PlaySound( DamageSound, SLOT_SFX );
+		if (damageType == DM_None)
+			PlaySound(DamageSound, SLOT_SFX);
 	}
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		This version of TakeDamage uses the PillTag for its basic damage
-//		treatment.  
+//		treatment.
 //------------------------------------------------------------------------
-function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag)
 {
 	local Controller Killer;
-	local bool bAlreadyDead,bTran;
+	local bool bAlreadyDead, bTran;
 	local EDamageType backUpdamageType;
 	local int backUpHealth;
 	local float pctloss;
-	
+
 	// For any NPCs that can't be damaged
-	if( bIgnoreDamage )
+	if (bIgnoreDamage)
 	{
-		
+
 		return;
 	}
 
-	if(bIsMorgenholt)
+	if (bIsMorgenholt)
 	{
-		if( instigatedBy != None && instigatedBy.bIsPlayerPawn && DamageType==DM_None)
+		if (instigatedBy != None && instigatedBy.bIsPlayerPawn && DamageType == DM_None)
 			Interaction.Trigger(self, instigatedBy, 'EVENT_MorgenholtDamage');
-		
+
 		return;
 	}
 
 	//Flash grenade does not affect NPC when there eyes are closed.
-	if( bIsNPCPawn && DamageType == DM_Stun && bNoSeeing )
+	if (bIsNPCPawn && DamageType == DM_Stun && bNoSeeing)
 	{
-		
+
 		return;
 	}
 
 	// NPCs with a gas mask are immuned to gas damage.
-	if( (DamageType == DM_Gas || DamageType == DM_GasStickyCam) && m_bIgnoreGas )
+	if ((DamageType == DM_Gas || DamageType == DM_GasStickyCam) && m_bIgnoreGas)
 	{
-		
+
 		return;
 	}
-	  
 
-	  
-		
 
-	if ( !bIsPlayerPawn )
+
+
+
+	if (!bIsPlayerPawn)
 		StopAllVoicesActor(true);
 
-	backUpHealth = Health; 
+	backUpHealth = Health;
 	bAlreadyDead = (Health <= 0);
 	backUpdamageType = DamageType;
 
@@ -4175,15 +4185,15 @@ function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector H
 
 	// Gives real damage depending on the hit zone
 	ResolveDamage(instigatedBy, damage, PillTag, DamageType);
-	
+
 	// If knocked but not on head
-	if( DamageType == DM_Knock && PillTag != P_Head )
+	if (DamageType == DM_Knock && PillTag != P_Head)
 	{
-		
+
 		DamageType = DM_None;
 	}
 
-	if( instigatedBy != None && instigatedBy.bIsPlayerPawn )
+	if (instigatedBy != None && instigatedBy.bIsPlayerPawn)
 		Level.AddTotals(GST_damageDone, damage);
 
 	//Log(self@damage@GetEnum(enum'edamagetype',DamageType)@health);
@@ -4191,7 +4201,7 @@ function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector H
 	// Spawn flames on burned actor if fire comes from another source
 	ManageEffect(momentum, DamageType);
 
-	if( Controller == None )
+	if (Controller == None)
 	{
 		return;
 	}
@@ -4200,51 +4210,51 @@ function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector H
 	if (Health > 0)
 	{
 	//	log("Pawn alive...TAKING DAMAGE "$GetStateName()$" "$Controller.GetStateName());
-		bTran=false;
+		bTran = false;
 
-		if(!Controller.bIsPlayer)
+		if (!Controller.bIsPlayer)
 			bTran = EAIController(Controller).bInTransition;
 
 		// animation
-		if( ( Controller.GetStateName() != 's_alarmswitch') && ( Controller.GetStateName() != 's_Groggy') &&
-		    !bTran && DamageType == DM_None )
+		if ((Controller.GetStateName() != 's_alarmswitch') && (Controller.GetStateName() != 's_Groggy') &&
+			!bTran && DamageType == DM_None)
 			PlayHitE(PillTag, HitLocation, momentum);
 
-		if ( DamageType == DM_None )
+		if (DamageType == DM_None)
 		{
-			if( bInexperienced )
-				PlayDamageSound( damageType, Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Bul_Hit', 500.0, AI_HEAR_SCREAM );
+			if (bInexperienced)
+				PlayDamageSound(damageType, Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Bul_Hit', 500.0, AI_HEAR_SCREAM);
 			else
-				PlayDamageSound( damageType, Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Bul_Hit', 500.0, AI_HEAR_SCREAM );
+				PlayDamageSound(damageType, Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Bul_Hit', 500.0, AI_HEAR_SCREAM);
 		}
 
 		// resolve other damage types
 		ResolveDamageType(instigatedBy, PillTag, momentum, DamageType);
-			
-		if(instigatedBy != Self && Controller != None && ( Controller.GetStateName() != 's_alarmswitch'))
+
+		if (instigatedBy != Self && Controller != None && (Controller.GetStateName() != 's_alarmswitch'))
 		{
 			//plog("passing damage to controller.");
-			Controller.damageAttitudeTo(instigatedBy, Damage, backUpdamageType,PillTag);
+			Controller.damageAttitudeTo(instigatedBy, Damage, backUpdamageType, PillTag);
 		}
 	}
-	else if ( !bAlreadyDead )
-	{	
-		
-		
+	else if (!bAlreadyDead)
+	{
+
+
 //		log("Pawn !bAlreadyDead...TAKING DAMAGE");
-		if( Controller != None )
+		if (Controller != None)
 		{
 			Controller.NextState = '';
 			Controller.Enemy = instigatedBy;
 		}
-		if ( instigatedBy != None )
+		if (instigatedBy != None)
 			Killer = instigatedBy.Controller;
 
 		DiedE(Killer, PillTag, momentum, (DamageType == DM_Crush) || (Damage > 200), DamageType); // dont choose death if explosion
 	}
 
-	if(Health <= 0 || DamageType == DM_Knock)
-	{		
+	if (Health <= 0 || DamageType == DM_Knock)
+	{
 		ApplyDamageImpulse(DamageType, PillTag, momentum, Hitlocation, Damage > 200);
 	}
 
@@ -4252,30 +4262,30 @@ function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector H
 	pctloss = Health;
 	pctloss = pctloss / backUpHealth;
 	ApplyFacialDamageEmotion(pctloss, DamageType);
-	
+
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Resolves damage depending on damagetype and hitlocation
 //------------------------------------------------------------------------
-function ResolveDamage( Pawn instigatedBy, out int Damage, out int PillTag, out EDamageType DamageType )
+function ResolveDamage(Pawn instigatedBy, out int Damage, out int PillTag, out EDamageType DamageType)
 {
-	local bool bInjured,bAvoidHeadShot;
+	local bool bInjured, bAvoidHeadShot;
 	bInjured = false;
-	bAvoidHeadShot=false;
+	bAvoidHeadShot = false;
 
 	//Log("Hit damage="$Damage$" of type="$GetEnum(enum'edamagetype',DamageType)$" on pill="$PillTag$" health="$health$" w/ modifier="$PillLookupTable[PillTag].DmgMod);
-	if( DamageType == DM_None && !bIsPlayerPawn )
+	if (DamageType == DM_None && !bIsPlayerPawn)
 	{
 		//Apply body armor protection if necessary
-		if(bBodyArmor)
-			Damage*=0.70f;
+		if (bBodyArmor)
+			Damage *= 0.70f;
 
 		bAvoidHeadShot =  instigatedBy != None && instigatedBy.bIsNPCPawn && bIsNPCPawn;
 
 		// Forcing headshots when player is the instigator
-		if( PillTag == P_HEAD && !bAvoidHeadShot)
+		if (PillTag == P_HEAD && !bAvoidHeadShot)
 		{
 			Damage = Max(Damage, InitialHealth);
 		}
@@ -4284,11 +4294,11 @@ function ResolveDamage( Pawn instigatedBy, out int Damage, out int PillTag, out 
 		bInjured = true;
 	}
 	// Check to lose consciousness
-	else if( (DamageType == DM_Knock && Health-Damage <= 0)							||	// Knocked and no more health
+	else if ((DamageType == DM_Knock && Health - Damage <= 0)							||	// Knocked and no more health
 			 //(DamageType == DM_Stun && (Health-Damage <= 0 || PillTag == P_Head))	||	// Stunned and no more health OR directly on the head
-			 ((DamageType == DM_Gas || DamageType == DM_GasStickyCam) && Health-Damage < 20) )						// Smoke and mim health reached
+			 ((DamageType == DM_Gas || DamageType == DM_GasStickyCam) && Health - Damage < 20))						// Smoke and mim health reached
 	{
-		if( bKnockKills )
+		if (bKnockKills)
 		{
 			Health = 0;
 			DamageType = DM_None;
@@ -4300,14 +4310,14 @@ function ResolveDamage( Pawn instigatedBy, out int Damage, out int PillTag, out 
 			DamageType	= DM_knock;
 		}
 	}
-	else if( DamageType == DM_Electrostatic )
+	else if (DamageType == DM_Electrostatic)
 	{
 		log("NO DAMAGE!!!");
 		Damage = 0;
 	}
 	// If the NPC is flagged as taking damage from everything, make sure he dies
 	//  except from flash grenade (bug 45245 and 45247)
-	else if( bKnockKills && (DamageType != DM_Stun))
+	else if (bKnockKills && (DamageType != DM_Stun))
 	{
 		Health = 0;
 		DamageType = DM_None;
@@ -4320,61 +4330,61 @@ function ResolveDamage( Pawn instigatedBy, out int Damage, out int PillTag, out 
 
 	// STATS
 	// dont Injure when knocked or electrocuted
-	if( (DamageType != DM_Knock) && (DamageType != DM_Stun) && (DamageType != DM_Electrocution) && (DamageType != DM_Gas) && (DamageType != DM_GasStickyCam) && bInjured && Health > 0 && !bIsPlayerPawn && instigatedBy != None && instigatedBy.bIsPlayerPawn 
-        &&  EAIPawn(self).AI != None && EAIPawn(self).AI.Pattern != None)
+	if ((DamageType != DM_Knock) && (DamageType != DM_Stun) && (DamageType != DM_Electrocution) && (DamageType != DM_Gas) && (DamageType != DM_GasStickyCam) && bInjured && Health > 0 && !bIsPlayerPawn && instigatedBy != None && instigatedBy.bIsPlayerPawn
+		&&  EAIPawn(self).AI != None && EAIPawn(self).AI.Pattern != None)
 	{
-		if( EAIPawn(self).AI.Pattern.bIsSoldier )
+		if (EAIPawn(self).AI.Pattern.bIsSoldier)
 			EPlayerController(instigatedBy.Controller).MISSION.AddStats(STAT_EnemyInjured, self);
-		else if( EAIPawn(self).AI.Pattern.bIsCivilian )
+		else if (EAIPawn(self).AI.Pattern.bIsCivilian)
 			EPlayerController(instigatedBy.Controller).MISSION.AddStats(STAT_CivilianInjured, self);
 	}
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Sends Pawn & controller in different state
 //------------------------------------------------------------------------
-function ResolveDamageType( Pawn InstigatedBy, int PillTag, vector Momentum, EDamageType DamageType )
+function ResolveDamageType(Pawn InstigatedBy, int PillTag, vector Momentum, EDamageType DamageType)
 {
 	local int Speed;
 //	Log("Global ResolveDamageType"@PillTag@Momentum@DamageType);
 
-	if( DamageType == DM_None )
+	if (DamageType == DM_None)
 		return;
 
 	//Who knocked or killed us
-	if( InstigatedBy != None )
+	if (InstigatedBy != None)
 	{
 		KillerActor = InstigatedBy;
-		if( bIsNPCPawn && Controller != None && (DamageType == DM_Gas || DamageType == DM_Fire || DamageType == DM_Stun) )
+		if (bIsNPCPawn && Controller != None && (DamageType == DM_Gas || DamageType == DM_Fire || DamageType == DM_Stun))
 		{
-			EAIController(Controller).UpdateEnemyLocation(KillerActor,false,true);
+			EAIController(Controller).UpdateEnemyLocation(KillerActor, false, true);
 		}
 	}
 
 	//log("Global ResolveDamageType - KillerActor: "$KillerActor);
 
 	Speed = VSize(Velocity);
-	switch( DamageType )
+	switch (DamageType)
 	{
 		case DM_Knock:
-			Knocked(InstigatedBy, PillTag, Momentum); 
+			Knocked(InstigatedBy, PillTag, Momentum);
 			break;
 
 		case DM_Electrocution:
 			BodyFallType = BF_Medium;
-			Electrocuted(InstigatedBy); 
+			Electrocuted(InstigatedBy);
 			break;
 
 		case DM_Gas:
 		case DM_GasStickyCam:
 			BodyFallType = BF_Medium;
-			if( Speed < 0.7f*GetMoveSpeed(MOVE_StandJog) || Health <= 50 )
+			if (Speed < 0.7f * GetMoveSpeed(MOVE_StandJog) || Health <= 50)
 				Stunned(InstigatedBy, 'Gassed');
 			break;
 
 		case DM_Fire:
-			if( Speed < 0.7f*GetMoveSpeed(MOVE_StandJog) || Health <= 70 )
+			if (Speed < 0.7f * GetMoveSpeed(MOVE_StandJog) || Health <= 70)
 				Stunned(InstigatedBy, 'Burned');
 			break;
 
@@ -4385,32 +4395,32 @@ function ResolveDamageType( Pawn InstigatedBy, int PillTag, vector Momentum, EDa
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Play Damage depending on hit bone
 //		Redefined in EAIPawn for special NPC handling.
 //------------------------------------------------------------------------
-function PlayHitE( int PillTag, Vector HitLocation, Vector Momentum )
+function PlayHitE(int PillTag, Vector HitLocation, Vector Momentum)
 {
 	local Name		AnimName;
 	local Vector	PawnXAxis, HitDir;
 	local bool		bFront;
 
-	if ( bDontPlayDamageAnim || Velocity != vect(0,0,0) || Acceleration != vect(0,0,0))
+	if (bDontPlayDamageAnim || Velocity != vect(0, 0, 0) || Acceleration != vect(0, 0, 0))
 		return;
 
 	// we're in root motion -- don't play animation
-	if ( !bCollides )
+	if (!bCollides)
 	{
 		//plog("PlayHitE returning -- bCollides is false");
 		return;
 	}
 
-	
+
 	//Log("hit on bone"@PillTag);
-	Switch( PillTag )
+	Switch (PillTag)
 	{
 		case P_Head :
-			if( bFront )
+			if (bFront)
 			{
 				//log("front head");
 				AnimName = ADamageHeadShotForward;
@@ -4459,7 +4469,7 @@ function PlayHitE( int PillTag, Vector HitLocation, Vector Momentum )
 			//log("left leg");
 			AnimName = ADamageLegLeft;
 			break;
-			
+
 		case P_LFoot :
 			AnimName = AHurtFootLeft;
 			break;
@@ -4474,39 +4484,39 @@ function PlayHitE( int PillTag, Vector HitLocation, Vector Momentum )
 			AnimName = AHurtFootRight;
 			break;
 	}
-	
+
 	//Log(self$" Playhit animation "$AnimName);
-	if ( bInTransition )
-		PlayAnimOnly(AnimName,,0.30);
+	if (bInTransition)
+		PlayAnimOnly(AnimName, , 0.30);
 	else
-		PlayAnimOnly(AnimName,,0.10);
+		PlayAnimOnly(AnimName, , 0.10);
 	//BlendAnimOverCurrent(AnimName, 0.7, UpperBodyBoneName,,0.2);
 }
 
 function AddNeutralizeStat(Pawn InstigatedBy)
 {
-	if( InstigatedBy != None && InstigatedBy.bIsPlayerPawn )
-    {
-        if( EAIPawn(self).AI.Pattern.bIsSoldier )
-			{
+	if (InstigatedBy != None && InstigatedBy.bIsPlayerPawn)
+	{
+		if (EAIPawn(self).AI.Pattern.bIsSoldier)
+		{
 			EPlayerController(instigatedBy.Controller).MISSION.AddStats(STAT_EnemyKnocked, self);
-			
-						
-			}
-		else if( EAIPawn(self).AI.Pattern.bIsCivilian )
+
+
+		}
+		else if (EAIPawn(self).AI.Pattern.bIsCivilian)
 			EPlayerController(instigatedBy.Controller).MISSION.AddStats(STAT_CivilianKnocked, self);
-    }
+	}
 }
 
 // Joshua - Release the interaction before the pawn leaves it, since PawnDied
-// runs before s_Dead. Otherwise, EndState calls PostInteract, which can 
+// runs before s_Dead. Otherwise, EndState calls PostInteract, which can
 // interrupt the GotoState that called EndState.
 //
 // Fixes a bug where a player knocked out while using a keypad could
 // continue walking around as a ghost.
 function ReleasePlayerInteraction()
 {
-	if( bIsPlayerPawn && Controller != None && Controller.Interaction != None )
+	if (bIsPlayerPawn && Controller != None && Controller.Interaction != None)
 	{
 		Controller.Interaction.PostInteract(Controller);
 		Controller.Interaction = None;
@@ -4514,10 +4524,10 @@ function ReleasePlayerInteraction()
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Same as Died, but for unconscious
 //------------------------------------------------------------------------
-function Knocked( Pawn InstigatedBy, int PillTag, vector momentum )
+function Knocked(Pawn InstigatedBy, int PillTag, vector momentum)
 {
 	KnockedBy = InstigatedBy.Controller;
 
@@ -4525,29 +4535,29 @@ function Knocked( Pawn InstigatedBy, int PillTag, vector momentum )
 
 	AddNeutralizeStat(InstigatedBy);
 
-	if ( GetStateName() != 's_Grabbed' )
-		InstigatedBy.MakeNoise( KnockedGaspRadius, AI_HEAR_WHISPER, Location, self );
+	if (GetStateName() != 's_Grabbed')
+		InstigatedBy.MakeNoise(KnockedGaspRadius, AI_HEAR_WHISPER, Location, self);
 
 	// Joshua - Leave the interaction first
 	ReleasePlayerInteraction();
 
-	if( Controller != None )
+	if (Controller != None)
 		Controller.GotoState('s_Unconscious');
 	GotoState('s_Unconscious');
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Same as Died, but for electrification
 //------------------------------------------------------------------------
-function Electrocuted( Pawn InstigatedBy )
+function Electrocuted(Pawn InstigatedBy)
 {
-	if ( !Controller.bIsPlayer )
+	if (!Controller.bIsPlayer)
 	{
-		InstigatedBy.MakeNoise( ElectrocutedGaspRadius, AI_HEAR_WHISPER,Location, self );
+		InstigatedBy.MakeNoise(ElectrocutedGaspRadius, AI_HEAR_WHISPER, Location, self);
 	}
 
-	if(Self.bIsPlayerPawn && !eGame.b_friendlyFire && instigatedBy != None && instigatedBy.bIsPlayerPawn && (instigatedBy != self))
+	if (Self.bIsPlayerPawn && !eGame.b_friendlyFire && instigatedBy != None && instigatedBy.bIsPlayerPawn && (instigatedBy != self))
 	{
 		log("Friendly fire OFF, disable Electrocution");
 		return;
@@ -4555,50 +4565,50 @@ function Electrocuted( Pawn InstigatedBy )
 
 	AddNeutralizeStat(InstigatedBy);
 
-	bWantsElec = (( Controller != None ) && !Controller.ShouldChooseDeathAnim(true)) || bIsPlayerPawn || bIsOtomo;
+	bWantsElec = ((Controller != None) && !Controller.ShouldChooseDeathAnim(true)) || bIsPlayerPawn || bIsOtomo;
 
 	// Joshua - Leave the interaction first
 	ReleasePlayerInteraction();
 
 	// Player getting electrocuted
-	if( Controller != None && bIsPlayerPawn )
+	if (Controller != None && bIsPlayerPawn)
 		EPlayerController(Controller).ProcessPawnLostIt();
-        
-	if( Controller != None )
+
+	if (Controller != None)
 		Controller.GotoState('s_Unconscious');
 	GotoState('s_Electrocuted');
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Same as Died, but for stunned
 //------------------------------------------------------------------------
-function Stunned( Pawn InstigatedBy, name Label )
+function Stunned(Pawn InstigatedBy, name Label)
 {
 	AddNeutralizeStat(InstigatedBy);
 	//log(self@"######################## EPawn Stunned function "@Label);
 	//If the NPC is sitting on a chair or laying down on a bed, stand up before going in stunned state
-	if(	bIsNPCPawn && Controller != None && 
+	if (bIsNPCPawn && Controller != None &&
 		(Label == 'Stunned' && (EAIController(Controller).bChairMode || EAIController(Controller).bBedMode || EAIController(Controller).bOnLadder)) ||
 		(Label == 'Gassed' && EAIController(Controller).bOnLadder))
 	{
 		log(" No Stunned because NPC in chair or bed or ladder (or Gassed and in ladder), need to stand up before!!! ");
-		bIsStunned=true;
+		bIsStunned = true;
 	}
 	else
 	{
-		if(Label == 'Gassed')
-			bCanUseGasAnim=Controller.CanPlayGasAnim();//Must make this call here before controller changes state.
+		if (Label == 'Gassed')
+			bCanUseGasAnim = Controller.CanPlayGasAnim();//Must make this call here before controller changes state.
 		GotoState('s_Stunned', Label);
 	}
 }
 
 //---------------------------------------[ Alain Turcotte @ 18 Jul 2001 ]-
 // Prototype		Died
-// 
+//
 // Description		Shortcut to controller change state
 //------------------------------------------------------------------------
-function DiedE( Controller Killer, int PillTag, vector momentum, bool bDontChooseDeath, EDamageType DamageType )
+function DiedE(Controller Killer, int PillTag, vector momentum, bool bDontChooseDeath, EDamageType DamageType)
 {
 	local bool bWantsDeathAnim;
 	// used to check bDeleteMe flag, but we're not destroying pawns right now
@@ -4614,11 +4624,11 @@ function DiedE( Controller Killer, int PillTag, vector momentum, bool bDontChoos
 	//log(self@"DiedE"@Killer);
 
 	/* big multiplayer hack */
-    if(Controller(Owner).bIsPlayer && Level.bMultiplayerMap)
+	if (Controller(Owner).bIsPlayer && Level.bMultiplayerMap)
 	{
-		log("EPawn.DiedE() Player killed, multiplayer exception "$bKeepNPCAlive);
+		log("EPawn.DiedE() Player killed, multiplayer exception " $ bKeepNPCAlive);
 		// don't collect any stats
-		if( bKeepNPCAlive )
+		if (bKeepNPCAlive)
 			GotoState('s_Unconscious');
 		else
 			GotoState('s_Dying');
@@ -4630,41 +4640,41 @@ function DiedE( Controller Killer, int PillTag, vector momentum, bool bDontChoos
 
 	if (!Controller.bIsPlayer)
 	{
-		if( bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Dy_Lon', SLOT_SFX );
+		if (bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Dy_Lon', SLOT_SFX);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Dy_Lon', SLOT_SFX );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Dy_Lon', SLOT_SFX);
 	}
 
 	// send trigger event on death ..
-	if( Killer != None )
+	if (Killer != None)
 	{
 		KillerActor = Killer.Pawn;
 
 		// add body to ChangedActorsList
-		if( Killer.bIsPlayer )
+		if (Killer.bIsPlayer)
 		{
-			if( !bIsPlayerPawn && EAIPawn(self).AI != None )
+			if (!bIsPlayerPawn && EAIPawn(self).AI != None)
 			{
 				// STATS
-				if( EAIPawn(self).AI.Pattern == None || EAIPawn(self).AI.Pattern.bIsSoldier )
+				if (EAIPawn(self).AI.Pattern == None || EAIPawn(self).AI.Pattern.bIsSoldier)
 					EPlayerController(Killer).MISSION.AddStats(STAT_EnemyKilled, self);
-				else if( EAIPawn(self).AI.Pattern != None && EAIPawn(self).AI.Pattern.bIsCivilian )
-				{	
-										
+				else if (EAIPawn(self).AI.Pattern != None && EAIPawn(self).AI.Pattern.bIsCivilian)
+				{
+
 					EPlayerController(Killer).MISSION.AddStats(STAT_CivilianKilled, self);
 				}
 			}
 
 			bKilledByPlayer = true;
-			if( !bIsPlayerPawn && EAIPawn(self).AI.Pattern != None && EAIPawn(self).AI.Pattern.bIsDrone == false )
-				KillerActor.MakeNoise( DyingGaspRadius, AI_HEAR_WHISPER,Location, self );
+			if (!bIsPlayerPawn && EAIPawn(self).AI.Pattern != None && EAIPawn(self).AI.Pattern.bIsDrone == false)
+				KillerActor.MakeNoise(DyingGaspRadius, AI_HEAR_WHISPER, Location, self);
 		}
 		// If Npc killed the player
-		else if( Controller.bIsPlayer )
-            EAIController(Killer).NotifyKilledPlayer(self);
+		else if (Controller.bIsPlayer)
+			EAIController(Killer).NotifyKilledPlayer(self);
 
-		TriggerEvent(Event, self, Killer.Pawn);			
+		TriggerEvent(Event, self, Killer.Pawn);
 	}
 	else
 		TriggerEvent(Event, self, None);
@@ -4672,34 +4682,34 @@ function DiedE( Controller Killer, int PillTag, vector momentum, bool bDontChoos
 	//bKeepNPCAlive = true;
 
 	// Don't call this on Controller cause he already calls it on himself in PawnDied
-	if( Controller != None && !Controller.bIsPlayer )
+	if (Controller != None && !Controller.bIsPlayer)
 	{
 		bWantsDeathAnim = Controller.ShouldChooseDeathAnim();
 		//Log("EPawn Died -- Controller.GotoState('s_Dead');"@self@Controller);
 
-		if(bKeepNPCAlive)
+		if (bKeepNPCAlive)
 			Controller.GotoState('s_Unconscious');
 		else
-		    Controller.GotoState('s_Dead');
+			Controller.GotoState('s_Dead');
 	}
 
-	if(	AInertTrans == '' &&
+	if (AInertTrans == '' &&
 		!bDontChooseDeath &&
 		bWantsDeathAnim)
-    {
+	{
 		ChooseDeath(PillTag, momentum, DamageType); // will set AInertTrans and InertDest
 
-		if((WeaponHandedness == 0) && (!bIsPlayerPawn))
-        {   
-            bPlayPreDeathAnim = true;
-            PlayHitE(PillTag, vect(0, 0, 0), Momentum);       
-        }
-    }
+		if ((WeaponHandedness == 0) && (!bIsPlayerPawn))
+		{
+			bPlayPreDeathAnim = true;
+			PlayHitE(PillTag, vect(0, 0, 0), Momentum);
+		}
+	}
 
-	if( bKeepNPCAlive )
+	if (bKeepNPCAlive)
 		GotoState('s_Unconscious');
 	else
-	    GotoState('s_Dying');
+		GotoState('s_Dying');
 }
 
 //************************************************************************
@@ -4712,13 +4722,13 @@ function DiedE( Controller Killer, int PillTag, vector momentum, bool bDontChoos
 
 
 //---------------------------------------[Frederic Blais - 20 Nov 2001]-----
-// 
+//
 // Description
 //		Choose appropriate transition animation for an NPC throwing a grenade.
-// 
+//
 //------------------------------------------------------------------------
 
-function PlayThrowGrenade( vector ThrowVelocity )
+function PlayThrowGrenade(vector ThrowVelocity)
 {
 	// TODO : choose animation based on ThrowVelocity -- for now just using overhand toss
 
@@ -4730,29 +4740,39 @@ function PlayThrowGrenade( vector ThrowVelocity )
 
 //---------------------------------------[Frederic Blais - 24 Oct 2001]-----
 //
-// CoverPeek* 
+// CoverPeek*
 //
 // Description
 //		EAIController interface for managing NPC cover peek animations.
 //
 //------------------------------------------------------------------------
 
-function CoverPeekLeft(){}
-function CoverPeekRight(){}
-function CoverPeekUp(){}
-function CoverPeekEnd(){}
+function CoverPeekLeft()
+{
+}
+function CoverPeekRight()
+{
+}
+function CoverPeekUp()
+{
+}
+function CoverPeekEnd()
+{
+}
 
 
 
 //----------------------------------------[Frederic Blais - 6 Mar 2002]-----
-// 
+//
 // Description
 //		Called when shot narrowly misses Pawn (e.g. hat shot off of our head)
 //		Forward event to EAIController in EAIPawn
-// 
+//
 //------------------------------------------------------------------------
 
-function NotifyShotJustMissed(Pawn Instigator) {}
+function NotifyShotJustMissed(Pawn Instigator)
+{
+}
 
 
 //************************************************************************
@@ -4765,7 +4785,7 @@ function NotifyShotJustMissed(Pawn Instigator) {}
 
 function ResetZones()
 {
-	if(bIsCrouched)
+	if (bIsCrouched)
 	{
 		m_CurrentArmsZone = m_CrouchedArmsZone;
 		m_CurrentArmsRadius = m_CrouchedArmsRadius;
@@ -4833,18 +4853,18 @@ function SetFenceZones()
 	m_CurrentArmsRadius = m_FenceArmsRadius;
 }
 
-event PlayCommBarks( int iType )
+event PlayCommBarks(int iType)
 {
-	if(!Level.bMultiplayerMap)
+	if (!Level.bMultiplayerMap)
 	{
-		if ( iType == 1 )
-			PlaySound( Sound'SCX_Barks_Sam.Play_random_Sam_Com_IntFight', SLOT_Barks );
-		else if ( iType == 2 )
-			PlaySound( Sound'SCX_Barks_Sam.Play_random_Sam_Com_IntSearch', SLOT_Barks ); 
-		else if ( iType == 3 )
-			AddSoundRequest( Sound'SCX_Barks_Sam.Play_random_Sam_Com_StartSearch', SLOT_Barks, 0.30f ); 
-		else if ( iType == 4 )
-			AddSoundRequest( Sound'SCX_Barks_Sam.Play_random_Sam_Com_StartFight', SLOT_Barks, 0.30f ); 
+		if (iType == 1)
+			PlaySound(Sound'SCX_Barks_Sam.Play_random_Sam_Com_IntFight', SLOT_Barks);
+		else if (iType == 2)
+			PlaySound(Sound'SCX_Barks_Sam.Play_random_Sam_Com_IntSearch', SLOT_Barks);
+		else if (iType == 3)
+			AddSoundRequest(Sound'SCX_Barks_Sam.Play_random_Sam_Com_StartSearch', SLOT_Barks, 0.30f);
+		else if (iType == 4)
+			AddSoundRequest(Sound'SCX_Barks_Sam.Play_random_Sam_Com_StartFight', SLOT_Barks, 0.30f);
 	}
 }
 
@@ -4852,7 +4872,7 @@ event PlayCommBarks( int iType )
 //
 // NPC WEAPON / ITEM SELECTION
 // Note that weapon is always effectively "selected" for an EAIPawn.
-// Also, the WeaponStance variable is used to tell us what type of weapon we have available -- 
+// Also, the WeaponStance variable is used to tell us what type of weapon we have available --
 // it does not necessarily correspond with our actual stance, as NPC's in default alertness
 // will have their weapons at their sides when the game begins.
 //
@@ -4863,7 +4883,7 @@ event PlayCommBarks( int iType )
 
 
 //---------------------------------------[Frederic Blais - 30 Apr 2002]-----
-// 
+//
 // Description
 //		Wrapper for adding Transition that will select our current weapon.
 //
@@ -4874,7 +4894,7 @@ event Transition_WeaponSelect()
 	// set WeaponStance so any subsequent animations chosen are from the appropriate set ..
 	WeaponStance = WeaponHandedness;
 
-	if(WeaponStance > 0)
+	if (WeaponStance > 0)
 	{
 		//AddTransition('s_Waiting',,,,0.2f,,true,TRANN_WeaponSelect);
 		plog("			Transition_WeaponSelect.");
@@ -4882,21 +4902,21 @@ event Transition_WeaponSelect()
 }
 
 //---------------------------------------[Frederic Blais - 30 Apr 2002]-----
-// 
+//
 // Description
 //		Wrapper for adding Transition that will de-select our current weapon.
-// 
+//
 //------------------------------------------------------------------------
 
 event Transition_WeaponAway()
 {
 	// if a weapon is in our hands, add the corresponding transition
-	if ( WeaponStance > 0 ) 
+	if (WeaponStance > 0)
 	{
 		plog("			Transition_WeaponAway.");
 
 		//be sure the loop sound is not playing
-		if ( HandItem != none && HandItem == CurrentWeapon )
+		if (HandItem != none && HandItem == CurrentWeapon)
 		{
 			//CurrentWeapon.StopLoopSound();
 		}
@@ -4907,25 +4927,25 @@ event Transition_WeaponAway()
 
 
 //----------------------------------------[Frederic Blais - 2 May 2002]-----
-// 
+//
 // Description
 //		Item selection goes through same process as weapon selection,
 //		except PendingItem is set so transition code knows to select item, not weapon.
-// 
+//
 //------------------------------------------------------------------------
 event Transition_ItemSelect(EInventoryItem NewItem)
-{	
+{
 	PendingItem = NewItem;
 	plog("			Transition_ItemSelect.");
-	//AddTransition('s_Waiting',,,,0.2f,,true,TRANN_ItemSelect);	
+	//AddTransition('s_Waiting',,,,0.2f,,true,TRANN_ItemSelect);
 }
 
 //----------------------------------------[Frederic Blais - 2 May 2002]-----
-// 
+//
 // Description
 //		Called when playing a transition with a NotifyType specified.
 //		Attach / Detach weapon or item depending on NotifyType.
-// 
+//
 //------------------------------------------------------------------------
 
 event AI_AttachNotify()
@@ -4938,17 +4958,17 @@ event AI_AttachNotify()
 	else
 	{
 		// if we're playing the animation backwards, call AttachWeaponAway
-		switch ( TransitionQueue[0].NotifyType ) 
+		switch ( TransitionQueue[0].NotifyType )
 		{
-			case TRANN_WeaponSelect : 
+			case TRANN_WeaponSelect :
 				AttachWeaponToHand();
 				break;
-			
+
 			case TRANN_WeaponAway :
 				AttachWeaponAway();
 				break;
 
-			case TRANN_ItemSelect : 
+			case TRANN_ItemSelect :
 				AttachItemToHand();
 				break;
 		}
@@ -4960,43 +4980,43 @@ event AI_AttachNotify()
 
 
 //---------------------------------------[Frederic Blais - 30 Apr 2002]-----
-// 
+//
 // Description
 //		Attachs weapon to "Away" bone location.
 //
 //		Re-define in sub-classes for special cases.
-// 
+//
 //------------------------------------------------------------------------
 
-function AttachWeaponAway()	
+function AttachWeaponAway()
 {
 	// Equip whatever we have in hand -- we are only looking for weapons in this function
-	if( CurrentWeapon != None )
-	{	
+	if (CurrentWeapon != None)
+	{
 		plog("		Pre AttachWeaponAway -- CurrentWeapon  " $ CurrentWeapon $ "  HandItem  " $ HandItem $ "  PendingItem  " $ PendingItem $  "  WeaponStance " $ WeaponStance);
 
-		if ( WeaponHandedness == 1 ) 
+		if (WeaponHandedness == 1)
 		{
 			FullInventory.UnEquipItem(FullInventory.GetSelectedItem());
 			AttachToBone(CurrentWeapon, 'OneHandAwayBone', -1, 0);
-			CurrentWeapon.SetRelativeRotation(rot(0,0,0));
+			CurrentWeapon.SetRelativeRotation(rot(0, 0, 0));
 		}
-		else if ( WeaponHandedness == 2 )
+		else if (WeaponHandedness == 2)
 		{
 			FullInventory.UnEquipItem(FullInventory.GetSelectedItem());
 			AttachToBone(CurrentWeapon, 'TwoHandAwayBone', -1, 0);
-			CurrentWeapon.SetRelativeRotation(rot(-2000,-1000,0));
+			CurrentWeapon.SetRelativeRotation(rot(-2000, -1000, 0));
 		}
 
 		CurrentWeapon.bHidden = false;	// make sure unequipping item doesn't hide it
 		WeaponStance = 0;
-		
+
 		plog("		Post AttachWeaponAway -- CurrentWeapon  " $ CurrentWeapon $ "  HandItem  " $ HandItem $ "  PendingItem  " $ PendingItem $  "  WeaponStance " $ WeaponStance);
 	}
 }
 
 //---------------------------------------[Frederic Blais - 30 Apr 2002]-----
-// 
+//
 // Description
 //		Equips weapon by attaching it to WeaponBone.
 //
@@ -5007,43 +5027,43 @@ event AttachWeaponToHand(optional bool bAttachAwayBone)
 	local name AttachBone;
 	local EInventoryItem	Item;
 	// Equip Current Weapon by placing it in hand
-	if( CurrentWeapon != None )
-	{		
+	if (CurrentWeapon != None)
+	{
 		//log("		AttachWeaponToHand -- CurrentWeapon  " $ CurrentWeapon $ "  HandItem  " $ HandItem $ "  PendingItem  " $ PendingItem $  "  WeaponStance " $ WeaponStance);
 
-		if(!bAttachAwayBone)
+		if (!bAttachAwayBone)
 		{
 			HandItem = CurrentWeapon;
 			FullInventory.SetSelectedItem(CurrentWeapon);
 
-			//Fixed case where we pull out one hand gun out and 2 handed gun disappears. 
+			//Fixed case where we pull out one hand gun out and 2 handed gun disappears.
 			Item = FullInventory.GetItemByClass('ETwoHandedWeapon');
-			if(Item!=None)
-				Item.bHidden=false;
+			if (Item != None)
+				Item.bHidden = false;
 		}
-			
+
 		WeaponStance = WeaponHandedness;
 
-		if(WeaponStance==1)
+		if (WeaponStance == 1)
 		{
-			WeaponBone='OneHandWeaponBone';
+			WeaponBone = 'OneHandWeaponBone';
 
-			if(bAttachAwayBone)
-				AttachBone='OneHandAwayBone';
+			if (bAttachAwayBone)
+				AttachBone = 'OneHandAwayBone';
 			else
-				AttachBone=WeaponBone;
+				AttachBone = WeaponBone;
 		}
 		else
 		{
-			WeaponBone='WeaponBone';
-			AttachBone=WeaponBone;
+			WeaponBone = 'WeaponBone';
+			AttachBone = WeaponBone;
 		}
 
-		AttachToBone(CurrentWeapon, AttachBone, -1, 0);		
-		CurrentWeapon.SetRelativeLocation(vect(0,0,0));
-		CurrentWeapon.SetRelativeRotation(rot(0,0,0));
-		if( !(bAttachAwayBone && !bHasHolster))
-			CurrentWeapon.bHidden = false;			
+		AttachToBone(CurrentWeapon, AttachBone, -1, 0);
+		CurrentWeapon.SetRelativeLocation(vect(0, 0, 0));
+		CurrentWeapon.SetRelativeRotation(rot(0, 0, 0));
+		if (!(bAttachAwayBone && !bHasHolster))
+			CurrentWeapon.bHidden = false;
 
 		// update animation set now that weapon handedness has changed
 		SwitchAnims();
@@ -5054,29 +5074,29 @@ event AttachWeaponToHand(optional bool bAttachAwayBone)
 
 
 //----------------------------------------[Frederic Blais - 2 May 2002]-----
-// 
+//
 // Description
 //		Attach PendingItem to our hand and set as selected item.
-// 
+//
 //------------------------------------------------------------------------
 
 function AttachItemToHand()
 {
 	// select item if PendingItem not null.
-	if ( PendingItem != none )
+	if (PendingItem != none)
 	{
 		plog("		Pre AttachItemToHand -- CurrentWeapon  " $ CurrentWeapon $ "  HandItem  " $ HandItem $ "  PendingItem  " $ PendingItem $  "  WeaponStance " $ WeaponStance);
 
 		FullInventory.SetSelectedItem(PendingItem);
 
-		// Remove previous attachment and replace with GameplayObj		
+		// Remove previous attachment and replace with GameplayObj
 		HandItem = PendingItem;
-		
+
 		AttachToBone(PendingItem, 'WeaponBone', -1, 0);
-		PendingItem.SetRelativeLocation(Vect(0,0,0));
+		PendingItem.SetRelativeLocation(Vect(0, 0, 0));
 
 		PendingItem = none;
-		
+
 		SwitchAnims();
 
 		plog("		Post AttachItemToHand -- CurrentWeapon  " $ CurrentWeapon $ "  HandItem  " $ HandItem $ "  PendingItem  " $ PendingItem $  "  WeaponStance " $ WeaponStance);
@@ -5088,21 +5108,21 @@ function DropAllItems(optional bool bAccessoriesOnly)
 	local int i;
 	local EGameplayObject go;
 
-	for( i=0; i<Accessories.Length; i++ )
+	for (i = 0; i < Accessories.Length; i++)
 	{
 		go = Accessories[i].AccGo;
-		if( go == None )
+		if (go == None)
 			continue;
 		go.TakeHit();
 		Accessories[i].AccGo = None;
 	}
 
-	if( !bAccessoriesOnly )
+	if (!bAccessoriesOnly)
 	{
-		if(HandItem != None)
+		if (HandItem != None)
 		{
 			DropItem(HandItem);
-			FullInventory.RemoveItem(EInventoryItem(HandItem),,true);
+			FullInventory.RemoveItem(EInventoryItem(HandItem), , true);
 			HandItem.GotoState('s_Dying');
 			HandItem = None;
 			CurrentWeapon = None;
@@ -5114,10 +5134,10 @@ function DropAllItems(optional bool bAccessoriesOnly)
 }
 
 //----------------------------------------[Frederic Blais - 1 May 2002]-----
-// 
+//
 // Description
 //		Return the appropriate Weapon Selection animation for this NPC.
-// 
+//
 //------------------------------------------------------------------------
 
 function name GetWeaponSelectAnim()
@@ -5126,10 +5146,10 @@ function name GetWeaponSelectAnim()
 }
 
 //----------------------------------------[Frederic Blais - 2 May 2002]-----
-// 
+//
 // Description
 //		Return current appropriate item selection animation.
-// 
+//
 //------------------------------------------------------------------------
 
 function name GetItemSelectAnim();
@@ -5186,33 +5206,33 @@ function Fall()
 
 function FindFallSpot()
 {
-	if(FastPointCheck(ToWorld(vect(0, 72, 0)), GetExtent(), ETT_AsNPC, true))
+	if (FastPointCheck(ToWorld(vect(0, 72, 0)), GetExtent(), ETT_AsNPC, true))
 		Move(ToWorldDir(vect(0, 72, 0)));
-	else if(FastPointCheck(ToWorld(vect(0, -72, 0)), GetExtent(), ETT_AsNPC, true))
+	else if (FastPointCheck(ToWorld(vect(0, -72, 0)), GetExtent(), ETT_AsNPC, true))
 		Move(ToWorldDir(vect(0, -72, 0)));
-	else if(FastPointCheck(ToWorld(vect(-72, 0, 0)), GetExtent(), ETT_AsNPC, true))
+	else if (FastPointCheck(ToWorld(vect(-72, 0, 0)), GetExtent(), ETT_AsNPC, true))
 		Move(ToWorldDir(vect(-72, 0, 0)));
-	else if(FastPointCheck(ToWorld(vect(72, 0, 0)), GetExtent(), ETT_AsNPC, true))
+	else if (FastPointCheck(ToWorld(vect(72, 0, 0)), GetExtent(), ETT_AsNPC, true))
 		Move(ToWorldDir(vect(72, 0, 0)));
 }
 
 state s_Falling
 {
 	Ignores /*PlayBlend, */UpdateAnimationSet, PlayWaitingBlend;
-	
+
 	function BeginState()
 	{
-		PlayAnim(AFall,,0.2);
+		PlayAnim(AFall, , 0.2);
 		setPhysics(PHYS_Falling);
 	}
-	
+
 	function Landed(vector HitNormal)
 	{
 		//log("S_FALLING ---- LANDED??");
 		setPhysics(BasicPhysics);
 		GotoState('DefaultState');
 	}
-	
+
 }
 
 //
@@ -5242,10 +5262,10 @@ state s_Waiting
 	}*/
 
 	//---------------------------------------[Frederic Blais - 17 Dec 2001]-----
-	// 
+	//
 	// Description
 	//		s_Waiting version of PlayWaitingBlend assumes we have already come to a full stop.
-	// 
+	//
 	// Input
 	//		ForwardDirection : The direction our legs should be facing
 	//		FocusDirection :   Direction we should be looking at right now (body/head).
@@ -5253,29 +5273,29 @@ state s_Waiting
 	//
 	//------------------------------------------------------------------------
 
-	event PlayWaitingBlend( vector ForwardDirection, vector FocusDirection, float YawDiff, float TweenTime )
+	event PlayWaitingBlend(vector ForwardDirection, vector FocusDirection, float YawDiff, float TweenTime)
 	{
-		
+
 	}
 }
 
 
 
 // ----------------------------------------------------------------------
-// state s_LadderClimbing 
+// state s_LadderClimbing
 //		should only be initiated when pawn is already in exact place to start
 // ----------------------------------------------------------------------
 
 function ClimbLadder(bool bClimbingUp)
 {
-	if ( bClimbingUp )
+	if (bClimbingUp)
 	{
 		// set up root motion transition -- no rotation
 
 		LockRootTrack(1);
 
 		Transition_RootMotion('s_LadderClimbing', ANLInBottom, ANLWaitRight);
-				
+
 		GotoState('s_Transition');
 	}
 }
@@ -5290,9 +5310,9 @@ state s_LadderClimbing
 
 	function ClimbLadder(bool bClimbingUp)
 	{
-		if ( bClimbingUp )
+		if (bClimbingUp)
 		{
-			
+
 		}
 
 		PlayNarrowLadderWait(0.0f);
@@ -5304,32 +5324,32 @@ state s_LadderClimbing
 // ----------------------------------------------------------------------
 // state s_Transition
 //		Plays ATransition and waits for it to finish before returning
-//		to Default State.  
+//		to Default State.
 //
 //		Make sure you ignore any necessary incoming event calls!!!!!!
 // ----------------------------------------------------------------------
 
-function AddTransition(name TargetState, optional name TransitionAnim, optional name TargetAnimation, optional float Time, optional float TweenTime, optional bool bRootMotion, optional bool bAllowRotation, optional ETransitionNotifyType NotifyType, optional bool bBackwards )
-{	
+function AddTransition(name TargetState, optional name TransitionAnim, optional name TargetAnimation, optional float Time, optional float TweenTime, optional bool bRootMotion, optional bool bAllowRotation, optional ETransitionNotifyType NotifyType, optional bool bBackwards)
+{
 	local int i;
 
 	TransitionQueue.Length = TransitionQueue.Length + 1;
 
-	TransitionQueue[TransitionQueue.Length-1].TransitionState				= TargetState;
-	TransitionQueue[TransitionQueue.Length-1].ATransition					= TransitionAnim;
-	TransitionQueue[TransitionQueue.Length-1].ATransitionTarget				= TargetAnimation;
-	TransitionQueue[TransitionQueue.Length-1].TransitionTime				= Time;		
-	TransitionQueue[TransitionQueue.Length-1].TransitionTween				= TweenTime;		
-	TransitionQueue[TransitionQueue.Length-1].bRootMotionTransition			= bRootMotion;		
-	TransitionQueue[TransitionQueue.Length-1].bTransitionWithRotation		= bAllowRotation;	
-	TransitionQueue[TransitionQueue.Length-1].NotifyType					= NotifyType;
-	TransitionQueue[TransitionQueue.Length-1].bBackwards					= bBackwards;
+	TransitionQueue[TransitionQueue.Length - 1].TransitionState				= TargetState;
+	TransitionQueue[TransitionQueue.Length - 1].ATransition					= TransitionAnim;
+	TransitionQueue[TransitionQueue.Length - 1].ATransitionTarget				= TargetAnimation;
+	TransitionQueue[TransitionQueue.Length - 1].TransitionTime				= Time;
+	TransitionQueue[TransitionQueue.Length - 1].TransitionTween				= TweenTime;
+	TransitionQueue[TransitionQueue.Length - 1].bRootMotionTransition			= bRootMotion;
+	TransitionQueue[TransitionQueue.Length - 1].bTransitionWithRotation		= bAllowRotation;
+	TransitionQueue[TransitionQueue.Length - 1].NotifyType					= NotifyType;
+	TransitionQueue[TransitionQueue.Length - 1].bBackwards					= bBackwards;
 
 /*
-	for ( i=0; i<TransitionQueue.Length; i++ ) 
-		plog("TransitionQueue[ " $ i $ "] ==> " 
-			@ TransitionQueue[i].TransitionState 
-			@ TransitionQueue[i].ATransition 
+	for ( i=0; i<TransitionQueue.Length; i++ )
+		plog("TransitionQueue[ " $ i $ "] ==> "
+			@ TransitionQueue[i].TransitionState
+			@ TransitionQueue[i].ATransition
 			@ TransitionQueue[i].ATransitionTarget
 			@ TransitionQueue[i].TransitionTime
 			@ TransitionQueue[i].TransitionTween
@@ -5345,9 +5365,9 @@ function AddTransition(name TargetState, optional name TransitionAnim, optional 
 
 
 //----------------------------------------[Frederic Blais - 1 May 2002]-----
-// 
+//
 // Description
-//		Adds standard root motion type transition -- 
+//		Adds standard root motion type transition --
 //		Root motion transitions must enable root motion, disable turning,
 //		specify a target animation, and not tween.
 //
@@ -5361,10 +5381,10 @@ function Transition_RootMotion(name TargetState, name TransitionAnim, name Targe
 
 
 //----------------------------------------[Frederic Blais - 1 May 2002]-----
-// 
+//
 // Description
 //		No Frills, "Standard" type transition used for most MoveFlag transitions.
-// 
+//
 //------------------------------------------------------------------------
 
 function Transition_Standard(name TransitionAnim, float TweenTime, bool bAllowRotation, optional bool bBackwards)
@@ -5380,38 +5400,38 @@ state s_Transition
 	Ignores PlayThrowGrenade, UpdateAnimationSet/*, PlayBlend*/,		// must ignore function calls that can cause another s_Transition
 		CoverPeekLeft, CoverPeekRight, CoverPeekUp, CoverPeekEnd;
 
-	function BeginState()	
+	function BeginState()
 	{
 		local float AnimTime;
 
 		//TmpDamage=0;
 
-		if ( TransitionQueue.Length == 0 )
+		if (TransitionQueue.Length == 0)
 		{
 			log("WARNING:  s_Transition : transition queue is empty.");
 			GotoState('DefaultState');
 			return;
 		}
-		
-		// if TransitionNotify type specified, use that to get animation 
 
-		switch ( TransitionQueue[0].NotifyType )
+		// if TransitionNotify type specified, use that to get animation
+
+		switch (TransitionQueue[0].NotifyType)
 		{
-			case TRANN_WeaponSelect : 
-			case TRANN_WeaponAway : 
-				TransitionQueue[0].ATransition = GetWeaponSelectAnim();		
+			case TRANN_WeaponSelect :
+			case TRANN_WeaponAway :
+				TransitionQueue[0].ATransition = GetWeaponSelectAnim();
 				break;
 
-			case TRANN_ItemSelect : 
+			case TRANN_ItemSelect :
 				TransitionQueue[0].ATransition = GetItemSelectAnim();
 				break;
 		}
 
-		// make sure selected animation is valid 
+		// make sure selected animation is valid
 
 		AnimTime = GetAnimTime(TransitionQueue[0].ATransition);
 
-		if ( TransitionQueue[0].ATransition == '' || AnimTime==0.0f )
+		if (TransitionQueue[0].ATransition == '' || AnimTime == 0.0f)
 		{
 			log("WARNING:  s_Transition : invalid transition anim specified.");
 			GotoState(TransitionQueue[0].TransitionState);
@@ -5423,21 +5443,21 @@ state s_Transition
 		// everything should be set here ..
 
 		plog("-------- BEGIN STATE ATransition : " $ TransitionQueue[0].ATransition $ "   ATransitionTarget : " $ TransitionQueue[0].ATransitionTarget);
-				
-		if ( TransitionQueue[0].TransitionTime > 0.0f )
-			SetTimer( TransitionQueue[0].TransitionTime, false);
+
+		if (TransitionQueue[0].TransitionTime > 0.0f)
+			SetTimer(TransitionQueue[0].TransitionTime, false);
 		else
 		{
 			//keep it safe
-			if(AnimTime!=0.0f)
-				SetTimer(AnimTime+0.05f, false);
+			if (AnimTime != 0.0f)
+				SetTimer(AnimTime + 0.05f, false);
 		}
 
 		bInTransition = true;
-		
+
 		// root motion -- play anim before setting physics
-		if ( TransitionQueue[0].bRootMotionTransition )
-		{	
+		if (TransitionQueue[0].bRootMotionTransition)
+		{
 			// don't PlayAnimOnly as we might want to blend over the root motion
 			bCollides = false;
 			PlayAnim(TransitionQueue[0].ATransition, 1.0f, 0.0f, 0);
@@ -5446,15 +5466,15 @@ state s_Transition
 
 		// phys_walking - no movement during transition
 		else
-		{				
+		{
 			// PlayAnimOnly because we must make sure to stop any active movement channels
-			Acceleration = vect(0,0,0);				
-			
+			Acceleration = vect(0, 0, 0);
+
 			// Weapon Away Transitions are weapon select animations played backwards
-			if ( TransitionQueue[0].NotifyType == TRANN_WeaponAway || TransitionQueue[0].bBackwards )
-				PlayAnimOnly(TransitionQueue[0].ATransition,,TransitionQueue[0].TransitionTween,true);
+			if (TransitionQueue[0].NotifyType == TRANN_WeaponAway || TransitionQueue[0].bBackwards)
+				PlayAnimOnly(TransitionQueue[0].ATransition, , TransitionQueue[0].TransitionTween, true);
 			else
-				PlayAnimOnly(TransitionQueue[0].ATransition,,TransitionQueue[0].TransitionTween);
+				PlayAnimOnly(TransitionQueue[0].ATransition, , TransitionQueue[0].TransitionTween);
 		}
 	}
 
@@ -5471,36 +5491,36 @@ state s_Transition
 		bInTransition = false;
 
 
-		if ( TransitionQueue.Length > 0 )
+		if (TransitionQueue.Length > 0)
 		{
 			// call AttachNotify if event has not completed the attachment
-			if ( TransitionQueue[0].NotifyType > TRANN_None )
+			if (TransitionQueue[0].NotifyType > TRANN_None)
 			{
 				plog("Forcing AttachNotify call...");
 				AI_AttachNotify();
 			}
 
-			TransitionQueue.Remove(0,1);		// pop this transition off the queue
+			TransitionQueue.Remove(0, 1);		// pop this transition off the queue
 		}
 	}
 
 	function TransitionEnd()
-	{	
+	{
 		SetTimer(0, false);
 
-		if ( TransitionQueue[0].bRootMotionTransition )
-		{	
+		if (TransitionQueue[0].bRootMotionTransition)
+		{
 			// teleport based on difference between initial root offset and current root offset
-			
-			if ( TransitionQueue[0].ATransitionTarget != '' )
+
+			if (TransitionQueue[0].ATransitionTarget != '')
 			{
 				// get the offset between current anim and anim we're switching to
 				ExitRootMotion(TransitionQueue[0].ATransitionTarget);
 				bCollides = true;
-			}			
+			}
 		}
 
-		// inform controller 
+		// inform controller
 		Controller.TransitionEnd();
 
 		/*if(Health-TmpDamage <= 0)
@@ -5511,24 +5531,24 @@ state s_Transition
 				DiedE(none, 1,vect(0,0,0));
 
 			}
-				
+
 			return;
 		}*/
 
 		//check the stack
-		if(TransitionQueue.Length > 1)
+		if (TransitionQueue.Length > 1)
 		{
-			if ( TransitionQueue.Length > 0 )
+			if (TransitionQueue.Length > 0)
 			{
 				// call AttachNotify if event has not completed the attachment
-				if ( TransitionQueue[0].NotifyType > TRANN_None )
+				if (TransitionQueue[0].NotifyType > TRANN_None)
 				{
 					plog("Forcing AttachNotify call...");
 					AI_AttachNotify();
 				}
 			}
 
-			TransitionQueue.Remove(0,1);		// pop this transition off the queue
+			TransitionQueue.Remove(0, 1);		// pop this transition off the queue
 			BeginState();
 		}
 		else
@@ -5537,30 +5557,30 @@ state s_Transition
 		}
 	}
 
-	function bool PlayAnimNoMovement( name Sequence, optional float Rate, optional float TweenTime, optional bool bBackward )
+	function bool PlayAnimNoMovement(name Sequence, optional float Rate, optional float TweenTime, optional bool bBackward)
 	{
 		return false;		// can not play another anim while in transition
 	}
 
 	// allow turning only in specified transitions
-	event PlayWaitingBlend( vector ForwardDirection, vector FocusDirection, float YawDiff, float TweenTime )
+	event PlayWaitingBlend(vector ForwardDirection, vector FocusDirection, float YawDiff, float TweenTime)
 	{
-		if ( TransitionQueue[0].bTransitionWithRotation /* was always 0 anyway!!! && Abs(YawDiff) > MinTurnThreshold*/ )
+		if (TransitionQueue[0].bTransitionWithRotation /* was always 0 anyway!!! && Abs(YawDiff) > MinTurnThreshold*/)
 		{
-			if(Physics != PHYS_RootMotion)
+			if (Physics != PHYS_RootMotion)
 				RotateTowardsRotator(Rotator(ForwardDirection), Controller.GetTurnSpeed());
 		}
 	}
- 
+
 	// s_Transition must end when Transition Anim finishes.  AIController must send us the AnimEnd event
-	event AnimEnd(int Channel) 
+	event AnimEnd(int Channel)
 	{
-		if ( Channel == 0 )
+		if (Channel == 0)
 		{
 			//log("ANIMEND -- comparing CurrentAnimSeq : " $ CurrentAnimSeq $ "   with ATransition : " $ ATransition);
-			plog("ANIMEND called before TransitionEnd --------- Pawn: "$Self);
+			plog("ANIMEND called before TransitionEnd --------- Pawn: " $ Self);
 
-			if ( GetAnimName() == TransitionQueue[0].ATransition )
+			if (GetAnimName() == TransitionQueue[0].ATransition)
 				TransitionEnd();
 		}
 	}
@@ -5575,32 +5595,32 @@ state s_Transition
 	function TakeDamage(int Damage, Pawn InstigatedBy, vector HitLocation, vector HitNormal, vector momentum, EDamageType DamageType, OPTIONAL int pillTag)
 	{
 		// todo : is there a better way to abort a root motion transition??
-		
+
 		// don't play animations or go back to default state if in root motion animation
-        if (TransitionQueue.Length > 0)
-        {
-		    if ( TransitionQueue[0].bRootMotionTransition )
-            {
+		if (TransitionQueue.Length > 0)
+		{
+			if (TransitionQueue[0].bRootMotionTransition)
+			{
 				DamageType = DM_None ;
-				if ( VSize(Hitlocation) != 0 )
+				if (VSize(Hitlocation) != 0)
 				{
-					if( bInexperienced )
-						PlayDamageSound( DamageType, Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Bul_Hit', 0.0f, AI_HEAR_SCREAM );
+					if (bInexperienced)
+						PlayDamageSound(DamageType, Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Bul_Hit', 0.0f, AI_HEAR_SCREAM);
 					else
-						PlayDamageSound( DamageType, Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Bul_Hit', 0.0f, AI_HEAR_SCREAM );
+						PlayDamageSound(DamageType, Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Bul_Hit', 0.0f, AI_HEAR_SCREAM);
 				}
 
 				// Check to be sure there is a pill .. else, use body pill
 				GetApproxPillFromHit(PillTag, DamageType, HitLocation);
 
-			    return;
-            }
-        }
+				return;
+			}
+		}
 
 		global.TakeDamage(Damage, InstigatedBy, HitLocation, HitNormal, momentum, DamageType, pillTag);
 
 		// only change states if we're still alive and the TakeDamage call did not change states for us.
-		if ( Health > 0 && GetStateName() == 's_Transition' )
+		if (Health > 0 && GetStateName() == 's_Transition')
 			GotoState('DefaultState');
 	}
 
@@ -5627,11 +5647,11 @@ state s_Stunned
 
 		// Make sure movement is none
 		GroundSpeed = 0;
-		Velocity = vect(0,0,0);
+		Velocity = vect(0, 0, 0);
 
 		m_pDummy.ClearLocation();
 
-		if( Controller != None )
+		if (Controller != None)
 			Controller.GotoState('s_Stunned');
 	}
 
@@ -5651,13 +5671,13 @@ state s_Stunned
 	function Timer()
 	{
 		// if timer expires, return to regular consciousness
-		GotoState(,'End');
+		GotoState(, 'End');
 	}
 
 	function PlayLeftHand()
 	{
 		// Anim try to shut off fire
-		AttenuateEffect(0,1);
+		AttenuateEffect(0, 1);
 	}
 
 	// Prevent the fire from respawning on _wanna stop fire fire Npc_.
@@ -5672,35 +5692,35 @@ state s_Stunned
 		return AStunned == 'FireStAlNt0';
 	}
 
-	function ResolveDamageType( Pawn instigatedBy, int PillTag, vector Momentum, EDamageType DamageType )
+	function ResolveDamageType(Pawn instigatedBy, int PillTag, vector Momentum, EDamageType DamageType)
 	{
 //		log("Resolve damage "$instigatedBy$" "$PillTag$" "$Momentum$" "$DamageType);
-		if( DamageType == DM_None )
+		if (DamageType == DM_None)
 			return;
 
-		switch( DamageType )
+		switch (DamageType)
 		{
-		case DM_Knock:			Knocked(InstigatedBy, PillTag, Momentum); break;
-		case DM_Electrocution:	Electrocuted(InstigatedBy); break;
+			case DM_Knock:			Knocked(InstigatedBy, PillTag, Momentum); break;
+			case DM_Electrocution:	Electrocuted(InstigatedBy); break;
 
-		case DM_Fire:
-			// Stay until all flames are gone. Anim time.
-			/*if( bInTransition )	
+			case DM_Fire:
+				// Stay until all flames are gone. Anim time.
+			/*if( bInTransition )
 				SetTimer(3, false);
 			else
 				GotoState(,'Burned');*/
-			break;
+				break;
 
-		case DM_Stun:
-			if( bIsNPCPawn )
-				return;
-			if( bInTransition )
-			{
-				SetTimer(3, false);
-			}
-			else
-				GotoState(,'Stunned');
-			break;
+			case DM_Stun:
+				if (bIsNPCPawn)
+					return;
+				if (bInTransition)
+				{
+					SetTimer(3, false);
+				}
+				else
+					GotoState(, 'Stunned');
+				break;
 		}
 	}
 
@@ -5708,16 +5728,16 @@ state s_Stunned
 	{
 		local float r;
 
-		if(!bCanUseGasAnim)
+		if (!bCanUseGasAnim)
 			return false;
 
 		r = FRand();
-		if( r > 0.3f )
+		if (r > 0.3f)
 		{
-			if( r < 0.66f )
-				PlayAnimOnly(ACough0,, 0.3);
+			if (r < 0.66f)
+				PlayAnimOnly(ACough0, , 0.3);
 			else
-				PlayAnimOnly(ACough1,, 0.3);
+				PlayAnimOnly(ACough1, , 0.3);
 			return true;
 		}
 		return false;
@@ -5727,27 +5747,27 @@ Gassed:
 	bInTransition = true;
 	bPreUnconscious = true;
 
-	if( bInexperienced )
-		PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Gaz_Cou', SLOT_SFX );
+	if (bInexperienced)
+		PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Gaz_Cou', SLOT_SFX);
 	else
-		PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Gaz_Cou', SLOT_SFX );
+		PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Gaz_Cou', SLOT_SFX);
 
-	if( HasGasAnim() )
+	if (HasGasAnim())
 		FinishAnim();
 	bInTransition = false;
-	Knocked(None, P_HEAD, Vect(0,0,0));
+	Knocked(None, P_HEAD, Vect(0, 0, 0));
 	Stop;
 
 Burned:
 	//log("label Burned"@AStunned);
 	bInTransition = true;
 
-	if( bInexperienced )
-		PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Fir', SLOT_Barks );
+	if (bInexperienced)
+		PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Fir', SLOT_Barks);
 	else
-		PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Fir', SLOT_Barks );
+		PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Fir', SLOT_Barks);
 
-	if( IsOnFire() )
+	if (IsOnFire())
 		Goto('RefreshTimer');
 	AStunned	= 'FireStAlNt0';
 	Goto('Begin');
@@ -5755,12 +5775,12 @@ Burned:
 Stunned:
 	//log("label Stunned"@AStunned);
 	bInTransition = true;
-	if( AStunned == 'StunStGDNt2' ) //StunStGDNt1
+	if (AStunned == 'StunStGDNt2') //StunStGDNt1
 		Goto('RefreshTimer');
 
 	AStunBegin	= '';
 
-	if(!bIsCrouched)
+	if (!bIsCrouched)
 	{
 		AStunned	= 'StunStGDNt2'; //StunStGDNt1
 		AStunEnd	= 'StunStGDEd2'; //StunStGDEd1
@@ -5772,7 +5792,7 @@ Stunned:
 	}
 
 	//In case gun is not in hand
-	if(	HandItem == None )
+	if (HandItem == None)
 	{
 		AttachWeaponToHand(false);
 	}
@@ -5781,25 +5801,25 @@ Stunned:
 
 Begin:
 	//log("label Begin"@AStunned);
-	Acceleration = vect(0,0,0);
+	Acceleration = vect(0, 0, 0);
 
 	// If the NPC is prone, make him stand up before playing the stun anims.
-	if( EAIController(Controller).Pattern.bProne )
+	if (EAIController(Controller).Pattern.bProne)
 	{
-		PlayAnimOnly( ADivePrGDEF, , 0.1 );
+		PlayAnimOnly(ADivePrGDEF, , 0.1);
 		FinishAnim();
 		EAIController(Controller).Pattern.bProne = false;
 	}
 
 	// Play begin
-	if( AStunBegin != '' )
+	if (AStunBegin != '')
 	{
-		PlayAnimOnly(AStunBegin,,0.1, AStunEnd==AStunBegin);
+		PlayAnimOnly(AStunBegin, , 0.1, AStunEnd == AStunBegin);
 		FinishAnim();
 	}
 
 	// Look cycle
-	LoopAnimOnly(AStunned,,0.05f);
+	LoopAnimOnly(AStunned, , 0.05f);
 
 RefreshTimer:
 	//Log("***************************************** RefreshTimer **********************");
@@ -5812,15 +5832,15 @@ End:
 	// Finish current cycle
 	FinishAnim();
 	// Play End if not dying
-	if( AStunEnd != '' )
+	if (AStunEnd != '')
 	{
-		PlayAnimOnly(AStunEnd,,0.1);
+		PlayAnimOnly(AStunEnd, , 0.1);
 		FinishAnim();
 	}
 
 	// Get out normally
-	if( Controller != none )
-		Controller.GotoState( 's_default' );
+	if (Controller != none)
+		Controller.GotoState('s_default');
 
 	GotoState('DefaultState');
 }
@@ -5828,7 +5848,7 @@ End:
 function ResetAllAnimChannels()
 {
 	local int i;
-	for(i = 0; i <= OBJECT_OVERRIDE_CHANNEL; i++)
+	for (i = 0; i <= OBJECT_OVERRIDE_CHANNEL; i++)
 	{
 		AnimBlendToAlpha(i, 0.0, 0.1);
 	}
@@ -5838,9 +5858,9 @@ function ResetAllAnimChannels()
 function bool IsAnyChannelAnimating()
 {
 	local int i;
-	for(i = 0; i <= OBJECT_OVERRIDE_CHANNEL; i++)
+	for (i = 0; i <= OBJECT_OVERRIDE_CHANNEL; i++)
 	{
-		if(IsAnimating(i))
+		if (IsAnimating(i))
 			return true;
 	}
 	return false;
@@ -5848,11 +5868,11 @@ function bool IsAnyChannelAnimating()
 
 function DropFlashlight()
 {
-	if(Flashlight!=None && Flashlight.bHidden==false)
+	if (Flashlight != None && Flashlight.bHidden == false)
 	{
 		DetachFromBone(Flashlight);
 		Flashlight.TakeHit();
-		Flashlight=None;
+		Flashlight = None;
 	}
 }
 
@@ -5864,11 +5884,11 @@ state s_Inert
 	Ignores PlayReload, Trigger, Bump, HitWall, PhysicsVolumeChange, Falling,
 		PlayHitE, ResolveDamageType;
 
-	event SpecialTick( float DeltaTime )
+	event SpecialTick(float DeltaTime)
 	{
 		global.SpecialTick(DeltaTime);
 
-		if(m_UseInertRot)
+		if (m_UseInertRot)
 			RotateTowardsRotator(InertRot, 10000);
 	}
 
@@ -5877,10 +5897,10 @@ state s_Inert
 		//Drop AI related object
 		DropAttachedItems(true);
 
-		if(bIsInert) // already inert
+		if (bIsInert) // already inert
 			return;
 
-		if(!bIsPlayerPawn)
+		if (!bIsPlayerPawn)
 		{
 			bIsInert = true;
 			fInertTime = Level.TimeSeconds;
@@ -5888,7 +5908,7 @@ state s_Inert
 
 		m_pDummy.ClearLocation();
 
-		if(Physics == PHYS_HavokRagdoll)
+		if (Physics == PHYS_HavokRagdoll)
 			return;
 
 		numPulledOff = 0;
@@ -5906,23 +5926,23 @@ state s_Inert
 		SetCollision(true);
 		bWantsToCrouch = false;
 
-		bNPCGrabbedHandled=false;
+		bNPCGrabbedHandled = false;
 
 		// turn off the NPCZone interaction temporarily (can not grab while falling)
 		//plog("EPawn Interaction : " $ Interaction);
-		if( Interaction != None && IsAnimating() )
+		if (Interaction != None && IsAnimating())
 			Interaction.GotoState('s_Disabled');
-		else if( Interaction != None ) // Not animating, don't wait for AnimEnd to change state
+		else if (Interaction != None) // Not animating, don't wait for AnimEnd to change state
 			ENpcZoneInteraction(Interaction).ResetInert();
 
 	}
 
 	function EndState()
 	{
-		if(!bIsPlayerPawn)
+		if (!bIsPlayerPawn)
 			bIsInert = false;
 		InertSleep = 0.0;
-		if(Health > 0)
+		if (Health > 0)
 		{
 			CreateHavokShape();
 			bFacialAnimation = true;
@@ -5931,13 +5951,13 @@ state s_Inert
 			ColFlagNPC = ECF_Block;
 			bCollideSB = true;
 
-			if( Interaction != None)
+			if (Interaction != None)
 				ENpcZoneInteraction(Interaction).Release();
 		}
 		m_UseInertRot = false;
 	}
 
-	function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag )
+	function TakeDamage(int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag)
 	{
 		local bool wasDead, isEnnemy, isCivilian;
 		wasDead =  Health <= 0;
@@ -5950,7 +5970,7 @@ state s_Inert
 			return;
 		}
 
-		if(bIsNPCPawn && (Controller != None))
+		if (bIsNPCPawn && (Controller != None))
 		{
 			isEnnemy = EAIPawn(self).AI.Pattern.bIsSoldier;
 			isCivilian = EAIPawn(self).AI.Pattern.bIsCivilian;
@@ -5960,20 +5980,20 @@ state s_Inert
 		ApplyDamageImpulse(DamageType, PillTag, momentum, Hitlocation, Damage > 200);
 
 		// if died while unconscious
-		if(!wasDead && Health <= 0)
+		if (!wasDead && Health <= 0)
 		{
 			ApplyHavokSpasm(300.0);
-			if(KnockedBy != None && KnockedBy.bIsPlayer)
+			if (KnockedBy != None && KnockedBy.bIsPlayer)
 			{
-				if(isEnnemy)
+				if (isEnnemy)
 					EPlayerController(KnockedBy).MISSION.AddStats(STAT_EnemyKilled, self);
-				else if(isCivilian)
+				else if (isCivilian)
 				{
 					EPlayerController(KnockedBy).MISSION.AddStats(STAT_CivilianKilled, self);
 				}
 			}
 		}
-		if((DamageType == DM_Electrocution) && !bIsPlayerPawn)
+		if ((DamageType == DM_Electrocution) && !bIsPlayerPawn)
 		{
 			bWantsElec = true;
 			GotoState(, 'Spasm');
@@ -5987,20 +6007,20 @@ state s_Inert
 
 Begin:
 	// check if already in ragdoll or if ragdoll was deleted
-	if(Physics == PHYS_HavokRagdoll || (Physics == PHYS_None && !IsAnyChannelAnimating()))
+	if (Physics == PHYS_HavokRagdoll || (Physics == PHYS_None && !IsAnyChannelAnimating()))
 		Stop;
 
-	if(bPlayPreDeathAnim)
+	if (bPlayPreDeathAnim)
 	{
 		// Finish hurt civilian anim
-        bPlayPreDeathAnim = false;
+		bPlayPreDeathAnim = false;
 		FinishAnim();
 	}
 
-	if(AInertTrans != '')
+	if (AInertTrans != '')
 	{
 		RemoveDamageImpulse();
-		if(VSize(InertDest) > 0)
+		if (VSize(InertDest) > 0)
 		{
 			GroundSpeed = VSize(InertDest - Location) / GetAnimTime(AInertTrans);
 			Velocity.X = 0;
@@ -6013,15 +6033,15 @@ Begin:
 		ForceBackward(0, false);
 		PlayAnimOnly(AInertTrans, , INERTTWEEN, , true); // dont change this tween value, it is linked to Sam's value
 
-		if(InertSleep != 0.0)
+		if (InertSleep != 0.0)
 			Sleep(GetAnimTime(AInertTrans) * InertSleep);
 		else
 			FinishAnim();
-        RemoveDamageImpulse(); // Remove possible impulse during AInertTrans (for sadistic players) 
+		RemoveDamageImpulse(); // Remove possible impulse during AInertTrans (for sadistic players)
 		AInertTrans = '';
 		InertSleep = 0.0;
 	}
-	if(InertSleep != 0.0)
+	if (InertSleep != 0.0)
 	{
 		Sleep(InertSleep);
 		InertSleep = 0.0;
@@ -6032,7 +6052,7 @@ Begin:
 	AddExtraLinkTest();
 	SetPhysics(PHYS_HavokRagdoll);
 Spasm:
-	if(bWantsElec) // multi spasm fun!
+	if (bWantsElec) // multi spasm fun!
 	{
 		bWantsElec = false;
 		StartSpasm = Level.TimeSeconds;
@@ -6040,11 +6060,11 @@ Spasm:
 ShakeIt:
 		ApplyHavokSpasm(100.0);
 		Sleep(0.1);
-		if((Level.TimeSeconds - StartSpasm) < 2.0)
+		if ((Level.TimeSeconds - StartSpasm) < 2.0)
 			Goto('ShakeIt');
 	}
 
-	if(Interaction != None)
+	if (Interaction != None)
 		ENpcZoneInteraction(Interaction).ResetInert();  // should be when ragdoll is near stable
 	Stop;
 	//PlayAnimOnly('tripstalfd2',,0.2);
@@ -6060,18 +6080,18 @@ state s_Unconscious extends s_Inert
 		Super.BeginState();
 
 		log("EPawn, s_Unconscious");
-		plog("* BEGIN STATE **************************** Health: "$Health);
+		plog("* BEGIN STATE **************************** Health: " $ Health);
 
 		// add body to ChangedActorsList
 		Disable('Tick');
 
 		Level.AddChange(self, AI_CHANGED_UNCONSCIOUS);
 
-        if(!bKnockedByPlayer)
-        {
-            // Reset var to default
-            bKnockedByPlayer = default.bKnockedByPlayer;
-        }
+		if (!bKnockedByPlayer)
+		{
+			// Reset var to default
+			bKnockedByPlayer = default.bKnockedByPlayer;
+		}
 		if (Emotions != None)
 			ValidateFacial(Emotions.EMT_Unconscious, 0.0f);
 
@@ -6081,12 +6101,12 @@ state s_Unconscious extends s_Inert
 	function EndState()
 	{
 		// remove body from ChangedActorsList
-		if( ChangeType == AI_CHANGED_UNCONSCIOUS )
+		if (ChangeType == AI_CHANGED_UNCONSCIOUS)
 			RemoveChangedActor();
 
 		plog("s_Unconscious: EndState -> Collision are put back...");
 
-		if(Health > 0)
+		if (Health > 0)
 		{
 			// Reset collision upon reviving
 			SetCollision(default.bUseCollision);
@@ -6126,25 +6146,25 @@ state s_Dying extends s_Inert
 		bEyeAnimation = false;
 
 		// Only for sam being the killer?
-		if( bKilledByPlayer ||
-			InitialState=='s_InitiallyUnconscious' ||
-			InitialState=='s_InitiallyDead') // nhoang : (When testing & we have a dead body at beginning of game, we want the change actor
-        {
+		if (bKilledByPlayer ||
+			InitialState == 's_InitiallyUnconscious' ||
+			InitialState == 's_InitiallyDead') // nhoang : (When testing & we have a dead body at beginning of game, we want the change actor
+		{
 			Level.AddChange(self, AI_CHANGED_DEAD);
-        }
+		}
 		//bKilledByPlayer = false;
 
 		// get him out of zone
-		if( EVolume(PhysicsVolume) != None )
+		if (EVolume(PhysicsVolume) != None)
 			SetVolumeZone(false, EVolume(PhysicsVolume));
 
 		// Attenuate fire
-		SetTimer(10.f+10*Frand(), true);
+		SetTimer(10.f + 10 * Frand(), true);
 
-		if( Controller == None )
+		if (Controller == None)
 			return;
 
-		if ( Controller.bIsPlayer )
+		if (Controller.bIsPlayer)
 			Controller.PawnDied();
 		else
 		{
@@ -6163,7 +6183,7 @@ state s_Dying extends s_Inert
 
 	function Timer()
 	{
-		if(!eGame.Level.bMultiplayerMap)
+		if (!eGame.Level.bMultiplayerMap)
 			AttenuateEffect(FRand());
 	}
 }
@@ -6192,13 +6212,13 @@ function FinishGrabbing(EPawn p)
 	PlayAnimOnly(AGrabWait);
 	SetCollision(true);
 	bCollides = true;
-	if( Interaction != None )
+	if (Interaction != None)
 		ENpcZoneInteraction(Interaction).NpcGrabbed();
 }
 
 state s_Grabbed
 {
-	function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag )
+	function TakeDamage(int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag)
 	{
 		local Controller Killer;
 		local EPlayerController EPC;
@@ -6208,7 +6228,7 @@ state s_Grabbed
 
 		//log("EPawn state s_Grabbed function TakeDamage()");
 
-		backUpHealth = Health; 
+		backUpHealth = Health;
 		bAlreadyDead	= (Health <= 0);
 
 		GetApproxPillFromHit(PillTag, DamageType, HitLocation);
@@ -6217,49 +6237,49 @@ state s_Grabbed
 		ResolveDamage(instigatedBy, damage, PillTag, DamageType);
 
 		//Play HitSound depending on the pill
-		if ( DamageType == DM_None )
+		if (DamageType == DM_None)
 		{
-			if ( VSize(Hitlocation) != 0 )
+			if (VSize(Hitlocation) != 0)
 			{
 				/*if (PillTag == 1) //head
 				else //rest of body*/
 			}
 		}
 		// If knocked but not on head
-		else if( DamageType == DM_Knock && PillTag != P_Head )
+		else if (DamageType == DM_Knock && PillTag != P_Head)
 			DamageType = DM_None;
-		
+
 		ManageEffect(momentum, DamageType);
 
-		if( Controller == None )
+		if (Controller == None)
 			return;
 
 		// play damage animations
-		if(Health > 0)
+		if (Health > 0)
 		{
-			//log(self@"DamageType="@DamageType); 
+			//log(self@"DamageType="@DamageType);
 
-			if ( DamageType == DM_None )
+			if (DamageType == DM_None)
 			{
-				if ( bInexperienced )
-					PlayDamageSound( damageType, Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Bul_Hit', 500.0, AI_HEAR_SCREAM );
+				if (bInexperienced)
+					PlayDamageSound(damageType, Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Bul_Hit', 500.0, AI_HEAR_SCREAM);
 				else
-					PlayDamageSound( damageType, Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Bul_Hit', 500.0, AI_HEAR_SCREAM );
+					PlayDamageSound(damageType, Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Bul_Hit', 500.0, AI_HEAR_SCREAM);
 			}
 
 			// other damage types
-			if( DamageType != DM_None && (DamageType == DM_Knock || DamageType == DM_Gas || DamageType == DM_GasStickyCam) )
+			if (DamageType != DM_None && (DamageType == DM_Knock || DamageType == DM_Gas || DamageType == DM_GasStickyCam))
 				Knocked(instigatedBy, PillTag, momentum);
 		}
-		else if ( !bAlreadyDead )
+		else if (!bAlreadyDead)
 		{
-			if ( instigatedBy != None )
+			if (instigatedBy != None)
 				Killer = instigatedBy.Controller;
 
-			log(self@GetStateName()@"TakeDamage Killer"@Killer);
+			log(self @ GetStateName() @ "TakeDamage Killer" @ Killer);
 			DiedE(Killer, PillTag, momentum, true, DamageType);
 		}
-		if(Health <= 0 || DamageType == DM_Knock)
+		if (Health <= 0 || DamageType == DM_Knock)
 			ApplyDamageImpulse(DamageType, PillTag, momentum, Hitlocation);
 		//apply facial depending on source of damage
 		pctloss = Health;
@@ -6272,20 +6292,20 @@ state s_Grabbed
 		bNPCOnPlayer = true;
 		BaseMoveFlags = MOVE_StandWalk;
 		SwitchAnims();
-		
+
 		ColFlagNPCShot = ECF_None;
 		ColFlagNPCVision = ECF_None;
 		ColFlagNPC = ECF_None;
 		ColFlagPlayer = ECF_None;
-		
+
 		bCollides = false;
 		SetCollision(false);
 		bTrailerSameRotation = true;
 		bTrailerPrePivot = true;
 		SetTimer(0.5f, false);
 		SetPhysics(PHYS_None);
-		Velocity = vect(0,0,0);
-		Acceleration = vect(0,0,0);
+		Velocity = vect(0, 0, 0);
+		Acceleration = vect(0, 0, 0);
 		iNoiseMotion = BitOp(iNoiseMotion, NOISEMOTION_BREATH, BITOP_CLEAR);
 
 		StopAllVoicesActor(true);
@@ -6305,22 +6325,22 @@ state s_Grabbed
 
 	function Timer()
 	{
-		if( bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Gra_Thr', SLOT_Barks );
+		if (bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Gra_Thr', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Gra_Thr', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Gra_Thr', SLOT_Barks);
 	}
 
-	function AnimEnd( int Channel )
+	function AnimEnd(int Channel)
 	{
-		if(Channel == ACTIONCHANNEL && (GetAnimName(Channel) == AGrabSqeeze))
+		if (Channel == ACTIONCHANNEL && (GetAnimName(Channel) == AGrabSqeeze))
 			AnimBlendToAlpha(ACTIONCHANNEL, 0, 0.2);
 	}
 }
 
 event PreCarrySetup(bool reverse)
 {
-	if(reverse)
+	if (reverse)
 		PlayAnimOnly('CaryCrAlUp0_Turn', 0.001, 0.3);
 	else
 		PlayAnimOnly('CaryCrAlUp0', 0.001, 0.3);
@@ -6330,11 +6350,11 @@ function SetupNPCCarry(EPawn p, name SeqName, optional float tweenTime)
 {
 	bWantsToCrouch = false;
 	SetCollisionSize(StandRadius, StandHeight);
-	PrePivot = vect(0,0,0);
-	
-	if(SeqName != '')
+	PrePivot = vect(0, 0, 0);
+
+	if (SeqName != '')
 		PlayAnimOnly(SeqName, , tweenTime);
-	
+
 	SetPhysics(PHYS_None);
 	SetBase(p);
 }
@@ -6355,7 +6375,7 @@ state s_Carried
 		bFacialAnimation = false;
 		bEyeAnimation = false;
 		bInterpolating = true;
-		if(Health <= 0)
+		if (Health <= 0)
 			ColFlagNPCShot = ECF_None;
 		else
 			ColFlagNPCShot = ECF_Block;
@@ -6378,17 +6398,17 @@ state s_Carried
 		bCollides = true;
 		SetCollision(true);
 
-		if(bDisableAI)
+		if (bDisableAI)
 		{
 			Level.AddChange(self, AI_CHANGED_DEAD);
 		}
 
 
-		if ( Interaction != none  )
+		if (Interaction != none)
 			ENpcZoneInteraction(Interaction).ResetInert();
 	}
 
-	function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag )
+	function TakeDamage(int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag)
 	{
 		local Controller Killer;
 		local bool bAlreadyDead;
@@ -6400,11 +6420,11 @@ state s_Carried
 
 		// Gives real damage depending on the hit zone
 		ResolveDamage(instigatedBy, damage, PillTag, DamageType);
-		
+
 		//Play HitSound depending on the pill
-		if ( DamageType == DM_None )
+		if (DamageType == DM_None)
 		{
-			if ( VSize(Hitlocation) != 0 )
+			if (VSize(Hitlocation) != 0)
 			{
 				/*if (PillTag == 1) //head
 				else //rest of body*/
@@ -6414,20 +6434,20 @@ state s_Carried
 		// Spawn flames on burned actor if fire comes from another source
 		ManageEffect(momentum, DamageType);
 
-		if( Controller == None )
+		if (Controller == None)
 			return;
 
-		if (Health <= 0 && !bAlreadyDead )
+		if (Health <= 0 && !bAlreadyDead)
 		{
 			// Other NPC wont try to shoot tru this guy anymore
 			ColFlagNPCShot = ECF_Block;
 
-			if( Controller != None )
+			if (Controller != None)
 			{
 				Controller.NextState = '';
 				Controller.Enemy = instigatedBy;
 			}
-			if ( instigatedBy != None )
+			if (instigatedBy != None)
 				Killer = instigatedBy.Controller;
 
 			//log(self@GetStateName()@"TakeDamage Killer"@Killer);
@@ -6435,20 +6455,20 @@ state s_Carried
 		}
 	}
 
-	function DiedE( Controller Killer, int PillTag, vector momentum, bool bDontChooseDeath, EDamageType DamageType  )
+	function DiedE(Controller Killer, int PillTag, vector momentum, bool bDontChooseDeath, EDamageType DamageType)
 	{
 		StopAllSoundsActor(true);
-		
-		if( Killer != None )
+
+		if (Killer != None)
 		{
-			if( Killer.bIsPlayer )
+			if (Killer.bIsPlayer)
 				bKilledByPlayer = true;
-			TriggerEvent(Event, self, Killer.Pawn);			
+			TriggerEvent(Event, self, Killer.Pawn);
 		}
 		else
 			TriggerEvent(Event, self, None);
 
-		if( Controller != None && !Controller.bIsPlayer )
+		if (Controller != None && !Controller.bIsPlayer)
 			Controller.GotoState('s_Dead');
 	}
 }
@@ -6460,18 +6480,18 @@ state s_Electrocuted extends s_Inert
 {
 	Ignores Electrocuted;
 
-	event AnimEnd( int Channel )
+	event AnimEnd(int Channel)
 	{
-		if( Channel != 0 )
+		if (Channel != 0)
 			return;
 
-		if( Interaction != None )
-			ENpcZoneInteraction(Interaction).ResetInert(); 
+		if (Interaction != None)
+			ENpcZoneInteraction(Interaction).ResetInert();
 	}
 
-	function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag )
+	function TakeDamage(int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag)
 	{
-		if(DamageType == DM_Electrocution)
+		if (DamageType == DM_Electrocution)
 			return;
 
 		Global.TakeDamage(Damage, instigatedBy, Hitlocation, HitNormal, momentum, DamageType, PillTag);
@@ -6482,10 +6502,10 @@ state s_Electrocuted extends s_Inert
 		//Placed before the Super call because the bInert will be set to true and will refrain the bark from launching.
 		StopAllSoundsActor(true);
 
-		if( bInexperienced )
-			PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Ele_Sho', SLOT_Barks );
+		if (bInexperienced)
+			PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Ele_Sho', SLOT_Barks);
 		else
-			PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Ele_Sho', SLOT_Barks );
+			PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Ele_Sho', SLOT_Barks);
 
 		Super.BeginState();
 
@@ -6493,8 +6513,8 @@ state s_Electrocuted extends s_Inert
 		bEyeAnimation = false;
 		bPreUnconscious = true;
 
-		//If rootmotion, speed of bones will be whack and NPC will look like extra impulse when sticky shocked. 
-		if(Physics==PHYS_RootMotion)
+		//If rootmotion, speed of bones will be whack and NPC will look like extra impulse when sticky shocked.
+		if (Physics == PHYS_RootMotion)
 		{
 			PlayAnimOnly(AElectrocution, , 100);
 		}
@@ -6513,14 +6533,14 @@ state s_Electrocuted extends s_Inert
 	}
 
 Begin:
-	if(!bIsPlayerPawn && !bWantsElec)
+	if (!bIsPlayerPawn && !bWantsElec)
 	{
-		LoopAnimOnly(AElectrocution,, 0.1);
+		LoopAnimOnly(AElectrocution, , 0.1);
 		Sleep(1.0f);
 	}
-	
+
 	// reset interaction now
-	if( Interaction != None )
+	if (Interaction != None)
 		ENpcZoneInteraction(Interaction).ResetInert();
 
 	GotoState('s_Unconscious');

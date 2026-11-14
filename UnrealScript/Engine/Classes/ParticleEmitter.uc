@@ -29,7 +29,7 @@ enum EBlendMode
 	BM_MODULATEALPHA_ADDCOLOR,
 	BM_MODULATEINVALPHA_ADDCOLOR,
 	BM_MODULATEINVCOLOR_ADDALPHA,
-	BM_HACK	
+	BM_HACK
 };
 
 enum EParticleDrawStyle
@@ -243,7 +243,7 @@ var notextexport int				CurrentCollisionSoundIndex;
 var notextexport float				MaxSizeScale;
 var notextexport int				KillPending;
 
-native function SpawnParticle( int Amount );
+native function SpawnParticle(int Amount);
 
 defaultproperties
 {

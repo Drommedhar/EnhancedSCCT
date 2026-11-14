@@ -11,11 +11,11 @@ class P_06_Hokkaido_CommSummaries extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,15 +40,15 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EAIGenericNPC15')
+        if (P.name == 'EAIGenericNPC15')
             Members[1] = P.controller;
-        if(P.name == 'EJapaneseServant0')
+        if (P.name == 'EJapaneseServant0')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -169,16 +169,16 @@ OtomoBugs:
     End();
 blabla:
     Log("test");
-    Goal_Set( 2, GOAL_MoveTo, '666', 9, Vect(1258.227417,-3219.324219,841.000000), , 'KataA', , , , , MOVE_NotSpecified, , , , , , , , , 0.600000, , , , , false );
-    Goal_Set( 2, GOAL_Anim, '666', 8, , , , , 'KataStNmBg0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    Goal_Set( 2, GOAL_Anim, '666', 7, , , , , 'KataStNmMd0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    Goal_Set( 2, GOAL_Anim, 'LastMove', 6, , , , , 'KataStNmEd0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    WaitForGoal(GOAL_Anim,2,,'LastMove');
-    Goal_Set( 2, GOAL_MoveTo, '666', 9, Vect(1490.898438,-3216.780762,809.000000), , 'KataB', , , , , MOVE_NotSpecified, , , , , , , , , 0.600000, , , , , false );
-    Goal_Set( 2, GOAL_Anim, '666', 8, , , , , 'KataStNmBg0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    Goal_Set( 2, GOAL_Anim, '666', 7, , , , , 'KataStNmMd0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    Goal_Set( 2, GOAL_Anim, 'LastMove', 6, , , , , 'KataStNmEd0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    WaitForGoal(GOAL_Anim,2,,'LastMove');
+    Goal_Set(2, GOAL_MoveTo, '666', 9, Vect(1258.227417, -3219.324219, 841.000000), , 'KataA', , , , , MOVE_NotSpecified, , , , , , , , , 0.600000, , , , , false);
+    Goal_Set(2, GOAL_Anim, '666', 8, , , , , 'KataStNmBg0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    Goal_Set(2, GOAL_Anim, '666', 7, , , , , 'KataStNmMd0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    Goal_Set(2, GOAL_Anim, 'LastMove', 6, , , , , 'KataStNmEd0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    WaitForGoal(GOAL_Anim, 2, , 'LastMove');
+    Goal_Set(2, GOAL_MoveTo, '666', 9, Vect(1490.898438, -3216.780762, 809.000000), , 'KataB', , , , , MOVE_NotSpecified, , , , , , , , , 0.600000, , , , , false);
+    Goal_Set(2, GOAL_Anim, '666', 8, , , , , 'KataStNmBg0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    Goal_Set(2, GOAL_Anim, '666', 7, , , , , 'KataStNmMd0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    Goal_Set(2, GOAL_Anim, 'LastMove', 6, , , , , 'KataStNmEd0', true, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    WaitForGoal(GOAL_Anim, 2, , 'LastMove');
     Jump('Test');
     End();
 PEDEnd:

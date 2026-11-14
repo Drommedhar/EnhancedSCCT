@@ -12,7 +12,7 @@ class EInventory extends Object
 struct native InvItemInfo
 {
 	var Array<EInventoryItem>	Items;
-    var int						SlotId; // LoadOut specifics
+	var int						SlotId; // LoadOut specifics
 };
 
 var Actor						Owner;
@@ -30,14 +30,14 @@ enum eInvCategory
 	CAT_ITEMS,
 };
 
-native(1210) final function AddInventoryItem( EInventoryItem Item );
-native(1211) final function bool CanAddItem( EInventoryItem Item );
-native(1212) final function RemoveItem( EInventoryItem Item, optional int Quantity, optional bool bRemoveAll );
+native(1210) final function AddInventoryItem(EInventoryItem Item);
+native(1211) final function bool CanAddItem(EInventoryItem Item);
+native(1212) final function RemoveItem(EInventoryItem Item, optional int Quantity, optional bool bRemoveAll);
 native(1213) final function RemoveAllItems();
-native(1214) final function EInventoryItem GetItemByClass( Name ClassName );
-native(1215) final function SetSelectedItem( EInventoryItem Item );
-native(1216) final function EInventoryItem GetSelectedItem( optional bool bPrimary );
-native(1217) final function UnEquipItem( EInventoryItem Item, optional bool bNoUpdate, optional EInventoryItem NewItem );
+native(1214) final function EInventoryItem GetItemByClass(Name ClassName);
+native(1215) final function SetSelectedItem(EInventoryItem Item);
+native(1216) final function EInventoryItem GetSelectedItem(optional bool bPrimary);
+native(1217) final function UnEquipItem(EInventoryItem Item, optional bool bNoUpdate, optional EInventoryItem NewItem);
 
 cpptext
 {

@@ -3,18 +3,18 @@
 //=============================================================================
 class V02_seoulthree extends EVariable;
 
-var int dead_officer; 
-var int escape_jong_lamb_speech; 
-var int fakejdead_nomatter; 
-var int interro_jong; 
-var int interro_officer; 
-var int jong_boat_disabled; 
-var int Jong_can_escape; 
-var int jong_volume_go_deact; 
-var int plane_gone_by; 
-var int Protect_jong; 
-var int tanksdestroyed; 
-var int turret_disable; 
+var int dead_officer;
+var int escape_jong_lamb_speech;
+var int fakejdead_nomatter;
+var int interro_jong;
+var int interro_officer;
+var int jong_boat_disabled;
+var int Jong_can_escape;
+var int jong_volume_go_deact;
+var int plane_gone_by;
+var int Protect_jong;
+var int tanksdestroyed;
+var int turret_disable;
 
 
 // GetLevelVariableValueStrings

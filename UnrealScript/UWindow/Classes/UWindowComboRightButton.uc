@@ -10,11 +10,11 @@ function LMouseDown(float X, float Y)
 	local int i;
 
 	Super.LMouseDown(X, Y);
-	if(!bDisabled)
+	if (!bDisabled)
 	{
 		i = UWindowComboControl(OwnerWindow).GetSelectedIndex();
 		i++;
-		if(i >= UWindowComboControl(OwnerWindow).List.Items.Count())
+		if (i >= UWindowComboControl(OwnerWindow).List.Items.Count())
 			i = 0;
 		UWindowComboControl(OwnerWindow).SetSelectedIndex(i);
 	}
@@ -22,5 +22,5 @@ function LMouseDown(float X, float Y)
 
 defaultproperties
 {
-    bNoKeyboard=true
+    bNoKeyboard=True
 }

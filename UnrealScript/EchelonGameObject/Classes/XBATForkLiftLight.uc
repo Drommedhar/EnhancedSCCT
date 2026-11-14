@@ -1,4 +1,4 @@
- class XBATForkLiftLight extends EGameplayObjectLight;
+class XBATForkLiftLight extends EGameplayObjectLight;
 
 defaultproperties
 {

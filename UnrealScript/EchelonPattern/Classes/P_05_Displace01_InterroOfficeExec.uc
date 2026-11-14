@@ -12,11 +12,11 @@ var int InterroComplete;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterroComplete=0;
+		bInit = true;
+    InterroComplete = 0;
     }
 
 }
@@ -62,17 +62,17 @@ PEDBegin:
     Log("Interrogation of the office Executive that is on escort with politician");
 ProgressCheck:
     Log("This will check where the executive and politician are in their escort and then forward to the proper interrogation");
-    CheckVariables(InterroComplete,PEDOT_Equal,1,'RandomLoop');
-    CheckVariables(V05_Displace01(Level.VarObject).MainServerAccessed,PEDOT_Equal,1,'InterroAfterMainServer');
-    CheckVariables(V05_Displace01(Level.VarObject).ServAlgoRetrieved,PEDOT_Equal,1,'InterroWServAlgo');
-    CheckVariables(V05_Displace01(Level.VarObject).OfficeExecProgress,PEDOT_Equal,0,'InterroBeforeLeavingOffice');
-    CheckVariables(V05_Displace01(Level.VarObject).OfficeExecProgress,PEDOT_Equal,1,'InterroBetweenOfficeConf');
-    CheckVariables(V05_Displace01(Level.VarObject).OfficeExecProgress,PEDOT_Equal,2,'InterroInConfMeetingWOServAlgo');
+    CheckVariables(InterroComplete, PEDOT_Equal, 1, 'RandomLoop');
+    CheckVariables(V05_Displace01(Level.VarObject).MainServerAccessed, PEDOT_Equal, 1, 'InterroAfterMainServer');
+    CheckVariables(V05_Displace01(Level.VarObject).ServAlgoRetrieved, PEDOT_Equal, 1, 'InterroWServAlgo');
+    CheckVariables(V05_Displace01(Level.VarObject).OfficeExecProgress, PEDOT_Equal, 0, 'InterroBeforeLeavingOffice');
+    CheckVariables(V05_Displace01(Level.VarObject).OfficeExecProgress, PEDOT_Equal, 1, 'InterroBetweenOfficeConf');
+    CheckVariables(V05_Displace01(Level.VarObject).OfficeExecProgress, PEDOT_Equal, 2, 'InterroInConfMeetingWOServAlgo');
     End();
 InterroBeforeLeavingOffice:
     Log("0 - Triggered if Sam grabs the exec before they exit the keypad door");
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_030_01:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_030_01Fis', 0, , , 0, false);
 INT_05_030_02:
@@ -88,13 +88,13 @@ INT_05_030_06:
 INT_05_030_07:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_030_07Fis', 0, , , 0, false);
     EndConversation(false);
-    SendUnrealEvent('EKeyPadOffice','event_ShowCode');
-    AddNote( "Localization\\P_05_Displace01", "P_05_Displace01_InterroOfficeExec", "Note_0049L");
+    SendUnrealEvent('EKeyPadOffice', 'event_ShowCode');
+    AddNote("Localization\\P_05_Displace01", "P_05_Displace01_InterroOfficeExec", "Note_0049L");
     End();
 InterroBetweenOfficeConf:
     Log("1 - Triggered if Sam grabs the exec between the keypad door and the conference room");
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_030_08:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_030_08Fis', 0, , , 0, false);
 INT_05_030_09:
@@ -109,8 +109,8 @@ INT_05_030_12:
     End();
 InterroInConfMeetingWOServAlgo:
     Log("2 - Triggered if Sam grabs the exec in the meeting room before getting the algorithm");
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_030_13:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_030_13Fis', 0, , , 0, false);
 INT_05_030_14:
@@ -129,8 +129,8 @@ INT_05_030_19:
     End();
 InterroWServAlgo:
     Log("Triggered if Sam grabs the exec after getting the algorithm");
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_030_20:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_030_20Fis', 0, , , 0, false);
 INT_05_030_21:
@@ -141,8 +141,8 @@ INT_05_030_22:
     End();
 InterroAfterMainServer:
     Log("Triggered if Sam grabs the exec after accessing the Main Server");
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_030_23:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_030_23Fis', 0, , , 0, false);
 INT_05_030_24:
@@ -169,7 +169,7 @@ INT_05_030_33:
     End();
 RandomLoop:
     Log("These lines randomly loop at the end of the interrogation if continued");
-    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , , ); 
+    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , ,);
     End();
 Alt1:
     Log("Alternative line 1");

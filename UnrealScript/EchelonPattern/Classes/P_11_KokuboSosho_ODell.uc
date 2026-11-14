@@ -13,11 +13,11 @@ var int PlayedTwice;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -49,17 +49,17 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'ESwitchObject1')
+        if (A.name == 'ESwitchObject1')
             SoundActors[0] = A;
-        if(A.name == 'ESwitchObject2')
+        if (A.name == 'ESwitchObject2')
             SoundActors[1] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    PlayedOnce=0;
-    PlayedTwice=0;
+		bInit = true;
+    PlayedOnce = 0;
+    PlayedTwice = 0;
     }
 
 }
@@ -74,14 +74,14 @@ PEDBegin:
     Log("This pattern launches the radio ODell waves");
 MilestoneAODell:
     Log("First ODell speech");
-    CheckVariables(PlayedOnce,PEDOT_Equal,1,'TheEnd');
-    ChangeVariableValue(PlayedOnce,1,PEDVMT_SetTo);
+    CheckVariables(PlayedOnce, PEDOT_Equal, 1, 'TheEnd');
+    ChangeVariableValue(PlayedOnce, 1, PEDVMT_SetTo);
 	SoundActors[0].PlaySound(Sound'SCX_Voice_11KokuboSosho.Play_SPC_11_000_01ODe', SLOT_SFX);
     End();
 MilestoneBODell:
     Log("Second ODell speech");
-    CheckVariables(PlayedTwice,PEDOT_Equal,1,'TheEnd');
-    ChangeVariableValue(PlayedTwice,1,PEDVMT_SetTo);
+    CheckVariables(PlayedTwice, PEDOT_Equal, 1, 'TheEnd');
+    ChangeVariableValue(PlayedTwice, 1, PEDVMT_SetTo);
 	SoundActors[1].PlaySound(Sound'SCX_Voice_11KokuboSosho.Play_SPC_11_000_03ODe', SLOT_SFX);
     End();
 TheEnd:

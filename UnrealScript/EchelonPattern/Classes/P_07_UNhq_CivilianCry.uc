@@ -7,9 +7,9 @@ class P_07_UNhq_CivilianCry extends EPattern;
 
 function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-	if(!bDisableMessages)
+	if (!bDisableMessages)
 	{
-		switch(Event.EventType)
+		switch (Event.EventType)
 		{
 			case AI_SEE_ENEMY_BARELY:
 				EventJump('civiliancry');
@@ -40,16 +40,16 @@ function InitPattern()
 	super.InitPattern();
 	foreach DynamicActors(Class'Engine.Pawn', P)
 	{
-		if(P.Name == 'ELambert0')
+		if (P.Name == 'ELambert0')
 		{
 			Members[1] = P.Controller;
 		}
-		if(P.Name == 'EAIGenericNPC6')
+		if (P.Name == 'EAIGenericNPC6')
 		{
 			Members[2] = P.Controller;
 		}
 	}
-	if(!bInit)
+	if (!bInit)
 	{
 		bInit = true;
 	}

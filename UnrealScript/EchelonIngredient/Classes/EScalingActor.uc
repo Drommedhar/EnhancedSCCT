@@ -13,7 +13,7 @@ var() eScaleState	eState;
 var() float			ScaleInTime, ScaleOutTime;
 var() bool			bDestroyWhenScaledOut;
 
-native(1077) final function SwitchState( eScaleState newState );
+native(1077) final function SwitchState(eScaleState newState);
 
 cpptext
 {

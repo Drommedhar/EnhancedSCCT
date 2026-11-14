@@ -3,23 +3,23 @@
 //=============================================================================
 class V02_CargoShip extends EVariable;
 
-var int AlarmBaseAlertLevel; 
-var int AlarmLevel1; 
-var int AlarmLevel2; 
-var int AlarmLevel3; 
-var int BillObjDone; 
-var int BodyGuardDead; 
-var int CaptainIsDead; 
-var int CaptainPosition; 
-var int FindLacerdaObjDone; 
-var int FisherPosition; 
-var int HoldDownDead; 
-var int HoldUpDead; 
-var int KillLacerdaObjDone; 
-var int LacerdaIsInOrOut; 
-var int LedgerObjDone; 
-var int MessHallSpeechDone; 
-var int TeleportSoldiersEnterPumpRoom; 
+var int AlarmBaseAlertLevel;
+var int AlarmLevel1;
+var int AlarmLevel2;
+var int AlarmLevel3;
+var int BillObjDone;
+var int BodyGuardDead;
+var int CaptainIsDead;
+var int CaptainPosition;
+var int FindLacerdaObjDone;
+var int FisherPosition;
+var int HoldDownDead;
+var int HoldUpDead;
+var int KillLacerdaObjDone;
+var int LacerdaIsInOrOut;
+var int LedgerObjDone;
+var int MessHallSpeechDone;
+var int TeleportSoldiersEnterPumpRoom;
 
 
 // GetLevelVariableValueStrings

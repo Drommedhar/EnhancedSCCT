@@ -12,11 +12,11 @@ var int TalkedOnceBalcony;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    TalkedOnceBalcony=0;
+		bInit = true;
+    TalkedOnceBalcony = 0;
     }
 
 }
@@ -62,9 +62,9 @@ PEDBegin:
     Log("This pattern handles the interrogation of the alerted guard on the balcony.");
 MilestoneInterroBalcony:
     Log("Start of the interro pattern on the balcony.");
-    CheckVariables(TalkedOnceBalcony,PEDOT_Equal,1,'JumpRandomInterroBalcony');
-    ChangeVariableValue(TalkedOnceBalcony,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(TalkedOnceBalcony, PEDOT_Equal, 1, 'JumpRandomInterroBalcony');
+    ChangeVariableValue(TalkedOnceBalcony, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_080_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_080_02Isi', 1, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_080_03Fis', 0, , , 0, false);
@@ -73,7 +73,7 @@ MilestoneInterroBalcony:
     End();
 JumpRandomInterroBalcony:
     Log("Where interro jumps to for random lines.");
-    JumpRandom('RandomBInterroBalcony', 0.50, 'RandomCInterroBalcony', 1.00, , , , , , ); 
+    JumpRandom('RandomBInterroBalcony', 0.50, 'RandomCInterroBalcony', 1.00, , , , , ,);
     End();
 RandomBInterroBalcony:
     Log("Second random line for balcony interro.");

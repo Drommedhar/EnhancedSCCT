@@ -9,8 +9,8 @@ var	transient native Int	PatchSizeX;
 var transient native Int	PatchSizeY;
 var transient native Int	PatchWidth;
 var transient native Int	PatchHeight;
-var() Float					fRadius;	
-var() Float					fCellSize;	
+var() Float					fRadius;
+var() Float					fCellSize;
 var() Vector				vExtent;
 var() Vector				vCenter;
 var transient native array<EWaterPatch>	PatchGrid;
@@ -18,11 +18,11 @@ var transient native EVirtualWaterPrimitive	Primitive;
 
 cpptext
 {
-    AEVirtualWaterPlane(); 
-    
-	UPrimitive* GetPrimitive( UBOOL StaticMeshCylinder = false ); 
+    AEVirtualWaterPlane();
+
+	UPrimitive* GetPrimitive( UBOOL StaticMeshCylinder = false );
 	virtual void Destroy();
-	
+
 	void AddDisturbers(FVector& DisturberPos);
 	void SetWaterExtention(FVector iptExtent);
 	void PropagateForces(void);
@@ -42,6 +42,6 @@ cpptext
 
 defaultproperties
 {
-    bHidden=false
-    bUnlit=true
+    bHidden=False
+    bUnlit=True
 }

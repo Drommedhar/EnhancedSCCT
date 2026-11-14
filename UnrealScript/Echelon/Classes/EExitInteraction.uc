@@ -18,6 +18,6 @@ function bool IsAvailable()
 defaultproperties
 {
     iPriority=-1
-    bExclusive=false
-    bUseCollision=false
+    bExclusive=False
+    bUseCollision=False
 }

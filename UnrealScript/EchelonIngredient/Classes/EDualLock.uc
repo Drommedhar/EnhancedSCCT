@@ -12,28 +12,28 @@ var()	EDualLock			LinkedLock;
 var()	stPickLockInfo		PickLockSetting;
 var		eTelemetricLockType	eType;
 
-function Trigger( Actor Other, Pawn EventInstigator, optional name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional name EventID)
 {
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'Toggle':
-		Interaction.SetCollision(!Interaction.bUseCollision);
-		break;
-	case 'Activate':
-		Interaction.SetCollision(true);
-		break;
-	case 'Deactivate':
-		Interaction.SetCollision(false);
-		break;
-	default:
-		Super.Trigger(Other, EventInstigator, EventID);
+		case 'Toggle':
+			Interaction.SetCollision(!Interaction.bUseCollision);
+			break;
+		case 'Activate':
+			Interaction.SetCollision(true);
+			break;
+		case 'Deactivate':
+			Interaction.SetCollision(false);
+			break;
+		default:
+			Super.Trigger(Other, EventInstigator, EventID);
 	}
 }
 
 event SetDefaults()
 {
-    Super.SetDefaults();
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	Super.SetDefaults();
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("03_Bank_OBJ.Details.Vault_KeyHole_BNK", class'StaticMesh')));
 }
 

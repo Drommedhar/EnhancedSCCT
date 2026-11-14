@@ -13,11 +13,11 @@ var int Trucklight;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -46,11 +46,11 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    NDTlight=0;
-    Trucklight=0;
+		bInit = true;
+    NDTlight = 0;
+    Trucklight = 0;
     }
 
 }
@@ -65,8 +65,8 @@ PEDBegin:
     Log("This pattern handles all scripted Sam comments");
 NDTlights:
     Log("Sam dark comment when NDT light destroyed");
-    ChangeVariableValue(NDTlight,1,PEDVMT_IncreaseBy);
-    CheckVariables(NDTlight,PEDOT_Equal,2,'Trucklights_2');
+    ChangeVariableValue(NDTlight, 1, PEDVMT_IncreaseBy);
+    CheckVariables(NDTlight, PEDOT_Equal, 2, 'Trucklights_2');
     End();
 NDTlights_2:
     Log("Sam dark comment when both NDT lights destroyed");
@@ -74,8 +74,8 @@ NDTlights_2:
     End();
 Trucklights:
     Log("Sam dark comment when truck light destroyed");
-    ChangeVariableValue(Trucklight,1,PEDVMT_IncreaseBy);
-    CheckVariables(Trucklight,PEDOT_Equal,2,'Trucklights_2');
+    ChangeVariableValue(Trucklight, 1, PEDVMT_IncreaseBy);
+    CheckVariables(Trucklight, PEDOT_Equal, 2, 'Trucklights_2');
     End();
 Trucklights_2:
     Log("Sam dark comment when both truck lights destroyed");
@@ -84,14 +84,14 @@ Trucklights_2:
 SamGenericsObjective:
     Log("Sam objective comment");
     Sleep(0.25);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Barks_Sam.Play_random_Sam_Sit_ObjDone', 0, , , 0, false);
     EndConversation(false);
     End();
 SamGenericsDark:
     Log("Sam dark comment");
     Sleep(0.5);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Barks_Sam.Play_Sam_Env_Dark', 0, , , 0, true);
     EndConversation(false);
     End();

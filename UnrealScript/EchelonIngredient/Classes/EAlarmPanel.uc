@@ -22,20 +22,20 @@ function PostBeginPlay()
 
 function Activate()
 {
-    if(( Glass != None ) && ( !bGlassBroken ))
-    {
-        Glass.Destroy();
-    }
+	if ((Glass != None) && (!bGlassBroken))
+	{
+		Glass.Destroy();
+	}
 
-    bGlassBroken = true;
+	bGlassBroken = true;
 
-    if( AIZone != None )
-    {
-        AIZone.StartAlarm(EAlarmInteraction(Interaction).InteractionController.Pawn,self.Location);
-    }
+	if (AIZone != None)
+	{
+		AIZone.StartAlarm(EAlarmInteraction(Interaction).InteractionController.Pawn, self.Location);
+	}
 	else
 	{
-		log("**** Problem: Alarm Panel "$self$" must be linked to an AI Zone. ****");
+		log("**** Problem: Alarm Panel " $ self $ " must be linked to an AI Zone. ****");
 	}
 }
 
@@ -44,17 +44,17 @@ function Touch(actor Other)
 {
 	local vector TargetVect;
 
-	if( (Level.TimeSeconds-Delay) > 0.2f  && Other.bIsNPCPawn)
+	if ((Level.TimeSeconds - Delay) > 0.2f  && Other.bIsNPCPawn)
 	{
 		//be sure the zone is not already in alarm
-		if(!AIZone.bZoneIsInAlarm)
+		if (!AIZone.bZoneIsInAlarm)
 		{
 			Delay = Level.TimeSeconds;
-			TargetVect = (Other.Location-Location);
+			TargetVect = (Other.Location - Location);
 
-			if( (TargetVect dot Vector(Rotation)) > 0.0f)
+			if ((TargetVect dot Vector(Rotation)) > 0.0f)
 			{
-				log("************************* NPC: "$Other$" Touched the panel. ****************************");
+				log("************************* NPC: " $ Other $ " Touched the panel. ****************************");
 				EAIPawn(Other).AI.AlarmPanelTouched(self);
 			}
 		}

@@ -15,10 +15,10 @@ function bool IsUnrolled()
 
 defaultproperties
 {
-    bIsRope=true
-    bRenderLast=true
-    bForceOwnZoneVisibility=false
-    bUnlit=true
+    bIsRope=True
+    bRenderLast=True
+    bForceOwnZoneVisibility=False
+    bUnlit=True
     CollisionRadius=0.0000000
     CollisionHeight=0.0000000
 }

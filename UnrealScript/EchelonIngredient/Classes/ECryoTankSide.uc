@@ -17,19 +17,20 @@ var		StaticMesh			VialLiquidMesh,
 var		Material			selMaterial;			// Skin to change on vial liquid
 
 auto state s_Idle
-{}
+{
+}
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 	{
 		SetStaticMesh(StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.CHB_Mixer.CryoTankMixer_00_CHB", class'StaticMesh')));
-		selMaterial=SCX_glow_material(DynamicLoadObject("IngredientsCoop_Tex.CHB_Mixer.CryoGreenSelection_00_CHB", class'SCX_glow_material'));
+		selMaterial = SCX_glow_material(DynamicLoadObject("IngredientsCoop_Tex.CHB_Mixer.CryoGreenSelection_00_CHB", class'SCX_glow_material'));
 	}
-	if(VialLiquidMesh == None)
-		VialLiquidMesh=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.CHB_Mixer.CryoTankLiquid_01_CHB", class'StaticMesh'));
-	if(TestTubeLiquidMesh == None)
-		TestTubeLiquidMesh=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.CHB_Mixer.CryoTankLiquid_07_CHB", class'StaticMesh'));
+	if (VialLiquidMesh == None)
+		VialLiquidMesh = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.CHB_Mixer.CryoTankLiquid_01_CHB", class'StaticMesh'));
+	if (TestTubeLiquidMesh == None)
+		TestTubeLiquidMesh = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.CHB_Mixer.CryoTankLiquid_07_CHB", class'StaticMesh'));
 }
 
 cpptext

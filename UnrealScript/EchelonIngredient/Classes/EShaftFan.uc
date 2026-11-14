@@ -29,24 +29,24 @@ var int				StopSteps;				// Figured from 65535/NbPalms. Closest stop point possi
 function PostBeginPlay()
 {
 	local vector rotationVector;
-	local vector X,Y,Z;
+	local vector X, Y, Z;
 
 	Super.PostBeginPlay();
 	InitialRotation = Rotation;
 
 	RotationComponent.bFixedRotationDir = true;
-	RotationComponent.RotationRate = Rot(0,0,0);
-	SetAxis( RotationComponent.RotationRate, MaxSpeed );
+	RotationComponent.RotationRate = Rot(0, 0, 0);
+	SetAxis(RotationComponent.RotationRate, MaxSpeed);
 
 	StopSteps = 65535 / NbPalms;
 
 	// Wind gets rotation from fan
-	if( Wind != None && bSynchWindRotation )
+	if (Wind != None && bSynchWindRotation)
 	{
-		GetAxes(Rotation, X,Y,Z);
-		if( eShaftAxis == SFTAXIS_X )
+		GetAxes(Rotation, X, Y, Z);
+		if (eShaftAxis == SFTAXIS_X)
 			rotationVector = X;
-		else if( eShaftAxis == SFTAXIS_Y )
+		else if (eShaftAxis == SFTAXIS_Y)
 			rotationVector = Y;
 		else
 			rotationVector = Z;
@@ -54,63 +54,63 @@ function PostBeginPlay()
 	}
 }
 
-function int GetAxis( rotator rot )
+function int GetAxis(rotator rot)
 {
-	if( eShaftAxis == SFTAXIS_X )
+	if (eShaftAxis == SFTAXIS_X)
 		return rot.Roll;
-	else if( eShaftAxis == SFTAXIS_Y )
+	else if (eShaftAxis == SFTAXIS_Y)
 		return rot.Pitch;
 	else
 		return rot.Yaw;
 }
-function SetAxis( out rotator rot, int value )
+function SetAxis(out rotator rot, int value)
 {
-	if( eShaftAxis == SFTAXIS_X )
+	if (eShaftAxis == SFTAXIS_X)
 		rot.Roll = value;
-	else if( eShaftAxis == SFTAXIS_Y )
+	else if (eShaftAxis == SFTAXIS_Y)
 		rot.Pitch = value;
 	else
 		rot.Yaw = value;
 }
 
-function Tick( float deltaTime )
+function Tick(float deltaTime)
 {
 	local int target, nextStep;
 	Super.Tick(deltaTime);
 
-	switch( eState )
+	switch (eState)
 	{
-	case SHAFT_BeginRotating:
-		target = GetAxis(RotationComponent.RotationRate) + SpeedAcceleration * deltaTime;
-		SetAxis( RotationComponent.RotationRate, target );
-		if( target >= MaxSpeed )
-		{
-			SetAxis( RotationComponent.RotationRate, MaxSpeed );
-			GotoState(,'Begin');
-		}
-		break;
+		case SHAFT_BeginRotating:
+			target = GetAxis(RotationComponent.RotationRate) + SpeedAcceleration * deltaTime;
+			SetAxis(RotationComponent.RotationRate, target);
+			if (target >= MaxSpeed)
+			{
+				SetAxis(RotationComponent.RotationRate, MaxSpeed);
+				GotoState(, 'Begin');
+			}
+			break;
 
-	case SHAFT_EndRotating:
-		target = GetAxis(RotationComponent.RotationRate) - SpeedAcceleration * deltaTime;
-		if( target > MaxSpeed * 0.1 || bSmoothRotation )
-		{
-			SetAxis( RotationComponent.RotationRate, target );
-			// Smooth movement stopped
-			if( bSmoothRotation && GetAxis(RotationComponent.RotationRate) < 0 )
-				EndedRotation();
-		}
-		else if( RotationComponent.bFixedRotationDir )
-		{
-			nextStep = GetAxis(Rotation) / StopSteps;
-			nextStep += 1;
-			TargetRotationAxis = nextStep * StopSteps;
+		case SHAFT_EndRotating:
+			target = GetAxis(RotationComponent.RotationRate) - SpeedAcceleration * deltaTime;
+			if (target > MaxSpeed * 0.1 || bSmoothRotation)
+			{
+				SetAxis(RotationComponent.RotationRate, target);
+				// Smooth movement stopped
+				if (bSmoothRotation && GetAxis(RotationComponent.RotationRate) < 0)
+					EndedRotation();
+			}
+			else if (RotationComponent.bFixedRotationDir)
+			{
+				nextStep = GetAxis(Rotation) / StopSteps;
+				nextStep += 1;
+				TargetRotationAxis = nextStep * StopSteps;
 
-			RotationComponent.bFixedRotationDir = false;
-			RotationComponent.bRotateToDesired = true;
-			RotationComponent.DesiredRotation = Rotation;
-			SetAxis( RotationComponent.DesiredRotation, TargetRotationAxis);
-		}
-		break;
+				RotationComponent.bFixedRotationDir = false;
+				RotationComponent.bRotateToDesired = true;
+				RotationComponent.DesiredRotation = Rotation;
+				SetAxis(RotationComponent.DesiredRotation, TargetRotationAxis);
+			}
+			break;
 
 	}
 }
@@ -123,17 +123,17 @@ auto state() s_On
 		SetPhysics(PHYS_Rotating);
 		RotationComponent.bFixedRotationDir = true;
 		RotationComponent.bRotateToDesired = false;
-		
+
 		// Reduce wind
-		if( Wind != None )
+		if (Wind != None)
 			Wind.SwitchIt(true);
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator, optional name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
-		if( EventID == 'SwitchOff' || EventID == 'SwitchDestructed' || 
-			EventID == 'Toggle' || EventID == 'Deactivate' )
+		if (EventID == 'SwitchOff' || EventID == 'SwitchDestructed' ||
+			EventID == 'Toggle' || EventID == 'Deactivate')
 			GotoState('s_Off', 'Decelerate');
 	}
 
@@ -157,14 +157,14 @@ state() s_Off
 	{
 		//log("s_Off BeginState");
 		// Reduce wind
-		if( Wind != None )
+		if (Wind != None)
 			Wind.SwitchIt(false);
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator, optional name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
-		if( EventID == 'SwitchOn' || EventID == 'Toggle' || EventID == 'Activate' )
+		if (EventID == 'SwitchOn' || EventID == 'Toggle' || EventID == 'Activate')
 			GotoState('s_On', 'Accelerate');
 	}
 
@@ -173,7 +173,7 @@ state() s_Off
 		SetPhysics(PHYS_None);
 		RotationComponent.bFixedRotationDir = true;
 		RotationComponent.bRotateToDesired = false;
-		GotoState(,'Begin');
+		GotoState(, 'Begin');
 	}
 
 begin:
@@ -190,7 +190,7 @@ Decelerate:
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("05_Displace_Obj.Industrial.Ventilateur2_DPL", class'StaticMesh')));
 }
 

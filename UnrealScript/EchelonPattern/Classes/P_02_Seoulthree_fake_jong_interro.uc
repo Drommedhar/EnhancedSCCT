@@ -12,11 +12,11 @@ var int inter;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    inter=0;
+		bInit = true;
+    inter = 0;
     }
 
 }
@@ -61,12 +61,12 @@ auto state Pattern
 PEDBegin:
 firsttimetalk:
     Log("First time we talk to the fake jong");
-    CheckVariables(inter,PEDOT_Equal,1,'DI_fakejong');
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(inter, PEDOT_Equal, 1, 'DI_fakejong');
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_52Seoul3.Play_INT_52_000_01Yon', 1, , , 0, false);
     EndConversation(false);
-    ChangeVariableValue(inter,1,PEDVMT_SetTo);
-    ChangeVariableValue(V02_seoulthree(Level.VarObject).interro_jong,1,PEDVMT_SetTo);
+    ChangeVariableValue(inter, 1, PEDVMT_SetTo);
+    ChangeVariableValue(V02_seoulthree(Level.VarObject).interro_jong, 1, PEDVMT_SetTo);
     End();
 DI_fakejong:
     Log("When we dual interrogate fake Jong");

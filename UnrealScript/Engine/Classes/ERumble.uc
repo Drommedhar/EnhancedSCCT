@@ -17,14 +17,14 @@ var PlayerController ownerCtrl;
 function Shake(float duration, float Strenth, optional float Buildup)
 {
 //	log("Shake "$duration$" str="$Strenth$" build="$Buildup$" owner="$ownerCtrl$" pawn="$ownerCtrl.Pawn$" heal="$ownerCtrl.Pawn.Health);
-	if(ownerCtrl != None && ownerCtrl.Pawn != None && ownerCtrl.Pawn.Health <= 0)
+	if (ownerCtrl != None && ownerCtrl.Pawn != None && ownerCtrl.Pawn.Health <= 0)
 		return;
 
 	// 0.3 is the starting point of the heavy motor. If calling for smaller value, will need a warm up
 	heavyNeedsStartup = ((heavyRumble == 0.0) && (Strenth < 0.3));
-	
+
 //	log("shouldShake ");
-	if(heavySet)
+	if (heavySet)
 	{
 		heavyRumble = FMax(heavyRumble, FClamp(Strenth, 0.0, 1.0));
 	}
@@ -40,14 +40,14 @@ function Shake(float duration, float Strenth, optional float Buildup)
 function Vibrate(float duration, float Strenth, optional float Buildup)
 {
 //	log("Vibrate "$duration$" str="$Strenth$" build="$Buildup$" owner="$ownerCtrl$" pawn="$ownerCtrl.Pawn$" heal="$ownerCtrl.Pawn.Health);
-	if(ownerCtrl != None && ownerCtrl.Pawn != None && ownerCtrl.Pawn.Health <= 0)
+	if (ownerCtrl != None && ownerCtrl.Pawn != None && ownerCtrl.Pawn.Health <= 0)
 		return;
 
 	// 0.3 is the starting point of the light motor. If calling for smaller value, will need a warm up
 	lightNeedsStartup = ((lightRumble == 0.0) && (Strenth < 0.3));
 
 //	log("shouldvibrate ");
-	if(lightSet)
+	if (lightSet)
 	{
 		lightRumble = FMax(lightRumble, FClamp(Strenth, 0.0, 1.0));
 	}
@@ -80,12 +80,12 @@ event Update(float deltaTime, out float lRumble, out float hRumble)
 	lRumble = lightRumble;
 	hRumble = heavyRumble;
 
-	if(heavyNeedsStartup)
+	if (heavyNeedsStartup)
 	{
 		hRumble = 0.8;
 		heavyNeedsStartup = false;
 	}
-	if(lightNeedsStartup) // 0.3 is the starting point of the heavy motor
+	if (lightNeedsStartup) // 0.3 is the starting point of the heavy motor
 	{
 		lRumble = 0.6;
 		lightNeedsStartup = false;
@@ -95,7 +95,7 @@ event Update(float deltaTime, out float lRumble, out float hRumble)
 	heavyRumble = FClamp(heavyRumble + heavyBuildup * deltaTime, 0.0, 1.0);
 
 	lightDuration -= deltaTime;
-	if(lightDuration <= 0.0)
+	if (lightDuration <= 0.0)
 	{
 		lightDuration = 0.0;
 		lightRumble = 0.0;
@@ -103,7 +103,7 @@ event Update(float deltaTime, out float lRumble, out float hRumble)
 	}
 
 	heavyDuration -= deltaTime;
-	if(heavyDuration <= 0.0)
+	if (heavyDuration <= 0.0)
 	{
 		heavyDuration = 0.0;
 		heavyRumble = 0.0;

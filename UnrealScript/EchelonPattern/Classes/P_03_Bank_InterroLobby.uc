@@ -12,11 +12,11 @@ var int LobbyTalkedOnce;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    LobbyTalkedOnce=0;
+		bInit = true;
+    LobbyTalkedOnce = 0;
     }
 
 }
@@ -62,9 +62,9 @@ PEDBegin:
     Log("This pattern handles the interrogation of the sleeping guard in the lobby.");
 MilestoneInterroLobby:
     Log("Start of the lobby interrogation.");
-    CheckVariables(LobbyTalkedOnce,PEDOT_Equal,1,'RandomBarksBInterroLobby');
-    ChangeVariableValue(LobbyTalkedOnce,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(LobbyTalkedOnce, PEDOT_Equal, 1, 'RandomBarksBInterroLobby');
+    ChangeVariableValue(LobbyTalkedOnce, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_040_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_040_02Rod', 1, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_040_03Fis', 0, , , 0, false);
@@ -80,7 +80,7 @@ MilestoneInterroLobby:
     End();
 RandomBarksBInterroLobby:
     Log("Where patterns are sent to give random barks if interro done.");
-    JumpRandom('RandomBAInterroLobby', 0.50, 'RandomBBInterroLobby', 1.00, , , , , , ); 
+    JumpRandom('RandomBAInterroLobby', 0.50, 'RandomBBInterroLobby', 1.00, , , , , ,);
     End();
 RandomBAInterroLobby:
     Log("First random bark for interro B lobby guard.");

@@ -9,11 +9,11 @@ class P_03_Chemical_MiniLab extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -56,16 +56,16 @@ auto state Pattern
 PEDBegin:
 StartMiniLabPatterns:
     Log("This pattern handles the start and stop of the patterns occuring in the mini lab area.");
-    SendPatternEvent('P_03_Chemical_MonkeyTechnician','StartMonkeyTechnicianPattern');
+    SendPatternEvent('P_03_Chemical_MonkeyTechnician', 'StartMonkeyTechnicianPattern');
     End();
 MiniLabComputer:
     Log("");
-    AddNote( "Localization\\P_03_ChemBunker", "P_03_Chemical_MiniLab", "Note_0001L");
+    AddNote("Localization\\P_03_ChemBunker", "P_03_Chemical_MiniLab", "Note_0001L");
     End();
 MiniLabCode:
     Log("");
-    AddNote( "Localization\\P_03_ChemBunker", "P_03_Chemical_MiniLab", "Note_0002L");
-    SendUnrealEvent('EKeyPad_MiniLabFridge','EVENT_ShowCode');
+    AddNote("Localization\\P_03_ChemBunker", "P_03_Chemical_MiniLab", "Note_0002L");
+    SendUnrealEvent('EKeyPad_MiniLabFridge', 'EVENT_ShowCode');
     End();
 StopMiniLabPatterns:
     Log("");

@@ -11,11 +11,11 @@ class P_09_SeoulTwo_SKSoundEFX extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -45,13 +45,13 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'ESoundTrigger0')
+        if (A.name == 'ESoundTrigger0')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -66,24 +66,24 @@ PEDBegin:
     Log("controls sounds related to patterns");
 start_soundfight:
     Log("plays buffer sounds for fight 1");
-    SendPatternEvent('NKSoundEFX','start_soundfight');
+    SendPatternEvent('NKSoundEFX', 'start_soundfight');
 jump_random:
     Log("sksound random jump");
-    Sleep(0.25+FRand()*(7-0.25));
-    JumpRandom('XM8_single_shot', 0.60, 'XM8_burst_fire', 0.70, 'XM8_single_shots', 1.00, , , , ); 
+    Sleep(0.25 + FRand() * (7 - 0.25));
+    JumpRandom('XM8_single_shot', 0.60, 'XM8_burst_fire', 0.70, 'XM8_single_shots', 1.00, , , ,);
 XM8_single_shot:
 	SoundActors[0].PlaySound(Sound'SCX_Gun.Play_Switch_Xm8_Sin', SLOT_SFX);
-    Sleep(1+FRand()*(3-1));
+    Sleep(1 + FRand() * (3 - 1));
     Jump('jump_random');
 XM8_single_shots:
 	SoundActors[0].PlaySound(Sound'SCX_Gun.Play_Switch_Xm8_Sin', SLOT_SFX);
-    Sleep(0.25+FRand()*(1-0.25));
+    Sleep(0.25 + FRand() * (1 - 0.25));
 	SoundActors[0].PlaySound(Sound'SCX_Gun.Play_Switch_Xm8_Sin', SLOT_SFX);
-    Sleep(0.25+FRand()*(1-0.25));
+    Sleep(0.25 + FRand() * (1 - 0.25));
     Jump('jump_random');
 XM8_burst_fire:
 	SoundActors[0].PlaySound(Sound'SCX_Gun.Play_Switch_Xm8_Bur', SLOT_SFX);
-    Sleep(0.25+FRand()*(1-0.25));
+    Sleep(0.25 + FRand() * (1 - 0.25));
 	SoundActors[0].PlaySound(Sound'SCX_Gun.StopNgo_Xm8_Bur', SLOT_SFX);
     Jump('jump_random');
 TheEndObjectives:

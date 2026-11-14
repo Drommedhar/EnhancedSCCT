@@ -1,4 +1,4 @@
-// Havok physical system, imported from a HKE file (from modellers such as Max or Maya) 
+// Havok physical system, imported from a HKE file (from modellers such as Max or Maya)
 // and associated with the skeletal mesh by name. This is most commonly used for
 // ragdolls and rigidbody based deformable meshes.
 

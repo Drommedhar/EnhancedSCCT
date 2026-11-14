@@ -52,11 +52,11 @@ var		bool				m_bHelmetPending;
 native(2261) final function EnableZone(bool bEnabled, Pawn Player);
 native(2264) final function StartAlarm(optional Pawn Starter, optional Vector Loc, optional bool bForceAlarm, optional Actor InstigatorActor);
 
-function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
 
-	if( EventID == 'DisableAlarmSystem' && Level != None )
+	if (EventID == 'DisableAlarmSystem' && Level != None)
 	{
 		Level.bAlarmSystemIsDisable = true;
 	}
@@ -91,7 +91,7 @@ defaultproperties
     CurrentAlertLevel=-1
     PatternTriggeringAlertLevel=-1
     ShutdownTime=30.0000000
-    bHidden=true
-    bIgnoreStasis=true
+    bHidden=True
+    bIgnoreStasis=True
     Texture=Texture'Engine.EAIZone_Pic'
 }

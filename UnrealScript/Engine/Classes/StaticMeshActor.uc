@@ -54,30 +54,30 @@ function Touch(actor Other)
 	//cast the actor in Pawn
 	P = Pawn(Other);
 
-	if ( SoundEvent == None )
+	if (SoundEvent == None)
 		return;
 
-	if(P != None)
+	if (P != None)
 	{
-		if( (P.controller.bIsPlayer && !( bQuietWhenCrouched && P.bIsCrouched )) || ( NPCTrigger && P.controller.IsA('EAIController') ) )
+		if ((P.controller.bIsPlayer && !(bQuietWhenCrouched && P.bIsCrouched)) || (NPCTrigger && P.controller.IsA('EAIController')))
 		{
-			TracedActor = Trace( HitLocation, HitNormal, Other.Location, Location,,,ETT_AsProj);
+			TracedActor = Trace(HitLocation, HitNormal, Other.Location, Location, , , ETT_AsProj);
 
 			// make sure not touching through wall
-			if ( !TracedActor.bBSPGeometry )
+			if (!TracedActor.bBSPGeometry)
 			{
-				if(!(bAlreadyVisited && bTriggerOnlyOnce))
+				if (!(bAlreadyVisited && bTriggerOnlyOnce))
 				{
 					if (!IsPlayingAnyActor(SoundEvent))
 					{
-						bAlreadyVisited=true;
+						bAlreadyVisited = true;
 						PlaySound(SoundEvent, SoundType);
 
 						//send AI sound
-						if(bMakeAINoise)
+						if (bMakeAINoise)
 						{
 							Instigator = P;
-							MakeNoise(Radius, AI_HEAR_OBJECT,Location, P);
+							MakeNoise(Radius, AI_HEAR_OBJECT, Location, P);
 						}
 					}
 				}
@@ -86,12 +86,12 @@ function Touch(actor Other)
 	}
 }
 
-event TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
+event TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
 	// only for bullets
-	if(DamageType == DM_None)
+	if (DamageType == DM_None)
 	{
-		if ( bClimbable )
+		if (bClimbable)
 		{
 			PlaySound(BulletHitMetal, SLOT_SFX);
 		}

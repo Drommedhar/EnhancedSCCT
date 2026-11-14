@@ -1,6 +1,6 @@
 //=============================================================================
 // EInfoPoint
-//		
+//
 //		Marker class used by Level Designers to specify points of interest
 //		for AI Non-Player Characters.
 //
@@ -13,7 +13,7 @@
 
 
 class EInfoPoint extends Keypoint
-	hideCategories(CollFlag,Collision,EchelonHeat,Interaction,LightList,Sound,Surface,Wind)
+	hideCategories(CollFlag, Collision, EchelonHeat, Interaction, LightList, Sound, Surface, Wind)
 	native
 	placeable;
 
@@ -65,8 +65,8 @@ cpptext
 
 defaultproperties
 {
-    bIsEInfoPoint=true
-    bCollideWhenPlacing=true
-    bDirectional=true
+    bIsEInfoPoint=True
+    bCollideWhenPlacing=True
+    bDirectional=True
     Texture=Texture'Engine.IPoint'
 }

@@ -44,5 +44,5 @@ cpptext
 defaultproperties
 {
     iAutoLoginIndex=-1
-    bShowTermsOfUse=true
+    bShowTermsOfUse=True
 }

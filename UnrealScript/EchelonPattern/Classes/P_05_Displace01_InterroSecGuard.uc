@@ -13,11 +13,11 @@ var int InterroComplete;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -46,11 +46,11 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    GuardPeeing=0;
-    InterroComplete=0;
+		bInit = true;
+    GuardPeeing = 0;
+    InterroComplete = 0;
     }
 
 }
@@ -65,11 +65,11 @@ PEDBegin:
     Log("Interrogation of the security desk guard");
 BeginInterro:
     Log("Triggered if Sam grabs the security desk guard while he's peeing.");
-    CheckVariables(InterroComplete,PEDOT_Equal,1,'RandomLoop');
-    CheckVariables(V05_Displace01(Level.VarObject).GuardPeeing,PEDOT_Equal,0,'BeginInterroNOTPeeing');
+    CheckVariables(InterroComplete, PEDOT_Equal, 1, 'RandomLoop');
+    CheckVariables(V05_Displace01(Level.VarObject).GuardPeeing, PEDOT_Equal, 0, 'BeginInterroNOTPeeing');
     MultipleCheck(2, 2, 0, 0, 1, 1, 0, 0, V05_Displace01(Level.VarObject).BathroomFlag, V05_Displace01(Level.VarObject).GuardPeeing, 0, 0, 0, 1, 0, 0, 'BeginInterroNOTPeeing');
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_080_01:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_080_01Fis', 0, , , 0, false);
 INT_05_080_02:
@@ -88,9 +88,9 @@ INT_05_080_07:
     End();
 BeginInterroNOTPeeing:
     Log("Triggered if Sam grabs the security desk guard while not peeing.");
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    ChangeVariableValue(V05_Displace01(Level.VarObject).GuardPeeing,0,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    ChangeVariableValue(V05_Displace01(Level.VarObject).GuardPeeing, 0, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_080_08:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_080_08Fis', 0, , , 0, false);
 INT_05_080_09:
@@ -105,7 +105,7 @@ INT_05_080_12:
     End();
 RandomLoop:
     Log("These lines randomly loop at the end of the interrogation if continued");
-    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , , ); 
+    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , ,);
     End();
 Alt1:
     Log("Alternative line 1");

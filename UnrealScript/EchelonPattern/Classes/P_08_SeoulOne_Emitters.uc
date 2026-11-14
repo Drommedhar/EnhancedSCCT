@@ -9,11 +9,11 @@ class P_08_SeoulOne_Emitters extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -57,11 +57,11 @@ PEDBegin:
     Log("Emitters on/off");
 Bomb_emitters_OFF:
     Log("(Emitters) => bomb emitters OFF");
-    SendUnrealEvent('hbhb','Deactivate');
+    SendUnrealEvent('hbhb', 'Deactivate');
     End();
 Bomb_emitters_ON:
     Log("(Emitters) => Toggle bomb emitters ON");
-    SendUnrealEvent('hbhb','Activate');
+    SendUnrealEvent('hbhb', 'Activate');
     End();
 PEDEnd:
     End();

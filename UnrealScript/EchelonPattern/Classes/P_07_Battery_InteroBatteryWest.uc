@@ -12,11 +12,11 @@ var int AlreadySpokeBatteryWest;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EAIGenericNPC7')
+        if (P.name == 'EAIGenericNPC7')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    AlreadySpokeBatteryWest=0;
+		bInit = true;
+    AlreadySpokeBatteryWest = 0;
     }
 
 }

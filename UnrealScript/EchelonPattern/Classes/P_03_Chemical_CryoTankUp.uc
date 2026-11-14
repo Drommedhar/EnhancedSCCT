@@ -9,11 +9,11 @@ class P_03_Chemical_CryoTankUp extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -56,14 +56,14 @@ auto state Pattern
 PEDBegin:
 StartCryoTankUpPatterns:
     Log("This pattern handles the events related to the CryoTankUp area.");
-    SendPatternEvent('P_03_Chemical_FlickeringLight','StartFlickeringLightPattern');
+    SendPatternEvent('P_03_Chemical_FlickeringLight', 'StartFlickeringLightPattern');
     End();
 ToggleDeathArea:
     Log("");
     End();
 StopCryoTankUpPatterns:
     Log("");
-    SendPatternEvent('P_03_Chemical_FlickeringLight','StopFlickeringLightPattern');
+    SendPatternEvent('P_03_Chemical_FlickeringLight', 'StopFlickeringLightPattern');
     End();
 PEDEnd:
     End();

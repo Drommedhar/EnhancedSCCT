@@ -9,11 +9,11 @@ class P_06_Hokkaido_SprinklersTimer extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -57,9 +57,9 @@ PEDBegin:
     Log("Handles the timer for the sprinklers");
 CheckTimer:
     Log("Starts the timer when the sprinklers start");
-    CheckVariables(V06_Hokkaido(Level.VarObject).Sprinklers,PEDOT_GreaterThenOrEqual,1,'EndTimer');
+    CheckVariables(V06_Hokkaido(Level.VarObject).Sprinklers, PEDOT_GreaterThenOrEqual, 1, 'EndTimer');
     Sleep(45);
-    ChangeVariableValue(V06_Hokkaido(Level.VarObject).Sprinklers,0,PEDVMT_SetTo);
+    ChangeVariableValue(V06_Hokkaido(Level.VarObject).Sprinklers, 0, PEDVMT_SetTo);
 EndTimer:
     End();
 PEDEnd:

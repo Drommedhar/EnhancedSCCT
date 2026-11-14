@@ -1,5 +1,5 @@
 class ESmokeGrenade extends EInventoryItem
-    native;
+	native;
 
 var	XSmokeCloud		Smoke;
 var bool			bUsedUp;
@@ -12,7 +12,7 @@ const smokeEmitterIdx = 1;
 function Destroyed()
 {
 	Super.Destroyed();
-	if( DetectionVolume != None )
+	if (DetectionVolume != None)
 		DetectionVolume.Destroy();
 }
 
@@ -33,15 +33,15 @@ state s_Flying
 	{
 		local EGameplayObject S;
 
-		if( !bUsedUp )
+		if (!bUsedUp)
 		{
 			bUsedUp = true;
 
 			PlaySound(Sound'FisherEquipement.Play_GasGrenadeExplosion', SLOT_SFX);
 			AddSoundRequest(Sound'FisherEquipement.Stop_GasGrenadeExplosion', SLOT_SFX, 4.0f);
-			
+
 			// Setup smoke
-			Smoke = spawn(class'XSmokeCloud', self,, Location+(vect(2,0,0)>>Rotation));
+			Smoke = spawn(class'XSmokeCloud', self, , Location + (vect(2, 0, 0) >> Rotation));
 			Smoke.SetBase(self);
 
 			// Activate detection zone
@@ -54,31 +54,31 @@ state s_Flying
 			return;
 		}
 
-		if( Smoke.Emitters.Length == 0 || Smoke.Emitters[smokeEmitterIdx].MaxParticles == 0 )
+		if (Smoke.Emitters.Length == 0 || Smoke.Emitters[smokeEmitterIdx].MaxParticles == 0)
 			return;
 
 		fRatio = float(Smoke.Emitters[smokeEmitterIdx].LivingParticles) / Smoke.Emitters[smokeEmitterIdx].MaxParticles;
-		fRatio = fclamp(fRatio*5.f, 0.f, 1.f);
+		fRatio = fclamp(fRatio * 5.f, 0.f, 1.f);
 
 		//log("smoke ratio"@fRatio@Smoke.Emitters[smokeEmitterIdx].LivingParticles@Smoke.Emitters[smokeEmitterIdx].MaxParticles);
 		//log("DetectionVolume Radius: "$(fRatio*fSmokeRadius));
 
-		DetectionVolume.SetCollisionSize(fRatio*fSmokeRadius, fRatio*fSmokeRadius);
-		ForEach VisibleCollidingActors(class'EGameplayObject', S, fRatio*fSmokeRadius)
+		DetectionVolume.SetCollisionSize(fRatio * fSmokeRadius, fRatio * fSmokeRadius);
+		ForEach VisibleCollidingActors(class'EGameplayObject', S, fRatio * fSmokeRadius)
 		{
-			if(S.IsA('ESprinkler'))
+			if (S.IsA('ESprinkler'))
 			{
 				//log("Hitting s"@S);
-				S.TakeDamage(2, Controller.Pawn, S.Location, Vect(0,0,0), Vect(0,0,0), DM_Gas);
+				S.TakeDamage(2, Controller.Pawn, S.Location, Vect(0, 0, 0), Vect(0, 0, 0), DM_Gas);
 			}
 		}
 	}
 }
 
-function LostChild( Actor Other )
+function LostChild(Actor Other)
 {
 	Super.LostChild(Other);
-	if( Other == Smoke )
+	if (Other == Smoke)
 	{
 		RemoveChangedActor();
 		DetectionVolume.Destroy();
@@ -87,7 +87,7 @@ function LostChild( Actor Other )
 	}
 }
 
-function Select( EInventory Inv )
+function Select(EInventory Inv)
 {
 	Super.Select(Inv);
 	EPlayerController(Controller).ePawn.PlaySound(Sound'Interface.Play_FisherEquipFragGrenade', SLOT_Interface);
@@ -104,11 +104,11 @@ defaultproperties
     fSmokeRadius=300.0000000
     ItemName="SmokeGrenade"
     PackQuantity=2
-    bShareable=true
+    bShareable=True
     BounceNoiseAttenuation=0.6000000
     BounceSound=Sound'SCX_ThrowObject.Play_random_Sfx_GazGrenade_Imp'
     HitNoiseRadius=750.0000000
-    bIsProjectile=true
+    bIsProjectile=True
     StaticMesh=StaticMesh'Ingredients_obj.Equipment_SAM.GrenadeSmoke_SAM'
     CollisionRadius=4.0000000
     CollisionHeight=3.0000000

@@ -13,7 +13,7 @@ var(CubemapInfo) array<name> ExclusiveObjectsList;
 
 defaultproperties
 {
-    UseOriginalFaceTexFormat=true
+    UseOriginalFaceTexFormat=True
     CubemapSize=64
     Texture=Texture'Engine.S_CubemapInfo'
 }

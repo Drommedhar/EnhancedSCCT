@@ -9,7 +9,7 @@ function PostBeginPlay()
 	TargetSoftbody.Holder = self;
 }
 
-function Trigger( actor Other, pawn EventInstigator, optional name EventID )
+function Trigger(actor Other, pawn EventInstigator, optional name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
 
@@ -20,7 +20,7 @@ function Trigger( actor Other, pawn EventInstigator, optional name EventID )
 
 function Destructed()
 {
-	if( TargetSoftbody != None )
+	if (TargetSoftbody != None)
 		TargetSoftbody.HolderSlash();
 
 	TargetSoftbody.Holder = None;

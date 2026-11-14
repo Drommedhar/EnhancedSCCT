@@ -3,13 +3,13 @@
 //=============================================================================
 class V03_ChemBunker extends EVariable;
 
-var int GotMonkeyBlood; 
-var int MainLabGuard02ChangeComputer; 
-var int MiisileRoomConversationPlayed; 
-var int MonkeyConversationPlayed; 
-var int OBJ_BloodSerum_Done; 
-var int OBJ_RecoverProtocol_Done; 
-var int OBJ_VirusSample_Done; 
+var int GotMonkeyBlood;
+var int MainLabGuard02ChangeComputer;
+var int MiisileRoomConversationPlayed;
+var int MonkeyConversationPlayed;
+var int OBJ_BloodSerum_Done;
+var int OBJ_RecoverProtocol_Done;
+var int OBJ_VirusSample_Done;
 
 
 // GetLevelVariableValueStrings

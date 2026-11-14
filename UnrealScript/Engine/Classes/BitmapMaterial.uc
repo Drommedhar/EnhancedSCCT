@@ -16,7 +16,7 @@ var(TextureFormat) const editconst enum ETextureFormat
 	TEXF_DXT5,
 	TEXF_G8,
 	TEXF_G16,
-	
+
 	// [SCXPS2] new texture format, 4-bits texture, Liu Xiao -BEGIN
 	TEXF_RRRGGGBBB,
 	TEXF_DUDV16,

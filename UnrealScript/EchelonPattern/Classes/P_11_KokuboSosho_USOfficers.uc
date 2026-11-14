@@ -11,16 +11,16 @@ class P_11_KokuboSosho_USOfficers extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         case AI_UNCONSCIOUS:
-            if( TriggerActor == Members[2] )
+            if (TriggerActor == Members[2])
                 EventJump('KObUSOfficers');
-            else if( TriggerActor == Members[1] )
+            else if (TriggerActor == Members[1])
                 EventJump('KOaUSOfficers');
         default:
             break;
@@ -45,19 +45,19 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EUSNavalOfficer1')
+        if (P.name == 'EUSNavalOfficer1')
             Members[1] = P.controller;
-        if(P.name == 'EUSNavalOfficer0')
+        if (P.name == 'EUSNavalOfficer0')
             Members[2] = P.controller;
-        if(P.name == 'EJapaneseSDFSoldier6')
+        if (P.name == 'EJapaneseSDFSoldier6')
             Members[3] = P.controller;
-        if(P.name == 'EJapaneseSDFSoldier7')
+        if (P.name == 'EJapaneseSDFSoldier7')
             Members[4] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -72,17 +72,17 @@ PEDBegin:
     Log("This pattern controls the conversation between Sam and the officers.");
 StateCheckUSOfficers:
     Log("Checks if nearby guard is out.");
-    CheckNPCState(3,'StateCheckOtherUSOfficers',NPCState_Unconscious);
+    CheckNPCState(3, 'StateCheckOtherUSOfficers', NPCState_Unconscious);
     Jump('MilestoneWhisperUSOfficers');
     End();
 StateCheckOtherUSOfficers:
     Log("Checks if other nearby guard is out.");
-    CheckNPCState(4,'MilestoneNormalUSOfficers',NPCState_Unconscious);
+    CheckNPCState(4, 'MilestoneNormalUSOfficers', NPCState_Unconscious);
     Jump('MilestoneWhisperUSOfficers');
     End();
 MilestoneWhisperUSOfficers:
     Log("Start of the friendly conversation, whispering.");
-    BeginConversation( TR_CONVERSATION, 2, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_CNV_11_020_01Fis', 0, , , 0, true);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_CNV_11_020_02Jas', 1, , , 0, true);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_CNV_11_020_03Fis', 0, , , 0, true);
@@ -95,14 +95,14 @@ MilestoneWhisperUSOfficers:
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_CNV_11_020_10Jas', 1, , , 0, true);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_CNV_11_020_11Fis', 0, , , 0, true);
     EndConversation(true);
-    CheckNPCState(1,'JumpKOaUSOfficers',NPCState_Unconscious);
-    CheckNPCState(2,'JumpKObUSOfficers',NPCState_Unconscious);
-    ChangeVariableValue(V11_KokuboSosho(Level.VarObject).OfficersMet,1,PEDVMT_SetTo);
-    SendPatternEvent('Obj','ContactObjectives');
+    CheckNPCState(1, 'JumpKOaUSOfficers', NPCState_Unconscious);
+    CheckNPCState(2, 'JumpKObUSOfficers', NPCState_Unconscious);
+    ChangeVariableValue(V11_KokuboSosho(Level.VarObject).OfficersMet, 1, PEDVMT_SetTo);
+    SendPatternEvent('Obj', 'ContactObjectives');
     End();
 MilestoneNormalUSOfficers:
     Log("Start of the friendly conversation, normal.");
-    BeginConversation( TR_CONVERSATION, 2, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_CNV_11_020_12Fis', 0, , , 0, true);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_CNV_11_020_13Jas', 1, , , 0, true);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_CNV_11_020_14Fis', 0, , , 0, true);
@@ -113,35 +113,35 @@ MilestoneNormalUSOfficers:
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_CNV_11_020_19Jas', 1, , , 0, true);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_CNV_11_020_20Fis', 0, , , 0, true);
     EndConversation(true);
-    CheckNPCState(1,'JumpKOaUSOfficers',NPCState_Unconscious);
-    CheckNPCState(2,'JumpKObUSOfficers',NPCState_Unconscious);
-    ChangeVariableValue(V11_KokuboSosho(Level.VarObject).OfficersMet,1,PEDVMT_SetTo);
-    SendPatternEvent('Obj','ContactObjectives');
+    CheckNPCState(1, 'JumpKOaUSOfficers', NPCState_Unconscious);
+    CheckNPCState(2, 'JumpKObUSOfficers', NPCState_Unconscious);
+    ChangeVariableValue(V11_KokuboSosho(Level.VarObject).OfficersMet, 1, PEDVMT_SetTo);
+    SendPatternEvent('Obj', 'ContactObjectives');
     End();
 JumpKOaUSOfficers:
     Log("Jump Officer a gets KOed.");
-    CheckNPCState(2,'KOallUSOfficers',NPCState_Unconscious);
-    ChangeVariableValue(V11_KokuboSosho(Level.VarObject).OfficersMet,1,PEDVMT_SetTo);
-    SendPatternEvent('Obj','ContactObjectives');
+    CheckNPCState(2, 'KOallUSOfficers', NPCState_Unconscious);
+    ChangeVariableValue(V11_KokuboSosho(Level.VarObject).OfficersMet, 1, PEDVMT_SetTo);
+    SendPatternEvent('Obj', 'ContactObjectives');
     End();
 JumpKObUSOfficers:
     Log("Jump Officer b gets KOed.");
-    CheckNPCState(1,'KOallUSOfficers',NPCState_Unconscious);
-    ChangeVariableValue(V11_KokuboSosho(Level.VarObject).OfficersMet,1,PEDVMT_SetTo);
-    SendPatternEvent('Obj','ContactObjectives');
+    CheckNPCState(1, 'KOallUSOfficers', NPCState_Unconscious);
+    ChangeVariableValue(V11_KokuboSosho(Level.VarObject).OfficersMet, 1, PEDVMT_SetTo);
+    SendPatternEvent('Obj', 'ContactObjectives');
     End();
 KOaUSOfficers:
     Log("Officer a gets KOed.");
-    CheckNPCState(2,'KOallUSOfficers',NPCState_Unconscious);
+    CheckNPCState(2, 'KOallUSOfficers', NPCState_Unconscious);
     End();
 KObUSOfficers:
     Log("Officer b gets KOed.");
-    CheckNPCState(1,'KOallUSOfficers',NPCState_Unconscious);
+    CheckNPCState(1, 'KOallUSOfficers', NPCState_Unconscious);
     End();
 KOallUSOfficers:
     Log("Both officers gets KOed.");
-    CheckVariables(V11_KokuboSosho(Level.VarObject).OfficersMet,PEDOT_Equal,1,'TheEndUSOfficers');
-    SendPatternEvent('Comm','USbothKOCommunications');
+    CheckVariables(V11_KokuboSosho(Level.VarObject).OfficersMet, PEDOT_Equal, 1, 'TheEndUSOfficers');
+    SendPatternEvent('Comm', 'USbothKOCommunications');
     End();
 TheEndUSOfficers:
     Log("Officer pattern jump to end.");

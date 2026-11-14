@@ -9,13 +9,13 @@ function Created()
 function BeforePaint(Canvas C, float X, float Y)
 {
 	local float W, H;
-	
+
 	// Implemented in a child class
 
 	Super.BeforePaint(C, X, Y);
-	
+
 	TextSize(C, Text, W, H);
-	WinHeight = H+1;
+	WinHeight = H + 1;
 	//WinWidth = W+1;
 	TextY = (WinHeight - H) / 2;
 	switch (Align)
@@ -23,21 +23,21 @@ function BeforePaint(Canvas C, float X, float Y)
 		case TA_Left:
 			break;
 		case TA_Center:
-			TextX = (WinWidth - W)/2;
+			TextX = (WinWidth - W) / 2;
 			break;
 		case TA_Right:
 			TextX = WinWidth - W;
 			break;
-	}	
+	}
 }
 
 function Paint(Canvas C, float X, float Y)
 {
-	if(Text != "")
+	if (Text != "")
 	{
-		C.SetDrawColor(TextColor.R,TextColor.G,TextColor.B);
+		C.SetDrawColor(TextColor.R, TextColor.G, TextColor.B);
 		C.Font = Root.Fonts[Font];
 		ClipText(C, TextX, TextY, Text);
-		C.SetDrawColor(255,255,255);
+		C.SetDrawColor(255, 255, 255);
 	}
 }

@@ -18,7 +18,7 @@ var enum ETexCoordSrc
 	TCS_CameraEnvMapCoords,
 	TCS_ProjectorCoords,
 	TCS_NoChange,				// don't specify a source, just modify it
-    TCS_NormalViewSpaceEnvMap,
+	TCS_NormalViewSpaceEnvMap,
 } TexCoordSource;
 
 var enum ETexCoordCount

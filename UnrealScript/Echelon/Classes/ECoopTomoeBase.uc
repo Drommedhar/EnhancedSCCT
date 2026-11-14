@@ -19,7 +19,7 @@ function bool IsAvailable()
 	return false;
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	local EPlayerController EPC;
 
@@ -27,11 +27,13 @@ function InitInteract( Controller Instigator )
 
 	EPC = EPlayerController(Instigator);
 
-	if(firstPlayer == None){
+	if (firstPlayer == None)
+	{
 		firstPlayer = EPC;
 		JumpState = 's_CoopTomoeP';
 	}
-	else{
+	else
+	{
 		PeerPC = firstPlayer;
 		secondPlayer = EPC;
 		JumpState = 's_CoopTomoeS';
@@ -41,37 +43,38 @@ function InitInteract( Controller Instigator )
 	Super.InitInteract(Instigator);
 }
 
-function Interact( Controller Instigator )
+function Interact(Controller Instigator)
 {
 	Super.Interact(Instigator);
 }
 
 
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	// clear local references
-	if(Instigator == firstPlayer)
+	if (Instigator == firstPlayer)
 		firstPlayer = None;
-	else if (Instigator == secondPlayer){	// terminate coop move
+	else if (Instigator == secondPlayer)
+	{	// terminate coop move
 		secondPlayer = None;
 	}
 
 	Super.PostInteract(Instigator);
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
-	local vector MovePos, X,Y,Z;
+	local vector MovePos, X, Y, Z;
 	local EPawn InteractEPawn;
 	local EPlayerController peerEPC;
 
 	// called by the secondary player only
 
 	InteractEPawn = EPawn(InteractPawn);
-	if( InteractEPawn == None )
+	if (InteractEPawn == None)
 		return;
 
-	if( InteractEPawn == firstPlayer.ePawn )
+	if (InteractEPawn == firstPlayer.ePawn)
 	{
 		InteractEPawn.m_orientationStart	= InteractPawn.Rotation;
 		InteractEPawn.m_locationStart		= InteractPawn.Location;
@@ -83,15 +86,15 @@ function SetInteractLocation( Pawn InteractPawn )
 		peerEPC = EPlayerController(PlayerController(InteractEPawn.Owner).GetPeerEPC());
 
 		// common stuff
-		GetAxes(peerEPC.EPawn.Rotation, X,Y,Z);
+		GetAxes(peerEPC.EPawn.Rotation, X, Y, Z);
 
 		MovePos		= peerEPC.EPawn.Location;
 		InteractEPawn.m_orientationStart	= InteractPawn.Rotation;
 		InteractEPawn.m_locationStart		= InteractPawn.Location;
 		InteractEPawn.m_orientationEnd		= peerEPC.EPawn.Rotation;
 
-		InteractEPawn.m_orientationEnd.Yaw	+= ((180.0/360.0)*65535); // adjust orientation
-		MovePos    += (100.837 * X); 
+		InteractEPawn.m_orientationEnd.Yaw	+= ((180.0 / 360.0) * 65535); // adjust orientation
+		MovePos    += (100.837 * X);
 
 		InteractEPawn.m_locationEnd			= MovePos;
 	}
@@ -100,6 +103,6 @@ function SetInteractLocation( Pawn InteractPawn )
 defaultproperties
 {
     iPriority=4000
-    bExclusive=false
-    bDirectional=true
+    bExclusive=False
+    bDirectional=True
 }

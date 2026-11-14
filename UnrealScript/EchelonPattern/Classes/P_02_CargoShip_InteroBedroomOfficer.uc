@@ -12,11 +12,11 @@ var int InterogationFinished;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterogationFinished=0;
+		bInit = true;
+    InterogationFinished = 0;
     }
 
 }
@@ -60,8 +60,8 @@ auto state Pattern
 
 PEDBegin:
     Log("P_InteroBedroomOfficer***************************(Comment)**Start Interogation");
-    CheckVariables(InterogationFinished,PEDOT_Equal,1,'JumpRandomSentences');
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterogationFinished, PEDOT_Equal, 1, 'JumpRandomSentences');
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_100_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_100_02Rau', 1, , , 0, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_100_03Fis', 0, , , 0, false);
@@ -72,21 +72,21 @@ PEDBegin:
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_100_08Rau', 1, , , 0, false);
     EndConversation(false);
     Log("P_InteroBedroomOfficer***************************(Comment)**Set Flag Interogation Finished To TRUE");
-    ChangeVariableValue(InterogationFinished,1,PEDVMT_SetTo);
+    ChangeVariableValue(InterogationFinished, 1, PEDVMT_SetTo);
     End();
 JumpRandomSentences:
     Log("P_InteroBedroomOfficer***************************(Label)**JumpRandomSentences");
-    JumpRandom('FirstRandomSentence', 0.50, 'SecondRandomSentence', 1.00, , , , , , ); 
+    JumpRandom('FirstRandomSentence', 0.50, 'SecondRandomSentence', 1.00, , , , , ,);
     End();
 FirstRandomSentence:
     Log("P_InteroBedroomOfficer***************************(Label)**FirstRandomSentence");
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_100_09Rau', 1, , , 0, false);
     EndConversation(false);
     End();
 SecondRandomSentence:
     Log("P_InteroBedroomOfficer***************************(Label)**SecondRandomSentence");
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_100_10Rau', 1, , , 0, false);
     EndConversation(false);
     End();

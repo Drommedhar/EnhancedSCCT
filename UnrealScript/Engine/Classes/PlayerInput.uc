@@ -1,5 +1,5 @@
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // * dchabot (13 nov. 2001)
 // ***********************************************************************************************
 
@@ -19,7 +19,7 @@ native(4000) final function bool NormalizeMovement();
 // Input related functions.
 
 // Postprocess the player's input.
-event PlayerInput( float DeltaTime )
+event PlayerInput(float DeltaTime)
 {
 	local float inputMagnitude;
 
@@ -28,12 +28,12 @@ event PlayerInput( float DeltaTime )
 	aTurn += aMouseX / DeltaTime;
 	aLookUp += aMouseY / DeltaTime;
 
-	if(bInvertMouseUp)
+	if (bInvertMouseUp)
 		aLookUp = -aLookUp;
-	if(bInvertMouseSide)
+	if (bInvertMouseSide)
 		aTurn = -aTurn;
 
-	if( bStopInput )
+	if (bStopInput)
 	{
 		aBakStrafe = aStrafe;
 		aBakForward = aForward;
@@ -73,7 +73,7 @@ event PlayerInput( float DeltaTime )
 
 
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // * dchabot (13 nov. 2001)
 // ***********************************************************************************************
 

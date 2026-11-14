@@ -20,11 +20,11 @@ auto state s_Off
 		bTickMe = false;
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator , optional Name EventID)
+	function Trigger(Actor Other, Pawn EventInstigator , optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
 
-		if( EventID == 'Activate' )
+		if (EventID == 'Activate')
 		{
 			GotoState('s_On');
 		}
@@ -43,19 +43,19 @@ state s_On
 		//log(Self$" TurnedOn");
 
 		if (!IsPlayingAnyActor(EchelonLevelInfo(Level).AlertSound))
-			PlaySound( EchelonLevelInfo(Level).AlertSound, SLOT_Ambient );
+			PlaySound(EchelonLevelInfo(Level).AlertSound, SLOT_Ambient);
 		//MakeNoise( GetSoundRad( 120.0f ), AI_HEAR_ALARM, Location );
-		SetTimer( 8.0f, false );
+		SetTimer(8.0f, false);
 	}
 	function EndState()
 	{
 		PlaySound(EchelonLevelInfo(Level).AlertStopSound, SLOT_Ambient);
 	}
-	function Trigger( Actor Other, Pawn EventInstigator , optional Name EventID)
+	function Trigger(Actor Other, Pawn EventInstigator , optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
 
-		if( EventID == 'Deactivate' )
+		if (EventID == 'Deactivate')
 		{
 			GotoState('s_Off');
 		}
@@ -74,7 +74,7 @@ cpptext
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_Obj.AlarmLight.SCX_AlarmLight", class'StaticMesh')));
 }
 

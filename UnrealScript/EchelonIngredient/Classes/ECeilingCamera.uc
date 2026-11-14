@@ -4,10 +4,10 @@ class ECeilingCamera extends EBaseCam
 event SetDefaults()
 {
 	Super.SetDefaults();
-	if(Mesh == None)
+	if (Mesh == None)
 		SetMesh(SkeletalMesh(DynamicLoadObject("Ingredients_Skel.SCX_Ceiling_Camera", class'SkeletalMesh')));
-	if(SensorBaseMesh == None)
-        SensorBaseMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Ceiling_Camera.SCX_Ceiling_Camera_Dock", class'StaticMesh'));
+	if (SensorBaseMesh == None)
+		SensorBaseMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Ceiling_Camera.SCX_Ceiling_Camera_Dock", class'StaticMesh'));
 }
 
 cpptext

@@ -2,7 +2,7 @@ class XBATKeyboard extends EComputerKbrd;
 
 defaultproperties
 {
-    bDamageable=false
+    bDamageable=False
     Begin Object Class=ActionComponent Name=ActionComponent12
         Anim="KbrdStNmFd2"
         OffsetLoc=(X=59.000000,Y=0.000000,Z=0.000000)

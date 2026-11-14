@@ -17,12 +17,12 @@ function PostBeginPlay()
 	local int j;
 
 	CycleTime = Level.TimeSeconds;
-	bIgnoreStasis=true;
+	bIgnoreStasis = true;
 	Disabled = false;
 
-	for ( j = 0; j < SpeakerList.Length ; j++ )
+	for (j = 0; j < SpeakerList.Length ; j++)
 	{
-		if ( EGameplayObject(SpeakerList[j]) != None )
+		if (EGameplayObject(SpeakerList[j]) != None)
 		{
 			EGameplayObject(SpeakerList[j]).SpeakerSystemMember = true;
 			EGameplayObject(SpeakerList[j]).SpeakerSystemDisabled = false;
@@ -30,19 +30,19 @@ function PostBeginPlay()
 	}
 }
 
-function PlayEventOnActiveSpeakers( Sound SndEvent )
+function PlayEventOnActiveSpeakers(Sound SndEvent)
 {
-	local int i,j;
+	local int i, j;
 	local bool ShouldPlay;
 	local EGameplayObject GO;
 
-	for ( i = 0; i < SpeakerList.Length ; i++ )
+	for (i = 0; i < SpeakerList.Length ; i++)
 	{
 		ShouldPlay = false;
 
-		for ( j = 0; j < SpeakerList[i].m_ListOfZoneInfo.Length; j++ )
+		for (j = 0; j < SpeakerList[i].m_ListOfZoneInfo.Length; j++)
 		{
-			if ( LocalPawn.Region.Zone == SpeakerList[i].m_ListOfZoneInfo[j] )
+			if (LocalPawn.Region.Zone == SpeakerList[i].m_ListOfZoneInfo[j])
 			{
 				ShouldPlay = true;
 				break;
@@ -50,75 +50,75 @@ function PlayEventOnActiveSpeakers( Sound SndEvent )
 		}
 
 		GO = EGameplayObject(SpeakerList[i]);
-		if ( GO != None )
+		if (GO != None)
 		{
-			if ( GO.HitPoints <= 0 || GO.SpeakerSystemDisabled )
+			if (GO.HitPoints <= 0 || GO.SpeakerSystemDisabled)
 			{
 				ShouldPlay = false;
 			}
 		}
 
-		if ( ShouldPlay )
+		if (ShouldPlay)
 		{
-			SpeakerList[i].PlaySound( SndEvent, SLOT_SFX );
+			SpeakerList[i].PlaySound(SndEvent, SLOT_SFX);
 		}
 	}
 }
 
-function Tick( float Delta )
+function Tick(float Delta)
 {
 	local int Draw;
 
-	Super.Tick( Delta );
+	Super.Tick(Delta);
 
-	if ( Disabled )
+	if (Disabled)
 		return;
 
-	if ( LocalPawn == None )
+	if (LocalPawn == None)
 		LocalPawn = EchelonGameInfo(Level.Game).pPlayer.Pawn;
 
-	if ( ( Level.TimeSeconds - CycleTime ) >= LaunchInterval && SoundEventList.Length > 0 )
+	if ((Level.TimeSeconds - CycleTime) >= LaunchInterval && SoundEventList.Length > 0)
 	{
 		//Pick a valid event
-		Draw = RandRange( 0, SoundEventList.Length - 1 );
+		Draw = RandRange(0, SoundEventList.Length - 1);
 
-		while ( Draw == LastSoundPlayed )
+		while (Draw == LastSoundPlayed)
 		{
-			Draw = RandRange( 0, SoundEventList.Length - 1 );
+			Draw = RandRange(0, SoundEventList.Length - 1);
 		}
 
 		LastSoundPlayed = Draw;
 
-		PlayEventOnActiveSpeakers( SoundEventList[Draw] );
+		PlayEventOnActiveSpeakers(SoundEventList[Draw]);
 
 		CycleTime = Level.TimeSeconds;
 	}
 }
 
-function Trigger( actor Other, pawn EventInstigator,optional Name EventID  )
+function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 {
 	local int i;
 
-	Super.Trigger( Other, EventInstigator, EventID );
+	Super.Trigger(Other, EventInstigator, EventID);
 
-	if ( EventID == 'Deactivate' )
+	if (EventID == 'Deactivate')
 	{
 		Disabled = true;
 	}
-	else if ( EventID == 'Activate' )
+	else if (EventID == 'Activate')
 	{
 		Disabled = false;
 	}
 	else
 	{
 		//Stop all other events
-		for ( i = 0; i < SpeakerList.Length ; i++ )
+		for (i = 0; i < SpeakerList.Length ; i++)
 		{
-			SpeakerList[i].StopAllSoundsActor( false );
+			SpeakerList[i].StopAllSoundsActor(false);
 		}
 
-		PlayEventOnActiveSpeakers( InterruptSoundEvent );
-		PlayEventOnActiveSpeakers( SpecialSoundEvent );
+		PlayEventOnActiveSpeakers(InterruptSoundEvent);
+		PlayEventOnActiveSpeakers(SpecialSoundEvent);
 
 		CycleTime = Level.TimeSeconds + GetSoundDuration(SpecialSoundEvent);
 	}
@@ -126,6 +126,6 @@ function Trigger( actor Other, pawn EventInstigator,optional Name EventID  )
 
 defaultproperties
 {
-    bHidden=true
-    bIgnoreStasis=true
+    bHidden=True
+    bIgnoreStasis=True
 }

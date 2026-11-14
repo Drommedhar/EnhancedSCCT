@@ -12,11 +12,11 @@ var int AlreadySpokeWarehouse_01;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanTechnician3')
+        if (P.name == 'ENorthKoreanTechnician3')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    AlreadySpokeWarehouse_01=0;
+		bInit = true;
+    AlreadySpokeWarehouse_01 = 0;
     }
 
 }
@@ -63,9 +63,9 @@ auto state Pattern
 PEDBegin:
 InteroWarehouse_01:
     Log("This pattern handles the interogation of the guy doing inventory in the Warehouse.");
-    CheckVariables(AlreadySpokeWarehouse_01,PEDOT_Equal,1,'RandomBarkWarehouse_01');
-    ChangeVariableValue(AlreadySpokeWarehouse_01,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    CheckVariables(AlreadySpokeWarehouse_01, PEDOT_Equal, 1, 'RandomBarkWarehouse_01');
+    ChangeVariableValue(AlreadySpokeWarehouse_01, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_100_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_100_02Don', 1, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_100_03Fis', 0, , , 0, false);
@@ -76,7 +76,7 @@ InteroWarehouse_01:
     EndConversation(false);
     End();
 RandomBarkWarehouse_01:
-    JumpRandom('FirstRandomBarkWarehouse_01', 0.50, 'SecondRandomBarkWarehouse_01', 1.00, , , , , , ); 
+    JumpRandom('FirstRandomBarkWarehouse_01', 0.50, 'SecondRandomBarkWarehouse_01', 1.00, , , , , ,);
     End();
 FirstRandomBarkWarehouse_01:
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_100_08Don', 1, , , 0, false);

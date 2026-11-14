@@ -10,11 +10,11 @@ var int SendGuardToSleep;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,10 +42,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    SendGuardToSleep=0;
+		bInit = true;
+    SendGuardToSleep = 0;
     }
 
 }
@@ -59,14 +59,14 @@ auto state Pattern
 PEDBegin:
 StartMainLabPatterns:
     Log("This pattern handles the start and stop of all the patterns related to the main lab area.");
-    SendPatternEvent('P_03_Chemical_MainLabTech01','StartMainLabTech01Pattern');
-    SendPatternEvent('P_03_Chemical_MainLabTech02','StartMainLabTech02Pattern');
-    SendPatternEvent('P_03_Chemical_MainLabSleepGuard','StartMainLabSleepGuard');
+    SendPatternEvent('P_03_Chemical_MainLabTech01', 'StartMainLabTech01Pattern');
+    SendPatternEvent('P_03_Chemical_MainLabTech02', 'StartMainLabTech02Pattern');
+    SendPatternEvent('P_03_Chemical_MainLabSleepGuard', 'StartMainLabSleepGuard');
     End();
 StopMainLabPatterns:
     Log("Stop all EAIZone MainLab patterns.");
-    SendPatternEvent('P_03_Chemical_MainLabTech01','StopMainLabTech01Pattern');
-    SendPatternEvent('P_03_Chemical_MainLabTech02','StopMainLabTech02Pattern');
+    SendPatternEvent('P_03_Chemical_MainLabTech01', 'StopMainLabTech01Pattern');
+    SendPatternEvent('P_03_Chemical_MainLabTech02', 'StopMainLabTech02Pattern');
     End();
 PEDEnd:
     End();

@@ -27,103 +27,103 @@ native(2260) final function LeavingEAIZonePortal(Pawn PlayerPawn);
 native(2266) final function NPCLeavingEAIZonePortal(Pawn NPCPawn);
 
 //---------------------------------------[                          ]-----
-// 
+//
 //
 //------------------------------------------------------------------------
 function PostBeginPlay()
 {
-    Super.PostBeginPlay();
+	Super.PostBeginPlay();
 
-    if( bIsASpecialSearchVolume )
-    {
-        Level.SpecialSearchVolume[Level.SpecialSearchVolume.Length] = self;
-    }
+	if (bIsASpecialSearchVolume)
+	{
+		Level.SpecialSearchVolume[Level.SpecialSearchVolume.Length] = self;
+	}
 
-    if( SwitchObject!=None )
-    {
-        //Remove because we don't want to change the owner since we are using the owner as a gameplayobjectlight in the brain SwitchObject.SetOwner(self);
-        Level.SwitchLightVolume[Level.SwitchLightVolume.Length] = self;
-    }
+	if (SwitchObject != None)
+	{
+		//Remove because we don't want to change the owner since we are using the owner as a gameplayobjectlight in the brain SwitchObject.SetOwner(self);
+		Level.SwitchLightVolume[Level.SwitchLightVolume.Length] = self;
+	}
 }
 
 //---------------------------------------[                          ]-----
-// 
+//
 //
 //------------------------------------------------------------------------
 function Touch(actor Other)
 {
-    local int i;
+	local int i;
 
-    Super.Touch(Other);
+	Super.Touch(Other);
 
-    //log(""$Other$" as TOUCH "$self);
-    if( !Other.bIsPlayerPawn && PawnTrigger==None || Other.bIsPlayerPawn && PawnTrigger!=None )
-    {
-        return;
-    }
+	//log(""$Other$" as TOUCH "$self);
+	if (!Other.bIsPlayerPawn && PawnTrigger == None || Other.bIsPlayerPawn && PawnTrigger != None)
+	{
+		return;
+	}
 
-    if( (Level.TimeSeconds - LastTouchTime) < 0.1 )
-    {
-        return;
-    }
+	if ((Level.TimeSeconds - LastTouchTime) < 0.1)
+	{
+		return;
+	}
 
-    LastTouchTime = Level.TimeSeconds;
+	LastTouchTime = Level.TimeSeconds;
 
-    if( !(bAllReadyBeenTrigged && bTriggerOnlyOnce) && ( (Other.bIsPlayerPawn && PawnTrigger==None) || (PawnTrigger == Other) ) )
-    {
-        bAllReadyBeenTrigged = true;
+	if (!(bAllReadyBeenTrigged && bTriggerOnlyOnce) && ((Other.bIsPlayerPawn && PawnTrigger == None) || (PawnTrigger == Other)))
+	{
+		bAllReadyBeenTrigged = true;
 
-        //If we have a Pattern to launch, do it!
-        if( PatternID != '' && JumpLabel != '' )
-        {
-            Level.SendPatternEvent( PatternID , JumpLabel , Pawn(Other).Controller );
-        }
+		//If we have a Pattern to launch, do it!
+		if (PatternID != '' && JumpLabel != '')
+		{
+			Level.SendPatternEvent(PatternID , JumpLabel , Pawn(Other).Controller);
+		}
 
-        //If we have a Dynamic Event to Trigger, do it!
-        if( DynamicEventName != '' )
-        {
-            Level.TriggerDynamicEvent(DynamicEventName);
-        }
-    }
+		//If we have a Dynamic Event to Trigger, do it!
+		if (DynamicEventName != '')
+		{
+			Level.TriggerDynamicEvent(DynamicEventName);
+		}
+	}
 }
 
 //---------------------------------------[                          ]-----
-// 
+//
 //
 //------------------------------------------------------------------------
-function PawnEnteredVolume( Pawn P )
+function PawnEnteredVolume(Pawn P)
 {
-    Super.PawnEnteredVolume(P);
+	Super.PawnEnteredVolume(P);
 
-    if(!(bAllReadyBeenTrigged && bTriggerOnlyOnce) && (P.bIsPlayerPawn) && (PEPatternID != '') && (PEJumpLabel != ''))
-    {
+	if (!(bAllReadyBeenTrigged && bTriggerOnlyOnce) && (P.bIsPlayerPawn) && (PEPatternID != '') && (PEJumpLabel != ''))
+	{
 		bAllReadyBeenTrigged = true;
-        Level.SendPatternEvent(PEPatternID, PEJumpLabel , P.Controller);
-    }
+		Level.SendPatternEvent(PEPatternID, PEJumpLabel , P.Controller);
+	}
 }
 
 //---------------------------------------[                          ]-----
-// 
+//
 //
 //------------------------------------------------------------------------
-function PawnLeavingVolume( Pawn P )
+function PawnLeavingVolume(Pawn P)
 {
-    Super.PawnLeavingVolume(P);
+	Super.PawnLeavingVolume(P);
 
-    if(!(bAllReadyBeenTrigged && bTriggerOnlyOnce) && (P.bIsPlayerPawn) && (PLPatternID != '') && (PLJumpLabel != ''))
-    {
+	if (!(bAllReadyBeenTrigged && bTriggerOnlyOnce) && (P.bIsPlayerPawn) && (PLPatternID != '') && (PLJumpLabel != ''))
+	{
 		bAllReadyBeenTrigged = true;
-        Level.SendPatternEvent(PLPatternID, PLJumpLabel, P.Controller);
-    }
+		Level.SendPatternEvent(PLPatternID, PLJumpLabel, P.Controller);
+	}
 
-    if( P.bIsPlayerPawn && AssociatedEAIZone != None )
-    {
-        LeavingEAIZonePortal(P);
-    }
-    else if( P.bIsNPCPawn && AssociatedEAIZone != None )
-    {
-        NPCLeavingEAIZonePortal(P);
-    }
+	if (P.bIsPlayerPawn && AssociatedEAIZone != None)
+	{
+		LeavingEAIZonePortal(P);
+	}
+	else if (P.bIsNPCPawn && AssociatedEAIZone != None)
+	{
+		NPCLeavingEAIZonePortal(P);
+	}
 }
 
 cpptext

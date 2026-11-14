@@ -10,11 +10,11 @@ var int dialog_launched;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,14 +40,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDvorakTechnicianGnome0')
+        if (P.name == 'EDvorakTechnicianGnome0')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    dialog_launched=0;
+		bInit = true;
+    dialog_launched = 0;
     }
 
 }
@@ -63,15 +63,15 @@ PEDBegin:
     Log("");
 Check_seer:
     Log("*********************** Check if Sam is a guesser ******************");
-    CheckVariables(V04_Penthouse(Level.VarObject).gnome_dial_4,PEDOT_Equal,1,'End');
-    CheckVariables(V04_Penthouse(Level.VarObject).Grim_Helps,PEDOT_Equal,1,'End');
-    CheckVariables(dialog_launched,PEDOT_Equal,1,'End');
-    ChangeVariableValue(dialog_launched,1,PEDVMT_SetTo);
-    ChangeVariableValue(V04_Penthouse(Level.VarObject).Sam_seer,1,PEDVMT_SetTo);
-    SendUnrealEvent('ESpeechDispatcher_Gnome','DeActivate');
+    CheckVariables(V04_Penthouse(Level.VarObject).gnome_dial_4, PEDOT_Equal, 1, 'End');
+    CheckVariables(V04_Penthouse(Level.VarObject).Grim_Helps, PEDOT_Equal, 1, 'End');
+    CheckVariables(dialog_launched, PEDOT_Equal, 1, 'End');
+    ChangeVariableValue(dialog_launched, 1, PEDVMT_SetTo);
+    ChangeVariableValue(V04_Penthouse(Level.VarObject).Sam_seer, 1, PEDVMT_SetTo);
+    SendUnrealEvent('ESpeechDispatcher_Gnome', 'DeActivate');
     Log("************************* Sam solves the puzzle gameplay alone ************");
-    ChangeVariableValue(V04_Penthouse(Level.VarObject).First_Try,1,PEDVMT_SetTo);
-    SendPatternEvent('G_L','Sam_Is_A_Seer');
+    ChangeVariableValue(V04_Penthouse(Level.VarObject).First_Try, 1, PEDVMT_SetTo);
+    SendPatternEvent('G_L', 'Sam_Is_A_Seer');
 End:
     End();
 PEDEnd:

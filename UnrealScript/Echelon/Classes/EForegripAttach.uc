@@ -1,7 +1,7 @@
 class EForegripAttach extends EWeaponAttachment
 	native;
 
-function AdjustScope( EScopeAttachment scope )
+function AdjustScope(EScopeAttachment scope)
 {
 	scope.Sn.mul = 1;
 }
@@ -16,5 +16,5 @@ defaultproperties
 {
     AttachOffset=(X=25.0000000,Y=0.0000000,Z=3.0000000)
     AttachName="foregrip"
-    bCheckSum=false
+    bCheckSum=False
 }

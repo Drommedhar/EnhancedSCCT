@@ -7,7 +7,7 @@ var const StaticMesh	AttachMesh;
 var const vector		AttachOffset;
 var	string				AttachName;
 
-native(2040) final function StepReload( EPlayerController.eReloadStep eStep );
+native(2040) final function StepReload(EPlayerController.eReloadStep eStep);
 
 function PostBeginPlay()
 {
@@ -19,7 +19,7 @@ function PostBeginPlay()
 }
 
 event FireEffect();
-event AdjustScope( EScopeAttachment scope );
+event AdjustScope(EScopeAttachment scope);
 
 // Callback when the reload animation finished
 function bool MayReload();
@@ -34,6 +34,6 @@ cpptext
 
 defaultproperties
 {
-    bIgnoreStasis=true
-    bUseCollision=false
+    bIgnoreStasis=True
+    bUseCollision=False
 }

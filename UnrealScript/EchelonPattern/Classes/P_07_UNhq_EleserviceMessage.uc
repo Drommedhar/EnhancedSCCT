@@ -7,9 +7,9 @@ class P_07_UNhq_EleserviceMessage extends EPattern;
 
 function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-	if(!bDisableMessages)
+	if (!bDisableMessages)
 	{
-		switch(Event.EventType)
+		switch (Event.EventType)
 		{
 			default:
 				break;
@@ -31,12 +31,12 @@ function InitPattern()
 	super.InitPattern();
 	foreach DynamicActors(Class'Engine.Pawn', P)
 	{
-		if(P.Name == 'ELambert0')
+		if (P.Name == 'ELambert0')
 		{
 			Members[1] = P.Controller;
 		}
 	}
-	if(!bInit)
+	if (!bInit)
 	{
 		bInit = true;
 	}
@@ -47,8 +47,8 @@ auto state Pattern
 PEDBegin:
 EleserviceMSG:
 	Log("");
-	BeginConversation(TR_HEADQUARTER, 1,,,,,,,,,,,,,, true, false);
-	Speech(Localize("P_07_UNhq_EleserviceMessage", "Speech_0001L", "Localization\\P_07_UNhq"), Sound'SCX_DL_Silences.Play_Silence_11s', 1, 0,, 0.0000000, false);
+	BeginConversation(TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false);
+	Speech(Localize("P_07_UNhq_EleserviceMessage", "Speech_0001L", "Localization\\P_07_UNhq"), Sound'SCX_DL_Silences.Play_Silence_11s', 1, 0, , 0.0000000, false);
 	EndConversation(false);
 	AttacksNeverKill(false);
 	End();

@@ -11,11 +11,11 @@ class P_03_Bank_WaitsRodrigo extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         case AI_ALARM:
             EventJump('TheEnd');
@@ -110,19 +110,19 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EPanamianSoldier4')
+        if (P.name == 'EPanamianSoldier4')
             Members[1] = P.controller;
     }
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'EChair1')
+        if (A.name == 'EChair1')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -138,7 +138,7 @@ PEDBegin:
 MilestoneSnoreRodrigo:
     Log("Start of the snore pattern for Rodrigo.");
     Sleep(2);
-    CheckNPCState(1,'GoSnoreRodrigo',NPCState_InChair);
+    CheckNPCState(1, 'GoSnoreRodrigo', NPCState_InChair);
     Jump('MilestoneSnoreRodrigo');
     End();
 GoSnoreRodrigo:
@@ -151,13 +151,13 @@ TheEnd:
     End();
 RodrigoSings:
     Log("RodrigoSings");
-    Sleep(12+FRand()*(15-12));
-    CheckNPCState(1,'EndsCleanerSing',NPCState_Dead);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_Unconscious);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_Grabbed);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_InAttack);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_InSearch);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , 1, , , , , true, false );
+    Sleep(12 + FRand() * (15 - 12));
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_Dead);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_Unconscious);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_Grabbed);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_InAttack);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_InSearch);
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , 1, , , , , true, false);
     Talk(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Sin', 1, , , 0, false);
     EndConversation(false);
     End();

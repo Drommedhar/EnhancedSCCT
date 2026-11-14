@@ -18,28 +18,28 @@ var		float		InitialHeatIntensity;
 
 var array<stLightCtrlInfo>	LightCtrls;		// Light percent system for multiple linked GameplayObject light
 
-native(2050) final function ProcessTurn( bool bOn );
-native(2051) final function Flicker( bool bOn );
+native(2050) final function ProcessTurn(bool bOn);
+native(2051) final function Flicker(bool bOn);
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Turns on and off lights
 //------------------------------------------------------------------------
-function Trigger( actor Other, pawn EventInstigator , optional Name EventID)
+function Trigger(actor Other, pawn EventInstigator , optional Name EventID)
 {
 	//log(self$" gets triggered by "@Other);
-	switch( Other.GetStateName() )
+	switch (Other.GetStateName())
 	{
-	case 's_On' :
-		ProcessTurn(true);
-		break;
+		case 's_On' :
+			ProcessTurn(true);
+			break;
 
-	case 's_Off' :
-		ProcessTurn(false);
-		break;
+		case 's_Off' :
+			ProcessTurn(false);
+			break;
 	}
 
-	if( Other.IsA('EPattern') )
+	if (Other.IsA('EPattern'))
 		Flicker(!bFlickers);
 }
 
@@ -68,6 +68,6 @@ cpptext
 
 defaultproperties
 {
-    bStatic=false
-    bIsEchelonLight=true
+    bStatic=False
+    bIsEchelonLight=True
 }

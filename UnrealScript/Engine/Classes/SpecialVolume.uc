@@ -15,5 +15,5 @@ var bool bIsDone;
 
 defaultproperties
 {
-    bIsSpecialVolume=true
+    bIsSpecialVolume=True
 }

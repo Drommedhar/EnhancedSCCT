@@ -9,11 +9,11 @@ class P_03_Chemical_CryoTankDown extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -38,13 +38,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanSoldier15')
+        if (P.name == 'ENorthKoreanSoldier15')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -60,8 +60,8 @@ StartCryoTankUpPatterns:
     Log("This pattern handles the events related to the CryoTankUp area.");
 ActivateIndustrialElevator:
     Log("");
-    SendUnrealEvent('EPowerBox_BigElevator','Activate');
-    Teleport(1, 'EInfoPoint_BigElevatorGuardSpawn', false, false, );
+    SendUnrealEvent('EPowerBox_BigElevator', 'Activate');
+    Teleport(1, 'EInfoPoint_BigElevatorGuardSpawn', false, false,);
     Sleep(4);
     SendUnrealEvent('EElevatorButton_BigElevatorDown');
     End();

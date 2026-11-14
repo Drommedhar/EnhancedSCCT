@@ -12,11 +12,11 @@ var int InterroComplete;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterroComplete=0;
+		bInit = true;
+    InterroComplete = 0;
     }
 
 }
@@ -62,9 +62,9 @@ PEDBegin:
     Log("Interrogation of the main server tech");
 BeginInterro:
     Log("Triggered if Sam grabs the tech who comes into the main server room.");
-    CheckVariables(InterroComplete,PEDOT_Equal,1,'RandomLoop');
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterroComplete, PEDOT_Equal, 1, 'RandomLoop');
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_090_01:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_090_01Fis', 0, , , 0, false);
 INT_05_090_02:
@@ -85,7 +85,7 @@ INT_05_090_08:
     End();
 RandomLoop:
     Log("These lines randomly loop at the end of the interrogation if continued");
-    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , , ); 
+    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , ,);
     End();
 Alt1:
     Log("Alternative line 1");

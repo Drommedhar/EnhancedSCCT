@@ -14,7 +14,7 @@ cpptext
 
 defaultproperties
 {
-    FOVs[0]=45.0000000
-    ZoomLevel[0]=1.5000000
-    bCheckSum=false
+    FOVs(0)=45.0000000
+    ZoomLevel(0)=1.5000000
+    bCheckSum=False
 }

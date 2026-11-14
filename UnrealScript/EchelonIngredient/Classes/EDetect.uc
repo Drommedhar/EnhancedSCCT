@@ -8,11 +8,11 @@ function PostBeginPlay()
 	SetBase(Owner);
 }
 
-function Touch( actor Other )
+function Touch(actor Other)
 {
-	if(!bSent && Other.bIsNPCPawn && Owner.Instigator.bIsPawn)
+	if (!bSent && Other.bIsNPCPawn && Owner.Instigator.bIsPawn)
 	{
-		bSent=true;
+		bSent = true;
 		EAIPawn(Other).AI.NotifyShotJustMissed(EPawn(Owner.Instigator));
 	}
 }

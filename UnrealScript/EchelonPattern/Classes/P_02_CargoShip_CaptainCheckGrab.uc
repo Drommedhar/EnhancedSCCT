@@ -9,11 +9,11 @@ class P_02_CargoShip_CaptainCheckGrab extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -38,13 +38,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ECargoShipCaptain0')
+        if (P.name == 'ECargoShipCaptain0')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -59,14 +59,14 @@ PEDBegin:
 CheckIfCaptainStillGrab:
     Log("P_CaptainCheckGrab***************************(Label)**************CheckIfCaptainStillGrab");
     Sleep(1.5);
-    CheckNPCState(1,'CheckIfCaptainStillGrab',NPCState_Grabbed);
-    CheckVariables(V02_CargoShip(Level.VarObject).FindLacerdaObjDone,PEDOT_Equal,1,'StopCheckingOBJDone');
+    CheckNPCState(1, 'CheckIfCaptainStillGrab', NPCState_Grabbed);
+    CheckVariables(V02_CargoShip(Level.VarObject).FindLacerdaObjDone, PEDOT_Equal, 1, 'StopCheckingOBJDone');
     End();
 StopCheckingOBJDone:
     Log("P_CaptainCheckGrab***************************(Label)**************StopCheckingOBJDone");
     Log("P_CaptainCheckGrab*****************(Comment) ** The Captain Is Not Longer Grabbed  Ok to give The RDV With Lacerda (Lambert Speech)");
-    CheckVariables(V02_CargoShip(Level.VarObject).CaptainPosition,PEDOT_Equal,1,'SecialCas');
-    SendPatternEvent('LambertComms','FisherGetsLacerdasLocalisation');
+    CheckVariables(V02_CargoShip(Level.VarObject).CaptainPosition, PEDOT_Equal, 1, 'SecialCas');
+    SendPatternEvent('LambertComms', 'FisherGetsLacerdasLocalisation');
     End();
 SecialCas:
     Log("P_CaptainCheckGrab***************************(Label)**************SecialCas");

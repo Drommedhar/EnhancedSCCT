@@ -33,7 +33,7 @@ function Created()
 	MinWinWidth = 50;
 	MinWinHeight = 50;
 	ClientArea = CreateWindow(ClientClass, 4, 16, WinWidth - 8, WinHeight - 20, OwnerWindow);
-	CloseBox = UWindowFrameCloseBox(CreateWindow(Class'UWindowFrameCloseBox', WinWidth-20, WinHeight-20, 11, 10));
+	CloseBox = UWindowFrameCloseBox(CreateWindow(Class'UWindowFrameCloseBox', WinWidth - 20, WinHeight - 20, 11, 10));
 }
 
 function Texture GetLookAndFeelTexture()
@@ -47,7 +47,7 @@ function bool IsActive()
 }
 
 function BeforePaint(Canvas C, float X, float Y)
-{	
+{
 	Super.BeforePaint(C, X, Y);
 	Resized();
 	LookAndFeel.FW_SetupFrameButtons(Self, C);
@@ -66,52 +66,52 @@ function LMouseDown(float X, float Y)
 	Super.LMouseDown(X, Y);
 
 
-	if(H == HT_TitleBar)
+	if (H == HT_TitleBar)
 	{
 		MoveX = X;
 		MoveY = Y;
-		bMoving = True;
+		bMoving = true;
 		Root.CaptureMouse();
 
 		return;
 	}
 
-	if(bSizable) 
+	if (bSizable)
 	{
-		switch(H)
+		switch (H)
 		{
-		case HT_NW:
-			bTLSizing = True;
-			Root.CaptureMouse();
-			return;
-		case HT_NE:
-			bTRSizing = True;
-			Root.CaptureMouse();
-			return;
-		case HT_SW:
-			bBLSizing = True;
-			Root.CaptureMouse();
-			return;		
-		case HT_SE:
-			bBRSizing = True;
-			Root.CaptureMouse();
-			return;
-		case HT_N:
-			bTSizing = True;
-			Root.CaptureMouse();
-			return;
-		case HT_S:
-			bBSizing = True;
-			Root.CaptureMouse();
-			return;
-		case HT_W:
-			bLSizing = True;
-			Root.CaptureMouse();
-			return;
-		case HT_E:
-			bRSizing = True;
-			Root.CaptureMouse();
-			return;
+			case HT_NW:
+				bTLSizing = true;
+				Root.CaptureMouse();
+				return;
+			case HT_NE:
+				bTRSizing = true;
+				Root.CaptureMouse();
+				return;
+			case HT_SW:
+				bBLSizing = true;
+				Root.CaptureMouse();
+				return;
+			case HT_SE:
+				bBRSizing = true;
+				Root.CaptureMouse();
+				return;
+			case HT_N:
+				bTSizing = true;
+				Root.CaptureMouse();
+				return;
+			case HT_S:
+				bBSizing = true;
+				Root.CaptureMouse();
+				return;
+			case HT_W:
+				bLSizing = true;
+				Root.CaptureMouse();
+				return;
+			case HT_E:
+				bRSizing = true;
+				Root.CaptureMouse();
+				return;
 		}
 	}
 }
@@ -120,9 +120,9 @@ function Resized()
 {
 	local Region R;
 
-	if(ClientArea == None)
+	if (ClientArea == None)
 	{
-		Log("Client Area is None for "$Self);
+		Log("Client Area is None for " $ Self);
 		return;
 	}
 
@@ -131,7 +131,7 @@ function Resized()
 	ClientArea.WinLeft = R.X;
 	ClientArea.WinTop = R.Y;
 
-	if((R.W != ClientArea.WinWidth) || (R.H != ClientArea.WinHeight)) 
+	if ((R.W != ClientArea.WinWidth) || (R.H != ClientArea.WinHeight))
 	{
 		ClientArea.SetSize(R.W, R.H);
 	}
@@ -145,125 +145,125 @@ function MouseMove(float X, float Y)
 	H = LookAndFeel.FW_HitTest(Self, X, Y);
 
 
-	if(bMoving && bMouseDown)
+	if (bMoving && bMouseDown)
 	{
 		WinLeft = Int(WinLeft + X - MoveX);
 		WinTop = Int(WinTop + Y - MoveY);
 	}
 	else
-		bMoving = False;
+		bMoving = false;
 
 
 	Cursor = Root.NormalCursor;
 
-	if(bSizable && !bMoving)
+	if (bSizable && !bMoving)
 	{
-		switch(H)
+		switch (H)
 		{
-		case HT_NW:
-		case HT_SE:
-			Cursor = Root.DiagCursor1;
-			break;
-		case HT_NE:
-		case HT_SW:
-			Cursor = Root.DiagCursor2;
-			break;
-		case HT_W:
-		case HT_E:
-			Cursor = Root.WECursor;
-			break;
-		case HT_N:
-		case HT_S:
-			Cursor = Root.NSCursor;
-			break;
+			case HT_NW:
+			case HT_SE:
+				Cursor = Root.DiagCursor1;
+				break;
+			case HT_NE:
+			case HT_SW:
+				Cursor = Root.DiagCursor2;
+				break;
+			case HT_W:
+			case HT_E:
+				Cursor = Root.WECursor;
+				break;
+			case HT_N:
+			case HT_S:
+				Cursor = Root.NSCursor;
+				break;
 		}
-	}	
+	}
 
 	// Top Left
-	if(bTLSizing && bMouseDown)
+	if (bTLSizing && bMouseDown)
 	{
-		Cursor = Root.DiagCursor1;	
+		Cursor = Root.DiagCursor1;
 		OldW = WinWidth;
 		OldH = WinHeight;
 		SetSize(Max(MinWinWidth, WinWidth - X), Max(MinWinHeight, WinHeight - Y));
 		WinLeft = Int(WinLeft + OldW - WinWidth);
 		WinTop = Int(WinTop + OldH - WinHeight);
 	}
-	else 
-		bTLSizing = False;
+	else
+		bTLSizing = false;
 
 
 	// Top
-	if(bTSizing && bMouseDown)
+	if (bTSizing && bMouseDown)
 	{
 		Cursor = Root.NSCursor;
 		OldH = WinHeight;
 		SetSize(WinWidth, Max(MinWinHeight, WinHeight - Y));
 		WinTop = Int(WinTop + OldH - WinHeight);
 	}
-	else 
-		bTSizing = False;
+	else
+		bTSizing = false;
 
 	// Top Right
-	if(bTRSizing && bMouseDown)
+	if (bTRSizing && bMouseDown)
 	{
 		Cursor = Root.DiagCursor2;
 		OldH = WinHeight;
 		SetSize(Max(MinWinWidth, X), Max(MinWinHeight, WinHeight - Y));
 		WinTop = Int(WinTop + OldH - WinHeight);
 	}
-	else 
-		bTRSizing = False;
+	else
+		bTRSizing = false;
 
 
 	// Left
-	if(bLSizing && bMouseDown)
+	if (bLSizing && bMouseDown)
 	{
 		Cursor = Root.WECursor;
 		OldW = WinWidth;
 		SetSize(Max(MinWinWidth, WinWidth - X), WinHeight);
 		WinLeft = Int(WinLeft + OldW - WinWidth);
 	}
-	else 
-		bLSizing = False;
+	else
+		bLSizing = false;
 
 	// Right
-	if(bRSizing && bMouseDown)
+	if (bRSizing && bMouseDown)
 	{
 		Cursor = Root.WECursor;
 		SetSize(Max(MinWinWidth, X), WinHeight);
 	}
-	else 
-		bRSizing = False;
+	else
+		bRSizing = false;
 
 	// Bottom Left
-	if(bBLSizing && bMouseDown)
+	if (bBLSizing && bMouseDown)
 	{
 		Cursor = Root.DiagCursor2;
 		OldW = WinWidth;
 		SetSize(Max(MinWinWidth, WinWidth - X), Max(MinWinHeight, Y));
 		WinLeft = Int(WinLeft + OldW - WinWidth);
 	}
-	else 
-		bBLSizing = False;
+	else
+		bBLSizing = false;
 
 	// Bottom
-	if(bBSizing && bMouseDown)
+	if (bBSizing && bMouseDown)
 	{
 		Cursor = Root.NSCursor;
 		SetSize(WinWidth, Max(MinWinHeight, Y));
 	}
-	else 
-		bBSizing = False;
+	else
+		bBSizing = false;
 
 	// Bottom Right
-	if(bBRSizing && bMouseDown)
+	if (bBRSizing && bMouseDown)
 	{
 		Cursor = Root.DiagCursor1;
 		SetSize(Max(MinWinWidth, X), Max(MinWinHeight, Y));
 	}
 	else
-		bBRSizing = False;
+		bBRSizing = false;
 
 }
 
@@ -272,9 +272,9 @@ function ToolTip(string strTip)
 	StatusBarText = strTip;
 }
 
-function WindowEvent(WinMessage Msg, Canvas C, float X, float Y, int Key) 
+function WindowEvent(WinMessage Msg, Canvas C, float X, float Y, int Key)
 {
-	if(Msg == WM_Paint || !WaitModal())
+	if (Msg == WM_Paint || !WaitModal())
 		Super.WindowEvent(Msg, C, X, Y, Key);
 }
 

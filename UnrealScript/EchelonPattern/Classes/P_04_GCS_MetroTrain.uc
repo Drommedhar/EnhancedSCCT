@@ -11,11 +11,11 @@ class P_04_GCS_MetroTrain extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -45,17 +45,17 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'EGameplayObject9')
+        if (A.name == 'EGameplayObject9')
             SoundActors[0] = A;
-        if(A.name == 'Mover4')
+        if (A.name == 'Mover4')
             SoundActors[1] = A;
-        if(A.name == 'EGameplayObject0')
+        if (A.name == 'EGameplayObject0')
             SoundActors[2] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -70,7 +70,7 @@ PEDBegin:
     Log("This pattern is to make the metro train move forward and to trigger the alarm in the metro station.");
 MetroDisarmed:
     Log("This pattern removes the possibility of moving the metro.");
-    ChangeVariableValue(V04_GCS(Level.VarObject).AllBombsDisarmed,1,PEDVMT_SetTo);
+    ChangeVariableValue(V04_GCS(Level.VarObject).AllBombsDisarmed, 1, PEDVMT_SetTo);
     End();
 EndThisPattern:
     End();

@@ -12,11 +12,11 @@ var int AlreadySpokeWarehouse;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanSoldier5')
+        if (P.name == 'ENorthKoreanSoldier5')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    AlreadySpokeWarehouse=0;
+		bInit = true;
+    AlreadySpokeWarehouse = 0;
     }
 
 }
@@ -63,10 +63,10 @@ auto state Pattern
 PEDBegin:
 InteroWarehouse:
     Log("This pattern handles the interogation of the guy dancing in the loading area of the Warehouse.");
-    CheckVariables(AlreadySpokeWarehouse,PEDOT_Equal,1,'RandomBarkWarehouse');
-    ChangeVariableValue(AlreadySpokeWarehouse,1,PEDVMT_SetTo);
-    AddNote( "Localization\\P_07_Battery", "P_07_Battery_InteroWarehouse", "Note_0014L");
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    CheckVariables(AlreadySpokeWarehouse, PEDOT_Equal, 1, 'RandomBarkWarehouse');
+    ChangeVariableValue(AlreadySpokeWarehouse, 1, PEDVMT_SetTo);
+    AddNote("Localization\\P_07_Battery", "P_07_Battery_InteroWarehouse", "Note_0014L");
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_040_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_040_02Pin', 1, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_040_03Fis', 0, , , 0, false);
@@ -75,11 +75,11 @@ InteroWarehouse:
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_040_06Pin', 1, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_040_07Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_040_08Pin', 1, , , 0, false);
-    AddNote( "Localization\\P_07_Battery", "P_07_Battery_InteroWarehouse", "Note_0012L");
+    AddNote("Localization\\P_07_Battery", "P_07_Battery_InteroWarehouse", "Note_0012L");
     EndConversation(false);
     End();
 RandomBarkWarehouse:
-    JumpRandom('FirstRandomBarkWarehouse', 0.70, 'SecondRandomBarkWarehouse', 0.70, 'ThirdRandomBarkWarehouse', 1.00, , , , ); 
+    JumpRandom('FirstRandomBarkWarehouse', 0.70, 'SecondRandomBarkWarehouse', 0.70, 'ThirdRandomBarkWarehouse', 1.00, , , ,);
     End();
 FirstRandomBarkWarehouse:
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_040_09Pin', 1, , , 0, false);

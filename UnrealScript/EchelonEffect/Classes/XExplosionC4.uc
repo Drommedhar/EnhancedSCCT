@@ -1,5 +1,5 @@
 class XExplosionC4 extends Emitter
-    NoUniqueName;
+	NoUniqueName;
 
 var EDynLight ppLight;
 
@@ -8,13 +8,13 @@ function PostBeginPlay()
 	Super.PostBeginPlay();
 
 	ppLight = spawn(class'EDynLight', self);
-    ppLight.DiffuseRadius = 1000;
-    ppLight.LightEffect = LE_EPP_Omni;
-    ppLight.LightSet = LS_Particles;
-    ppLight.LightBrightness = 252;
-    ppLight.LightHue = 25;
-    ppLight.LightSaturation = 3;
-    ppLight.MaxDistance = 1000;
+	ppLight.DiffuseRadius = 1000;
+	ppLight.LightEffect = LE_EPP_Omni;
+	ppLight.LightSet = LS_Particles;
+	ppLight.LightBrightness = 252;
+	ppLight.LightHue = 25;
+	ppLight.LightSaturation = 3;
+	ppLight.MaxDistance = 1000;
 	PerPixelLightsList[0] = ppLight;
 
 	spawn(class'XExplosionC4_A', self).PerPixelLightsList[0] = ppLight;
@@ -23,7 +23,7 @@ function PostBeginPlay()
 function Destroyed()
 {
 	Super.Destroyed();
-    ppLight.Destroy();
+	ppLight.Destroy();
 }
 
 defaultproperties

@@ -14,7 +14,7 @@ function PostBeginPlay()
 	Super.PostBeginPlay();
 
 	// Follow owner
-	if( Owner != None )
+	if (Owner != None)
 		SetBase(Owner);
 
 	// optimization
@@ -26,32 +26,32 @@ function FadeSound()
 {
 }
 
-function Touch( Actor Other )
+function Touch(Actor Other)
 {
 	//Log("Touch"@Other);
-	if( Other.bIsPawn )
+	if (Other.bIsPawn)
 		GotoState('s_RayTracing');
 }
-function UnTouch( Actor Other )
+function UnTouch(Actor Other)
 {
 	local int i;
 	//Log("UnTouch"@Other);
-	for( i=0; i<Touching.Length; i++ )
+	for (i = 0; i < Touching.Length; i++)
 	{
-		if( Touching[i].bIsPawn && (Other==None || Touching[i]!=Other) )
+		if (Touching[i].bIsPawn && (Other == None || Touching[i] != Other))
 			return;
 	}
 	GotoState('');
 }
 
-function Tick( float DeltaTime )
+function Tick(float DeltaTime)
 {
-	if( StopDamageTime == 0 )
+	if (StopDamageTime == 0)
 		return;
 
 	ElapsedTime += DeltaTime;
 	//log(Self$" Tick "$ElapsedTime);
-	if( ElapsedTime > StopDamageTime )
+	if (ElapsedTime > StopDamageTime)
 	{
 		GotoState('s_FadingOut');
 	}
@@ -79,13 +79,13 @@ state s_RayTracing
 
 		EmittingDir = Vector(Rotation);
 
-		ForEach VisibleCollidingActors(class'EPawn', P, SprayDistance,,, true)
+		ForEach VisibleCollidingActors(class'EPawn', P, SprayDistance, , , true)
 		{
 			PawnDir = Normal(P.Location - Location);
 			DotP = EmittingDir Dot PawnDir;
 			//log(P@DotP);
-			if( DotP > 0.5 )
-				P.TakeDamage(SprayDamage, InstigatorPawn, P.Location, Vect(0,0,0), Vect(0,0,0), DamageType);
+			if (DotP > 0.5)
+				P.TakeDamage(SprayDamage, InstigatorPawn, P.Location, Vect(0, 0, 0), Vect(0, 0, 0), DamageType);
 		}
 	}
 }
@@ -94,10 +94,10 @@ state s_FadingOut
 {
 	function BeginState()
 	{
-		SetTimer( 1.5f, false );
+		SetTimer(1.5f, false);
 		FadeSound();
 	}
-	
+
 	function Timer()
 	{
 		StopDamage();

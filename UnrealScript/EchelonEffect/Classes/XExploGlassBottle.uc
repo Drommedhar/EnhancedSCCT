@@ -7,11 +7,11 @@ function PostBeginPlay()
 	Super.PostBeginPlay();
 
 	ppLight = spawn(class'EDynLight', self);
-    ppLight.DiffuseRadius = 1000;
-    ppLight.LightEffect = LE_EPP_Omni;
-    ppLight.LightSet = LS_Particles;
-    ppLight.LightBrightness = 250;
-    ppLight.MaxDistance = 1000;
+	ppLight.DiffuseRadius = 1000;
+	ppLight.LightEffect = LE_EPP_Omni;
+	ppLight.LightSet = LS_Particles;
+	ppLight.LightBrightness = 250;
+	ppLight.MaxDistance = 1000;
 	PerPixelLightsList[0] = ppLight;
 }
 

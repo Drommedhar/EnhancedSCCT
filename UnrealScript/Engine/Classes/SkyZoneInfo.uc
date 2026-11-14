@@ -2,10 +2,10 @@
 // SkyZoneInfo.
 //=============================================================================
 class SkyZoneInfo extends ZoneInfo
-    placeable
+	placeable
 	native;
 
 defaultproperties
 {
-    alwaysLoaded=true
+    alwaysLoaded=True
 }

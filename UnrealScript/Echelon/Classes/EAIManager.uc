@@ -1,5 +1,5 @@
 class EAIManager extends actor
-    native;
+	native;
 
 struct native CoverZone
 {
@@ -44,7 +44,7 @@ struct native CoverInfo
 	var bool				bOnlyCoverZones;
 	var bool				bAreSoldiers;
 	var array<InfoSet>		InfoSets;
-	var array<Vector>		CoverPoints;	
+	var array<Vector>		CoverPoints;
 	var array<EPattern>		Users;
 	var array<INT>			CoverTriangles;
 };
@@ -170,25 +170,25 @@ native(1815) final function DoSomethingIfAnotherNPCIsOnTheSameEvent(EAIControlle
 
 function PostBeginPlay()
 {
-    // BarkManager 
-    BarkManager                 = new class'EBarkManager';
-    BarkManager.Level           = Level;
+	// BarkManager
+	BarkManager                 = new class'EBarkManager';
+	BarkManager.Level           = Level;
 
-    // ChangedActorManager
-    ChangedActorManager         = Spawn(class'EChangedActorManager', Level);
-    ChangedActorManager.Init();
+	// ChangedActorManager
+	ChangedActorManager         = Spawn(class'EChangedActorManager', Level);
+	ChangedActorManager.Init();
 
-    // Side Routine Actions (SRAs) Manager
-    SRAManager					= new class'ESRAManager';
-    SRAManager.LevelRef			= Level;
+	// Side Routine Actions (SRAs) Manager
+	SRAManager					= new class'ESRAManager';
+	SRAManager.LevelRef			= Level;
 
-    // HollywoodManager (missing-bullet manager)
-    HollywoodManager            = new class'EHollywoodManager';
-    HollywoodManager.LevelRef   = Level;
+	// HollywoodManager (missing-bullet manager)
+	HollywoodManager            = new class'EHollywoodManager';
+	HollywoodManager.LevelRef   = Level;
 
-    //reset enemies
-    Enemies[0].EnemyPawn=None;
-    Enemies[1].EnemyPawn=None;
+	//reset enemies
+	Enemies[0].EnemyPawn = None;
+	Enemies[1].EnemyPawn = None;
 
 }
 

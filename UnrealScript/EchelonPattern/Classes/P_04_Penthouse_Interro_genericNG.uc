@@ -11,11 +11,11 @@ class P_04_Penthouse_Interro_genericNG extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,9 +42,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -59,9 +59,9 @@ PEDBegin:
     Log("This pattern deals with the interrogation of any national guard");
 Gneric:
     Log("***************************** A National guard is beeing interrogated **************");
-    CheckVariables(V04_Penthouse(Level.VarObject).InterroGnericNG_done,PEDOT_Equal,1,'Random');
-    ChangeVariableValue(V04_Penthouse(Level.VarObject).InterroGnericNG_done,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    CheckVariables(V04_Penthouse(Level.VarObject).InterroGnericNG_done, PEDOT_Equal, 1, 'Random');
+    ChangeVariableValue(V04_Penthouse(Level.VarObject).InterroGnericNG_done, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_04Penthouse.Play_INT_04_030_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_04Penthouse.Play_INT_04_030_02Cli', 1, , , 0, false);
     Talk(Sound'SCX_Voice_04Penthouse.Play_INT_04_030_03Fis', 0, , , 0, false);
@@ -73,7 +73,7 @@ Gneric:
     End();
 Random:
     Log("These lines randomly loop at the end of the interrogation if continued");
-    JumpRandom('Random1', 0.50, 'Random3', 1.00, , , , , , ); 
+    JumpRandom('Random1', 0.50, 'Random3', 1.00, , , , , ,);
 Random1:
     Talk(Sound'SCX_Voice_04Penthouse.Play_INT_04_030_08Cli', 1, , , 0, false);
     EndConversation(false);

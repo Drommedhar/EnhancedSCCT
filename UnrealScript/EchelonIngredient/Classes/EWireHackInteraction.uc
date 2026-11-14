@@ -14,7 +14,7 @@ function bool IsAvailable()
 	PawnDir		= Normal(PawnDir - Owner.Location);
 	OwnerDir	= vector(Owner.Rotation);
 	fDot		= OwnerDir dot PawnDir;
-	if( fDot < 0.7f )
+	if (fDot < 0.7f)
 		return false;
 
 	return Super.IsAvailable();
@@ -27,19 +27,19 @@ function InitInteract(Controller Instigator)
 	Instigator.GotoState('s_HackWire');
 }
 
-function Interact( Controller Instigator )
+function Interact(Controller Instigator)
 {
 	Owner.Trigger(self, Instigator.pawn);
 }
 
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	Destroy();
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
-	local vector MovePos, X,Y,Z;
+	local vector MovePos, X, Y, Z;
 	local EPawn InteractEPawn;
 	InteractEPawn = EPawn(InteractPawn);
 

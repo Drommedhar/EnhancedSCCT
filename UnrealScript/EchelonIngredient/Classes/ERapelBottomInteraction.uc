@@ -17,7 +17,7 @@ function string	GetDescription()
 	return Localize("Interaction", "ClimbUp", "Localization\\HUD");
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
 	InteractPawn.m_locationStart = InteractPawn.Location;
 	InteractPawn.m_orientationStart = InteractPawn.Rotation;
@@ -25,7 +25,7 @@ function SetInteractLocation( Pawn InteractPawn )
 	InteractPawn.m_locationEnd = Location;
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	local EPlayerController EPC;
 
@@ -40,7 +40,7 @@ function InitInteract( Controller Instigator )
 defaultproperties
 {
     iPriority=1000
-    bDirectional=true
+    bDirectional=True
     CollisionRadius=35.0000000
     CollisionHeight=87.5000000
 }

@@ -17,45 +17,45 @@ function PostBeginPlay()
 	Super.PostBeginPlay();
 
 	// By default, use Owner as AssociatedActor
-	if( AssociatedActor == None )
+	if (AssociatedActor == None)
 		AssociatedActor = Owner;
 	SetBase(AssociatedActor);
 }
 
-function Touch( actor Other )
+function Touch(actor Other)
 {
-	if( IsRelevant(Other) )
+	if (IsRelevant(Other))
 	{
 		// notify associated actor
-		if( (fSpeedThreshold <= 0 || VSize(Other.Velocity) > fSpeedThreshold) &&
-			AssociatedActor != None )
+		if ((fSpeedThreshold <= 0 || VSize(Other.Velocity) > fSpeedThreshold) &&
+			AssociatedActor != None)
 		{
 			// For volume detection (mines, sensors, etc..)
-			if( bForwardTouchingEvent )
+			if (bForwardTouchingEvent)
 				AssociatedActor.Touch(Other);
 			AssociatedActor.Trigger(self, EPawn(Other), TriggerEventID);
 		}
 
-		if( bTriggerOnceOnly )
+		if (bTriggerOnceOnly)
 			Destroy();
-		else if ( RepeatTriggerTime > 0 )
+		else if (RepeatTriggerTime > 0)
 			SetTimer(RepeatTriggerTime, false);
 	}
 }
 
-function UnTouch( actor Other )
+function UnTouch(actor Other)
 {
-	if( IsRelevant( Other ) && AssociatedActor != None && bForwardTouchingEvent )
+	if (IsRelevant(Other) && AssociatedActor != None && bForwardTouchingEvent)
 		AssociatedActor.UnTouch(Other);
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		for shootable volume (oil barrel,etc...)
 //------------------------------------------------------------------------
-function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
-	if( TriggerType == TT_Shoot && AssociatedActor != None )
+	if (TriggerType == TT_Shoot && AssociatedActor != None)
 		AssociatedActor.Trigger(self, EventInstigator);
 }
 

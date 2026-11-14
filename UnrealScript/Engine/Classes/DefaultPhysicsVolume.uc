@@ -1,5 +1,5 @@
 //=============================================================================
-// DefaultPhysicsVolume:  the default physics volume for areas of the level with 
+// DefaultPhysicsVolume:  the default physics volume for areas of the level with
 // no physics volume specified
 //=============================================================================
 class DefaultPhysicsVolume extends PhysicsVolume
@@ -7,12 +7,12 @@ class DefaultPhysicsVolume extends PhysicsVolume
 
 function Destroyed()
 {
-	log(self$" destroyed!");
+	log(self $ " destroyed!");
 	assert(false);
 }
 
 defaultproperties
 {
-    bStatic=false
-    bNoDelete=false
+    bStatic=False
+    bNoDelete=False
 }

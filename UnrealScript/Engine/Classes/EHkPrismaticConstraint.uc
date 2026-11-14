@@ -19,6 +19,6 @@ cpptext
 
 defaultproperties
 {
-    bDirectional=true
+    bDirectional=True
     Texture=Texture'Engine.S_HkPrismaticConstraint'
 }

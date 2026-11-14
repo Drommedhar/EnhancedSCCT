@@ -2,7 +2,7 @@ class XBNKComputerKeyboard extends EComputerKbrd;
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("03_Bank_OBJ.Electronics.Computer_KeyBoard_BNK", class'StaticMesh')));
 }
 

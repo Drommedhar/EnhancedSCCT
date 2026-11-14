@@ -8,14 +8,14 @@ var() string URL;
 var() bool   bTravel;
 
 function Touch(actor Other)
-{  
+{
 	local vector HitNormal, HitLocation;
 	// make sure not touching through wall
-	if(Other.bIsPlayerPawn && Trace(HitNormal, HitLocation, Other.Location, Location, vect(0,0,0), , ETT_AsPlayer, true) == Other)
+	if (Other.bIsPlayerPawn && Trace(HitNormal, HitLocation, Other.Location, Location, vect(0, 0, 0), , ETT_AsPlayer, true) == Other)
 	{
-		ConsoleCommand("TRAVEL MAPNAME="$URL@"ITEMS="$bTravel);
+		ConsoleCommand("TRAVEL MAPNAME=" $ URL @ "ITEMS=" $ bTravel);
 	}
-}  
+}
 
 defaultproperties
 {

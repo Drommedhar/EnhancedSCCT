@@ -6,13 +6,13 @@
 //=============================================================================
 class EchelonGameInfo extends GameInfo
 	config(SplinterCell3Settings)
-    native;
+	native;
 
 
 
 var EchelonLevelInfo    ELevel;
 var EPlayerController	pPlayer;
-var EPlayerController	pRemotePlayer;	
+var EPlayerController	pRemotePlayer;
 var EVariable		    VarObject;
 
 var	int					NumVisChecks;					// number of visibility checks done in this frame
@@ -131,53 +131,53 @@ function PostBeginPlay()
 	//load the the specific variable class
 	VarObjectClassName = class<EVariable>(DynamicLoadObject("EchelonPattern.VGame", class'Class'));
 
-	if(VarObjectClassName != None)
+	if (VarObjectClassName != None)
 	{
 		//spawn variable class
-		VarObject = spawn(VarObjectClassName,self);
+		VarObject = spawn(VarObjectClassName, self);
 
 		//log("Variable class for the game spawned: "$VarObject);
 	}
-	
+
 	// set EchelonLevelInfo reference
 	ELevel = EchelonLevelInfo(Level);
 
-	if ( ELevel == none )
+	if (ELevel == none)
 		log("ECHELON LEVEL INFO COULD NOT BE SET");
-    else
-    {
-        b_friendlyFire = ELevel.m_bFriendlyFire; // Game option
-        log("FRIENDLYFIRE : "@b_friendlyFire);
-    }
+	else
+	{
+		b_friendlyFire = ELevel.m_bFriendlyFire; // Game option
+		log("FRIENDLYFIRE : " @ b_friendlyFire);
+	}
 
 }
 
 //------------------------------------------------------------------------
-// 
+//
 // Description
 //		Spawns and logs in the Player Controller.
 //		Since this is an Echelon Game, we make sure the controller casts
 //		to an EPlayerController and store it for easy access.
-// 
+//
 //------------------------------------------------------------------------
 event PlayerController Login(string Portal,
-					         string Options,
-					         out string Error)
+							 string Options,
+							 out string Error)
 {
 	local PlayerController NewPlayer;
-  	local bool localPlayer, camView, multi; 	
+	local bool localPlayer, camView, multi;
 	local rotator flatRot;
-  		
-  	localPlayer = bool(ParseOption( Options, "Local" )); 
-  	multi	= bool(ParseOption( Options, "Multi" )); 
-	camView = bool(ParseOption( Options, "USECAMPOS" )); 
 
-	/* pPlayer, pRemotePlayer, playerC are 
+	localPlayer = bool(ParseOption(Options, "Local"));
+	multi	= bool(ParseOption(Options, "Multi"));
+	camView = bool(ParseOption(Options, "USECAMPOS"));
+
+	/* pPlayer, pRemotePlayer, playerC are
 		now set during GameEngine initialization */
-	if(!multi)
-		PlayerControllerClassName="Echelon.EPlayerController";	
+	if (!multi)
+		PlayerControllerClassName = "Echelon.EPlayerController";
 	else
-		PlayerControllerClassName="Echelon.ECoopPlayerController";	
+		PlayerControllerClassName = "Echelon.ECoopPlayerController";
 
 	SpawnNewPlayerController(Portal, Options, NewPlayer);
 
@@ -188,7 +188,7 @@ event PlayerController Login(string Portal,
 		EPlayerController(NewPlayer).bRemote = !localPlayer;
 	}
 
-	if(camView)
+	if (camView)
 	{
 		NewPlayer.CheatManager.Ghost();
 		NewPlayer.SetLocation(Level.CameraLocationDynamic);
@@ -202,29 +202,30 @@ event PlayerController Login(string Portal,
 }
 
 //------------------------------------------------------------------------
-// 
+//
 // Description
 //		PlayerController list and property setup
-// 
+//
 //------------------------------------------------------------------------
 event Setup(int playerID, PlayerController newPlayer)
 {
 	/* Note. pPlayerList handled in UnGame.cpp
 		following code --> legacy stuff only */
 
-	switch(playerID){
+	switch (playerID)
+	{
 
-	case 0 :
-		log("EchelonGameInfo.Setup Local Player");
-		pPlayer = EPlayerController(newPlayer);
-		PlayerC = newPlayer;
-		break;
-	case 1:
-		log("EchelonGameInfo.Setup Remote Player");
-		pRemotePlayer = EPlayerController(newPlayer);
-		break;
-	default:
-		log("EchelonGameInfo.Setup Error : Invalid playerID; More than 2 players!");
+		case 0 :
+			log("EchelonGameInfo.Setup Local Player");
+			pPlayer = EPlayerController(newPlayer);
+			PlayerC = newPlayer;
+			break;
+		case 1:
+			log("EchelonGameInfo.Setup Remote Player");
+			pRemotePlayer = EPlayerController(newPlayer);
+			break;
+		default:
+			log("EchelonGameInfo.Setup Error : Invalid playerID; More than 2 players!");
 	}
 }
 
@@ -242,13 +243,13 @@ function SpawnNewPlayerController(string Portal, string Options, out PlayerContr
 	local int				teamID;
 	local int				playerID;
 
-	teamID	 = int(ParseOption( Options, "team" ));
-	playerID = int(ParseOption( Options, "PlayerID" ));
+	teamID	 = int(ParseOption(Options, "team"));
+	playerID = int(ParseOption(Options, "PlayerID"));
 
 	// Find a start spot.
-	StartSpot = FindPlayerStart( None, playerID, Portal );
+	StartSpot = FindPlayerStart(None, playerID, Portal);
 
-	if( StartSpot == None )
+	if (StartSpot == None)
 	{
 		NewPlayerC = none;
 	}
@@ -256,37 +257,37 @@ function SpawnNewPlayerController(string Portal, string Options, out PlayerContr
 	//	Log("StartSpot found :"$StartSpot.Location.X$","$StartSpot.Location.Y$","$StartSpot.Location.Z$"");
 
 
-	if ( PlayerControllerClass == None )
+	if (PlayerControllerClass == None)
 		PlayerControllerClass = class<PlayerController>(DynamicLoadObject(PlayerControllerClassName, class'Class'));
 
-	if(StartSpot.StartMesh != none)
+	if (StartSpot.StartMesh != none)
 		EchelonLevelInfo(Level).SamMesh = StartSpot.StartMesh;
-		
+
 	//normalize the rotation to avoid glitches in humanik
-	NewPlayerC = spawn(PlayerControllerClass,,,StartSpot.Location,Normalize(StartSpot.Rotation));
+	NewPlayerC = spawn(PlayerControllerClass, , , StartSpot.Location, Normalize(StartSpot.Rotation));
 
 	// Handle spawn failure.
-	if( NewPlayerC == None )
+	if (NewPlayerC == None)
 	{
-		log("Couldn't spawn player controller of class "$PlayerControllerClass);
+		log("Couldn't spawn player controller of class " $ PlayerControllerClass);
 		NewPlayerC = None;;
 	}
 
 	NewPlayerC.StartSpot = StartSpot;
 
-	InClass = ParseOption( Options, "Class" );
-	if ( InClass != "" )
+	InClass = ParseOption(Options, "Class");
+	if (InClass != "")
 	{
 		DesiredPawnClass = class<Pawn>(DynamicLoadObject(InClass, class'Class'));
-		if ( DesiredPawnClass != None )
+		if (DesiredPawnClass != None)
 			NewPlayerC.PawnClass = DesiredPawnClass;
 	}
 
-	if(NewPlayerC.bRemote)
+	if (NewPlayerC.bRemote)
 		NewPlayerC.Pawn.bRemote = true;
 
 	// start match, or let player enter, immediately
-	if(matchStarted == false)
+	if (matchStarted == false)
 	{
 		StartMatch();
 		matchStarted = true;
@@ -294,7 +295,7 @@ function SpawnNewPlayerController(string Portal, string Options, out PlayerContr
 	else
 		RestartPlayer(NewPlayerC);	// Only restart this player, no call to StartMatch()
 
-	if(	StartSpot != None &&
+	if (StartSpot != None &&
 		StartSpot.startCrouched &&
 		NewPlayerC != None &&
 		NewPlayerC.Pawn != None)
@@ -304,35 +305,35 @@ function SpawnNewPlayerController(string Portal, string Options, out PlayerContr
 		EPawn(NewPlayerC.Pawn).ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 	}
 
-	AddPlayerInZones(NewPlayerC.Pawn,StartSpot);
+	AddPlayerInZones(NewPlayerC.Pawn, StartSpot);
 
-	//log("Match Started");	
+	//log("Match Started");
 }
-	
-function NavigationPoint FindPlayerStart( Controller Player, optional byte playerID, optional string incomingName )
+
+function NavigationPoint FindPlayerStart(Controller Player, optional byte playerID, optional string incomingName)
 {
 	local EchelonPlayerStart N, playerStart;
 
 	// always pick StartSpot at start of match
-	if((Player != None) && (Player.StartSpot != None))
+	if ((Player != None) && (Player.StartSpot != None))
 	{
 		return Player.StartSpot;
-	}	
+	}
 
 	playerStart = None;
-	for ( N=EchelonPlayerStart(Level.PlayerStartList); N!=None; N=EchelonPlayerStart(N.NextNavigationPoint) )
+	for (N = EchelonPlayerStart(Level.PlayerStartList); N != None; N = EchelonPlayerStart(N.NextNavigationPoint))
 	{
-		if(N.bInUse) continue;
+		if (N.bInUse) continue;
 
-		if(N.spotID == playerID)
+		if (N.spotID == playerID)
 		{
 			playerStart = N;
 			break;
 		}
 	}
-	
-	if ( playerStart == None )
-		log("Error - NO PLAYERSTART");			
+
+	if (playerStart == None)
+		log("Error - NO PLAYERSTART");
 	else
 	{
 		playerStart.bInUse = true;
@@ -344,7 +345,7 @@ function NavigationPoint FindPlayerStart( Controller Player, optional byte playe
 //
 // Restart a player.
 //
-function RestartPlayer( Controller aPlayer )	
+function RestartPlayer(Controller aPlayer)
 {
 	local EchelonPlayerStart StartSpot;
 	local bool foundStart;
@@ -352,30 +353,30 @@ function RestartPlayer( Controller aPlayer )
 	local class<Pawn> DefaultPlayerClass;
 
 	StartSpot = EchelonPlayerStart(FindPlayerStart(aPlayer, 255));
-	if( StartSpot == None )
+	if (StartSpot == None)
 		return;
 	//else
-	//	Log("StartSpot :"$StartSpot.Location.X$","$StartSpot.Location.Y$","$StartSpot.Location.Z$"");					
+	//	Log("StartSpot :"$StartSpot.Location.X$","$StartSpot.Location.Y$","$StartSpot.Location.Z$"");
 
 	//normalize the rotation to avoid glitches in humanik
-	if ( aPlayer.PawnClass != None )
-		aPlayer.Pawn = Spawn(aPlayer.PawnClass,,,StartSpot.Location,Normalize(StartSpot.Rotation));
+	if (aPlayer.PawnClass != None)
+		aPlayer.Pawn = Spawn(aPlayer.PawnClass, , , StartSpot.Location, Normalize(StartSpot.Rotation));
 
-	if( aPlayer.Pawn==None )
+	if (aPlayer.Pawn == None)
 	{
 		DefaultPlayerClass = class<Pawn>(DynamicLoadObject(GetDefaultPlayerClassName(aPlayer), class'Class'));
 		//normalize the rotation to avoid glitches in humanik
-		aPlayer.Pawn = Spawn(DefaultPlayerClass,,,StartSpot.Location,Normalize(StartSpot.Rotation));
+		aPlayer.Pawn = Spawn(DefaultPlayerClass, , , StartSpot.Location, Normalize(StartSpot.Rotation));
 	}
-	if ( aPlayer.Pawn == None )
+	if (aPlayer.Pawn == None)
 	{
-		log("Couldn't spawn player of type "$aPlayer.PawnClass$" at "$StartSpot);
+		log("Couldn't spawn player of type " $ aPlayer.PawnClass $ " at " $ StartSpot);
 		aPlayer.GotoState('Dead');
 		return;
 	}
 
 	// terrible patch... should never change!
-	if(StartSpot.spotID == 2)
+	if (StartSpot.spotID == 2)
 	{
 		aPlayer.Pawn.Skins[0] = SCX_basic_material(DynamicLoadObject("Coop_Heros.COOP_Player2_Goggles", class'SCX_basic_material'));
 		aPlayer.Pawn.Skins[1] = SCX_glow_material(DynamicLoadObject("Coop_Heros.COOP_Player2_BGlow", class'SCX_glow_material'));
@@ -393,57 +394,57 @@ function RestartPlayer( Controller aPlayer )
 	aPlayer.Possess(aPlayer.Pawn);
 	aPlayer.PawnClass = aPlayer.Pawn.Class;
 
-    PlayTeleportEffect(aPlayer, true, true);
- 
-	TriggerEvent( StartSpot.Event, StartSpot, aPlayer.Pawn);
+	PlayTeleportEffect(aPlayer, true, true);
+
+	TriggerEvent(StartSpot.Event, StartSpot, aPlayer.Pawn);
 }
 
 /* StartMatch()
 Start the game - inform all actors that the match is starting, and spawn player pawns
 */
 function StartMatch()
-{	
+{
 	local Controller P;
-	local Actor A; 
+	local Actor A;
 
 	// start human players first
-	for ( P = Level.ControllerList; P!=None; P=P.nextController )
-		if ( P.IsA('PlayerController') && (P.Pawn == None) )
+	for (P = Level.ControllerList; P != None; P = P.nextController)
+		if (P.IsA('PlayerController') && (P.Pawn == None))
 		{
 			RestartPlayer(P);
 		}
 
 	// start AI players
-	for ( P = Level.ControllerList; P!=None; P=P.nextController )
-		if ( P.bIsPlayer && !P.IsA('PlayerController') )
+	for (P = Level.ControllerList; P != None; P = P.nextController)
+		if (P.bIsPlayer && !P.IsA('PlayerController'))
 			RestartPlayer(P);
 }
 
 /* ParseOption()
  Find an option in the options string and return it.
 */
-function string ParseOption( string Options, string InKey )
+function string ParseOption(string Options, string InKey)
 {
 	local string Pair, Key, Value;
-	while( GrabOption( Options, Pair ) )
+	while (GrabOption(Options, Pair))
 	{
-		GetKeyValue( Pair, Key, Value );
-		if( Key ~= InKey )
+		GetKeyValue(Pair, Key, Value);
+		if (Key ~= InKey)
 			return Value;
 	}
 	return "";
 }
 
-function int GetIntOption( string Options, string ParseString, int CurrentValue)
+function int GetIntOption(string Options, string ParseString, int CurrentValue)
 {
 	local string InOpt;
 
-	InOpt = ParseOption( Options, ParseString );
-	if ( InOpt != "" )
+	InOpt = ParseOption(Options, ParseString);
+	if (InOpt != "")
 	{
-		log(ParseString@InOpt);
+		log(ParseString @ InOpt);
 		return int(InOpt);
-	}	
+	}
 	return CurrentValue;
 }
 
@@ -452,7 +453,7 @@ function int GetIntOption( string Options, string ParseString, int CurrentValue)
 
 native(2345) final function string GetStringBinding(EchelonEnums.eKEY_BIND Key);
 native(2346) final function EchelonEnums.eKEY_BIND GetKeyBinding(string Key);
-native(2347) final function AddPlayerInZones(Pawn Player,NavigationPoint StartPoint);
+native(2347) final function AddPlayerInZones(Pawn Player, NavigationPoint StartPoint);
 
 cpptext
 {
@@ -464,6 +465,6 @@ cpptext
 
 defaultproperties
 {
-    bStartGame=true
+    bStartGame=True
     PlayerControllerClassName="Echelon.EPlayerController"
 }

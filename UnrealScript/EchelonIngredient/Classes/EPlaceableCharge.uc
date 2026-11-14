@@ -12,7 +12,7 @@ state s_PawnPlacement
 	function Timer()
 	{
 		//log("Timer"@Interaction@epc);
-		if( epc != None )
+		if (epc != None)
 			Interaction.PostInteract(epc);
 		//EGameplayObject(Base).DestroyObject();
 		DestroyObject();
@@ -30,7 +30,7 @@ PlaceOnWall:
 	// Add to changed actor list from player only
 	Level.AddChange(self, AI_CHANGED_WALLMINE);
 	// Start activation timer
-	if( ExplosionComponent.ExplodeTimer > 0 )
+	if (ExplosionComponent.ExplodeTimer > 0)
 	{
 		SetTimer(ExplosionComponent.ExplodeTimer, false);
 	}
@@ -44,5 +44,5 @@ cpptext
 
 defaultproperties
 {
-    bUseCollision=false
+    bUseCollision=False
 }

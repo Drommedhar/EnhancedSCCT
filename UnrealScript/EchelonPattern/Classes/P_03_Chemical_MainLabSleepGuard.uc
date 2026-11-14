@@ -11,11 +11,11 @@ class P_03_Chemical_MainLabSleepGuard extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -41,19 +41,19 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanSoldier6')
+        if (P.name == 'ENorthKoreanSoldier6')
             Members[1] = P.controller;
     }
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'ENorthKoreanSoldier6')
+        if (A.name == 'ENorthKoreanSoldier6')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -67,10 +67,10 @@ auto state Pattern
 PEDBegin:
 StartMainLabSleepGuard:
     Log("This pattern handles the behaviour of the guard sleeping in the security room in the main lab.");
-    Goal_Set( 1, GOAL_Wait, 'NKS03_Wait01', 9, Vect(-2276.000000,-543.000000,-1383.000000), , 'EChair_MainLab_Chair04', , , , 1, MOVE_NotSpecified, , MOVE_NotSpecified, , , , , , , , , , , 0.2, ,0.000000 );
-    WaitForGoal(GOAL_Wait,1,,'NKS03_Wait01');
-    Goal_Set( 1, GOAL_Wait, 'NKS03_Wait02', 9, Vect(-2276.000000,-543.000000,-1383.000000), , 'EChair_MainLab_Chair04', , 'SittSpNmBB', , , MOVE_NotSpecified, , MOVE_NotSpecified, , , , , , , , , , , 0.2, ,0.000000 );
-    SendUnrealEvent('MainLab_NKS03','GoToSleep');
+    Goal_Set(1, GOAL_Wait, 'NKS03_Wait01', 9, Vect(-2276.000000, -543.000000, -1383.000000), , 'EChair_MainLab_Chair04', , , , 1, MOVE_NotSpecified, , MOVE_NotSpecified, , , , , , , , , , , 0.2, , 0.000000);
+    WaitForGoal(GOAL_Wait, 1, , 'NKS03_Wait01');
+    Goal_Set(1, GOAL_Wait, 'NKS03_Wait02', 9, Vect(-2276.000000, -543.000000, -1383.000000), , 'EChair_MainLab_Chair04', , 'SittSpNmBB', , , MOVE_NotSpecified, , MOVE_NotSpecified, , , , , , , , , , , 0.2, , 0.000000);
+    SendUnrealEvent('MainLab_NKS03', 'GoToSleep');
 StartSleeping:
 	SoundActors[0].PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Sno', SLOT_Voice);
     End();

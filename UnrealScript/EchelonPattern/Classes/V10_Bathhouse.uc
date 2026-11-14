@@ -3,27 +3,27 @@
 //=============================================================================
 class V10_Bathhouse extends EVariable;
 
-var int Bomb_01_Defused; 
-var int Bomb_01_Timed_Out; 
-var int Bomb_02_Defused; 
-var int Bomb_02_Timed_Out; 
-var int Bomb_03_Defused; 
-var int Bomb_03_Timed_Out; 
-var int BombDefusalCompleted; 
-var int BonusObjectiveCompleted; 
-var int ComSummaryModeActive; 
-var int ISDF_Located; 
-var int LightShuttersPatternNumber; 
-var int MeetingPlaying; 
-var int MeetingReady; 
-var int OBJ_10_P_10; 
-var int OppObjCompleted; 
-var int PrivateBaths_Conversation01_Playing; 
-var int Reception_Conversation01_Playing; 
-var int SamKiller; 
-var int SecondaryObjCompleted; 
-var int SpyRoomConvEndedNormally; 
-var int UpdateLightShuttersPattern; 
+var int Bomb_01_Defused;
+var int Bomb_01_Timed_Out;
+var int Bomb_02_Defused;
+var int Bomb_02_Timed_Out;
+var int Bomb_03_Defused;
+var int Bomb_03_Timed_Out;
+var int BombDefusalCompleted;
+var int BonusObjectiveCompleted;
+var int ComSummaryModeActive;
+var int ISDF_Located;
+var int LightShuttersPatternNumber;
+var int MeetingPlaying;
+var int MeetingReady;
+var int OBJ_10_P_10;
+var int OppObjCompleted;
+var int PrivateBaths_Conversation01_Playing;
+var int Reception_Conversation01_Playing;
+var int SamKiller;
+var int SecondaryObjCompleted;
+var int SpyRoomConvEndedNormally;
+var int UpdateLightShuttersPattern;
 
 
 // GetLevelVariableValueStrings

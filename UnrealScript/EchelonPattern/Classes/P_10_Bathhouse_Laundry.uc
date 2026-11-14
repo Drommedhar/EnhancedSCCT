@@ -9,11 +9,11 @@ class P_10_Bathhouse_Laundry extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -56,11 +56,11 @@ auto state Pattern
 PEDBegin:
 StartPatterns_Laundry:
     Log("This pattern launches  and stops all the patterns related to the Laundry area.");
-    SendPatternEvent('P_10_Bathhouse_LaundryGuard02','StartLaundryGuard02Pattern');
+    SendPatternEvent('P_10_Bathhouse_LaundryGuard02', 'StartLaundryGuard02Pattern');
     End();
 StopPatterns_Laundry:
     Log("This pattern launches  and stops all the patterns related to the Laundry area.");
-    SendPatternEvent('P_10_Bathhouse_LaundryGuard02','Stop_Sitting');
+    SendPatternEvent('P_10_Bathhouse_LaundryGuard02', 'Stop_Sitting');
     End();
 PEDEnd:
     End();

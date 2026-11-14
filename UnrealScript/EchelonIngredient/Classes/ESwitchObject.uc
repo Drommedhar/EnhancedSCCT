@@ -25,34 +25,34 @@ auto state() s_On
 	{
 		eState = SWOBJ_On;
 		// For alarm stuff
-		if( AIZone != None && mEventInstigator != None )
-			AIZone.StartAlarm(mEventInstigator.Controller.Pawn,self.Location);
+		if (AIZone != None && mEventInstigator != None)
+			AIZone.StartAlarm(mEventInstigator.Controller.Pawn, self.Location);
 
 		TriggerAll();
 
-		PlaySound( AttackTurnOn, SLOT_SFX );
-		if ( bStaticMasking )
-			AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay, GetdBValueFromIntensity(MaskingIntensity), true  );
+		PlaySound(AttackTurnOn, SLOT_SFX);
+		if (bStaticMasking)
+			AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay, GetdBValueFromIntensity(MaskingIntensity), true);
 		else
 			AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay);
 
 		SwitchState = true;
 
-		if ( TurnOnEvent == None ) //To make sure the ambient sound doesn't restart...
+		if (TurnOnEvent == None) //To make sure the ambient sound doesn't restart...
 			bOff = false;
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		local float Delay;
 
 		Super.Trigger(Other, EventInstigator, EventID);
 
-		if( EventID != '' && EventID != 'Deactivate' && EventID != 'Toggle' )
+		if (EventID != '' && EventID != 'Deactivate' && EventID != 'Toggle')
 			return;
 
 		// If trigger only once, destroy interaction
-		if( TriggerOnlyOnce )
+		if (TriggerOnlyOnce)
 			ResetInteraction();
 
 		mEventInstigator = EventInstigator;
@@ -71,23 +71,23 @@ state() s_Off
 
 		FlushRequests();
 
-		if ( TurnOffEvent != None )
-			PlaySound( TurnOffEvent, SLOT_SFX );
+		if (TurnOffEvent != None)
+			PlaySound(TurnOffEvent, SLOT_SFX);
 		else
-			PlaySound( AmbientStopSound, SLOT_SFX);
+			PlaySound(AmbientStopSound, SLOT_SFX);
 
-		PlaySound( MaskingStopLoopSound );
+		PlaySound(MaskingStopLoopSound);
 		bInAmbientRange = false;
 		PlayMasking = false;
 		bOff = true;
 		SwitchState = false;
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
 
-		if( EventID != '' && EventID != 'Activate' && EventID != 'Toggle' )
+		if (EventID != '' && EventID != 'Activate' && EventID != 'Toggle')
 			return;
 
 		mEventInstigator = EventInstigator;
@@ -146,9 +146,9 @@ cpptext
 
 defaultproperties
 {
-    bEEVActive=true
-    bElectricObject=true
-    bDamageable=false
+    bEEVActive=True
+    bElectricObject=True
+    bDamageable=False
     InitialState="s_On"
     InteractionClass=Class'EchelonIngredient.ETriggerInteraction'
 }

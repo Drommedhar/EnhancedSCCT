@@ -129,7 +129,8 @@ function PostBeginPlay()
 }
 
 auto state s_Idle
-{}
+{
+}
 
 cpptext
 {
@@ -156,9 +157,9 @@ cpptext
 
 event PlayHackFailure()
 {
-	EPlayerController(Owner).EPawn.PlaySound( Sound'SCX_Hack.Play_Sfx_Hack_Nok', SLOT_Interface );
-	if(!Level.bMultiplayerMap)
-		EPlayerController(Owner).EPawn.AddSoundRequest( Sound'SCX_Barks_Sam.Play_random_Sam_Man_HackFail', SLOT_Barks, 1.5f);
+	EPlayerController(Owner).EPawn.PlaySound(Sound'SCX_Hack.Play_Sfx_Hack_Nok', SLOT_Interface);
+	if (!Level.bMultiplayerMap)
+		EPlayerController(Owner).EPawn.AddSoundRequest(Sound'SCX_Barks_Sam.Play_random_Sam_Man_HackFail', SLOT_Barks, 1.5f);
 }
 
 defaultproperties

@@ -11,11 +11,11 @@ class P_07_Battery_ConvoGarage extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,15 +40,15 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanTechnician1')
+        if (P.name == 'ENorthKoreanTechnician1')
             Members[1] = P.controller;
-        if(P.name == 'ENorthKoreanTechnician0')
+        if (P.name == 'ENorthKoreanTechnician0')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -62,11 +62,11 @@ auto state Pattern
 PEDBegin:
 ConvoGarage:
     Log("This is a coversation between the two guards doing inventory in the garage.");
-    CheckAlertLevel(0,'EndHere');
-    CheckAlertLevel(1,'EndHere');
-    CheckAlertLevel(2,'EndHere');
-    CheckAlertLevel(3,'EndHere');
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , 1, 2, , , , true, false );
+    CheckAlertLevel(0, 'EndHere');
+    CheckAlertLevel(1, 'EndHere');
+    CheckAlertLevel(2, 'EndHere');
+    CheckAlertLevel(3, 'EndHere');
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , 1, 2, , , , true, false);
     Talk(Sound'SCX_Voice_07Battery.Play_CNV_07_060_01Ho', 1, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_CNV_07_060_02Fen', 2, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_CNV_07_060_03Ho', 1, , , 0, false);

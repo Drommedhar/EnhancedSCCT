@@ -7,21 +7,21 @@ var Emitter					ConeFlashlight;
 var() class<Emitter>		ConeFlashlightClass;
 
 native(3464) final function bool IsLightOn();
-native(3465) final function ToggleLight( bool bOn );
+native(3465) final function ToggleLight(bool bOn);
 
-function HitWall( vector HitNormal, actor HitWall )
+function HitWall(vector HitNormal, actor HitWall)
 {
 	Super.HitWall(HitNormal, HitWall);
 	ToggleLight(false);
 }
 
-function rotator GetStillRotation( vector HitNormal )
+function rotator GetStillRotation(vector HitNormal)
 {
 	return FindSlopeRotation(HitNormal, Rotation);
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Send to object when stopped moving (PHYS_None)
 //------------------------------------------------------------------------
 function StoppedMoving()
@@ -29,8 +29,8 @@ function StoppedMoving()
 	Super.StoppedMoving();
 	//This will make object disappear once not in view of player
 	//If light is on, it`s a flashlight part of a scripted pattern ex.: Bathhouse
-	//We don`t want it to dissappear once not rendered anymore. 
-	if(!IsLightOn())
+	//We don`t want it to dissappear once not rendered anymore.
+	if (!IsLightOn())
 		GoToState('s_Dying');
 }
 
@@ -52,10 +52,10 @@ defaultproperties
 {
     lightSpotMaterial=Texture'Ingredients_Tex.Flashlight.Flashlight_SpotTex'
     ConeFlashlightClass=Class'EchelonEffect.XConeFlashlight'
-    bElectricObject=true
+    bElectricObject=True
     BounceNoiseAttenuation=0.0000000
-    bUseCollision=false
-    bIsStreamable=false
+    bUseCollision=False
+    bIsStreamable=False
     StaticMesh=StaticMesh'Ingredients_obj.Flashlight.Flashlight'
     CollisionRadius=2.0000000
     CollisionHeight=2.0000000

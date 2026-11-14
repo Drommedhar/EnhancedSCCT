@@ -34,25 +34,25 @@ function Created()
 
 	Super.Created();
 
-	ControlWidth = WinWidth/2.5;
-	ControlLeft = (WinWidth/2 - ControlWidth)/2;
-	ControlRight = WinWidth/2 + ControlLeft;
+	ControlWidth = WinWidth / 2.5;
+	ControlLeft = (WinWidth / 2 - ControlWidth) / 2;
+	ControlRight = WinWidth / 2 + ControlLeft;
 
-	CenterWidth = (WinWidth/4)*3;
-	CenterPos = (WinWidth - CenterWidth)/2;
-	
+	CenterWidth = (WinWidth / 4) * 3;
+	CenterPos = (WinWidth - CenterWidth) / 2;
+
 
 	// Resolution
 	ResolutionCombo = UWindowComboControl(CreateControl(class'UWindowComboControl', CenterPos, ControlOffset, CenterWidth, 1));
 	ResolutionCombo.SetText(ResolutionText);
 	ResolutionCombo.SetHelpText(ResolutionHelp);
 	ResolutionCombo.SetFont(F_Normal);
-	ResolutionCombo.SetEditable(False);
+	ResolutionCombo.SetEditable(false);
 	ControlOffset += 25;
 
 	// Brightness
 	BrightnessSlider = UWindowHSliderControl(CreateControl(class'UWindowHSliderControl', CenterPos, ControlOffset, CenterWidth, 1));
-	BrightnessSlider.bNoSlidingNotify = True;
+	BrightnessSlider.bNoSlidingNotify = true;
 	BrightnessSlider.SetRange(2, 10, 1);
 	BrightnessSlider.SetText(BrightnessText);
 	BrightnessSlider.SetHelpText(BrightnessHelp);
@@ -76,16 +76,16 @@ function LoadAvailableSettings()
 	local string CurrentDepth;
 	local string ParseString;
 
-	bInitialized = False;
+	bInitialized = false;
 
 	// Load available video drivers and current video driver here.
 
 	ResolutionCombo.Clear();
-	
-/* - GetRes isn't working	
+
+/* - GetRes isn't working
 	ParseString = GetPlayerOwner().ConsoleCommand("GetRes");
 	P = InStr(ParseString, " ");
-	while (P != -1) 
+	while (P != -1)
 	{
 		ResolutionCombo.AddItem(Left(ParseString, P));
 		ParseString = Mid(ParseString, P+1);
@@ -106,13 +106,13 @@ function LoadAvailableSettings()
 	Brightness = int(float(GetPlayerOwner().ConsoleCommand("get ini:Engine.Engine.ViewportManager Brightness")) * 10);
 	BrightnessSlider.SetValue(Brightness);
 
-	bInitialized = True;
+	bInitialized = true;
 }
 
 function ResolutionChanged(float W, float H)
 {
 	Super.ResolutionChanged(H, H);
-	if(GetPlayerOwner().ConsoleCommand("GetCurrentRes") != ResolutionCombo.GetValue())
+	if (GetPlayerOwner().ConsoleCommand("GetCurrentRes") != ResolutionCombo.GetValue())
 		LoadAvailableSettings();
 }
 
@@ -123,12 +123,12 @@ function BeforePaint(Canvas C, float X, float Y)
 
 	Super.BeforePaint(C, X, Y);
 
-	ControlWidth = WinWidth/2.5;
-	ControlLeft = (WinWidth/2 - ControlWidth)/2;
-	ControlRight = WinWidth/2 + ControlLeft;
+	ControlWidth = WinWidth / 2.5;
+	ControlLeft = (WinWidth / 2 - ControlWidth) / 2;
+	ControlRight = WinWidth / 2 + ControlLeft;
 
-	CenterWidth = (WinWidth/4)*3;
-	CenterPos = (WinWidth - CenterWidth)/2;
+	CenterWidth = (WinWidth / 4) * 3;
+	CenterPos = (WinWidth - CenterWidth) / 2;
 
 	ResolutionCombo.SetSize(CenterWidth, 1);
 	ResolutionCombo.WinLeft = CenterPos;
@@ -143,19 +143,19 @@ function Notify(UWindowDialogControl C, byte E)
 {
 	Super.Notify(C, E);
 
-	switch(E)
+	switch (E)
 	{
-	case DE_Change:
-		switch(C)
-		{
-		case ResolutionCombo:
-			SettingsChanged();
+		case DE_Change:
+			switch (C)
+			{
+				case ResolutionCombo:
+					SettingsChanged();
+					break;
+				case BrightnessSlider:
+					BrightnessChanged();
+					break;
+			}
 			break;
-		case BrightnessSlider:
-			BrightnessChanged();
-			break;
-		}
-		break;
 	}
 }
 
@@ -163,15 +163,15 @@ function SettingsChanged()
 {
 	local string NewSettings;
 
-	if(bInitialized)
+	if (bInitialized)
 	{
 		OldSettings = GetPlayerOwner().ConsoleCommand("GetCurrentRes");
 
 		NewSettings = ResolutionCombo.GetValue();
 
-		if(NewSettings != OldSettings)
+		if (NewSettings != OldSettings)
 		{
-			GetPlayerOwner().ConsoleCommand("SetRes "$NewSettings);
+			GetPlayerOwner().ConsoleCommand("SetRes " $ NewSettings);
 			LoadAvailableSettings();
 			ConfirmSettings = MessageBox(ConfirmSettingsTitle, ConfirmSettingsText, MB_YesNo, MR_No, MR_None, 10);
 		}
@@ -180,13 +180,13 @@ function SettingsChanged()
 
 function MessageBoxDone(UWindowMessageBox W, MessageBoxResult Result)
 {
-	if(W == ConfirmSettings)
+	if (W == ConfirmSettings)
 	{
 		ConfirmSettings = None;
-		if(Result != MR_Yes)
+		if (Result != MR_Yes)
 		{
-			GetPlayerOwner().ConsoleCommand("SetRes "$OldSettings);
-			LoadAvailableSettings();			
+			GetPlayerOwner().ConsoleCommand("SetRes " $ OldSettings);
+			LoadAvailableSettings();
 			MessageBox(ConfirmSettingsCancelTitle, ConfirmSettingsCancelText, MB_OK, MR_OK, MR_OK);
 		}
 	}
@@ -194,10 +194,10 @@ function MessageBoxDone(UWindowMessageBox W, MessageBoxResult Result)
 
 function BrightnessChanged()
 {
-	if(bInitialized)
+	if (bInitialized)
 	{
-		GetPlayerOwner().ConsoleCommand("set ini:Engine.Engine.ViewportManager Brightness "$(BrightnessSlider.Value / 10));
-		GetPlayerOwner().ConsoleCommand("Brightness "$(BrightnessSlider.Value / 10));
+		GetPlayerOwner().ConsoleCommand("set ini:Engine.Engine.ViewportManager Brightness " $ (BrightnessSlider.Value / 10));
+		GetPlayerOwner().ConsoleCommand("Brightness " $ (BrightnessSlider.Value / 10));
 		GetPlayerOwner().ConsoleCommand("FLUSH");
 	}
 }

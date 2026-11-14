@@ -11,11 +11,11 @@ class P_09_SeoulTwo_Drone3 extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -41,19 +41,19 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EUAVDrone2')
+        if (P.name == 'EUAVDrone2')
             Members[1] = P.controller;
     }
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'ESoundTrigger2')
+        if (A.name == 'ESoundTrigger2')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -67,12 +67,12 @@ auto state Pattern
 PEDBegin:
 Start_Drone3:
     Log("drone 3 patrol");
-    CheckVariables(V09_SeoulTwo(Level.VarObject).bumped_objective,PEDOT_Equal,1,'TheEndObjectives');
+    CheckVariables(V09_SeoulTwo(Level.VarObject).bumped_objective, PEDOT_Equal, 1, 'TheEndObjectives');
 wall:
     Log("blows wall");
     SendUnrealEvent('wall');
     SendUnrealEvent('WallSmoke');
-    CheckVariables(V09_SeoulTwo(Level.VarObject).bumped_objective,PEDOT_Equal,0,'sleep_short');
+    CheckVariables(V09_SeoulTwo(Level.VarObject).bumped_objective, PEDOT_Equal, 0, 'sleep_short');
 sleep_long:
     Sleep(4);
 sleep_short:

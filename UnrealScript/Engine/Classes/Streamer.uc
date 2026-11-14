@@ -4,7 +4,7 @@ class Streamer extends Object
 	noexport
 	DontSortProp
 	native;
-   
+
 var         native transient int 	m_textureStreamer;
 var(Texture) bool        		    bUseTextureStreaming;      // texture streaming based on BSP zones
 var(Texture) int         		    texturePoolSizeK;          // mem pool size reserved for texture streaming

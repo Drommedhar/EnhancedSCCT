@@ -11,11 +11,11 @@ class P_08_SeoulOne_NK_Propaganda extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,9 +42,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -59,9 +59,9 @@ PEDBegin:
     Log("North Korean propaganda broadcasts");
 Propaganda:
     Log("Propaganda: random silence duration");
-    Sleep(5+FRand()*(10-5));
+    Sleep(5 + FRand() * (10 - 5));
 Propaganda_Random:
-    JumpRandom('Propaganda_01', 0.25, 'Propaganda_02', 0.50, 'Propaganda_03', 0.75, 'Propaganda_04', 1.00, , ); 
+    JumpRandom('Propaganda_01', 0.25, 'Propaganda_02', 0.50, 'Propaganda_03', 0.75, 'Propaganda_04', 1.00, ,);
     End();
 Propaganda_01:
     Log("");

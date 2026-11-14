@@ -3,35 +3,35 @@ class EEmotion extends Object
 	native;
 
 //if this change, also change MeshEditProps.uc to reflect stuff up as well as SequEditProps
-const	EMT_Neutral=	   	0;
-const	EMT_Stress=		   	1;
-const	EMT_Hurt=		   	2;
-const	EMT_OutofBreath=   	3;
-const	EMT_Surprise=	   	4;
-const	EMT_Pain=		   	5;
-const	EMT_Relief=		   	6;
-const	EMT_Curious=	   	7;
-const	EMT_Satisfaction=  	8;
-const	EMT_Deception=	   	9;
-const	EMT_Precision=	  	10;
-const	EMT_AtWork=		  	11;
-const	EMT_Dead=		  	12;
-const	EMT_Unconscious=  	13;
-const	EMT_Waiting=	  	14;
-const	EMT_Falls=		  	15;
-const	EMT_Grab=		  	16;
-const	EMT_Electrocution=	17;
-const	EMT_Fire=			18;
-const	EMT_Pickup=			19;
-const	EMT_Drop=			20;
-const	EMT_Rappeling=		21;
-const	EMT_Trade=			22;
-const	EMT_Balance=		23;
-const	EMT_PartnerDied=	24;
-const	EMT_Grabbed=		25;
-const	EMT_GrabMove=		26;
-const	EMT_Whistle=		27;
-const	EMT_MAX=		  	28;
+const	EMT_Neutral =	   	0;
+const	EMT_Stress =		   	1;
+const	EMT_Hurt =		   	2;
+const	EMT_OutofBreath =   	3;
+const	EMT_Surprise =	   	4;
+const	EMT_Pain =		   	5;
+const	EMT_Relief =		   	6;
+const	EMT_Curious =	   	7;
+const	EMT_Satisfaction =  	8;
+const	EMT_Deception =	   	9;
+const	EMT_Precision =	  	10;
+const	EMT_AtWork =		  	11;
+const	EMT_Dead =		  	12;
+const	EMT_Unconscious =  	13;
+const	EMT_Waiting =	  	14;
+const	EMT_Falls =		  	15;
+const	EMT_Grab =		  	16;
+const	EMT_Electrocution =	17;
+const	EMT_Fire =			18;
+const	EMT_Pickup =			19;
+const	EMT_Drop =			20;
+const	EMT_Rappeling =		21;
+const	EMT_Trade =			22;
+const	EMT_Balance =		23;
+const	EMT_PartnerDied =	24;
+const	EMT_Grabbed =		25;
+const	EMT_GrabMove =		26;
+const	EMT_Whistle =		27;
+const	EMT_MAX =		  	28;
 
 //emotions that has to play one after each other
 struct native EmotionQueue
@@ -62,7 +62,7 @@ native(1230) final function UnSetMood(BYTE inEmotionIndex);
 native(1198) final function Init();
 native(1235) final function bool IsFacialPlaying(BYTE inEmotionIndex);
 native(1237) final function float GetRemainingTime(BYTE inEmotionIndex); //returns remaining time of facial to be played (negative number means that facial is not played)
-native(1238) final function RandomizeSameMood(BYTE inEmotionIndex); 
+native(1238) final function RandomizeSameMood(BYTE inEmotionIndex);
 native(1239) final function ClearAllEmotions();  //clears everything, emotion stack, emotion queue and facial channel
 
 cpptext

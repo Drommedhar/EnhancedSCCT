@@ -9,11 +9,11 @@ class P_10_Bathhouse_Reception extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -38,15 +38,15 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDisplaceBodyguard4')
+        if (P.name == 'EDisplaceBodyguard4')
             Members[1] = P.controller;
-        if(P.name == 'EDisplaceBodyguard2')
+        if (P.name == 'EDisplaceBodyguard2')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -62,13 +62,13 @@ StartReceptionPattern:
     Log("This pattern handles the patrol of the guard located at the Reception desk.");
     End();
 DeactivatePrivateRoomsCamera:
-    SendUnrealEvent('ECamera_PrivateRooms_Camera01','Deactivate');
+    SendUnrealEvent('ECamera_PrivateRooms_Camera01', 'Deactivate');
     End();
 StopReceptionPattern:
     Log("Gros check!!!");
-    SendPatternEvent('P_10_Bathhouse_ReceptionChat01','StopReceptionChat01Pattern');
-    ResetGoals( 1, '' );
-    ResetGoals( 2, '' );
+    SendPatternEvent('P_10_Bathhouse_ReceptionChat01', 'StopReceptionChat01Pattern');
+    ResetGoals(1, '');
+    ResetGoals(2, '');
     End();
 PEDEnd:
     End();

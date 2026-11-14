@@ -8,11 +8,11 @@ function BeforePaint(Canvas C, float X, float Y)
 function LMouseDown(float X, float Y)
 {
 	Super.LMouseDown(X, Y);
-	if(!bDisabled)
+	if (!bDisabled)
 		UWindowTabControl(ParentWindow).TabArea.TabOffset--;
 }
 
 defaultproperties
 {
-    bNoKeyboard=true
+    bNoKeyboard=True
 }

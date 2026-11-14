@@ -29,23 +29,23 @@ Move:
 
 auto state s_Closed extends s_CabinetState
 {
-	function Trigger( actor Other, pawn EventInstigator, optional name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional name EventID)
 	{
-		if( Other == Interaction )
+		if (Other == Interaction)
 			GotoState('s_Opened', 'Move');
 		else
 			Super.Trigger(Other, EventInstigator, EventID);
 	}
-	function Tick( float deltaTime )
+	function Tick(float deltaTime)
 	{
 		local vector newRelLocation;
 		Super.Tick(deltaTime);
 
 		newRelLocation = drawer.RelativeLocation;
 		newRelLocation -= deltaTime * OpenSpeed;
-		if( newRelLocation.X <= 0 )
+		if (newRelLocation.X <= 0)
 		{
-			newRelLocation = vect(0,0,0);
+			newRelLocation = vect(0, 0, 0);
 			Disable('Tick');
 		}
 		drawer.SetRelativeLocation(newRelLocation);
@@ -54,21 +54,21 @@ auto state s_Closed extends s_CabinetState
 
 state s_Opened extends s_CabinetState
 {
-	function Trigger( actor Other, pawn EventInstigator, optional name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional name EventID)
 	{
-		if( Other == Interaction )
+		if (Other == Interaction)
 			GotoState('s_Closed', 'Move');
 		else
 			Super.Trigger(Other, EventInstigator, EventID);
 	}
-	function Tick( float deltaTime )
+	function Tick(float deltaTime)
 	{
 		local vector newRelLocation;
 		Super.Tick(deltaTime);
 
 		newRelLocation = drawer.RelativeLocation;
 		newRelLocation += deltaTime * OpenSpeed;
-		if( newRelLocation.X >= OpenOffset.X )
+		if (newRelLocation.X >= OpenOffset.X)
 		{
 			newRelLocation = OpenOffset;
 			Disable('Tick');

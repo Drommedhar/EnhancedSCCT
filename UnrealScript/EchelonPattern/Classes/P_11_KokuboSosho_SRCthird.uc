@@ -12,11 +12,11 @@ var int Played;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,16 +42,16 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EJapaneseSDFSoldier13')
+        if (P.name == 'EJapaneseSDFSoldier13')
             Members[1] = P.controller;
-        if(P.name == 'EJapaneseSDFSoldier14')
+        if (P.name == 'EJapaneseSDFSoldier14')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    Played=0;
+		bInit = true;
+    Played = 0;
     }
 
 }
@@ -66,11 +66,11 @@ PEDBegin:
     Log("This pattern handles the third side routine conversation.");
 MilestoneSRCthird:
     Log("Start of the third SRC.");
-    Sleep(1+FRand()*(2-1));
-    CheckVariables(V11_KokuboSosho(Level.VarObject).BaseAlertActive,PEDOT_Equal,1,'TheEnd');
-    CheckVariables(Played,PEDOT_Equal,1,'TheEnd');
-    ChangeVariableValue(Played,1,PEDVMT_SetTo);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , 1, 2, , , , true, false );
+    Sleep(1 + FRand() * (2 - 1));
+    CheckVariables(V11_KokuboSosho(Level.VarObject).BaseAlertActive, PEDOT_Equal, 1, 'TheEnd');
+    CheckVariables(Played, PEDOT_Equal, 1, 'TheEnd');
+    ChangeVariableValue(Played, 1, PEDVMT_SetTo);
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , 1, 2, , , , true, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_SRC_11_030_01Yos', 1, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_SRC_11_030_02Yas', 2, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_SRC_11_030_03Yos', 1, , , 0, false);

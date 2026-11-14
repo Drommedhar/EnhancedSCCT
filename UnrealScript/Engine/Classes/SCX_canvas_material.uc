@@ -29,6 +29,6 @@ var EMaskMode m_eMaksMode;
 
 defaultproperties
 {
-    ZTest=true
-    ZWrite=true
+    ZTest=True
+    ZWrite=True
 }

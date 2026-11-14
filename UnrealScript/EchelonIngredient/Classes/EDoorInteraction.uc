@@ -23,27 +23,27 @@ var	bool				bStealthForceClose;
 var bool				OccFading;
 var float				TargetParam;
 
-function Tick( float DeltaTime )
+function Tick(float DeltaTime)
 {
 	Super.Tick(DeltaTime);
 
-	if ( OccFading )
+	if (OccFading)
 	{
-		if ( TargetParam == 1.0f )
+		if (TargetParam == 1.0f)
 		{
 			MyDoor.ForcedOpeningFactor += DeltaTime * 3;
 
-			if ( MyDoor.ForcedOpeningFactor > 1.0f )
+			if (MyDoor.ForcedOpeningFactor > 1.0f)
 			{
 				MyDoor.ForcedOpeningFactor = 1.0f;
 				OccFading = false;
 			}
 		}
-		else if ( TargetParam == 0.0f )
+		else if (TargetParam == 0.0f)
 		{
 			MyDoor.ForcedOpeningFactor -= DeltaTime / 2;
 
-			if ( MyDoor.ForcedOpeningFactor < 0.0f )
+			if (MyDoor.ForcedOpeningFactor < 0.0f)
 			{
 				MyDoor.ForcedOpeningFactor = 0.0f;
 				OccFading = false;
@@ -54,13 +54,13 @@ function Tick( float DeltaTime )
 
 function bool CanUseOpenDoorType(eOpenDoorType openType)
 {
-	//every type is ok 
+	//every type is ok
 	return true;
 }
 
 function CallEndEvent()
 {
-	if(MyOpener!=None)
+	if (MyOpener != None)
 		MyOpener.EndEvent();
 }
 

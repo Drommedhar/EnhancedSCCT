@@ -18,7 +18,7 @@ var float BrightnessFactor;
 defaultproperties
 {
     LightingTranslucency=255
-    AlphaTest=true
-    ZTest=true
+    AlphaTest=True
+    ZTest=True
     BrightnessFactor=1.0000000
 }

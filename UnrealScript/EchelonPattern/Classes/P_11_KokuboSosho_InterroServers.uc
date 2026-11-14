@@ -12,11 +12,11 @@ var int TalkedOnceServers;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    TalkedOnceServers=0;
+		bInit = true;
+    TalkedOnceServers = 0;
     }
 
 }
@@ -62,21 +62,21 @@ PEDBegin:
     Log("This pattern deals with Sam interrogating one of the guards of the servers. Sam inquires about general security.");
 MilestoneInterroServers:
     Log("Start of the interro pattern of one of the servers npcs.");
-    CheckVariables(TalkedOnceServers,PEDOT_Equal,1,'JumpRandomInterroServers');
-    ChangeVariableValue(TalkedOnceServers,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(TalkedOnceServers, PEDOT_Equal, 1, 'JumpRandomInterroServers');
+    ChangeVariableValue(TalkedOnceServers, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_040_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_040_02Kis', 1, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_040_03Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_040_04Kis', 1, , , 0, false);
-    AddNote( "Localization\\P_11_KokuboSosho", "P_11_KokuboSosho_InterroServers", "Note_0015L");
+    AddNote("Localization\\P_11_KokuboSosho", "P_11_KokuboSosho_InterroServers", "Note_0015L");
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_040_07Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_040_08Kis', 1, , , 0, false);
     EndConversation(false);
     End();
 JumpRandomInterroServers:
     Log("Where patterns are sent to jump to random line.");
-    JumpRandom('RandomAInterroServers', 0.50, 'RandomBInterroServers', 1.00, , , , , , ); 
+    JumpRandom('RandomAInterroServers', 0.50, 'RandomBInterroServers', 1.00, , , , , ,);
     End();
 RandomAInterroServers:
     Log("First random line of servers interro.");

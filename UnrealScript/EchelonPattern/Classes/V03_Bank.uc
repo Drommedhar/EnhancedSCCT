@@ -3,20 +3,20 @@
 //=============================================================================
 class V03_Bank extends EVariable;
 
-var int AccessGranted; 
-var int BaseAlert; 
-var int BonusFound; 
-var int CamVaultSaw; 
-var int GardenguardMoved; 
-var int GuyJumpedDown; 
-var int KeypadWorks; 
-var int LasersVaultTripped; 
-var int PrimariesDone; 
-var int RamonSearched; 
-var int SecondaryDone; 
-var int SpinklerIsOn; 
-var int SRCdUnderway; 
-var int ThreeCPUgoalgiven; 
+var int AccessGranted;
+var int BaseAlert;
+var int BonusFound;
+var int CamVaultSaw;
+var int GardenguardMoved;
+var int GuyJumpedDown;
+var int KeypadWorks;
+var int LasersVaultTripped;
+var int PrimariesDone;
+var int RamonSearched;
+var int SecondaryDone;
+var int SpinklerIsOn;
+var int SRCdUnderway;
+var int ThreeCPUgoalgiven;
 
 
 // GetLevelVariableValueStrings

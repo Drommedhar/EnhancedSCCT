@@ -9,11 +9,11 @@ class P_06_Hokkaido_AlarmCheck extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -59,49 +59,49 @@ NumberOneAlarmCheck:
     Log("Checks if alarm one is sounded");
 LoopyPoopy:
     Sleep(3);
-    CheckAlertLevel(0,'CommOneAlarmCheck');
+    CheckAlertLevel(0, 'CommOneAlarmCheck');
     Jump('LoopyPoopy');
     End();
 CommOneAlarmCheck:
     Log("Launches alarm comm one.");
-    SendPatternEvent('AlarmComms','AlarmWarningA');
+    SendPatternEvent('AlarmComms', 'AlarmWarningA');
     Jump('NumberTwoAlarmCheck');
     End();
 NumberTwoAlarmCheck:
     Log("Checks if alarm two is sounded");
 LoopyPoopy2:
     Sleep(3);
-    CheckAlertLevel(1,'CommTwoAlarmCheck');
+    CheckAlertLevel(1, 'CommTwoAlarmCheck');
     Jump('LoopyPoopy2');
     End();
 CommTwoAlarmCheck:
     Log("Launches alarm comm two.");
-    SendPatternEvent('AlarmComms','AlarmWarningB');
+    SendPatternEvent('AlarmComms', 'AlarmWarningB');
     Jump('NumberThreeAlarmCheck');
     End();
 NumberThreeAlarmCheck:
     Log("Checks if alarm three is sounded");
 LoopyPoopy3:
     Sleep(3);
-    CheckAlertLevel(2,'CommThreeAlarmCheck');
+    CheckAlertLevel(2, 'CommThreeAlarmCheck');
     Jump('LoopyPoopy3');
     End();
 CommThreeAlarmCheck:
     Log("Launches alarm comm three.");
-    SendPatternEvent('AlarmComms','AlarmWarningC');
+    SendPatternEvent('AlarmComms', 'AlarmWarningC');
     Jump('NumberFourAlarmCheck');
     End();
 NumberFourAlarmCheck:
     Log("Checks if alarm four is sounded");
 LoopyPoopy4:
     Sleep(3);
-    CheckAlertLevel(3,'CommFourAlarmCheck');
+    CheckAlertLevel(3, 'CommFourAlarmCheck');
     Jump('LoopyPoopy4');
     End();
 CommFourAlarmCheck:
     Log("Launches alarm comm four.");
-    SendPatternEvent('AlarmComms','AlarmWarningBase');
-    SendPatternEvent('Obj','MissionDisaster');
+    SendPatternEvent('AlarmComms', 'AlarmWarningBase');
+    SendPatternEvent('Obj', 'MissionDisaster');
     Jump('TheEnd');
     End();
 TheEnd:

@@ -10,38 +10,38 @@ native(1043) final latent function SwitchState();
 // Malfunction does nothing for this object
 function Malfunction();
 // No visual effect when OCPed/Jammed
-function OCPEffect( vector pos );
+function OCPEffect(vector pos);
 
-function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
 	Super.TakeDamage(Damage, EventInstigator, HitLocation, HitNormal, Momentum, DamageType, PillTag);
 
-	if( DamageType == DM_Electrostatic )
+	if (DamageType == DM_Electrostatic)
 		Trigger(EventInstigator, EventInstigator, 'Toggle');
 }
 
 auto state() s_Opaque
 {
-	function Trigger( actor Other, pawn EventInstigator,optional  Name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional  Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
 		SendPattern(GOEV_Trigger, EventInstigator); //E3_PATCH
 
 		//AI Changed Actor
-		if(EventInstigator.bIsPlayerPawn)
+		if (EventInstigator.bIsPlayerPawn)
 		{
-			if( ChangeType ==  AI_CHANGED_DEVICE_OFF )
+			if (ChangeType ==  AI_CHANGED_DEVICE_OFF)
 			{
 				RemoveChangedActor();
 			}
-			else if( ChangeType == AI_NONE )
+			else if (ChangeType == AI_NONE)
 			{
 				ChangeType = AI_CHANGED_DEVICE_ON;
 				AddChangedActor();
 			}
 		}
 
-		if( EventID=='Toggle' || EventID=='Activate' || EventID=='AlarmID' || EventID == 'TriggedByAI' )
+		if (EventID == 'Toggle' || EventID == 'Activate' || EventID == 'AlarmID' || EventID == 'TriggedByAI')
 			GotoState('s_Translucent', 'FromOpaque');
 	}
 
@@ -57,27 +57,27 @@ Begin:
 
 state() s_Translucent
 {
-	function Trigger( actor Other, pawn EventInstigator,optional  Name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional  Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
 		SendPattern(GOEV_Trigger, EventInstigator); //E3_PATCH
 
 		//AI Changed Actor
-		if(EventInstigator.bIsPlayerPawn)
+		if (EventInstigator.bIsPlayerPawn)
 		{
-			if( ChangeType ==  AI_CHANGED_DEVICE_ON )
+			if (ChangeType ==  AI_CHANGED_DEVICE_ON)
 			{
 				RemoveChangedActor();
 			}
-			else if( ChangeType == AI_NONE )
+			else if (ChangeType == AI_NONE)
 			{
 				ChangeType = AI_CHANGED_DEVICE_OFF;
 				AddChangedActor();
 			}
 		}
 
-		if( EventID=='Toggle' || EventID=='Deactivate' )
-			GotoState('s_Opaque','FromTranslucent');
+		if (EventID == 'Toggle' || EventID == 'Deactivate')
+			GotoState('s_Opaque', 'FromTranslucent');
 	}
 
 FromOpaque:
@@ -93,7 +93,7 @@ Begin:
 event SetDefaults()
 {
 	Super.SetDefaults();
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("05_Displace_Obj.Structure_INT.ChromaWindow_DPL", class'StaticMesh')));
 }
 

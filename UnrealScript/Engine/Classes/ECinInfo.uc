@@ -28,7 +28,7 @@ struct native Play
 	var()	BSpline BS;
 	var() INT			CamNodeIdx;
 	var() CamNode NextCamNode;
-	var() CamNode CurrCamNode;	
+	var() CamNode CurrCamNode;
 	var() FLOAT		DistDoneBetweenCamNodes;
 	var() INT			NextPtIdx;
 	var()	INT			CurrPtIdx;

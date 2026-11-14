@@ -13,16 +13,16 @@ public:
 	virtual	UBOOL	IsAvailable(AEAIController* poController) const;
 
 private:
-	virtual UBOOL	GetActionLocation(const AEAIController* poUser, 
+	virtual UBOOL	GetActionLocation(const AEAIController* poUser,
 									  FVector* pvecLoc,
 									  const UBOOL bSecondLocation) const;
 	virtual UBOOL	ApplyImpulse(const AEAIController* poKicker);
-	
+
 }
 
 //-------------------------------------[Matthew Clarke - 15 Mar 2004]-----
 // Function : PostBeginPlay
-// 
+//
 // Description : -
 //------------------------------------------------------------------------
 function PostBeginPlay()

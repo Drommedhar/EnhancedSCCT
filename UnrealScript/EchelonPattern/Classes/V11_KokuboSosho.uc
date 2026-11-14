@@ -3,20 +3,20 @@
 //=============================================================================
 class V11_KokuboSosho extends EVariable;
 
-var int BaseAlertActive; 
-var int BeenCaptured; 
-var int BonusGot; 
-var int FailFlag; 
-var int GarageOpened; 
-var int GSDFaccessed; 
-var int InfoOnLTL; 
-var int ISDFserversOUT; 
-var int LoobyConversationPlayed; 
-var int MeetingStarted; 
-var int NonLethal; 
-var int OfficersMet; 
-var int OtomoSpeech; 
-var int WarRoomIsDone; 
+var int BaseAlertActive;
+var int BeenCaptured;
+var int BonusGot;
+var int FailFlag;
+var int GarageOpened;
+var int GSDFaccessed;
+var int InfoOnLTL;
+var int ISDFserversOUT;
+var int LoobyConversationPlayed;
+var int MeetingStarted;
+var int NonLethal;
+var int OfficersMet;
+var int OtomoSpeech;
+var int WarRoomIsDone;
 
 
 // GetLevelVariableValueStrings

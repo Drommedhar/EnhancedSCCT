@@ -13,11 +13,11 @@ var int opened;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -48,14 +48,14 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'EGameplayObject52')
+        if (A.name == 'EGameplayObject52')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    opened=0;
+		bInit = true;
+    opened = 0;
     }
 
 }
@@ -72,25 +72,25 @@ openlight:
 	SoundActors[0].PlaySound(Sound'Coop_Seoul_Amb.Play_Sfx_C02_PowerUp', SLOT_SFX);
     SendUnrealEvent('ELightSwitch7');
     Sleep(1);
-    SendUnrealEvent('EPowerBox0','activate');
+    SendUnrealEvent('EPowerBox0', 'activate');
     End();
 timer_tanks:
     Log("We set the timer for the tanks( no other place to do it )");
-    SendPatternEvent('Lambertcomms','destroytanks');
+    SendPatternEvent('Lambertcomms', 'destroytanks');
     Sleep(60);
-    SendPatternEvent('Lambertcomms','tank_fourmin');
+    SendPatternEvent('Lambertcomms', 'tank_fourmin');
     Sleep(60);
-    SendPatternEvent('Lambertcomms','tank_threemin');
+    SendPatternEvent('Lambertcomms', 'tank_threemin');
     Sleep(60);
-    SendPatternEvent('Lambertcomms','tank_twomin');
+    SendPatternEvent('Lambertcomms', 'tank_twomin');
     Sleep(30);
 	SoundActors[0].PlaySound(Sound'SCX_Mus_Common.Play_theme_Mus_Gen_Shetland1', SLOT_Ambient);
     Sleep(30);
-    SendPatternEvent('Lambertcomms','tank_onemin');
+    SendPatternEvent('Lambertcomms', 'tank_onemin');
     Sleep(30);
 	SoundActors[0].PlaySound(Sound'Coop_Seoul_Amb.Play_Sfx_C02_Plane2_30s', SLOT_Ambient);
     Sleep(30);
-    SendPatternEvent('Lambertcomms','tank_nomoretime');
+    SendPatternEvent('Lambertcomms', 'tank_nomoretime');
     End();
 timer_tanks_over:
     Log("We stop the timer because the tanks have been destroyed");

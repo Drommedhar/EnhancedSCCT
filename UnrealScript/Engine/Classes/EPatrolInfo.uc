@@ -12,12 +12,12 @@ class EPatrolInfo extends Object
 
 struct native SubPath
 {
-    var()               int                     Percent;
-    var()               int                     Resolution;
-    var()		        int						n;
-    var()		        int						t;
-    var()               Array<Vector>           ControlPoints;
-    var()   transient   Array<Vector>           SplinePoints;
+	var()               int                     Percent;
+	var()               int                     Resolution;
+	var()		        int						n;
+	var()		        int						t;
+	var()               Array<Vector>           ControlPoints;
+	var()   transient   Array<Vector>           SplinePoints;
 };
 
 
@@ -38,7 +38,7 @@ var() int		Cycle[5];				// # of times to play animation
 
 var() bool		bNoStop;
 
-var() MoveFlags	MoveFlag;		
+var() MoveFlags	MoveFlag;
 var() MoveFlags	WaitFlag;
 var() float		WalkSpeedRatio;			//value from 0.0 to 1.0
 

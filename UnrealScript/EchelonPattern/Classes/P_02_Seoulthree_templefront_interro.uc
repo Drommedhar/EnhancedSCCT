@@ -12,11 +12,11 @@ var int interrog;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    interrog=0;
+		bInit = true;
+    interrog = 0;
     }
 
 }
@@ -61,11 +61,11 @@ auto state Pattern
 PEDBegin:
 interro_tankmecano:
     Log("When we interrogate the tank mecano");
-    CheckVariables(interrog,PEDOT_Equal,1,'DI_tankmecano');
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(interrog, PEDOT_Equal, 1, 'DI_tankmecano');
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_52Seoul3.Play_INT_52_030_01Shi', 1, , , 0, false);
     EndConversation(false);
-    ChangeVariableValue(interrog,1,PEDVMT_SetTo);
+    ChangeVariableValue(interrog, 1, PEDVMT_SetTo);
     End();
 DI_tankmecano:
     Log("When we dual interrogate the tank mecano");

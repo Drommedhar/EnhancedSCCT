@@ -11,11 +11,11 @@ class P_04_GCS_Timer extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,13 +40,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ELambert1')
+        if (P.name == 'ELambert1')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -61,11 +61,11 @@ PEDBegin:
 TimerMetro:
     Log("When the agents haven't disarmed the last bomb.");
     Sleep(60);
-    BeginConversation( TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false);
     Speech(Localize("P_04_GCS_Timer", "Speech_0001L", "Localization\\P_04_GCS"), Sound'SCX_Voice_54GSC.Play_COM_54_010_11Lam', 1, 0, , 0, false);
     EndConversation(false);
     Sleep(60);
-    SendPatternEvent('P_04_GCS_Objectives','BigFail');
+    SendPatternEvent('P_04_GCS_Objectives', 'BigFail');
 EndThisPattern:
     End();
 PEDEnd:

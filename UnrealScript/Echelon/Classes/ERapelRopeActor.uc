@@ -1,6 +1,6 @@
 class ERapelRopeActor extends ERopeActor;
 
-#exec OBJ LOAD FILE=..\textures\Ingredients_Tex.utx 
+#exec OBJ LOAD FILE=..\textures\Ingredients_Tex.utx
 
 defaultproperties
 {

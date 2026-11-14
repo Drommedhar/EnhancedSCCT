@@ -2,15 +2,15 @@ class ESlideProjector extends EGameplayObjectLight;
 
 var() EProjectorScreen	ProjectorScreen;
 
-function Trigger( actor Other, pawn EventInstigator, optional Name EventID  )
+function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 {
 	// Manage trigger from SwitchObject
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'Toggle':
-		if( ProjectorScreen != None )
-			ProjectorScreen.NextSlide();
-		return;
+		case 'Toggle':
+			if (ProjectorScreen != None)
+				ProjectorScreen.NextSlide();
+			return;
 	}
 
 	Super.Trigger(Other, EventInstigator, EventID);
@@ -19,14 +19,14 @@ function Trigger( actor Other, pawn EventInstigator, optional Name EventID  )
 function TurnOn(optional AIEventType type, optional pawn EventInstigator)
 {
 	Super.TurnOn(type, EventInstigator);
-	if( ProjectorScreen != None )
+	if (ProjectorScreen != None)
 		ProjectorScreen.NextSlide();
 }
 
-function TurnOff( AIEventType type, optional pawn EventInstigator )
+function TurnOff(AIEventType type, optional pawn EventInstigator)
 {
 	Super.TurnOff(type, EventInstigator);
-	if( ProjectorScreen != None )
+	if (ProjectorScreen != None)
 		ProjectorScreen.StopSlide();
 }
 
@@ -38,7 +38,7 @@ state s_Malfunctioning
 event SetDefaults()
 {
 	Super.SetDefaults();
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("03_Bank_OBJ.Electronics.2ndFlrSec_Projector_BNK", class'StaticMesh')));
 }
 

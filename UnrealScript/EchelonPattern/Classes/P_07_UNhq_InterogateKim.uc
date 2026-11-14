@@ -7,9 +7,9 @@ class P_07_UNhq_InterogateKim extends EPattern;
 
 function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-	if(!bDisableMessages)
+	if (!bDisableMessages)
 	{
-		switch(Event.EventType)
+		switch (Event.EventType)
 		{
 			case AI_GRABBED:
 				EventJump('Interogate');
@@ -34,12 +34,12 @@ function InitPattern()
 	super.InitPattern();
 	foreach DynamicActors(Class'Engine.Pawn', P)
 	{
-		if(P.Name == 'EElite3')
+		if (P.Name == 'EElite3')
 		{
 			Members[1] = P.Controller;
 		}
 	}
-	if(!bInit)
+	if (!bInit)
 	{
 		bInit = true;
 	}
@@ -50,8 +50,8 @@ auto state Pattern
 PEDBegin:
 Interogate:
 	Log("Interogate KIM");
-	BeginConversation(TR_INTERROGATION, 1,,,,,,,,,,,,,, true, false);
-	Talk(Sound'SCX_Voice_07Battery.Play_INT_07_000_02Kwa', 1,,, 0.0000000, false);
+	BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
+	Talk(Sound'SCX_Voice_07Battery.Play_INT_07_000_02Kwa', 1, , , 0.0000000, false);
 	EndConversation(false);
 	End();
 PEDEnd:

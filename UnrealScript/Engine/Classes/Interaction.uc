@@ -1,9 +1,9 @@
 // ====================================================================
 //  Class:  Engine.Interaction
-//  
+//
 //  Each individual Interaction is a jumping point in UScript.  The should
 //  be the foundatation for any subsystem that requires interaction with
-//  the player (such as a menu).  
+//  the player (such as a menu).
 //
 //  Interactions take on two forms, the Global Interaction and the Local
 //  Interaction.  The GI get's to process data before the LI and get's
@@ -31,34 +31,34 @@ var InteractionMaster IMaster;	// Pointer to the Interaction Master
 // natives.
 
 native function Initialize();							// setup the state system and stack frame
-native function bool ConsoleCommand( coerce string S );	// Executes a console command
+native function bool ConsoleCommand(coerce string S);	// Executes a console command
 
-// WorldToScreen converts a vector in the world 
+// WorldToScreen converts a vector in the world
 
 // ====================================================================
 // WorldToScreen - Returns the X/Y screen coordinates in to a viewport of a given vector
-// in the world. 
+// in the world.
 // ====================================================================
 native function vector WorldToScreen(vector Location, optional vector CameraLocation, optional rotator CameraRotation);
 
 // ====================================================================
 // ScreenToWorld - Converts an X/Y screen coordinate in to a world vector
 // ====================================================================
-native function vector ScreenToWorld(vector Location, optional vector CameraLocation, optional rotator CameraRotation); 
+native function vector ScreenToWorld(vector Location, optional vector CameraLocation, optional rotator CameraRotation);
 
 // ====================================================================
 // Initialized - Called directly after an Interaction Object has been created
 // and Initialized.  Should be subclassed
 // ====================================================================
 
-event Initialized(); 
+event Initialized();
 
 
 // ====================================================================
 // Message - This event allows interactions to receive messages
 // ====================================================================
 
-function Message( coerce string Msg, float MsgLife)
+function Message(coerce string Msg, float MsgLife)
 {
 } // Message
 
@@ -71,12 +71,12 @@ function Message( coerce string Msg, float MsgLife)
 // ====================================================================
 // ====================================================================
 
-function bool KeyType( out EInputKey Key )
+function bool KeyType(out EInputKey Key)
 {
-	return false;	
+	return false;
 }
 
-function bool KeyEvent( out EInputKey Key, out EInputAction Action, FLOAT Delta )
+function bool KeyEvent(out EInputKey Key, out EInputAction Action, FLOAT Delta)
 {
 	return false;
 }
@@ -91,8 +91,8 @@ function bool KeyEvent( out EInputKey Key, out EInputAction Action, FLOAT Delta 
 // ====================================================================
 
 
-function PreRender( canvas Canvas );
-function PostRender( canvas Canvas );
+function PreRender(canvas Canvas);
+function PostRender(canvas Canvas);
 
 // ====================================================================
 // SetFocus - This function cases the Interaction to gain "focus" in the interaction
@@ -101,10 +101,10 @@ function PostRender( canvas Canvas );
 
 function SetFocus()
 {
-	IMaster.SetFocusTo(self,ViewportOwner);
+	IMaster.SetFocusTo(self, ViewportOwner);
 
 } // SetFocus
-	
+
 // ====================================================================
 // Tick - By default, Interactions do not get ticked, but you can
 // simply turn on bRequiresTick.
@@ -123,31 +123,31 @@ cpptext
 //#ifdefPC
 // This is convert a key to the name of the key localization
 // Ex: english to french : A is A -- Space is Espace -- Backspace is reculer etc...
-event string ConvertKeyToLocalization( byte _Key, string _szEnumKeyName)
+event string ConvertKeyToLocalization(byte _Key, string _szEnumKeyName)
 {
 	local string szResult;
 
 	// number
-	if (( _Key > EInputKey.IK_0 - 1) && ( _Key < EInputKey.IK_9 + 1))
+	if ((_Key > EInputKey.IK_0 - 1) && (_Key < EInputKey.IK_9 + 1))
 	{
 		szResult = string(_Key - EInputKey.IK_0);
 	}
 	// alphabet
-	else if (( _Key > EInputKey.IK_A - 1) && ( _Key < EInputKey.IK_Z + 1))
+	else if ((_Key > EInputKey.IK_A - 1) && (_Key < EInputKey.IK_Z + 1))
 	{
 		szResult = Chr(_Key);
 	}
    // F1 to F24
-	else if (( _Key > EInputKey.IK_F1 - 1) && ( _Key < EInputKey.IK_F24 + 1))
+	else if ((_Key > EInputKey.IK_F1 - 1) && (_Key < EInputKey.IK_F24 + 1))
 	{
-		szResult = "F"$(_Key - EInputKey.IK_F1 + 1); //+1 because of the substraction
+		szResult = "F" $ (_Key - EInputKey.IK_F1 + 1); //+1 because of the substraction
 	}
 	else
 	{
-		szResult = Localize("Interactions", "IK_"$_szEnumKeyName, "Localization\\HUD");
+		szResult = Localize("Interactions", "IK_" $ _szEnumKeyName, "Localization\\HUD");
 
 		// if the key is not define
-		if ( szResult == Localize("Interactions", "IK_None", "Localization\\HUD"))
+		if (szResult == Localize("Interactions", "IK_None", "Localization\\HUD"))
 		{
 			szResult = "";
 		}
@@ -159,5 +159,5 @@ event string ConvertKeyToLocalization( byte _Key, string _szEnumKeyName)
 
 defaultproperties
 {
-    bActive=true
+    bActive=True
 }

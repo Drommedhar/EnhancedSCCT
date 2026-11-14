@@ -12,11 +12,11 @@ var int Interro_Played;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    Interro_Played=0;
+		bInit = true;
+    Interro_Played = 0;
     }
 
 }
@@ -62,9 +62,9 @@ PEDBegin:
     Log("Interrogation of one of the soldiers blowing the door");
 NDT_Interro:
     Log("");
-    CheckVariables(Interro_Played,PEDOT_Equal,1,'NDT_Interro_Random');
-    ChangeVariableValue(Interro_Played,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(Interro_Played, PEDOT_Equal, 1, 'NDT_Interro_Random');
+    ChangeVariableValue(Interro_Played, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_08Seoul1.Play_INT_08_090_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_08Seoul1.Play_INT_08_090_02Bon', 1, , , 0, false);
     Talk(Sound'SCX_Voice_08Seoul1.Play_INT_08_090_03Fis', 0, , , 0, false);
@@ -77,7 +77,7 @@ NDT_Interro:
     End();
     Log("Random Barks");
 NDT_Interro_Random:
-    JumpRandom('NDT_Interro_RND_01', 0.50, 'NDT_Interro_RND_02', 1.00, , , , , , ); 
+    JumpRandom('NDT_Interro_RND_01', 0.50, 'NDT_Interro_RND_02', 1.00, , , , , ,);
     End();
 NDT_Interro_RND_01:
     Talk(Sound'SCX_Voice_08Seoul1.Play_INT_08_090_09Bon', 1, , , 0, false);

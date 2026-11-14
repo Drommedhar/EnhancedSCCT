@@ -3,33 +3,33 @@
 //=============================================================================
 class V06_Hokkaido extends EVariable;
 
-var int B_InterroMilan_Done; 
-var int B_LicencePlates_Done; 
-var int B_LicencePlates_Given; 
-var int B_RecordMM_Done; 
-var int CanExfiltrate; 
-var int CanInterrupt; 
-var int DetectedInPalace; 
-var int DropSpotA; 
-var int DropSpotB; 
-var int DropSpotC; 
-var int DropSpotD; 
-var int DropSpotE; 
-var int HelicopterTookOff; 
-var int InterruptNOW; 
-var int KilledCivilian; 
-var int KilledCivilianAgain; 
-var int LicencePlateCounter; 
-var int MemorableMomentFinished; 
-var int MilanChatInAction; 
-var int NedichAtHelipad; 
-var int NedichDied; 
-var int NedichInterroHelicopter; 
-var int O_HiddenMics_Done; 
-var int PrimaryOBJCompleted; 
-var int SamKnowsAboutShetland; 
-var int Sprinklers; 
-var int SprinklersGarden; 
+var int B_InterroMilan_Done;
+var int B_LicencePlates_Done;
+var int B_LicencePlates_Given;
+var int B_RecordMM_Done;
+var int CanExfiltrate;
+var int CanInterrupt;
+var int DetectedInPalace;
+var int DropSpotA;
+var int DropSpotB;
+var int DropSpotC;
+var int DropSpotD;
+var int DropSpotE;
+var int HelicopterTookOff;
+var int InterruptNOW;
+var int KilledCivilian;
+var int KilledCivilianAgain;
+var int LicencePlateCounter;
+var int MemorableMomentFinished;
+var int MilanChatInAction;
+var int NedichAtHelipad;
+var int NedichDied;
+var int NedichInterroHelicopter;
+var int O_HiddenMics_Done;
+var int PrimaryOBJCompleted;
+var int SamKnowsAboutShetland;
+var int Sprinklers;
+var int SprinklersGarden;
 
 
 // GetLevelVariableValueStrings

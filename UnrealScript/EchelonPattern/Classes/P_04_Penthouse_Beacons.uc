@@ -10,11 +10,11 @@ var int Old_building_Visited;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,10 +42,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    Old_building_Visited=0;
+		bInit = true;
+    Old_building_Visited = 0;
     }
 
 }
@@ -64,9 +64,9 @@ Panic_Room:
     End();
 Old_Building:
     Log("*************** Beacon of the Server Building  revealed *****************");
-    CheckVariables(Old_building_Visited,PEDOT_Equal,1,'End');
-    ChangeVariableValue(Old_building_Visited,1,PEDVMT_SetTo);
-    CheckVariables(V04_Penthouse(Level.VarObject).PO2done,PEDOT_Equal,1,'End');
+    CheckVariables(Old_building_Visited, PEDOT_Equal, 1, 'End');
+    ChangeVariableValue(Old_building_Visited, 1, PEDVMT_SetTo);
+    CheckVariables(V04_Penthouse(Level.VarObject).PO2done, PEDOT_Equal, 1, 'End');
     ChangeObjectiveBeaconStatus("Displace", true, , "", false);
     End();
 Dvorak:
@@ -76,8 +76,8 @@ End:
     End();
 Door_Code:
     Log("****************** Door Code found ****************");
-    SendUnrealEvent('EKeyPadServer','event_ShowCode');
-    AddNote( "Localization\\P_04_Penthouse", "P_04_Penthouse_Beacons", "Note_0001L");
+    SendUnrealEvent('EKeyPadServer', 'event_ShowCode');
+    AddNote("Localization\\P_04_Penthouse", "P_04_Penthouse_Beacons", "Note_0001L");
     End();
 PEDEnd:
     End();

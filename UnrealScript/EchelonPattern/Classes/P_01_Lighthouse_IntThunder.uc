@@ -12,11 +12,11 @@ var int IntThunderPlayed;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    IntThunderPlayed=0;
+		bInit = true;
+    IntThunderPlayed = 0;
     }
 
 }
@@ -61,9 +61,9 @@ auto state Pattern
 PEDBegin:
 BeginThunderInt:
     Log("Handles the interrogation of the guard afraid of thunder.");
-    CheckVariables(IntThunderPlayed,PEDOT_Equal,1,'IntThunderLoop');
-    SetFlags(IntThunderPlayed,True);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(IntThunderPlayed, PEDOT_Equal, 1, 'IntThunderLoop');
+    SetFlags(IntThunderPlayed, true);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_060_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_060_02Hec', 1, , , 0, false);
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_060_03Fis', 0, , , 0, false);
@@ -78,7 +78,7 @@ BeginThunderInt:
     End();
 IntThunderLoop:
     Log("Loops");
-    JumpRandom('IntThunderLoop1', 0.50, 'IntThunderLoop2', 1.00, , , , , , ); 
+    JumpRandom('IntThunderLoop1', 0.50, 'IntThunderLoop2', 1.00, , , , , ,);
 IntThunderLoop1:
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_060_11Hec', 1, , , 0, false);
     EndConversation(false);

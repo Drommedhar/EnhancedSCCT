@@ -12,11 +12,11 @@ var int Magic_elevator;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -47,26 +47,26 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'ESoundTrigger19')
+        if (A.name == 'ESoundTrigger19')
             SoundActors[0] = A;
-        if(A.name == 'ESoundTrigger23')
+        if (A.name == 'ESoundTrigger23')
             SoundActors[1] = A;
-        if(A.name == 'ESoundTrigger26')
+        if (A.name == 'ESoundTrigger26')
             SoundActors[2] = A;
-        if(A.name == 'ESoundTrigger21')
+        if (A.name == 'ESoundTrigger21')
             SoundActors[3] = A;
-        if(A.name == 'ESoundTrigger24')
+        if (A.name == 'ESoundTrigger24')
             SoundActors[4] = A;
-        if(A.name == 'ESoundTrigger25')
+        if (A.name == 'ESoundTrigger25')
             SoundActors[5] = A;
-        if(A.name == 'ESoundTrigger20')
+        if (A.name == 'ESoundTrigger20')
             SoundActors[6] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    Magic_elevator=0;
+		bInit = true;
+    Magic_elevator = 0;
     }
 
 }
@@ -80,19 +80,19 @@ auto state Pattern
 PEDBegin:
 Elevator1:
     Log("**************** Sam is in the elevator volume *******************");
-    CheckVariables(V04_Penthouse(Level.VarObject).elevator_repaired,PEDOT_Equal,1,'MAgic_elevator');
-    SendUnrealEvent('door_corridor','Activate');
-    SendUnrealEvent('door_elevator','Activate');
+    CheckVariables(V04_Penthouse(Level.VarObject).elevator_repaired, PEDOT_Equal, 1, 'MAgic_elevator');
+    SendUnrealEvent('door_corridor', 'Activate');
+    SendUnrealEvent('door_elevator', 'Activate');
     Sleep(0.5);
-    SendUnrealEvent('powerbox1','Activate');
-    ChangeVariableValue(V04_Penthouse(Level.VarObject).Elevator_Street_Repaired,1,PEDVMT_SetTo);
-    SendPatternEvent('P_04_Penthouse_Animation_Repair','End');
-    SendPatternEvent('C_L','NewDefault');
+    SendUnrealEvent('powerbox1', 'Activate');
+    ChangeVariableValue(V04_Penthouse(Level.VarObject).Elevator_Street_Repaired, 1, PEDVMT_SetTo);
+    SendPatternEvent('P_04_Penthouse_Animation_Repair', 'End');
+    SendPatternEvent('C_L', 'NewDefault');
 MAgic_elevator:
     Log("****************** The elevator is coming up ********************");
-    CheckVariables(Magic_elevator,PEDOT_Equal,1,'End');
-    ChangeVariableValue(Magic_elevator,1,PEDVMT_SetTo);
-    SendPatternEvent('C_L','End');
+    CheckVariables(Magic_elevator, PEDOT_Equal, 1, 'End');
+    ChangeVariableValue(Magic_elevator, 1, PEDVMT_SetTo);
+    SendPatternEvent('C_L', 'End');
 	SoundActors[2].PlaySound(Sound'SCX_Mover.Play_Sfx_03_VaultLight', SLOT_SFX);
     SendUnrealEvent('ELightSwitch_1');
     SendUnrealEvent('ELightSwitch_2');

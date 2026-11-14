@@ -17,8 +17,8 @@ var EPattern			 Pattern;
 |                                                            |
 \*-----------------------------------------------------------*/
 function PostBeginPlay()
-{ 
-	bAlreadyVisited=false;
+{
+	bAlreadyVisited = false;
 }
 
 
@@ -34,19 +34,19 @@ function Touch(actor Other)
 
 	//cast the actor in Pawn
 	P = Pawn(Other);
-	if(P != None)
+	if (P != None)
 	{
 		//check if the player is colliding
-		if(P.controller.bIsPlayer)
+		if (P.controller.bIsPlayer)
 		{
-			if(Pattern == None)
+			if (Pattern == None)
 			{
 				// make sure not touching through wall
-				if(Trace(HitNormal, HitLocation, Other.Location, Location, , , ETT_AsProj, true) == Other)
+				if (Trace(HitNormal, HitLocation, Other.Location, Location, , , ETT_AsProj, true) == Other)
 				{
-					if(!( (bAlreadyVisited) && (bTriggerOnlyOnce) ))
+					if (!((bAlreadyVisited) && (bTriggerOnlyOnce)))
 					{
-						bAlreadyVisited=true;
+						bAlreadyVisited = true;
 					}
 				}
 			}
@@ -56,10 +56,10 @@ function Touch(actor Other)
 
 defaultproperties
 {
-    bTriggerOnlyOnce=true
-    bEventExclusivity=true
-    bHidden=true
-    bUseCollision=true
+    bTriggerOnlyOnce=True
+    bEventExclusivity=True
+    bHidden=True
+    bUseCollision=True
     CollisionRadius=40.0000000
     CollisionHeight=40.0000000
 }

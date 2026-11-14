@@ -10,9 +10,9 @@ function bool TakeHit()
 
 defaultproperties
 {
-    bCheckSum=false
-    bForceOwnZoneVisibility=false
-    bUseCollision=false
+    bCheckSum=False
+    bForceOwnZoneVisibility=False
+    bUseCollision=False
     StaticMesh=none
     InteractionClass=Class'EchelonIngredient.EDoorInteraction'
 }

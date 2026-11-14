@@ -13,5 +13,5 @@ var bool		bUseTexAlpha;
 
 defaultproperties
 {
-    bZWrite=true
+    bZWrite=True
 }

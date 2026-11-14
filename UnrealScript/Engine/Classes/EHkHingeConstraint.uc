@@ -1,4 +1,4 @@
-// Havok Hinge constraint. This enforces a postional constraint 
+// Havok Hinge constraint. This enforces a postional constraint
 // about the pivot and reduces the freedom of the object further
 // by only allowing rotation about the given primary axis.
 
@@ -22,7 +22,7 @@ cpptext
 
 var(HavokConstraint) enum EHavokHingeType
 {
-	HKH_Normal, 
+	HKH_Normal,
 	HKH_Motorized,  // keep the desired Vel
 	HKH_Controlled  // acieve the desired angle (A or B depending on the hkUseDesiredAngleB flag
 } hkHingeType;
@@ -64,14 +64,14 @@ auto state Default
 // Another trigger will toggle it to HT_Controlled, and it will try and maintain its current angle.
 state() ToggleMotor
 {
-ignores Untrigger;
-	function Trigger( actor Other, pawn EventInstigator, optional name EventID )
+	ignores Untrigger;
+	function Trigger(actor Other, pawn EventInstigator, optional name EventID)
 	{
 		//Log("ToggleMotor - Trigger");
-		if(hkHingeType == HKH_Motorized)
+		if (hkHingeType == HKH_Motorized)
 		{
 			hkDesiredAngleA = hkCurrentAngle;
-			hkUseDesiredAngleB = False;
+			hkUseDesiredAngleB = false;
 			hkHingeType = HKH_Controlled;
 		}
 		else
@@ -83,7 +83,7 @@ ignores Untrigger;
 
 Begin:
 	hkHingeType = HKH_Controlled;
-	hkUseDesiredAngleB = False;
+	hkUseDesiredAngleB = false;
 	UpdateConstraintDetails();
 }
 
@@ -91,10 +91,10 @@ Begin:
 // Untrigger will turn toggle it to HKH_Controlled, and it will try and maintain its current angle.
 state() ControlMotor
 {
-	function Trigger( actor Other, pawn EventInstigator, optional name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional name EventID)
 	{
 		//Log("ControlMotor - Trigger");
-		if(hkHingeType != HKH_Motorized)
+		if (hkHingeType != HKH_Motorized)
 		{
 			hkHingeType = HKH_Motorized;
 			UpdateConstraintDetails();
@@ -102,13 +102,13 @@ state() ControlMotor
 		Super.Trigger(Other, EventInstigator, EventID);
 	}
 
-	function Untrigger( actor Other, pawn EventInstigator )
+	function Untrigger(actor Other, pawn EventInstigator)
 	{
 		//Log("ControlMotor - Untrigger");
-		if(hkHingeType == HKH_Motorized)
+		if (hkHingeType == HKH_Motorized)
 		{
 			hkDesiredAngleA = hkCurrentAngle;
-			hkUseDesiredAngleB = False;
+			hkUseDesiredAngleB = false;
 			hkHingeType = HKH_Controlled;
 			UpdateConstraintDetails();
 		}
@@ -116,7 +116,7 @@ state() ControlMotor
 
 Begin:
 	hkHingeType = HKH_Controlled;
-	hkUseDesiredAngleB = False;
+	hkUseDesiredAngleB = false;
 	UpdateConstraintDetails();
 }
 
@@ -124,15 +124,15 @@ Begin:
 // It will use whatever the current KHingeType is to achieve this, so this is only useful with HT_Controlled and HT_Springy.
 state() ToggleDesired
 {
-ignores Untrigger;
+	ignores Untrigger;
 
-	function Trigger( actor Other, pawn EventInstigator, optional name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional name EventID)
 	{
 		//Log("ToggleDesired - Trigger");
-		if(hkUseDesiredAngleB)
-			hkUseDesiredAngleB = False;
+		if (hkUseDesiredAngleB)
+			hkUseDesiredAngleB = false;
 		else
-			hkUseDesiredAngleB = True;
+			hkUseDesiredAngleB = true;
 		//Log("UseAlt"$hkUseDesiredAngleB);
 		UpdateConstraintDetails();
 		Super.Trigger(Other, EventInstigator, EventID);
@@ -142,19 +142,19 @@ ignores Untrigger;
 // In this state, trigger will cause the hinge to use KAltDesiredAngle, untrigger will caus it to use KAltDesiredAngle
 state() ControlDesired
 {
-	function Trigger( actor Other, pawn EventInstigator, optional name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional name EventID)
 	{
 		//Log("ControlDesired - Trigger");
-		hkUseDesiredAngleB = True;
+		hkUseDesiredAngleB = true;
 		//Log("UseAlt"$hkUseDesiredAngleB);
 		UpdateConstraintDetails();
 		Super.Trigger(Other, EventInstigator, EventID);
 	}
 
-	function Untrigger( actor Other, pawn EventInstigator )
+	function Untrigger(actor Other, pawn EventInstigator)
 	{
 		//Log("ControlDesired - Untrigger");
-		hkUseDesiredAngleB = False;
+		hkUseDesiredAngleB = false;
 		//Log("UseAlt"$hkUseDesiredAngleB);
 		UpdateConstraintDetails();
 	}
@@ -162,9 +162,9 @@ state() ControlDesired
 
 defaultproperties
 {
-    hkMotorActive=true
+    hkMotorActive=True
     hkMaxForce=10000.0000000
     hkMotorDamping=7500.0000000
-    bDirectional=true
+    bDirectional=True
     Texture=Texture'Engine.S_HkHingeConstraint'
 }

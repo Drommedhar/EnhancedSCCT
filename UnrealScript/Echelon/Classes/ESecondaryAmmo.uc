@@ -12,14 +12,14 @@ var EMainGun		OwnerGun;
 var eSecAmmoType	eAmmoType;
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Do own treatment when equipped as current item
 //------------------------------------------------------------------------
-function Select( EInventory Inv )
+function Select(EInventory Inv)
 {
 	Super.Select(Inv);
 
-	if( EMainGun(Inv.BackPackPrimSelectedItem) != None )
+	if (EMainGun(Inv.BackPackPrimSelectedItem) != None)
 	{
 		OwnerGun = EMainGun(Inv.BackPackPrimSelectedItem);
 		OwnerGun.Link(self);
@@ -33,14 +33,14 @@ function Select( EInventory Inv )
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Weapon has been put away / deselected
 //------------------------------------------------------------------------
-function UnSelect( EInventory Inv, bool bSameClass )
+function UnSelect(EInventory Inv, bool bSameClass)
 {
 	Super.UnSelect(Inv, bSameClass);
 
-	if( OwnerGun != None && !bSameClass )
+	if (OwnerGun != None && !bSameClass)
 		OwnerGun.Link(None);
 }
 
@@ -51,12 +51,12 @@ function ProcessUseItem()
 }
 
 // this is called for ammotype ESECT_HighVelocity
-event AmmoContact( vector HitDirection, vector HitNormal, actor Hit )
+event AmmoContact(vector HitDirection, vector HitNormal, actor Hit)
 {
 	bHidden = false;
 }
 
-function rotator GetStillRotation( vector HitNormal )
+function rotator GetStillRotation(vector HitNormal)
 {
 	return FindSlopeRotation(HitNormal, Rotation);
 }

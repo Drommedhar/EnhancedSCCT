@@ -13,7 +13,7 @@ var		int		iCurrentSet;
 var		int		iTotalGlasses;
 var		int		iRemainingGlasses;
 
-native(1070) final function TriggerSet( bool bTranslucent );
+native(1070) final function TriggerSet(bool bTranslucent);
 
 event SwitchStart()
 {
@@ -22,7 +22,7 @@ event SwitchStart()
 	// Remaining is MAX
 	iRemainingGlasses = iTotalGlasses;
 	// Remove interaction
-	if( Interaction != None )
+	if (Interaction != None)
 		Interaction.SetCollision(false);
 }
 
@@ -33,7 +33,7 @@ Begin:
 
 TriggerSet:
 	iCurrentSet++;
-	if( iCurrentSet >= GlassSet.Length )
+	if (iCurrentSet >= GlassSet.Length)
 		Stop;
 	TriggerSet(true);
 	Sleep(TriggerDelay);
@@ -47,7 +47,7 @@ Begin:
 
 TriggerSet:
 	iCurrentSet++;
-	if( iCurrentSet >= GlassSet.Length )
+	if (iCurrentSet >= GlassSet.Length)
 		Stop;
 	TriggerSet(false);
 	Sleep(TriggerDelay);
@@ -63,7 +63,7 @@ cpptext
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_obj.AlarmPanel.SCX_AlarmPanel", class'StaticMesh')));
 }
 

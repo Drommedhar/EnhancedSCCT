@@ -11,11 +11,11 @@ class P_03_Bank_SRCsecond extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,15 +40,15 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EPanamianSoldier6')
+        if (P.name == 'EPanamianSoldier6')
             Members[1] = P.controller;
-        if(P.name == 'EPanamianSoldier5')
+        if (P.name == 'EPanamianSoldier5')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -63,8 +63,8 @@ PEDBegin:
     Log("This pattern controls the second side routine conversation in the bank mission.");
 MilestoneSRCsecond:
     Log("Start of the second SRC pattern.");
-    Sleep(0.50+FRand()*(1.50-0.50));
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , 1, 2, , , , true, false );
+    Sleep(0.50 + FRand() * (1.50 - 0.50));
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , 1, 2, , , , true, false);
     Talk(Sound'SCX_Voice_03Bank.Play_SRC_03_010_01Taj', 1, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_SRC_03_010_02Col', 2, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_SRC_03_010_03Taj', 1, , , 0, false);

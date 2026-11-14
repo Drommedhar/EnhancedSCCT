@@ -10,7 +10,7 @@ class Engine extends Subsystem
 // Drivers.
 var(Drivers) config class<AudioSubsystem> AudioDevice;
 var(Drivers) config class<Interaction>    Console;				// The default system console
-var(Drivers) config class<Interaction>	  DefaultMenu;			// The default system menu 
+var(Drivers) config class<Interaction>	  DefaultMenu;			// The default system menu
 var(Drivers) config class<Interaction>	  DefaultPlayerMenu;	// The default player menu
 var(Drivers) config class<Language>       Language;
 
@@ -41,7 +41,7 @@ var int bShowTextureStats;
 var int bShowSkinningStats;
 var int bShowSoundStats;
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 var int bShowAIStats;
 var int bShowDLStats;
@@ -53,8 +53,8 @@ var int iShowPatternStatusIndex;
 var int			bOnline;
 var int			bMultiplayer;
 var int			bMenuRendering;
-var int			netRole; 
-var int 		netInstanceID; 
+var int			netRole;
+var int 		netInstanceID;
 
 // record/replay
 var int			bRecordReplay;
@@ -114,7 +114,7 @@ defaultproperties
 {
     bMenuRendering=1
     CacheSizeMegs=2
-    UseSound=true
+    UseSound=True
     C_WorldBox=(R=0,G=0,B=107,A=255)
     C_GroundPlane=(R=0,G=0,B=63,A=255)
     C_GroundHighlight=(R=0,G=0,B=127,A=255)

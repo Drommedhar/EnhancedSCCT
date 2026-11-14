@@ -11,8 +11,8 @@ class Keypoint extends Actor
 
 defaultproperties
 {
-    bStatic=true
-    bHidden=true
+    bStatic=True
+    bHidden=True
     CollisionRadius=10.0000000
     CollisionHeight=10.0000000
     Texture=Texture'Engine.S_Keypoint'

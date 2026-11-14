@@ -10,11 +10,11 @@ function PostBeginPlay()
 	// Setup emitter light
 	ppLight = spawn(class'EDynLight', self, , Location - vect(0, 0, 30));
 	ppLight.SetBase(self);
-    ppLight.DiffuseRadius = 1000;
-    ppLight.LightEffect = LE_EPP_Omni;
-    ppLight.LightSet = LS_Particles;
-    ppLight.LightBrightness = 5;
-    ppLight.MaxDistance = 1000;
+	ppLight.DiffuseRadius = 1000;
+	ppLight.LightEffect = LE_EPP_Omni;
+	ppLight.LightSet = LS_Particles;
+	ppLight.LightBrightness = 5;
+	ppLight.MaxDistance = 1000;
 	PerPixelLightsList[0] = ppLight;
 }
 

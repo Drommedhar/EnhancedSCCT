@@ -11,11 +11,11 @@ class P_07_Battery_GPlayBedroom extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -41,19 +41,19 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanSoldier3')
+        if (P.name == 'ENorthKoreanSoldier3')
             Members[1] = P.controller;
     }
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'ENorthKoreanSoldier3')
+        if (A.name == 'ENorthKoreanSoldier3')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -65,11 +65,11 @@ auto state Pattern
 {
 
 PEDBegin:
-    CheckNPCState(1,'GoToSleep',NPCState_InChair);
+    CheckNPCState(1, 'GoToSleep', NPCState_InChair);
 GoToSleep:
 	SoundActors[0].PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Sno', SLOT_SFX);
-    SendUnrealEvent('Bedroom_01','GoToSleep');
-    Goal_Set( 1, GOAL_Anim, '666', 1, , , , , 'SittSpNmCC', false, , , , , false, true, , false, , , , None, 10000000, , 0.2, , , false );
+    SendUnrealEvent('Bedroom_01', 'GoToSleep');
+    Goal_Set(1, GOAL_Anim, '666', 1, , , , , 'SittSpNmCC', false, , , , , false, true, , false, , , , None, 10000000, , 0.2, , , false);
 EndPatternHere:
     End();
 PEDEnd:

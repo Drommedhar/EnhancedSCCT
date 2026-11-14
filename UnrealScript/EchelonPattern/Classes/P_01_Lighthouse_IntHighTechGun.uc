@@ -14,11 +14,11 @@ var int IntHighTechGunPlayed;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -50,15 +50,15 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'ESoundTrigger30')
+        if (A.name == 'ESoundTrigger30')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    GunLoopFirstTime=0;
-    IntHighTechGunPlayed=0;
+		bInit = true;
+    GunLoopFirstTime = 0;
+    IntHighTechGunPlayed = 0;
     }
 
 }
@@ -72,19 +72,19 @@ auto state Pattern
 PEDBegin:
 BeginHighTechGunInt:
     Log("Handles the interrogation of the guard with the high tech gun.");
-    CheckFlags(IntHighTechGunPlayed,True,'HighTechIntLoop');
-    SetFlags(IntHighTechGunPlayed,True);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckFlags(IntHighTechGunPlayed, true, 'HighTechIntLoop');
+    SetFlags(IntHighTechGunPlayed, true);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_030_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_030_02Fel', 1, , , 0, false);
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_030_03Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_030_04Fel', 1, , , 0, false);
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_030_05Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_030_06Fel', 1, , , 0, false);
-    CheckVariables(V01_Lighthouse(Level.VarObject).SamWitnessMorgenholtTorture,PEDOT_Equal,1,'PlayerWitnessedTorture');
+    CheckVariables(V01_Lighthouse(Level.VarObject).SamWitnessMorgenholtTorture, PEDOT_Equal, 1, 'PlayerWitnessedTorture');
     Log("Player hasn't witnessed Morgenholt torture.");
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_030_07Fis', 0, , , 0, false);
-    AddNote( "Localization\\P_01_Lighthouse", "P_01_Lighthouse_IntHighTechGun", "Note_0014L");
+    AddNote("Localization\\P_01_Lighthouse", "P_01_Lighthouse_IntHighTechGun", "Note_0014L");
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_030_08Fel', 1, , , 0, false);
     EndConversation(false);
     End();
@@ -96,7 +96,7 @@ PlayerWitnessedTorture:
     End();
 HighTechIntLoop:
     Log("Loops");
-    JumpRandom('HighTechIntLoop1', 0.50, 'HighTechIntLoop2', 1.00, , , , , , ); 
+    JumpRandom('HighTechIntLoop1', 0.50, 'HighTechIntLoop2', 1.00, , , , , ,);
 HighTechIntLoop1:
     Talk(Sound'SCX_Voice_01LightHouse.Play_INT_01_030_11Fel', 1, , , 0, false);
     EndConversation(false);
@@ -108,8 +108,8 @@ HighTechIntLoop2:
     Log("");
     Log("Controls the faked gun sound of the HighTechGunGuy before NPCControl takes over.");
 GunLoop:
-    Sleep(1+FRand()*(2.5-1));
-    JumpRandom('SingleShot', 0.20, 'PaPam', 0.50, 'Burst', 0.75, 'ShortBurst', 1.00, , ); 
+    Sleep(1 + FRand() * (2.5 - 1));
+    JumpRandom('SingleShot', 0.20, 'PaPam', 0.50, 'Burst', 0.75, 'ShortBurst', 1.00, ,);
 SingleShot:
 	SoundActors[0].PlaySound(Sound'SCX_Gun.Play_Lighthouse_Aicw_Sin', SLOT_SFX);
     Jump('MeetHere');
@@ -129,13 +129,13 @@ Burst:
 	SoundActors[0].PlaySound(Sound'SCX_Gun.StopNgo_Lighthouse_Aicw_Bur', SLOT_SFX);
     Jump('MeetHere');
 MeetHere:
-    CheckVariables(GunLoopFirstTime,PEDOT_Equal,0,'ShortSleep');
-    Sleep(10+FRand()*(20-10));
-    CheckVariables(V01_Lighthouse(Level.VarObject).gHighTechGunActivated,PEDOT_Equal,0,'GunLoop');
+    CheckVariables(GunLoopFirstTime, PEDOT_Equal, 0, 'ShortSleep');
+    Sleep(10 + FRand() * (20 - 10));
+    CheckVariables(V01_Lighthouse(Level.VarObject).gHighTechGunActivated, PEDOT_Equal, 0, 'GunLoop');
     End();
 ShortSleep:
-    Sleep(1+FRand()*(2-1));
-    ChangeVariableValue(GunLoopFirstTime,1,PEDVMT_SetTo);
+    Sleep(1 + FRand() * (2 - 1));
+    ChangeVariableValue(GunLoopFirstTime, 1, PEDVMT_SetTo);
     Jump('GunLoop');
 PEDEnd:
     End();

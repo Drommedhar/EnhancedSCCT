@@ -3,17 +3,17 @@ class EC4 extends EPlaceableCharge
 
 var()(Special) array<EGameplayObject>	C4Affectee;
 
-function Trigger( Actor Other, Pawn EventInstigator, optional name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
-	if( EventID == 'Activate' )
+	if (EventID == 'Activate')
 		DestroyObject();
 }
 
 function Destructed()
 {
 	local int i;
-	for( i=0; i<C4Affectee.Length; i++ )
+	for (i = 0; i < C4Affectee.Length; i++)
 	{
 		C4Affectee[i].bDamageable = true;
 		C4Affectee[i].DestroyObject();

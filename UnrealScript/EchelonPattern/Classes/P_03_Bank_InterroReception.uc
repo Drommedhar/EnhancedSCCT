@@ -12,11 +12,11 @@ var int ReceptionTalkedOnce;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    ReceptionTalkedOnce=0;
+		bInit = true;
+    ReceptionTalkedOnce = 0;
     }
 
 }
@@ -62,9 +62,9 @@ PEDBegin:
     Log("This pattern handles the interrogation of the guard in the reception area.");
 MilestoneInterroReception:
     Log("The start of the interrogation pattern for the lone guard patrolling the 2nd floor reception.");
-    CheckVariables(ReceptionTalkedOnce,PEDOT_Equal,1,'RandomBarksInterroReception');
-    ChangeVariableValue(ReceptionTalkedOnce,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(ReceptionTalkedOnce, PEDOT_Equal, 1, 'RandomBarksInterroReception');
+    ChangeVariableValue(ReceptionTalkedOnce, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_050_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_050_02Edu', 1, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_050_03Fis', 0, , , 0, false);
@@ -76,7 +76,7 @@ MilestoneInterroReception:
     End();
 RandomBarksInterroReception:
     Log("Where patterns are sent to give random barks if interro done.");
-    JumpRandom('RandomAInterroReception', 0.50, 'RandomBInterroReception', 1.00, , , , , , ); 
+    JumpRandom('RandomAInterroReception', 0.50, 'RandomBInterroReception', 1.00, , , , , ,);
     End();
 RandomAInterroReception:
     Log("First random bark for interro reception guard.");

@@ -9,9 +9,9 @@
 class EShetland extends EAIGenericNPC
 	placeable;
 
-function AnimEnd( int Channel )
+function AnimEnd(int Channel)
 {
-	if( bInterpolating && Channel == EXTRABASEMOVEMENTCHANNEL )
+	if (bInterpolating && Channel == EXTRABASEMOVEMENTCHANNEL)
 		AnimBlendToAlpha(EXTRABASEMOVEMENTCHANNEL, 0, 0.1);
 
 	Super.AnimEnd(Channel);

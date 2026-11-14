@@ -5,7 +5,7 @@ class EBaseTurret extends ESensor
 var(ETurret)		bool	ShootUponDetection;		// FollowUponDetection must be true. True will damage actor in line of sight
 var(ETurret)		float	ShootDetectionDelay;	// Number of seconds elapsing from the time the Target is detected to its shooting
 var(ETurret)		float	BulletsPerMinute;		// Number of bullet per minutes
-var(ETurret)		int		BulletDamage;			// Damage each bullet does 
+var(ETurret)		int		BulletDamage;			// Damage each bullet does
 
 var(ETurret)		Actor	FixedTarget;
 var(ETurret)		int		iFireModifierAngle;

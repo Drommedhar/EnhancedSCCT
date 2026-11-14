@@ -8,18 +8,18 @@ class P_06_Hokkaido_LevelPattern extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         case AI_DEAD:
-            if( TriggerActor == Members[2] )
+            if (TriggerActor == Members[2])
                 EventJump('NedichDied');
-            else if( TriggerActor == Members[1] )
+            else if (TriggerActor == Members[1])
                 EventJump('CivilianDied');
-            else if( TriggerActor == Members[3] )
+            else if (TriggerActor == Members[3])
                 EventJump('CivilianDied');
         default:
             break;
@@ -44,17 +44,17 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EJapaneseServant0')
+        if (P.name == 'EJapaneseServant0')
             Members[1] = P.controller;
-        if(P.name == 'EMilanNedich0')
+        if (P.name == 'EMilanNedich0')
             Members[2] = P.controller;
-        if(P.name == 'EJapaneseServant1')
+        if (P.name == 'EJapaneseServant1')
             Members[3] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -69,16 +69,16 @@ PEDBegin:
     Log("Checks for civilian's death all the way through the level");
 CivilianDied:
     Log("If a civilian dies");
-    SendPatternEvent('Comms','CiviliansWarningA');
+    SendPatternEvent('Comms', 'CiviliansWarningA');
     End();
 NedichDied:
-	
+
     Log("If Nedich died, send a Lambert communication");
-    
-    ChangeVariableValue(V06_Hokkaido(Level.VarObject).NedichDied,1,PEDVMT_SetTo);
-    SendPatternEvent('Obj','NedichObjDone');
-    SendPatternEvent('Comms','NedishDied');
-    
+
+    ChangeVariableValue(V06_Hokkaido(Level.VarObject).NedichDied, 1, PEDVMT_SetTo);
+    SendPatternEvent('Obj', 'NedichObjDone');
+    SendPatternEvent('Comms', 'NedishDied');
+
     End();
 PEDEnd:
     End();

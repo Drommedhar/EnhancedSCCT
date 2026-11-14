@@ -13,9 +13,9 @@ auto state s_DisplayOff
 		Interaction.SetCollision(true);
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
-		SoundLength = GetSoundDuration( AnnouncementSound );
+		SoundLength = GetSoundDuration(AnnouncementSound);
 		Super.Trigger(Other, EventInstigator, EventID);
 	}
 }
@@ -25,17 +25,17 @@ state s_DisplayOn
 	function BeginState()
 	{
 		Super.BeginState();
-		PlaySound( AnnouncementSound, SLOT_SFX );
-		SetTimer( SoundLength, false );
+		PlaySound(AnnouncementSound, SLOT_SFX);
+		SetTimer(SoundLength, false);
 		StartTime = Level.TimeSeconds;
 		Interaction.SetCollision(false);
 	}
 
-	function Tick( float Delta )
+	function Tick(float Delta)
 	{
-		if ( Level.TimeSeconds - StartTime > 1.0f )
+		if (Level.TimeSeconds - StartTime > 1.0f)
 		{
-			MakeNoise( NoiseRadius, AI_HEAR_OBJECT, Location, self );
+			MakeNoise(NoiseRadius, AI_HEAR_OBJECT, Location, self);
 			StartTime = Level.TimeSeconds;
 		}
 	}
@@ -51,11 +51,11 @@ state s_Malfunctioning
 	function BeginState()
 	{
 		Super.BeginState();
-		StopSound( AnnouncementSound );
+		StopSound(AnnouncementSound);
 	}
 }
 
 defaultproperties
 {
-    bDamageable=false
+    bDamageable=False
 }

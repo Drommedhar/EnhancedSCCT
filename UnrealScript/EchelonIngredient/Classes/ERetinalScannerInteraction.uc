@@ -5,7 +5,7 @@ var ERetinalScanner		Scanner;
 
 function bool CanUseOpenDoorType(eOpenDoorType openType)
 {
-	if(openType==ODT_Normal)
+	if (openType == ODT_Normal)
 		return true;
 
 	return false;

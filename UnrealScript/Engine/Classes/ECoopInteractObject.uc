@@ -13,12 +13,13 @@ var  bool				IsMaster;			// master or slave (while one instance for each player)
 var  bool				SyncInteraction;	// Sync interaction or not
 var  bool				Synched;			// Synched or not
 var  PlayerController	PeerPC;				// used by slave to know which PC is master
-var  name				JumpState;			// EPC state 
-var  name				MasterAnimation[2];	
+var  name				JumpState;			// EPC state
+var  name				MasterAnimation[2];
 var  name				SlaveAnimation[2];
 var  name				UsedAnimation;
 
-struct native IEPCInfo{
+struct native IEPCInfo
+{
 	var PlayerController  EPC;
 	var EInteractObject   ExitInteract;
 };
@@ -32,19 +33,19 @@ function SetupAnim()
 	local int animIndex;
 	local Pawn parentPawn;
 
-	if(InteractionPlayerController != None)
+	if (InteractionPlayerController != None)
 		parentPawn = InteractionPlayerController.Pawn;
 	else
-	parentPawn = PlayerController(Owner).Pawn;
-	log("SetupAnim "$parentPawn$"; Master: "$IsMaster);
+		parentPawn = PlayerController(Owner).Pawn;
+	log("SetupAnim " $ parentPawn $ "; Master: " $ IsMaster);
 
 	// animIndex = 0 if crouch, else = 1
-	if(parentPawn.bIsCrouched)
+	if (parentPawn.bIsCrouched)
 		animIndex = 0;
 	else
 		animIndex = 1;
-	
-	if(IsMaster)
+
+	if (IsMaster)
 		UsedAnimation = MasterAnimation[animIndex];
 	else
 		UsedAnimation = SlaveAnimation[animIndex];
@@ -63,28 +64,28 @@ event Setup(bool master, PlayerController peer)
 
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	Super.InitInteract(Instigator);
 
-	if(JumpState != '')
+	if (JumpState != '')
 		Instigator.GotoState(JumpState);
 }
 
-function Interact( Controller Instigator )
+function Interact(Controller Instigator)
 {
-	if(bDisplayOnly)
+	if (bDisplayOnly)
 		return;
 
 	Super.Interact(Instigator);
 }
 
 
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	Super.PostInteract(Instigator);
 
-	Synched=false;
+	Synched = false;
 	Instigator.Interaction = None;
 }
 
@@ -96,5 +97,5 @@ cpptext
 
 defaultproperties
 {
-    bCoopInteract=true
+    bCoopInteract=True
 }

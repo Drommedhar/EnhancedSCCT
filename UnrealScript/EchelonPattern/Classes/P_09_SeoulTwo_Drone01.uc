@@ -10,11 +10,11 @@ var int drone2b_patrol;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,16 +40,16 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EUAVDrone0')
+        if (P.name == 'EUAVDrone0')
             Members[1] = P.controller;
-        if(P.name == 'EUAVDrone1')
+        if (P.name == 'EUAVDrone1')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    drone2b_patrol=0;
+		bInit = true;
+    drone2b_patrol = 0;
     }
 
 }
@@ -63,7 +63,7 @@ auto state Pattern
 PEDBegin:
 Start_Drone1b:
     Log("drone 1 goes to second patrol");
-    Goal_Default( 1, GOAL_Patrol, '123', 1, , , , 'drone01b_patrol' );
+    Goal_Default(1, GOAL_Patrol, '123', 1, , , , 'drone01b_patrol');
     End();
 TheEndObjectives:
     Log("where the drone pattern comes to end");

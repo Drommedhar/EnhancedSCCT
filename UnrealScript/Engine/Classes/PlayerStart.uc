@@ -1,7 +1,7 @@
 //=============================================================================
 // Player start location.
 //=============================================================================
-class PlayerStart extends NavigationPoint 
+class PlayerStart extends NavigationPoint
 	placeable
 	native;
 
@@ -12,7 +12,7 @@ var(Multiplayer)  int		spotID;	/* only used when more than 2 players */
 defaultproperties
 {
     spotID=1
-    bDirectional=true
+    bDirectional=True
     CollisionRadius=40.0000000
     CollisionHeight=88.0000000
     Texture=Texture'Engine.S_Player'

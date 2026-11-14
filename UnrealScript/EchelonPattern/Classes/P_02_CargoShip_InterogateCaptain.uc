@@ -12,11 +12,11 @@ var int InterogationFinished;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterogationFinished=0;
+		bInit = true;
+    InterogationFinished = 0;
     }
 
 }
@@ -60,14 +60,14 @@ auto state Pattern
 
 PEDBegin:
     Log("P_InterogateCaptain********************************(Comment)*Start the Captain's Interogation");
-    CheckVariables(InterogationFinished,PEDOT_Equal,1,'RandomSentencesAfterInerog');
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterogationFinished, PEDOT_Equal, 1, 'RandomSentencesAfterInerog');
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_000_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_000_02Die', 1, , , 0, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_000_03Fis', 0, , , 0, false);
-    CheckVariables(V02_CargoShip(Level.VarObject).FindLacerdaObjDone,PEDOT_Equal,1,'RandomSentencesAfterInerog');
-    SendPatternEvent('CaptainCheckGrab','CheckIfCaptainStillGrab');
-    SendPatternEvent('Obj','FindLacerdaObjCompletedInterog');
+    CheckVariables(V02_CargoShip(Level.VarObject).FindLacerdaObjDone, PEDOT_Equal, 1, 'RandomSentencesAfterInerog');
+    SendPatternEvent('CaptainCheckGrab', 'CheckIfCaptainStillGrab');
+    SendPatternEvent('Obj', 'FindLacerdaObjCompletedInterog');
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_000_04Die', 1, , , 0, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_000_05Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_000_06Die', 1, , , 0, false);
@@ -77,21 +77,21 @@ PEDBegin:
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_000_10Die', 1, , , 0, false);
     EndConversation(false);
     Log("P_InterogateCaptain*************************(Comment)**Set Flag Interogation Finished To TRUE");
-    ChangeVariableValue(InterogationFinished,1,PEDVMT_SetTo);
+    ChangeVariableValue(InterogationFinished, 1, PEDVMT_SetTo);
     End();
 RandomSentencesAfterInerog:
     Log("P_InterogateCaptain********************************(Label)*RandomSentencesAfterInerog");
-    JumpRandom('FirstRandomSentence', 0.50, 'SecondRandomSentence', 1.00, , , , , , ); 
+    JumpRandom('FirstRandomSentence', 0.50, 'SecondRandomSentence', 1.00, , , , , ,);
     End();
 FirstRandomSentence:
     Log("P_InterogateCaptain********************************(Label)*FirstRandomSentence");
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_000_11Die', 1, , , 0, false);
     EndConversation(false);
     End();
 SecondRandomSentence:
     Log("P_InterogateCaptain********************************(Label)*SecondRandomSentence");
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_000_12Die', 1, , , 0, false);
     EndConversation(false);
     End();

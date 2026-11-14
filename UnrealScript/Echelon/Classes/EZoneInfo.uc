@@ -8,10 +8,10 @@ class EZoneInfo extends ZoneInfo
 // weather properties
 struct native ZoneInfoWeatherProp
 {
-    var() name                          zoneInfoWeatherName;
-    var() Sound                         sounds[4];
-    var() int                           ambianceStartupTime;
-    var() stPatternEvent				PatternEvent;
+	var() name                          zoneInfoWeatherName;
+	var() Sound                         sounds[4];
+	var() int                           ambianceStartupTime;
+	var() stPatternEvent				PatternEvent;
 };
 var(Weather) array<ZoneInfoWeatherProp>     weatherPropArray;
 var(Weather) transient int                  currentPropIdx;
@@ -38,32 +38,32 @@ cpptext
 	void    PostEditChange();
 }
 
-event ActorEntered( actor Other )
+event ActorEntered(actor Other)
 {
 	local EZoneInfo ZI;
 	local EchelonLevelInfo linfo;
-	Super.ActorEntered( Other );
+	Super.ActorEntered(Other);
 
-	if( Other.bIsPlayerPawn )
+	if (Other.bIsPlayerPawn)
 	{
 		linfo = EchelonLevelInfo(Level);
 		linfo.NotifyVisitedZone(self);
 
-		if( linfo.MusicObj != None )
+		if (linfo.MusicObj != None)
 		{
-			if ( StartExploMusicWhenEntering || StopExploMusicWhenEntering )
+			if (StartExploMusicWhenEntering || StopExploMusicWhenEntering)
 			{
-				if ( StartExploMusicWhenEntering )
+				if (StartExploMusicWhenEntering)
 				{
-					linfo.MusicObj.SetExplorationMode( true, FadeInExplo, FadeInType, MusicDelay );
+					linfo.MusicObj.SetExplorationMode(true, FadeInExplo, FadeInType, MusicDelay);
 				}
-				else if ( StopExploMusicWhenEntering )
+				else if (StopExploMusicWhenEntering)
 				{
-					linfo.MusicObj.SetExplorationMode( false, 0.0f, FADE_LINEAR, MusicDelay );
+					linfo.MusicObj.SetExplorationMode(false, 0.0f, FADE_LINEAR, MusicDelay);
 				}
 			}
 
-			linfo.MusicObj.SetFlags( PlayStress, PlayStressHigh, PlayFight, PlayFisherFight, SwitchExplorationMusics );
+			linfo.MusicObj.SetFlags(PlayStress, PlayStressHigh, PlayFight, PlayFisherFight, SwitchExplorationMusics);
 		}
 	}
 }
@@ -72,7 +72,7 @@ event ActorEntered( actor Other )
 
 event Tick(float DeltaSeconds)
 {
-	Super.Tick(DeltaSeconds);	
+	Super.Tick(DeltaSeconds);
 }
 
 defaultproperties

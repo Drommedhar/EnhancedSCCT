@@ -14,25 +14,25 @@ function PostBeginPlay()
 	Super.PostBeginPlay();
 
 	// This one wobble
-	if( Sn != None )
+	if (Sn != None)
 		Sn.bRecoil = true;
 
 	// Setup muzzle flash
 	MuzzleFlash = spawn(class'EMuzzleFlash', self);
-	MuzzleFlash.SetupRelative(self, vect(20,0,0), StaticMesh'Ingredients_obj.Sfx.MuzzleFlash_Sniper_SFX');
+	MuzzleFlash.SetupRelative(self, vect(20, 0, 0), StaticMesh'Ingredients_obj.Sfx.MuzzleFlash_Sniper_SFX');
 	MuzzleFlash.RotationAngle = 32767;
 }
 
 function FireEffect()
 {
-	if ( Epc.Pawn.Region.Zone.InteriorZone == true )
-		Epc.Pawn.PlaySound(Sound'SCX_FisherGadget.Play_Sfx_FN2000_RT20_In', SLOT_SFX );
+	if (Epc.Pawn.Region.Zone.InteriorZone == true)
+		Epc.Pawn.PlaySound(Sound'SCX_FisherGadget.Play_Sfx_FN2000_RT20_In', SLOT_SFX);
 	else
 	{
-		if ( Epc.bRemote )
-			Epc.Pawn.PlaySound(Sound'SCX_FisherGadget.Play_Sfx_FN2000_RT20_Out_mn', SLOT_SFX );
+		if (Epc.bRemote)
+			Epc.Pawn.PlaySound(Sound'SCX_FisherGadget.Play_Sfx_FN2000_RT20_Out_mn', SLOT_SFX);
 		else
-			Epc.Pawn.PlaySound(Sound'SCX_FisherGadget.Play_Sfx_FN2000_RT20_Out', SLOT_SFX );
+			Epc.Pawn.PlaySound(Sound'SCX_FisherGadget.Play_Sfx_FN2000_RT20_Out', SLOT_SFX);
 	}
 
 	Weapon.Controller.Pawn.PlaySound(Sound'SCX_FisherFoleyFinal.Play_SilenceFoley', SLOT_SFX, 0.0, FADE_LINEAR, 100.0f, false);
@@ -40,7 +40,7 @@ function FireEffect()
 
 	// Effect
 	MuzzleFlash.Flash();
-	spawn(class'EchelonEffect.XGunMuzzleRifle', self,,toWorld(Vect(20,0,0)));
+	spawn(class'EchelonEffect.XGunMuzzleRifle', self, , toWorld(Vect(20, 0, 0)));
 	Epc.RumbleShake(0.06, 1.0, 0.0);
 
 	Epc.NotifyAltFiring();
@@ -48,7 +48,7 @@ function FireEffect()
 
 function bool MayReload()
 {
-	return AmmoPool.ClipAmmo < AmmoPool.ClipCapacity && 
+	return AmmoPool.ClipAmmo < AmmoPool.ClipCapacity &&
 		   AmmoPool.TotalAmmo - AmmoPool.ClipAmmo > 0;
 }
 

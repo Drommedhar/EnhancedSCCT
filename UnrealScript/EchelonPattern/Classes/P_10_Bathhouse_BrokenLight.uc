@@ -9,11 +9,11 @@ class P_10_Bathhouse_BrokenLight extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -56,10 +56,10 @@ auto state Pattern
 PEDBegin:
 StartBrokenLightPattern:
     Log("This pattern handles the flashing of the broken light in the corridor where a fight occurs.");
-    SendUnrealEvent('EGameplayObjectLight_PrivateBaths_CeilingLightFightDestroyed','Deactivate');
-    Sleep(0+FRand()*(0.3-0));
-    SendUnrealEvent('EGameplayObjectLight_PrivateBaths_CeilingLightFightDestroyed','Activate');
-    Sleep(0+FRand()*(0.2-0));
+    SendUnrealEvent('EGameplayObjectLight_PrivateBaths_CeilingLightFightDestroyed', 'Deactivate');
+    Sleep(0 + FRand() * (0.3 - 0));
+    SendUnrealEvent('EGameplayObjectLight_PrivateBaths_CeilingLightFightDestroyed', 'Activate');
+    Sleep(0 + FRand() * (0.2 - 0));
     Jump('StartBrokenLightPattern');
 StopBrokenLightPattern:
     Log("");

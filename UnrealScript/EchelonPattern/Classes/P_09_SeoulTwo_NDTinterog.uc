@@ -12,11 +12,11 @@ var int interog_done;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanSoldier0')
+        if (P.name == 'ENorthKoreanSoldier0')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    interog_done=0;
+		bInit = true;
+    interog_done = 0;
     }
 
 }
@@ -62,9 +62,9 @@ auto state Pattern
 
 PEDBegin:
     Log("this controls the ndt roof interogation");
-    CheckVariables(interog_done,PEDOT_Equal,1,'interog_loop');
-    ChangeVariableValue(interog_done,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , ,  );
+    CheckVariables(interog_done, PEDOT_Equal, 1, 'interog_loop');
+    ChangeVariableValue(interog_done, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , ,);
     Talk(Sound'SCX_Voice_09Seoul2.Play_INT_09_000_01Fis', 0, , , 0);
     Talk(Sound'SCX_Voice_09Seoul2.Play_INT_09_000_02Pin', 1, , , 0);
     Talk(Sound'SCX_Voice_09Seoul2.Play_INT_09_000_03Fis', 0, , , 0);
@@ -76,7 +76,7 @@ PEDBegin:
     End();
 interog_loop:
     Log("");
-    JumpRandom('interog_loop1', 0.50, 'interog_loop2', 1.00, , , , , , ); 
+    JumpRandom('interog_loop1', 0.50, 'interog_loop2', 1.00, , , , , ,);
     End();
 interog_loop1:
     Log("");

@@ -2,7 +2,7 @@ class XGlassParticle extends Emitter
 	NoUniqueName;
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Special treatment, since the mesh may vary, calculate size to spawn
 //		particle in a real manner
 //------------------------------------------------------------------------
@@ -16,25 +16,25 @@ function PostBeginPlay()
 	// Max particles depending on glass surface
 	box = max - min;
 
-	for( i=0; i<Emitters.Length; i++ )
+	for (i = 0; i < Emitters.Length; i++)
 	{
 		Emitters[i].StartLocationRange.X.Min = min.X;
 		Emitters[i].StartLocationRange.X.Max = max.X;
 		Emitters[i].StartLocationRange.Z.Min = min.Z;
 		Emitters[i].StartLocationRange.Z.Max = max.Z;
 
-		if( i==0 )
+		if (i == 0)
 			minP = 25;
-		else if( i==1 )
+		else if (i == 1)
 			minP = 10;
 		else
 			minP = 15;
-		Emitters[i].MaxParticles	= Clamp(sqrt(((box.x*box.z)/3)), minP, Emitters[i].MaxParticles);
+		Emitters[i].MaxParticles	= Clamp(sqrt(((box.x * box.z) / 3)), minP, Emitters[i].MaxParticles);
 		Emitters[i].Initialized		= false;
 	}
 
 	// Velocity from explosion
-	if( Owner.Velocity != Vect(0,0,0) )
+	if (Owner.Velocity != Vect(0, 0, 0))
 	{
 		local_velocity = ToLocalDir(Owner.Velocity);// / 10.f;
 		Emitters[0].StartVelocityRange.X.Max = local_velocity.X;

@@ -1,5 +1,5 @@
 class EHkMotor extends Actor
-	hideCategories(CollFlag,Collision,Display,EchelonHeat,EchelonModifier,Events,Havok,Interaction,LightList,Object,Sound,Surface,Wind)
+	hideCategories(CollFlag, Collision, Display, EchelonHeat, EchelonModifier, Events, Havok, Interaction, LightList, Object, Sound, Surface, Wind)
 	placeable
 	native;
 

@@ -11,11 +11,11 @@ class P_03_Chemical_MissileExplosion extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -45,13 +45,13 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'EGameplayObject17')
+        if (A.name == 'EGameplayObject17')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -66,7 +66,7 @@ PEDBegin:
 StartMissileExplosionPattern:
     Log("This pattern handles the explosion of the missile in the missile room.");
     SendUnrealEvent('ExploMissile');
-	SoundActors[0].PlaySound(Sound'SCx_DestroyableObject.Play_Sfx_Cargo_Explosion_1', SLOT_SFX, 0.0f, FADE_LINEAR, 119.9f, true );
+	SoundActors[0].PlaySound(Sound'SCx_DestroyableObject.Play_Sfx_Cargo_Explosion_1', SLOT_SFX, 0.0f, FADE_LINEAR, 119.9f, true);
     Sleep(2);
     EndMission(false, 0);
 StopMissileExplosionPattern:

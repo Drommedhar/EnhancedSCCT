@@ -13,11 +13,11 @@ var int Played;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,17 +44,17 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EJapaneseSDFSoldier1')
+        if (P.name == 'EJapaneseSDFSoldier1')
             Members[1] = P.controller;
-        if(P.name == 'EJapaneseSDFSoldier0')
+        if (P.name == 'EJapaneseSDFSoldier0')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    Counter=0;
-    Played=0;
+		bInit = true;
+    Counter = 0;
+    Played = 0;
     }
 
 }
@@ -69,11 +69,11 @@ PEDBegin:
     Log("This pattern handles the first side routine conversation.");
 MilestoneSRCfirst:
     Log("Start of the first SRC.");
-    CheckVariables(Counter,PEDOT_Equal,0,'TheEnd');
-    CheckVariables(Played,PEDOT_Equal,1,'TheEnd');
-    ChangeVariableValue(Played,1,PEDVMT_SetTo);
-    Sleep(8+FRand()*(10-8));
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , 1, 2, , , , true, false );
+    CheckVariables(Counter, PEDOT_Equal, 0, 'TheEnd');
+    CheckVariables(Played, PEDOT_Equal, 1, 'TheEnd');
+    ChangeVariableValue(Played, 1, PEDVMT_SetTo);
+    Sleep(8 + FRand() * (10 - 8));
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , 1, 2, , , , true, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_SRC_11_010_01Yas', 1, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_SRC_11_010_02Mam', 2, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_SRC_11_010_03Yas', 1, , , 0, false);
@@ -88,7 +88,7 @@ MilestoneSRCfirst:
     End();
 TheEnd:
     Log("Ends conversation");
-    ChangeVariableValue(Counter,1,PEDVMT_SetTo);
+    ChangeVariableValue(Counter, 1, PEDVMT_SetTo);
     End();
 PEDEnd:
     End();

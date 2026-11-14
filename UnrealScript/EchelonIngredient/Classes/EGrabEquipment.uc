@@ -5,7 +5,7 @@ function string	GetDescription()
 	return Localize("Interaction", "Grabequipment", "Localization\\HUD");
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	Instigator.Interaction = self;
 	Instigator.GotoState('s_GrabEquipment');
@@ -13,15 +13,15 @@ function InitInteract( Controller Instigator )
 	Owner.Trigger(Self, Instigator.Pawn);
 }
 
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	Super.PostInteract(Instigator);
 	Destroy();
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
-	local vector MovePos, X,Y,Z;
+	local vector MovePos, X, Y, Z;
 	local EPawn InteractEPawn;
 	InteractEPawn = EPawn(InteractPawn);
 

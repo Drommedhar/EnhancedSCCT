@@ -11,11 +11,11 @@ class P_04_Penthouse_DvorakMainServer extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -41,29 +41,29 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDvorakTechnicianGnome0')
+        if (P.name == 'EDvorakTechnicianGnome0')
             Members[1] = P.controller;
     }
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'SM_Server05_PTH_13')
+        if (A.name == 'SM_Server05_PTH_13')
             SoundActors[0] = A;
-        if(A.name == 'SM_Server06_PTH_10')
+        if (A.name == 'SM_Server06_PTH_10')
             SoundActors[1] = A;
-        if(A.name == 'SM_Server06_PTH_12')
+        if (A.name == 'SM_Server06_PTH_12')
             SoundActors[2] = A;
-        if(A.name == 'SM_Server06_PTH_15')
+        if (A.name == 'SM_Server06_PTH_15')
             SoundActors[3] = A;
-        if(A.name == 'SM_Server05_PTH_11')
+        if (A.name == 'SM_Server05_PTH_11')
             SoundActors[4] = A;
-        if(A.name == 'SM_Server06_PTH_28')
+        if (A.name == 'SM_Server06_PTH_28')
             SoundActors[5] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -78,9 +78,9 @@ PEDBegin:
     Log("This pattern is launched each time the switch of the mainserver has been used");
 SwitchMainServer:
     Log("**************** Switch of the main server has been triggered ******************");
-    SendUnrealEvent('Interac_MainServer','Interaction_DeActivate');
-    SendUnrealEvent('ESpeechDispatcher_Gnome','Activate');
-    ChangeVariableValue(V04_Penthouse(Level.VarObject).ProgramON,1,PEDVMT_SetTo);
+    SendUnrealEvent('Interac_MainServer', 'Interaction_DeActivate');
+    SendUnrealEvent('ESpeechDispatcher_Gnome', 'Activate');
+    ChangeVariableValue(V04_Penthouse(Level.VarObject).ProgramON, 1, PEDVMT_SetTo);
     Log("");
     Log("");
 First_State:
@@ -135,13 +135,13 @@ First_State:
     SendUnrealEvent('Emitter_Bas_Orange_6');
 Meca:
     Log("*********************** The Puzzle Begins *******************");
-    SendUnrealEvent('switch1','Interaction_Activate');
-    SendUnrealEvent('Switch2','Interaction_Activate');
-    SendUnrealEvent('Switch3','Interaction_Activate');
-    SendUnrealEvent('Switch4','Interaction_Activate');
-    SendUnrealEvent('Switch5','Interaction_Activate');
-    SendUnrealEvent('Switch6','Interaction_Activate');
-    SendPatternEvent('DPM','MainServer');
+    SendUnrealEvent('switch1', 'Interaction_Activate');
+    SendUnrealEvent('Switch2', 'Interaction_Activate');
+    SendUnrealEvent('Switch3', 'Interaction_Activate');
+    SendUnrealEvent('Switch4', 'Interaction_Activate');
+    SendUnrealEvent('Switch5', 'Interaction_Activate');
+    SendUnrealEvent('Switch6', 'Interaction_Activate');
+    SendPatternEvent('DPM', 'MainServer');
     End();
     Log("");
     Log("");
@@ -284,14 +284,14 @@ Server6_Activated:
 Server_Crash_1:
     Log("");
 	SoundActors[0].PlaySound(Sound'SCX_Electronic.Stop_Server_ShotDown', SLOT_SFX);
-    SendUnrealEvent('Emitter_Lose_1','Activate');
+    SendUnrealEvent('Emitter_Lose_1', 'Activate');
     SendUnrealEvent('Emitter_OFF_1');
     SendUnrealEvent('Emitter_Haut_Vert_1');
     SendUnrealEvent('Emitter_Bas_Vert_1');
     SendUnrealEvent('Emitter_Good_1');
     SendUnrealEvent('Emitter_Green_1');
     Sleep(0.3);
-    SendUnrealEvent('Emitter_Lose_1','DeActivate');
+    SendUnrealEvent('Emitter_Lose_1', 'DeActivate');
     End();
 Server_Crash_2:
     Log("");

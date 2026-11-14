@@ -14,7 +14,7 @@ event PostBeginPlay()
 
 function Stiffen(bool top)
 {
-	if(top)
+	if (top)
 	{
 		StiffenTop = true;
 		StiffenBottom = false;

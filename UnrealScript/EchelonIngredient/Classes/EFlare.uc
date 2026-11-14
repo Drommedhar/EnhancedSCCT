@@ -12,22 +12,22 @@ function PostBeginPlay()
 	HeatIntensity = 0;
 }
 
-function bool NotifyPickup( Controller Instigator )
+function bool NotifyPickup(Controller Instigator)
 {
 	// Try destroying FlareEffect upon pickup if it exists
 	StopEffect();
 	return Super.NotifyPickup(Instigator);
 }
 
-function PhysicsVolumeChange( PhysicsVolume NewVolume )
+function PhysicsVolumeChange(PhysicsVolume NewVolume)
 {
-	if( NewVolume.IsA('EVolume') && EVolume(NewVolume).bLiquid )
+	if (NewVolume.IsA('EVolume') && EVolume(NewVolume).bLiquid)
 		StopEffect();
 }
 
 function StopEffect()
 {
-	if( FlareEffect == None )
+	if (FlareEffect == None)
 		return;
 
 	FlareEffect.Kill();
@@ -41,7 +41,7 @@ function Throw(Controller Thrower, vector ThrowVelocity)
 {
 	Super.Throw(Thrower, ThrowVelocity);
 
-	if(FlareLight!=None)
+	if (FlareLight != None)
 		FlareLight.SetTimer(LifeTime, false);
 }
 
@@ -49,25 +49,25 @@ state s_Selected
 {
 	function Use()
 	{
-		if( BurnedUp )
+		if (BurnedUp)
 			return;
 
 		FlareEffect = spawn(class'EchelonEffect.XRedSignalFlare', self);
 		FlareEffect.SetBase(self);
-		FlareEffect.SetRelativeLocation(Vect(0,0,10));
-		FlareEffect.SetRelativeRotation(Rot(0,0,0));
-		
+		FlareEffect.SetRelativeLocation(Vect(0, 0, 10));
+		FlareEffect.SetRelativeRotation(Rot(0, 0, 0));
+
 		FlareLight = spawn(class'EFlareLight', self);
-		if(Level.bMultiplayerMap)
+		if (Level.bMultiplayerMap)
 		{
 			log("Flickered Flares temporarily disabled in multiplayer");
 			FlareLight.LightType = LT_Steady;
 		}
 		FlareLight.setBase(self);
-		FlareLight.setRelativeLocation(Vect(20,0,20));
+		FlareLight.setRelativeLocation(Vect(20, 0, 20));
 		FlareLight.DiffuseRadius = 500;
 		FlareLight.SpecularRadius = 300;
-	
+
 		HeatIntensity = default.HeatIntensity;
 		BurnedUp = true;
 
@@ -79,7 +79,7 @@ state s_Inventory
 {
 	function BeginState()
 	{
-		if(AttachmentBone=='')
+		if (AttachmentBone == '')
 		{
 			Super.BeginState();
 		}
@@ -88,7 +88,7 @@ state s_Inventory
 			//Dont do anything when flare goes into s_Inventory when it was already out.
 			//Flare are only used by NPCs
 			//example of Flare going back to inventory is when
-			//NPC draws one-handed gun and gun becomes current item. 
+			//NPC draws one-handed gun and gun becomes current item.
 			//We don't want effect to stop and flare to become hidden or no collision
 		}
 	}
@@ -103,9 +103,9 @@ defaultproperties
 {
     Lifetime=30.0000000
     ItemName="Flare"
-    bPickable=false
+    bPickable=False
     HitNoiseRadius=500.0000000
-    bIsProjectile=true
+    bIsProjectile=True
     StaticMesh=StaticMesh'Ingredients_obj.Equipment_NPC.Flare_NPC'
     CollisionRadius=1.0000000
     CollisionHeight=1.0000000

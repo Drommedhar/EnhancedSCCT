@@ -10,7 +10,7 @@ class Camera extends PlayerController
 defaultproperties
 {
     Location=(X=-500.0000000,Y=-300.0000000,Z=300.0000000)
-    bDirectional=true
+    bDirectional=True
     CollisionRadius=16.0000000
     CollisionHeight=39.0000000
     Texture=Texture'Engine.S_Camera'

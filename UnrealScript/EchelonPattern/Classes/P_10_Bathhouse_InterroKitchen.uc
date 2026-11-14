@@ -12,11 +12,11 @@ var int InterrogationPlayed;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterrogationPlayed=0;
+		bInit = true;
+    InterrogationPlayed = 0;
     }
 
 }
@@ -61,9 +61,9 @@ auto state Pattern
 PEDBegin:
 StartInterrogateCook:
     Log("This pattern handles the interrogation of the cook in the kitchen.");
-    CheckVariables(InterrogationPlayed,PEDOT_Equal,1,'InterrogateCookLoops');
-    ChangeVariableValue(InterrogationPlayed,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterrogationPlayed, PEDOT_Equal, 1, 'InterrogateCookLoops');
+    ChangeVariableValue(InterrogationPlayed, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_040_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_040_02Tam', 1, , , 0, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_040_03Fis', 0, , , 0, false);
@@ -76,7 +76,7 @@ StartInterrogateCook:
     End();
 InterrogateCookLoops:
     Log("");
-    JumpRandom('InterrogateCookLoopA', 0.50, 'InterrogateCookLoopB', 1.00, , , , , , ); 
+    JumpRandom('InterrogateCookLoopA', 0.50, 'InterrogateCookLoopB', 1.00, , , , , ,);
 InterrogateCookLoopA:
     Log("");
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_040_09Tam', 1, , , 0, false);

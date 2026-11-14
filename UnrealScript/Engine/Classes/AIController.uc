@@ -1,8 +1,8 @@
 //=============================================================================
 // AIController, the base class of AI.
 //
-// Controllers are non-physical actors that can be attached to a pawn to control 
-// its actions.  AIControllers implement the artificial intelligence for the pawns they control.  
+// Controllers are non-physical actors that can be attached to a pawn to control
+// its actions.  AIControllers implement the artificial intelligence for the pawns they control.
 //
 // This is a built-in Unreal class and it shouldn't be modified.
 //=============================================================================
@@ -13,14 +13,14 @@ class AIController extends Controller
 event PreBeginPlay()
 {
 	Super.PreBeginPlay();
-	if ( bDeleteMe )
+	if (bDeleteMe)
 		return;
 
 	Skill = 0;
 }
 
 
-/* UpdateTactics() - called every 0.5 seconds if bAdvancedTactics is true and is 
+/* UpdateTactics() - called every 0.5 seconds if bAdvancedTactics is true and is
 performing a latent MoveToward() */
 /*event UpdateTactics()
 {
@@ -50,7 +50,7 @@ to call that behavior from here
 
 defaultproperties
 {
-    bCanOpenDoors=true
-    bCanDoSpecial=true
+    bCanOpenDoors=True
+    bCanDoSpecial=True
     MinHitWall=-0.5000000
 }

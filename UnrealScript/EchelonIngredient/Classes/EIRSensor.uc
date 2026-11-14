@@ -36,8 +36,8 @@ var		EGameplayObject		Laser;
 var		StaticMesh			LaserMesh;
 var		Sound				LaserSound;
 
-native(1040) final function AdjustScale( vector end );
-native(1041) final function SetLaser( bool b );
+native(1040) final function AdjustScale(vector end);
+native(1041) final function SetLaser(bool b);
 
 auto state() s_On
 {
@@ -46,7 +46,7 @@ auto state() s_On
 		// Set this to On and check if pawn is inside to prevent raytracing for nothing
 		eState = IRSTATE_On;
 		// Make sure to compute bPawnInside right now
-		if( SensorType == IRT_Emitter )
+		if (SensorType == IRT_Emitter)
 			UnTouch(None);
 	}
 	function EndState()
@@ -54,27 +54,27 @@ auto state() s_On
 		Deactivate();
 		SetTimer(0, false);
 	}
-	function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 	{
-		if( EventID == 'Deactivate' || EventID == 'SwitchOff' || EventID == 'Toggle' )
+		if (EventID == 'Deactivate' || EventID == 'SwitchOff' || EventID == 'Toggle')
 			GotoState('s_Off');
 		else
 			Super.Trigger(Other, EventInstigator, EventID);
 	}
 
-	function Touch( Actor Other )
+	function Touch(Actor Other)
 	{
-		if( Other.bIsPawn && SensorType == IRT_Emitter )
+		if (Other.bIsPawn && SensorType == IRT_Emitter)
 			bPawnInside = true;
 	}
-	function UnTouch( Actor Other )
+	function UnTouch(Actor Other)
 	{
 		local int i;
-		if( DetectionVolume == None || SensorType == IRT_Receiver )
+		if (DetectionVolume == None || SensorType == IRT_Receiver)
 			return;
-		for( i=0; i<DetectionVolume.Touching.Length; i++ )
+		for (i = 0; i < DetectionVolume.Touching.Length; i++)
 		{
-			if( DetectionVolume.Touching[i].bIsPawn && (Other==None || DetectionVolume.Touching[i]!=Other) )
+			if (DetectionVolume.Touching[i].bIsPawn && (Other == None || DetectionVolume.Touching[i] != Other))
 			{
 				bPawnInside = true;
 				return;
@@ -88,13 +88,13 @@ auto state() s_On
 		eState = IRSTATE_On;
 		SetLaser(true);
 		// Only deactivate if inactive time has been specified
-		if( InactiveTime > 0.0f )
+		if (InactiveTime > 0.0f)
 			SetTimer(ActiveTime, true);
 	}
 	function Deactivate()
 	{
 		eState = IRSTATE_Off;
-		if( Laser == None )
+		if (Laser == None)
 			return;
 		SetLaser(false);
 		SetTimer(InactiveTime, true);
@@ -102,7 +102,7 @@ auto state() s_On
 
 	function Timer()
 	{
-		if( eState == IRSTATE_Off )
+		if (eState == IRSTATE_Off)
 			Activate();
 		else
 			Deactivate();
@@ -110,7 +110,7 @@ auto state() s_On
 
 Begin:
 	// call once to activate on startup
-	if( SensorType == IRT_Receiver )
+	if (SensorType == IRT_Receiver)
 		Stop;
 	Activate();
 	AdjustScale(Receiver.Location);
@@ -130,9 +130,9 @@ state() s_Off
 		bEEVActive = true;
 	}
 
-	function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 	{
-		if( EventID == 'Activate' || EventID == 'SwitchOn' || EventID == 'Toggle' )
+		if (EventID == 'Activate' || EventID == 'SwitchOn' || EventID == 'Toggle')
 			GotoState('s_On');
 		else
 			Super.Trigger(Other, EventInstigator, EventID);
@@ -154,10 +154,10 @@ state s_Malfunctioning
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_obj.LaserSensor.SCX_LaserSensor", class'StaticMesh')));
 
-	if(LaserMesh == None)
+	if (LaserMesh == None)
 		LaserMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.LaserSensor.SCX_LaserBeam", class'StaticMesh'));
 }
 

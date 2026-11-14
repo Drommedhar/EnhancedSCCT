@@ -3,14 +3,14 @@
 //=============================================================================
 class V01_Panama extends EVariable;
 
-var int AccessArchivesDone; 
-var int AlarmBaseAlert; 
-var int AlarmLevel1; 
-var int AlarmLevel2; 
-var int AlarmLevel3; 
-var int EnteredArchiveRoom; 
-var int VpsRadioStat; 
-var int VPUsedForeRetinalScan; 
+var int AccessArchivesDone;
+var int AlarmBaseAlert;
+var int AlarmLevel1;
+var int AlarmLevel2;
+var int AlarmLevel3;
+var int EnteredArchiveRoom;
+var int VpsRadioStat;
+var int VPUsedForeRetinalScan;
 
 
 // GetLevelVariableValueStrings

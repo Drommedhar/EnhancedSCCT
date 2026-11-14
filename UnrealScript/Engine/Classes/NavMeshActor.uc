@@ -16,7 +16,7 @@ native(2224) final function ChangeTriangleState(int idx, bool bEnabled);//UBI MO
 
 function PostBeginPlay()
 {
-	Level.NavMeshs[Level.NavMeshs.length]=self;
+	Level.NavMeshs[Level.NavMeshs.length] = self;
 }
 
 cpptext

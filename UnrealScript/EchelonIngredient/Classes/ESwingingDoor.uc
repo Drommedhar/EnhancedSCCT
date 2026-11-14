@@ -32,21 +32,21 @@ var bool		ToggledByNpc;
 native(1095) final function bool IsLinked();
 native(1096) final function bool CheckEncroachedObject(Actor Other);
 
-event HavokBump( actor other, vector hitVelocity, vector hitLocation )
+event HavokBump(actor other, vector hitVelocity, vector hitLocation)
 {
 	local vector pStart, pEnd, moveDir, hitDir;
 	local EPawn p;
 
-	if(other != None && other.bIsPawn && bInterpolating)
+	if (other != None && other.bIsPawn && bInterpolating)
 	{
 		pStart = Location + (vect(30.0, 0, 0) >> OldRot);
 		pEnd = Location + (vect(30.0, 0, 0) >> Rotation);
 		moveDir = pEnd - pStart;
 		hitDir = hitLocation - pEnd;
 
-		if((moveDir dot hitDir) > 0.0)
+		if ((moveDir dot hitDir) > 0.0)
 		{
-			if(beeingBashed)
+			if (beeingBashed)
 				NumBump = MAXNUMBUMP; // will force to turn off ragdolls collision
 			else
 				Super.HavokBump(other, hitVelocity, hitLocation);
@@ -62,7 +62,7 @@ event HavokBump( actor other, vector hitVelocity, vector hitLocation )
 	}
 }
 
-function bool EncroachingOn( actor Other )
+function bool EncroachingOn(actor Other)
 {
 	local bool bIgnoreOther;
 	// Check for kick door opening
@@ -70,19 +70,19 @@ function bool EncroachingOn( actor Other )
 
 	//log("Other: "$Other$" bIgnoreOther: "$bIgnoreOther$" eStatus: "$eStatus$" Physics: "$Physics$" bInterpolating: "$bInterpolating );
 
-	if( bIgnoreOther )
+	if (bIgnoreOther)
 		return false;
 	// Stealth mode
-	if( eStatus == DST_Opening && Physics == PHYS_Trailer && !bInterpolating )
+	if (eStatus == DST_Opening && Physics == PHYS_Trailer && !bInterpolating)
 		return true;
 
-	if( eStatus == DST_Opening )
+	if (eStatus == DST_Opening)
 	{
-		if( Other.bIsNPCPawn )
-			EAIPawn(Other).BumpedByDoor( self );
+		if (Other.bIsNPCPawn)
+			EAIPawn(Other).BumpedByDoor(self);
 		return Super.EncroachingOn(Other);
 	}
-	else if( bInterpolating )
+	else if (bInterpolating)
 	{
 		Leader.MakeGroupStop();
 	}
@@ -91,12 +91,12 @@ function bool EncroachingOn( actor Other )
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Movement abortion need to inform Controller
 //------------------------------------------------------------------------
-function MakeGroupReturn( Actor Other )
+function MakeGroupReturn(Actor Other)
 {
-	if( EDoorInteraction(Handle.Interaction).MyOpener != None )
+	if (EDoorInteraction(Handle.Interaction).MyOpener != None)
 		EDoorInteraction(Handle.Interaction).MyOpener.EndEvent();
 	Super.MakeGroupReturn(Other);
 }
@@ -104,7 +104,7 @@ function MakeGroupReturn( Actor Other )
 // This prevents a door being stealth opened to change Instigator while someone else shoots on it.
 // This should be changed by a Pawn* stealthOpener in the door set in InitInteract Stealth and removed in PostInteract.
 // Should be changed in ::physTrailer and ::checkEncroachedObject to compare other to stealthOpener
-function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
 	local Pawn oldInstigator;
 	oldInstigator = Instigator;
@@ -116,14 +116,14 @@ event SetDefaults()
 {
 	Super.SetDefaults();
 
-	if(PrimDockMesh == None)
-		PrimDockMesh=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyPad.SCX_KeyPad_Dock_Prm", class'StaticMesh'));
+	if (PrimDockMesh == None)
+		PrimDockMesh = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyPad.SCX_KeyPad_Dock_Prm", class'StaticMesh'));
 
-	if(SecDockMesh == None)
-		SecDockMesh=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyPad.SCX_KeyPad_Dock_Sec", class'StaticMesh'));
+	if (SecDockMesh == None)
+		SecDockMesh = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyPad.SCX_KeyPad_Dock_Sec", class'StaticMesh'));
 
-	if(HandleMesh == None)
-		HandleMesh=StaticMesh(DynamicLoadObject("Ingredients_Obj.Door.TestDoorHandle", class'StaticMesh'));
+	if (HandleMesh == None)
+		HandleMesh = StaticMesh(DynamicLoadObject("Ingredients_Obj.Door.TestDoorHandle", class'StaticMesh'));
 }
 
 cpptext

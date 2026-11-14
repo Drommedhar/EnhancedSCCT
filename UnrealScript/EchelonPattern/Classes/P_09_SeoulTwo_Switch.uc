@@ -9,11 +9,11 @@ class P_09_SeoulTwo_Switch extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -58,9 +58,9 @@ PEDBegin:
 StartFlick:
     Log("Cotrols flickering light at e6");
 jump:
-    Sleep(1+FRand()*(5-1));
+    Sleep(1 + FRand() * (5 - 1));
     SendUnrealEvent('FlickerLightSwitch');
-    Sleep(1+FRand()*(12-1));
+    Sleep(1 + FRand() * (12 - 1));
     Jump('jump');
     End();
 PEDEnd:

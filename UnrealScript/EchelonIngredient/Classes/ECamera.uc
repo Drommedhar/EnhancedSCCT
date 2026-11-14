@@ -1,8 +1,8 @@
 class ECamera extends EBaseCam;
 
-function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
-	if( Damage == 2000 && DamageType == DM_None )
+	if (Damage == 2000 && DamageType == DM_None)
 	{
 		bDamageable = true;
 		bDestroyWhenDestructed = true;
@@ -13,12 +13,12 @@ function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vecto
 event SetDefaults()
 {
 	Super.SetDefaults();
-	if(Mesh == None)
+	if (Mesh == None)
 		SetMesh(SkeletalMesh(DynamicLoadObject("Ingredients_Skel.SCX_WallCamera", class'SkeletalMesh')));
 	//if(SensorHeadMesh == None)
-		SensorHeadMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Wall_Camera.SCX_WallCamera_CAM", class'StaticMesh'));
-	//if(SensorBaseMesh == None)
-		SensorBaseMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Wall_Camera.SCX_WallCamera_Dock", class'StaticMesh'));
+	SensorHeadMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Wall_Camera.SCX_WallCamera_CAM", class'StaticMesh'));
+//if(SensorBaseMesh == None)
+	SensorBaseMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Wall_Camera.SCX_WallCamera_Dock", class'StaticMesh'));
 }
 
 defaultproperties

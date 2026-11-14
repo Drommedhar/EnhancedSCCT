@@ -2,7 +2,7 @@
 // UWindowRootWindow - the root window.
 //
 // This Window should be subclassed for each different type of menuing system.
-// In many cases, there should be at least 1 UWindowRootWindow that contains 
+// In many cases, there should be at least 1 UWindowRootWindow that contains
 // at the very least the console.
 //=============================================================================
 class UWindowRootWindow extends UWindowWindow;
@@ -45,11 +45,11 @@ var float				OldClipY;
 // Define the console that will be given to each local player
 
 var class<UWindowConsoleWindow> ConsoleClass;
-var UWindowConsoleWindow ConsoleWindow;				
+var UWindowConsoleWindow ConsoleWindow;
 
 // Define the Menubar that will be given to each local player
 
-function BeginPlay() 
+function BeginPlay()
 {
 	Root = Self;
 	MouseWindow = Self;
@@ -63,16 +63,16 @@ function UWindowLookAndFeel GetLookAndFeel(String LFClassName)
 
 	LFClass = class<UWindowLookAndFeel>(DynamicLoadObject(LFClassName, class'Class'));
 
-	for(i=0;i<20;i++)
+	for (i = 0; i < 20; i++)
 	{
-		if(LooksAndFeels[i] == None)
+		if (LooksAndFeels[i] == None)
 		{
 			LooksAndFeels[i] = new LFClass;
 			LooksAndFeels[i].Setup();
 			return LooksAndFeels[i];
 		}
 
-		if(LooksAndFeels[i].Class == LFClass)
+		if (LooksAndFeels[i].Class == LFClass)
 			return LooksAndFeels[i];
 	}
 	Log("Out of LookAndFeel array space!!");
@@ -80,7 +80,7 @@ function UWindowLookAndFeel GetLookAndFeel(String LFClassName)
 }
 
 
-function Created() 
+function Created()
 {
 	LookAndFeel = GetLookAndFeel(LookAndFeelClass);
 	SetupFonts();
@@ -94,12 +94,12 @@ function Created()
 	MoveCursor.HotX = 8;
 	MoveCursor.HotY = 8;
 	MoveCursor.WindowsCursor = ViewportOwner.IDC_SIZEALL;
-	
+
 	DiagCursor1.tex = Texture'MouseDiag1';
 	DiagCursor1.HotX = 8;
 	DiagCursor1.HotY = 8;
 	DiagCursor1.WindowsCursor = ViewportOwner.IDC_SIZENWSE;
-	
+
 	HandCursor.tex = Texture'MouseHand';
 	HandCursor.HotX = 11;
 	HandCursor.HotY = 1;
@@ -142,13 +142,13 @@ function Created()
 	HotkeyWindows.Sentinel = HotkeyWindows;
 
 	Cursor = NormalCursor;
-	
+
 	if (ConsoleClass != None)
 	{
 		ConsoleWindow = UWindowConsoleWindow(CreateWindow(ConsoleClass, 100, 100, 200, 200));
 		ConsoleWindow.HideWindow();
-	}	
-	
+	}
+
 }
 
 function MoveMouse(float X, float Y)
@@ -159,19 +159,19 @@ function MoveMouse(float X, float Y)
 	MouseX = X;
 	MouseY = Y;
 
-	if(!bMouseCapture)
+	if (!bMouseCapture)
 		NewMouseWindow = FindWindowUnder(X, Y);
 	else
 		NewMouseWindow = MouseWindow;
 
-	if(NewMouseWindow != MouseWindow)
+	if (NewMouseWindow != MouseWindow)
 	{
 		MouseWindow.MouseLeave();
 		NewMouseWindow.MouseEnter();
 		MouseWindow = NewMouseWindow;
 	}
 
-	if(MouseX != OldMouseX || MouseY != OldMouseY)
+	if (MouseX != OldMouseX || MouseY != OldMouseY)
 	{
 		OldMouseX = MouseX;
 		OldMouseY = MouseY;
@@ -181,11 +181,11 @@ function MoveMouse(float X, float Y)
 	}
 }
 
-function DrawMouse(Canvas C) 
+function DrawMouse(Canvas C)
 {
 	local float X, Y;
 
-	if(ViewportOwner.bWindowsMouseAvailable)
+	if (ViewportOwner.bWindowsMouseAvailable)
 	{
 		// Set the windows cursor...
 		ViewportOwner.SelectedCursor = MouseWindow.Cursor.WindowsCursor;
@@ -195,11 +195,11 @@ function DrawMouse(Canvas C)
 		C.DrawColor.R = 255;
 		C.DrawColor.G = 255;
 		C.DrawColor.B = 255;
-		C.bNoSmooth = True;
-		C.Style=2;
+		C.bNoSmooth = true;
+		C.Style = 2;
 		C.SetPos(MouseX * GUIScale - MouseWindow.Cursor.HotX, MouseY * GUIScale - MouseWindow.Cursor.HotY);
 		C.DrawIcon(MouseWindow.Cursor.tex, 1.0);
-		C.Style=1;
+		C.Style = 1;
 	}
 
 	/* DEBUG - show which window mouse is over
@@ -226,39 +226,41 @@ function bool CheckCaptureMouseUp()
 {
 	local float X, Y;
 
-	if(bMouseCapture) {
+	if (bMouseCapture)
+	{
 		MouseWindow.GetMouseXY(X, Y);
 		MouseWindow.LMouseUp(X, Y);
-		bMouseCapture = False;
-		return True;
+		bMouseCapture = false;
+		return true;
 	}
-	return False;
+	return false;
 }
 
 function bool CheckCaptureMouseDown()
 {
 	local float X, Y;
 
-	if(bMouseCapture) {
+	if (bMouseCapture)
+	{
 		MouseWindow.GetMouseXY(X, Y);
 		MouseWindow.LMouseDown(X, Y);
-		bMouseCapture = False;
-		return True;
+		bMouseCapture = false;
+		return true;
 	}
-	return False;
+	return false;
 }
 
 
 function CancelCapture()
 {
-	bMouseCapture = False;
+	bMouseCapture = false;
 }
 
 
 function CaptureMouse(optional UWindowWindow W)
 {
-	bMouseCapture = True;
-	if(W != None)
+	bMouseCapture = true;
+	if (W != None)
 		MouseWindow = W;
 	//Log(MouseWindow.Class$": Captured Mouse");
 }
@@ -270,7 +272,7 @@ function Texture GetLookAndFeelTexture()
 
 function bool IsActive()
 {
-	Return True;
+	Return true;
 }
 
 function AddHotkeyWindow(UWindowWindow W)
@@ -286,24 +288,25 @@ function RemoveHotkeyWindow(UWindowWindow W)
 //	Log("Removing hotkeys for "$W);
 
 	L = HotkeyWindows.FindWindow(W);
-	if(L != None)
+	if (L != None)
 		L.Remove();
 }
 
 
-function WindowEvent(WinMessage Msg, Canvas C, float X, float Y, int Key) 
+function WindowEvent(WinMessage Msg, Canvas C, float X, float Y, int Key)
 {
-	switch(Msg) {
-	case WM_KeyDown:
-		if(HotKeyDown(Key, X, Y))
-			return;
-		break;
-	case WM_KeyUp:
-		if(HotKeyUp(Key, X, Y))
-			return;
-		break;
+	switch (Msg)
+	{
+		case WM_KeyDown:
+			if (HotKeyDown(Key, X, Y))
+				return;
+			break;
+		case WM_KeyUp:
+			if (HotKeyUp(Key, X, Y))
+				return;
+			break;
 	}
-	
+
 	Super.WindowEvent(Msg, C, X, Y, Key);
 }
 
@@ -313,13 +316,13 @@ function bool HotKeyDown(int Key, float X, float Y)
 	local UWindowHotkeyWindowList l;
 
 	l = UWindowHotkeyWindowList(HotkeyWindows.Next);
-	while(l != None) 
+	while (l != None)
 	{
-		if(l.Window != Self && l.Window.HotKeyDown(Key, X, Y)) return True;
+		if (l.Window != Self && l.Window.HotKeyDown(Key, X, Y)) return true;
 		l = UWindowHotkeyWindowList(l.Next);
 	}
 
-	return False;
+	return false;
 }
 
 function bool HotKeyUp(int Key, float X, float Y)
@@ -327,18 +330,18 @@ function bool HotKeyUp(int Key, float X, float Y)
 	local UWindowHotkeyWindowList l;
 
 	l = UWindowHotkeyWindowList(HotkeyWindows.Next);
-	while(l != None) 
+	while (l != None)
 	{
-		if(l.Window != Self && l.Window.HotKeyUp(Key, X, Y)) return True;
+		if (l.Window != Self && l.Window.HotKeyUp(Key, X, Y)) return true;
 		l = UWindowHotkeyWindowList(l.Next);
 	}
 
-	return False;
+	return false;
 }
 
 function CloseActiveWindow()
 {
-	if(ActiveWindow != None)
+	if (ActiveWindow != None)
 		ActiveWindow.EscClose();
 }
 
@@ -366,7 +369,7 @@ function SetScale(float NewScale)
 
 function SetupFonts()
 {
-	if(GUIScale == 2)
+	if (GUIScale == 2)
 	{
 		Fonts[F_Normal] = Font(DynamicLoadObject("UWindowFonts.Tahoma20", class'Font'));
 		Fonts[F_Bold] = Font(DynamicLoadObject("UWindowFonts.TahomaB20", class'Font'));
@@ -379,7 +382,7 @@ function SetupFonts()
 		Fonts[F_Bold] = Font(DynamicLoadObject("UWindowFonts.TahomaB10", class'Font'));
 		Fonts[F_Large] = Font(DynamicLoadObject("UWindowFonts.Tahoma20", class'Font'));
 		Fonts[F_LargeBold] = Font(DynamicLoadObject("UWindowFonts.TahomaB20", class'Font'));
-	}	
+	}
 }
 
 function ChangeLookAndFeel(string NewLookAndFeel)
@@ -403,7 +406,7 @@ function SetMousePos(float X, float Y)
 
 function QuitGame()
 {
-	bRequestQuit = True;
+	bRequestQuit = true;
 	QuitTime = 0;
 	NotifyQuitUnreal();
 }
@@ -419,10 +422,10 @@ function DoQuitGame()
 
 function Tick(float Delta)
 {
-	if(bRequestQuit)
+	if (bRequestQuit)
 	{
 		// Give everything time to close itself down (ie sockets).
-		if(QuitTime > 0.25)
+		if (QuitTime > 0.25)
 			DoQuitGame();
 		QuitTime += Delta;
 	}
@@ -434,27 +437,27 @@ function Tick(float Delta)
 // Glue Code to hold the UWindows together
 // ====================================================================
 
-event Initialized()		// Replaces the BeginPlay 
+event Initialized()		// Replaces the BeginPlay
 {
 	Root = Self;
 	MouseWindow = Self;
 	KeyFocusWindow = Self;
-	
+
 	Created();		// Glue Logic Replace it later
 }
 
 
-function bool KeyEvent( out EInputKey Key, out EInputAction Action, FLOAT Delta )
+function bool KeyEvent(out EInputKey Key, out EInputAction Action, FLOAT Delta)
 {
 
-	if ( (Action == IST_Press) && (Key == IK_Tilde) )
+	if ((Action == IST_Press) && (Key == IK_Tilde))
 	{
 		bAllowConsole = true;
 		GotoState('UWindows');
 		return true;
 	}
-		
-	return Super.KeyEvent(Key,Action,Delta);
+
+	return Super.KeyEvent(Key, Action, Delta);
 }
 
 
@@ -463,23 +466,23 @@ state UWindows
 	function BeginState()
 	{
 		// Add code to initialize the uwindows system
-	
+
 		bVisible 		= true;
 		bRequiresTick 	= true;
-		
-		bWindowVisible = True;
+
+		bWindowVisible = true;
 		bUWindowActive = true;
 
-		ViewportOwner.bShowWindowsMouse = True;
-		ViewportOwner.bSuspendPrecaching = True;
+		ViewportOwner.bShowWindowsMouse = true;
+		ViewportOwner.bSuspendPrecaching = true;
 
-		ViewportOwner.Actor.SetPause( True );
+		ViewportOwner.Actor.SetPause(true);
 
 		if (bAllowConsole)
 			ConsoleWindow.ShowWindow();
-		
+
 	}
-	
+
 	function EndState()
 	{
 		// Add code to hide the window
@@ -487,35 +490,35 @@ state UWindows
 		bVisible		 = false;
 		bRequiresTick	 = false;
 
-		bUWindowActive = False;
-		bWindowVisible = False;
+		bUWindowActive = false;
+		bWindowVisible = false;
 
-		ViewportOwner.bShowWindowsMouse = False;
-		ViewportOwner.bSuspendPrecaching = False;
+		ViewportOwner.bShowWindowsMouse = false;
+		ViewportOwner.bSuspendPrecaching = false;
 
-		ViewportOwner.Actor.SetPause( False );
+		ViewportOwner.Actor.SetPause(false);
 
-		ConsoleWindow.HideWindow();			
-			
+		ConsoleWindow.HideWindow();
+
 	}
 
-	function bool KeyType(out EInputKey Key )
+	function bool KeyType(out EInputKey Key)
 	{
 		WindowEvent(WM_KeyType, None, MouseX, MouseY, Key);
 		return true;
 	}
-	
-	function bool KeyEvent( EInputKey Key, EInputAction Action, FLOAT Delta )
+
+	function bool KeyEvent(EInputKey Key, EInputAction Action, FLOAT Delta)
 	{
 		local byte k;
 		k = Key;
-	
+
 		switch (Action)
 		{
 			case IST_Release:
 				switch (k)
 				{
-				
+
 					case EInputKey.IK_Escape:
 						CloseActiveWindow();
 						break;
@@ -535,7 +538,7 @@ state UWindows
 				break;
 
 			case IST_Press:
-			
+
 				switch (k)
 				{
 					case EInputKey.IK_LeftMouse:
@@ -564,9 +567,9 @@ state UWindows
 // ***********************************************************************************************
 						MouseY = MouseY + (MouseScale * Delta);
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
-						break;					
+						break;
 				}
 			default:
 				break;
@@ -574,30 +577,30 @@ state UWindows
 		return true;
 	}
 
-}	
+}
 
 function PostRender(canvas Canvas)
 {
 	local UWindowWindow NewFocusWindow;
-	
-	Canvas.bNoSmooth = True;
+
+	Canvas.bNoSmooth = true;
 	Canvas.Z = 1;
 	Canvas.Style = 1;
 	Canvas.DrawColor.r = 255;
 	Canvas.DrawColor.g = 255;
 	Canvas.DrawColor.b = 255;
 
-	if(ViewportOwner.bWindowsMouseAvailable && Root != None)
+	if (ViewportOwner.bWindowsMouseAvailable && Root != None)
 	{
-		MouseX = ViewportOwner.WindowsMouseX/Root.GUIScale;
-		MouseY = ViewportOwner.WindowsMouseY/Root.GUIScale;
+		MouseX = ViewportOwner.WindowsMouseX / Root.GUIScale;
+		MouseY = ViewportOwner.WindowsMouseY / Root.GUIScale;
 	}
-	
-	if(Canvas.ClipX != OldClipX || Canvas.ClipY != OldClipY)
+
+	if (Canvas.ClipX != OldClipX || Canvas.ClipY != OldClipY)
 	{
 		OldClipX = Canvas.ClipX;
 		OldClipY = Canvas.ClipY;
-		
+
 		WinTop = 0;
 		WinLeft = 0;
 		WinWidth = Canvas.ClipX / Root.GUIScale;
@@ -613,18 +616,18 @@ function PostRender(canvas Canvas)
 		Resized();
 	}
 
-	if(MouseX > WinWidth) MouseX = WinWidth;
-	if(MouseY > WinHeight) MouseY = WinHeight;
-	if(MouseX < 0) MouseX = 0;
-	if(MouseY < 0) MouseY = 0;
+	if (MouseX > WinWidth) MouseX = WinWidth;
+	if (MouseY > WinHeight) MouseY = WinHeight;
+	if (MouseX < 0) MouseX = 0;
+	if (MouseY < 0) MouseY = 0;
 
 
 	// Check for keyboard focus
 	NewFocusWindow = CheckKeyFocusWindow();
 
-	if(NewFocusWindow != KeyFocusWindow)
+	if (NewFocusWindow != KeyFocusWindow)
 	{
-		KeyFocusWindow.KeyFocusExit();		
+		KeyFocusWindow.KeyFocusExit();
 		KeyFocusWindow = NewFocusWindow;
 		KeyFocusWindow.KeyFocusEnter();
 	}
@@ -635,17 +638,17 @@ function PostRender(canvas Canvas)
 
 	DrawMouse(Canvas);
 
-}		
+}
 
-function Message( coerce string Msg, float MsgLife)
+function Message(coerce string Msg, float MsgLife)
 {
-  PropagateMessage(Msg,MsgLife);
-} 
+	PropagateMessage(Msg, MsgLife);
+}
 
 defaultproperties
 {
     GUIScale=1.0000000
-    bAllowConsole=true
+    bAllowConsole=True
     MouseScale=0.6000000
     ConsoleClass=Class'UWindow.UWindowConsoleWindow'
 }

@@ -1,14 +1,14 @@
 //=============================================================================
 // Object to facilitate properties editing
 //=============================================================================
-//  Animation / Mesh editor object to expose/shuttle only selected editable 
+//  Animation / Mesh editor object to expose/shuttle only selected editable
 //  parameters from UMeshAnim/ UMesh objects back and forth in the editor.
-//  
+//
 
 class AnimEditProps extends Object
 	noexport
 	hidecategories(Object)
-	native;	
+	native;
 
 var(Compression) float	GlobalCompression;
 var(Compression) float	MaxAngleError;
@@ -21,6 +21,6 @@ defaultproperties
     GlobalCompression=1.0000000
     MaxAngleError=0.0001500
     MaxPosError=0.0100000
-    CompressedQuat=true
-    CompressedPos=true
+    CompressedQuat=True
+    CompressedPos=True
 }

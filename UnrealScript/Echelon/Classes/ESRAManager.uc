@@ -12,6 +12,6 @@ cpptext
 {
 	void	Subscribe(AESRA* poSRA);
 	void    Unsubscribe(const AESRA* poSRA);
-	void	UpdateVisibility(); 
+	void	UpdateVisibility();
 	AESRA*  GetAvailableSRA(AEAIController* poController) const;
 }

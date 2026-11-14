@@ -23,14 +23,14 @@ function PostBeginPlay()
 	Super.PostBeginPlay();
 
 	// Destroy Interaction if placed on wall by designer
-	if( InitialState != '' )
+	if (InitialState != '')
 	{
 		InteractionClass = None;
 		Interaction.Destroy();
 	}
 }
 
-function Deactivate( bool Success )
+function Deactivate(bool Success)
 {
 	// Only send when defuse is good.
 	//if( Success )
@@ -40,11 +40,11 @@ event Destroyed()
 {
 	Super.Destroyed();
 
-	if( DetectionVolume != None )
+	if (DetectionVolume != None)
 		DetectionVolume.Destroy();
 }
 
-function Detonate( Controller Instigator )
+function Detonate(Controller Instigator)
 {
 	GotoState('s_Activated');
 }
@@ -61,20 +61,20 @@ function bool CheckWallInFront()
 	local Vector	HitLocation, HitNormal, StartTrace, EndTrace;
 	local Actor		Hit;
 
-	if ( Controller.bIsPlayer )
+	if (Controller.bIsPlayer)
 	{
-		StartTrace = Controller.Pawn.ToWorld(Controller.Pawn.CollisionRadius * Vect(1,0,0));
-		StartTrace += Controller.Pawn.CollisionHeight * Vect(0,0,0.5);
-		EndTrace = StartTrace + Controller.Pawn.ToWorldDir(15.f * Vect(1,0,0));
+		StartTrace = Controller.Pawn.ToWorld(Controller.Pawn.CollisionRadius * Vect(1, 0, 0));
+		StartTrace += Controller.Pawn.CollisionHeight * Vect(0, 0, 0.5);
+		EndTrace = StartTrace + Controller.Pawn.ToWorldDir(15.f * Vect(1, 0, 0));
 	}
 	else
 	{
-		StartTrace = Controller.Pawn.ToWorld(Controller.Pawn.CollisionRadius * Vect(0,1,0));	// offset to the right
-		EndTrace = Controller.Pawn.ToWorld(Controller.Pawn.CollisionRadius*2.0f * Vect(1,0,0));	// check in front of pawn
+		StartTrace = Controller.Pawn.ToWorld(Controller.Pawn.CollisionRadius * Vect(0, 1, 0));	// offset to the right
+		EndTrace = Controller.Pawn.ToWorld(Controller.Pawn.CollisionRadius * 2.0f * Vect(1, 0, 0));	// check in front of pawn
 	}
 
 	Hit = Controller.Pawn.Trace(HitLocation, HitNormal, EndTrace, StartTrace, , , ETT_AsProj, true);
-	if( Hit == None || Hit.bIsPawn || Hit.bIsSoftBody )
+	if (Hit == None || Hit.bIsPawn || Hit.bIsSoftBody)
 	{
 		log("No object in front of mine");
 		return false;
@@ -83,7 +83,7 @@ function bool CheckWallInFront()
 	return true;
 }
 
-function Select( EInventory Inv )
+function Select(EInventory Inv)
 {
 	if (GetStateName() != 's_Selected')
 		EPlayerController(Controller).ePawn.PlaySound(Sound'Interface.Play_FisherEquipWallMine', SLOT_Interface);
@@ -103,7 +103,7 @@ state s_Selected
 {
 	function Use()
 	{
-		if( !CheckWallInFront() )
+		if (!CheckWallInFront())
 			return;
 
 		// Remove mine interaction
@@ -119,13 +119,13 @@ state s_PawnPlacement
 	function BeginState()
 	{
 		// make sure timer is resetted
-		SetTimer(0,false);
+		SetTimer(0, false);
 	}
 
 	function EndState()
 	{
 		// make sure timer is resetted
-		SetTimer(0,false);
+		SetTimer(0, false);
 	}
 
 	function Timer()
@@ -133,24 +133,24 @@ state s_PawnPlacement
 		GotoState('s_OnWall');
 	}
 
-	function Tick( float DeltaTime )
+	function Tick(float DeltaTime)
 	{
-		if( !CheckWallInFront() )
+		if (!CheckWallInFront())
 		{
-			Controller.GotoState(,'Aborted');
+			Controller.GotoState(, 'Aborted');
 			GotoState('s_Selected');
 		}
 	}
 
-	function bool CalculatePosition( bool bTest )
+	function bool CalculatePosition(bool bTest)
 	{
-		local Vector	X,Y,Z, HitLocation, HitNormal, start, end;
+		local Vector	X, Y, Z, HitLocation, HitNormal, start, end;
 		local Actor		Hit;
 
 		// Check if there's a wall near
 		GetAxes(Controller.Pawn.Rotation, X, Y, Z);
 
-		if ( Controller.bIsPlayer )
+		if (Controller.bIsPlayer)
 		{
 			start	= Location - (X * 10.f); // Start will be just behind hand wallmine to prevent sticking it over another wallmine
 			end		= Location + (X * (Controller.Pawn.CollisionRadius * 2.0));
@@ -163,24 +163,24 @@ state s_PawnPlacement
 
 		Hit = Controller.Pawn.Trace(HitLocation, HitNormal, end, start, , , ETT_AsProj, true);
 		// Abort if no wall in front or already a wallmine
-		if( Hit == None || Hit.class == self.class )
+		if (Hit == None || Hit.class == self.class)
 		{
-			Log(self$" WARNING: Wallmine HitActor moved or not valid.");
+			Log(self $ " WARNING: Wallmine HitActor moved or not valid.");
 			return false;
 		}
 
 		// If just first check
-		if( bTest )
+		if (bTest)
 			return true;
 
 		// Who placed the wallmine
 		Instigator = Controller.Pawn;
 
 		// If wall is valid and is actual hand placement
-		if( HitNormal Dot Vector(Controller.Pawn.Rotation) > 0 )
+		if (HitNormal Dot Vector(Controller.Pawn.Rotation) > 0)
 			HitNormal = -HitNormal;
-		SetLocation(HitLocation+CollisionRadius/2.f*HitNormal);
-		SetRotation(Rotator(HitNormal)+Rot(0,16383,0));
+		SetLocation(HitLocation + CollisionRadius / 2.f * HitNormal);
+		SetRotation(Rotator(HitNormal) + Rot(0, 16383, 0));
 		SetBase(Hit);
 		bMoveAsProj = true;
 
@@ -189,9 +189,9 @@ state s_PawnPlacement
 
 QuickCheck:
 	// Quick check for spot before doing loop cycle
-	if( !CalculatePosition(true) )
+	if (!CalculatePosition(true))
 	{
-		Controller.GotoState(,'Aborted');
+		Controller.GotoState(, 'Aborted');
 		GotoState('s_Selected');
 	}
 	Stop;
@@ -199,9 +199,9 @@ QuickCheck:
 PlaceOnWall:
 	Disable('Tick');
 	// Find real spot for actual placement
-	if( !CalculatePosition(false) )
+	if (!CalculatePosition(false))
 	{
-		Controller.GotoState(,'Aborted');
+		Controller.GotoState(, 'Aborted');
 		GotoState('s_Selected');
 	}
 	// activate collision to be able to shoot it
@@ -219,10 +219,10 @@ PlaceOnWall:
 	SetTimer(ActivationDelay, false);
 }
 
-function ChangeLed( bool bRed )
+function ChangeLed(bool bRed)
 {
-	if( bRed )
-        ObjectState = EObjectState_off;
+	if (bRed)
+		ObjectState = EObjectState_off;
 	else
 		ObjectState = EObjectState_default;
 }
@@ -258,56 +258,56 @@ state() s_OnWall
 		Emitting = false;
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		local Actor Hit;
 		local Vector HitLocation, HitNormal;
-		if( Other != DetectionVolume )
+		if (Other != DetectionVolume)
 			return;
 
 		TriggerPawn = EPawn(EventInstigator);
 
 		// set Instigator only if this wallmine was not placed by a pawn (place in map in the editor)
-		if(Instigator == None)
+		if (Instigator == None)
 		{
-			if(TriggerPawn.bIsPlayerPawn)
+			if (TriggerPawn.bIsPlayerPawn)
 				Instigator = TriggerPawn;
 			else
 			{
 				// any wallmine death of NPC must be in the stats
-				if( Level.Game.pPlayerList.Length > 0 )
+				if (Level.Game.pPlayerList.Length > 0)
 					Instigator = Level.Game.pPlayerList[0].Pawn;
 			}
 		}
 
 		// While interacting with wallmine, Defuser is Instigator and must not be detected while moving towards it
-		if( Defuser != None && TriggerPawn == Defuser.Pawn )
+		if (Defuser != None && TriggerPawn == Defuser.Pawn)
 		{
 			//Log("Movement from defuser");
 			return;
 		}
 
 		//If this wallmine was install by an NPC, we don't want NPCs to launch the explosion of this wallmine.
-		if( TriggerPawn.bIsNPCPawn && bCannotBeDetonatedByAI )
+		if (TriggerPawn.bIsNPCPawn && bCannotBeDetonatedByAI)
 		{
 			return;
 		}
 
-		if( TriggerPawn.bIsNPCPawn )
+		if (TriggerPawn.bIsNPCPawn)
 			MovementThreshold = TriggerPawn.GetMoveSpeed(MOVE_StandWalk) + 5;
 		else
 			MovementThreshold = default.MovementThreshold;
 
 		//Log("VolumeTriggered Emitting="$Emitting$" Displacement="$VSize(EventInstigator.Velocity)$" MovementThreshold="$MovementThreshold);
-		if( Emitting && VSize(EventInstigator.Velocity) > MovementThreshold )
+		if (Emitting && VSize(EventInstigator.Velocity) > MovementThreshold)
 		{
-			Hit = Trace(HitLocation, HitNormal, EventInstigator.Location, Location,,,ETT_AsProj);
-			if( Hit == None || Hit == EventInstigator )
+			Hit = Trace(HitLocation, HitNormal, EventInstigator.Location, Location, , , ETT_AsProj);
+			if (Hit == None || Hit == EventInstigator)
 				GotoState('s_Activated');
 		}
 	}
 
-	function Deactivate( bool Success )
+	function Deactivate(bool Success)
 	{
 		// stop light
 		HeatIntensity = 0;
@@ -325,15 +325,15 @@ state() s_OnWall
 	function Timer()
 	{
 		Emitting = !Emitting;
-		if( Emitting )
+		if (Emitting)
 			PlaySound(Sound'FisherEquipement.Play_WallMineActivated', SLOT_SFX);
 		ChangeLed(Emitting);
 	}
 
 	// When base is moving, should detach from base and fall
-	function HitWall( Vector HitNormal, Actor Wall )
+	function HitWall(Vector HitNormal, Actor Wall)
 	{
-		Velocity = (5 + (FRand()*75)) * (Vector(Rotation) + HitNormal);
+		Velocity = (5 + (FRand() * 75)) * (Vector(Rotation) + HitNormal);
 		TakeHit();
 	}
 }
@@ -350,8 +350,8 @@ state() s_Activated
 		PlaySound(Sound'FisherEquipement.Play_Sq_WallMineWarning', SLOT_SFX);
 
 		//Play scared sound if a player is in the detection volume
-		if ( TriggerPawn.bIsPlayerPawn && !Level.bMultiplayerMap )
-			TriggerPawn.PlaySound( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_scared', SLOT_Barks );
+		if (TriggerPawn.bIsPlayerPawn && !Level.bMultiplayerMap)
+			TriggerPawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_scared', SLOT_Barks);
 
 		// Make Noise for AI detection.
 		//MakeNoise(TickNoiseRadius, NOISE_WallMineTick);
@@ -363,26 +363,26 @@ state() s_Activated
 
 	function Timer()
 	{
-		ChangeLed(ObjectState==EObjectState_default);
+		ChangeLed(ObjectState == EObjectState_default);
 	}
 
-	function Detonate( Controller CtrInstigator )
+	function Detonate(Controller CtrInstigator)
 	{
-		if( Interaction != None && Defuser != None && Defuser.GetStateName() == 's_DefuseObject' )
+		if (Interaction != None && Defuser != None && Defuser.GetStateName() == 's_DefuseObject')
 		{
 			Defuser.Interaction = None;
-			Defuser.GotoState(,'Aborted');
+			Defuser.GotoState(, 'Aborted');
 		}
 
-		if( CtrInstigator != None )
-			Super.TakeDamage(HitPoints, CtrInstigator.Pawn, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), DM_None);
+		if (CtrInstigator != None)
+			Super.TakeDamage(HitPoints, CtrInstigator.Pawn, Vect(0, 0, 0), Vect(0, 0, 0), Vect(0, 0, 0), DM_None);
 		else
-			Super.TakeDamage(HitPoints, None, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), DM_None);
+			Super.TakeDamage(HitPoints, None, Vect(0, 0, 0), Vect(0, 0, 0), Vect(0, 0, 0), DM_None);
 	}
 
 begin:
 	Sleep(ExplosionDelay);
-	if(Instigator != None)
+	if (Instigator != None)
 		Detonate(Instigator.Controller);
 	else
 		Detonate(None);
@@ -399,19 +399,19 @@ state s_Flying
 	}
 
 	// As soon as wall mine begins falling, explode upon contact
-	function Bump( Actor Other, optional int Pill )
+	function Bump(Actor Other, optional int Pill)
 	{
 		Super.Bump(Other, Pill);
 		//bFixedRotationDir = false;
 		Detonate(None);
 	}
-	function Landed( vector HitNormal )
+	function Landed(vector HitNormal)
 	{
 		Super.Landed(HitNormal);
 		//bFixedRotationDir = false;
 		Detonate(None);
 	}
-	function HitWall( Vector HitNormal, Actor Wall )
+	function HitWall(Vector HitNormal, Actor Wall)
 	{
 		Super.HitWall(HitNormal, Wall);
 		//bFixedRotationDir = false;
@@ -435,8 +435,8 @@ defaultproperties
     ActivationDelay=4.0000000
     TickNoiseRadius=500.0000000
     ItemName="WallMine"
-    bShareable=true
-    bDamageable=true
+    bShareable=True
+    bDamageable=True
     Begin Object Class=ExplosionComponent Name=ExplosionComponent11
         explosionClass=Class'EchelonEffect.XEM_WallMineExplo'
         Damage=600.000000

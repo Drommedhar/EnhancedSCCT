@@ -28,5 +28,5 @@ cpptext
 
 defaultproperties
 {
-    bDamageable=false
+    bDamageable=False
 }

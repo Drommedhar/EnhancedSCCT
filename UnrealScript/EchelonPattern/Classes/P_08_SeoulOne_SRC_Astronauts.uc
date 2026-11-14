@@ -11,11 +11,11 @@ class P_08_SeoulOne_SRC_Astronauts extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,9 +42,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -60,7 +60,7 @@ PEDBegin:
 Astronauts_SRC:
     Log("");
     Log("Triggered between any two nearby guards as a SRA");
-    BeginConversation( TR_CONVERSATION, 3, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_08Seoul1.Play_SRC_08_010_01Ohu', 0, , , 0, false);
     Talk(Sound'SCX_Voice_08Seoul1.Play_SRC_08_010_02Wan', 0, , , 0, false);
     Talk(Sound'SCX_Voice_08Seoul1.Play_SRC_08_010_03Ohu', 0, , , 0, false);

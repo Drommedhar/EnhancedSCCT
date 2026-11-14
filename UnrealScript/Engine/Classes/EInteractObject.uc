@@ -28,12 +28,12 @@ var BYTE				ExclusiveMask;		// will mask action ID if bExclusive
 var int					InteractionID;
 
 native(2000) final function bool CPPIsAvailable();
-native(2001) final function bool CPPKeyEvent( String Key, EInputAction Action, FLOAT Delta, optional int iKey, optional bool bAuto );
-native(2002) final function CPPInteract( Controller Instigator );
-native(2003) final function CPPPostInteract( Controller Instigator );
-native(2004) final function CPPSetInteractLocation( Pawn InteractPawn );
-native(2005) final function SetPriority( int newPriority );
-native(2006) final function ResetPlayerInteraction( Pawn pawn );
+native(2001) final function bool CPPKeyEvent(String Key, EInputAction Action, FLOAT Delta, optional int iKey, optional bool bAuto);
+native(2002) final function CPPInteract(Controller Instigator);
+native(2003) final function CPPPostInteract(Controller Instigator);
+native(2004) final function CPPSetInteractLocation(Pawn InteractPawn);
+native(2005) final function SetPriority(int newPriority);
+native(2006) final function ResetPlayerInteraction(Pawn pawn);
 
 event string GetDescription();
 
@@ -42,30 +42,30 @@ event		CallEndEvent();
 event		FailedCoopTimedInteraction();
 
 // Called from script
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
 	CPPSetInteractLocation(InteractPawn);
 }
 
 // Called from script (EPlayerController). Will call C++ side here
-function bool KeyEvent( String Key, EInputAction Action, FLOAT Delta, optional int ikey, optional bool bAuto )
+function bool KeyEvent(String Key, EInputAction Action, FLOAT Delta, optional int ikey, optional bool bAuto)
 {
 	return CPPKeyEvent(Key, Action, Delta, iKey, bAuto);
 }
-function ProcessAxis( Controller C, float aForward, float aStrafe, float XAxis, float YAxis );
-event LockOwner( bool bLocked );
+function ProcessAxis(Controller C, float aForward, float aStrafe, float XAxis, float YAxis);
+event LockOwner(bool bLocked);
 
 // Called from the C++ version to keep compatibility with existing interactions
-event InitInteract( Controller Instigator );
+event InitInteract(Controller Instigator);
 
 // Called from script in almost all cases. Will call C++ side here
-function Interact( Controller Instigator )
+function Interact(Controller Instigator)
 {
 	CPPInteract(instigator);
 }
 
 // Called from script in almost all cases. Will call C++ side here
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	CPPPostInteract(Instigator);
 }
@@ -77,11 +77,11 @@ event bool IsAvailable()
 }
 
 // Helper for C++ function
-event ActorGotoState( actor a, name state, name label )
+event ActorGotoState(actor a, name state, name label)
 {
 	a.GotoState(state, label);
 }
-event bool ActorIsInState( actor a, name state )
+event bool ActorIsInState(actor a, name state)
 {
 	return a.GetStateName() == state;
 }
@@ -93,20 +93,20 @@ function Touch(actor Other)
 	local AIController AIC;
 
 	P = Pawn(Other);
-	if( P == None  )
+	if (P == None)
 		return;
 
 	// AI stuff
-	if(!P.bIsPlayerPawn)
+	if (!P.bIsPlayerPawn)
 
 		return;
 
 	InteractionPlayerController = PlayerController(P.Controller);
 	EnteringInteraction();
 
-	//log(self$" Touch--AddToManager."@InteractionPlayerController.CanAddInteract(self)@IsAvailable()); 
+	//log(self$" Touch--AddToManager."@InteractionPlayerController.CanAddInteract(self)@IsAvailable());
 
-	if( InteractionPlayerController.CanAddInteract(self) && IsAvailable() )
+	if (InteractionPlayerController.CanAddInteract(self) && IsAvailable())
 		InteractionPlayerController.IManager.AddInteractionObj(Self);
 	else
 		UnTouch(Other);
@@ -114,15 +114,15 @@ function Touch(actor Other)
 
 function UnTouch(actor Other)
 {
-	if( Other.bIsPawn )
+	if (Other.bIsPawn)
 		ResetPlayerInteraction(Pawn(Other));
 }
 
 event AdjustPawnPosition(Pawn InteractPawn, out vector MovePos)
 {
 	local vector HitLocation, HitNormal;
-	
-	if(InteractPawn.bIsPlayerPawn)
+
+	if (InteractPawn.bIsPlayerPawn)
 	{
 		MovePos.Z	= InteractPawn.Location.Z;									// keep on same Z
 	}
@@ -132,7 +132,7 @@ event AdjustPawnPosition(Pawn InteractPawn, out vector MovePos)
 	InteractPawn.m_locationEnd		= MovePos;
 }
 
-function StartOcclusionManagement( float time, bool bIn)
+function StartOcclusionManagement(float time, bool bIn)
 {
 }
 

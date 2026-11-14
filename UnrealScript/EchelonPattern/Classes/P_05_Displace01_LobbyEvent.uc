@@ -11,11 +11,11 @@ var int LobbyExecPolConvoSam;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,17 +42,17 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDisplaceExecutive0')
+        if (P.name == 'EDisplaceExecutive0')
             Members[1] = P.controller;
-        if(P.name == 'EPolitician0')
+        if (P.name == 'EPolitician0')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    LobbyExecPolConvoNPC=0;
-    LobbyExecPolConvoSam=0;
+		bInit = true;
+    LobbyExecPolConvoNPC = 0;
+    LobbyExecPolConvoSam = 0;
     }
 
 }
@@ -68,22 +68,22 @@ PEDBegin:
 LobbyExecPolMezzPause:
     Log("The executive and politician have reache dthe pause point on the mezzanine");
     ChangeObjectiveBeaconStatus("LaptopLocation", true, 2, "", false);
-    SendUnrealEvent('LobbyExecPolMezzPauseTrig','Deactivate');
-    ResetGoals( 1, '' );
-    ResetGoals( 2, '' );
-    ChangeVariableValue(LobbyExecPolConvoNPC,1,PEDVMT_SetTo);
-    Goal_Default( 1, GOAL_Wait, '666', 1, Vect(-2595.350830,-4607.187012,-1008.000000), , 'LobbyMezzPause', , , , , MOVE_StandWalkSlow, , MOVE_NotSpecified, 0.2 );
-    Goal_Default( 2, GOAL_Wait, '666', 1, Vect(-2420.402832,-4607.985352,-1011.979492), , 'PolPausePointMezz', , , , , MOVE_StandWalkSlow, , MOVE_NotSpecified, 0.2 );
+    SendUnrealEvent('LobbyExecPolMezzPauseTrig', 'Deactivate');
+    ResetGoals(1, '');
+    ResetGoals(2, '');
+    ChangeVariableValue(LobbyExecPolConvoNPC, 1, PEDVMT_SetTo);
+    Goal_Default(1, GOAL_Wait, '666', 1, Vect(-2595.350830, -4607.187012, -1008.000000), , 'LobbyMezzPause', , , , , MOVE_StandWalkSlow, , MOVE_NotSpecified, 0.2);
+    Goal_Default(2, GOAL_Wait, '666', 1, Vect(-2420.402832, -4607.985352, -1011.979492), , 'PolPausePointMezz', , , , , MOVE_StandWalkSlow, , MOVE_NotSpecified, 0.2);
     MultipleCheck(2, 2, 0, 0, 2, 2, 0, 0, LobbyExecPolConvoNPC, LobbyExecPolConvoSam, 0, 0, 1, 1, 0, 0, 'LobbyMezzExecPolConvo');
     End();
 LobbyExecPolConvoSamArrived:
     Log("The player is near the pause point on the mezzanine where the executive and politician have a convo");
-    ChangeVariableValue(LobbyExecPolConvoSam,1,PEDVMT_SetTo);
+    ChangeVariableValue(LobbyExecPolConvoSam, 1, PEDVMT_SetTo);
     MultipleCheck(2, 2, 0, 0, 2, 2, 0, 0, LobbyExecPolConvoNPC, LobbyExecPolConvoSam, 0, 0, 1, 1, 0, 0, 'LobbyMezzExecPolConvo');
     End();
 LobbyMezzExecPolConvo:
     Log("The executive and politician have a conversation as Sam approaches them on the mezzanine.");
-    SendPatternEvent('LobbyMezzConvo','LobbyMezzExecPolConvo');
+    SendPatternEvent('LobbyMezzConvo', 'LobbyMezzExecPolConvo');
     End();
 BreakGlassA:
     Log("Glass A has been broken. GE is disabled");

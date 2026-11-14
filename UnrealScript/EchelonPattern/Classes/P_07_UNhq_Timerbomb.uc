@@ -5,9 +5,9 @@ class P_07_UNhq_Timerbomb extends EPattern;
 
 function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-	if(!bDisableMessages)
+	if (!bDisableMessages)
 	{
-		switch(Event.EventType)
+		switch (Event.EventType)
 		{
 			default:
 				break;
@@ -29,12 +29,12 @@ function InitPattern()
 	super.InitPattern();
 	foreach DynamicActors(Class'Engine.Pawn', P)
 	{
-		if(P.Name == 'ELambert0')
+		if (P.Name == 'ELambert0')
 		{
 			Members[1] = P.Controller;
 		}
 	}
-	if(!bInit)
+	if (!bInit)
 	{
 		bInit = true;
 	}

@@ -12,11 +12,11 @@ var int FountainOn;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -47,18 +47,18 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'SM_Garden_Statue01_BNK_0')
+        if (A.name == 'SM_Garden_Statue01_BNK_0')
             SoundActors[0] = A;
-        if(A.name == 'ESprinkler25')
+        if (A.name == 'ESprinkler25')
             SoundActors[1] = A;
-        if(A.name == 'ESprinkler28')
+        if (A.name == 'ESprinkler28')
             SoundActors[2] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    FountainOn=1;
+		bInit = true;
+    FountainOn = 1;
     }
 
 }
@@ -73,51 +73,51 @@ PEDBegin:
     Log("This pattern handles motion sensors for the bank, triggering lights as they detect movement.");
 GardenSwitch:
     Log("When the braker is being switched, fountain effetc going on or off");
-    CheckVariables(FountainOn,PEDOT_Equal,1,'GardenSwitchB');
-    ChangeVariableValue(FountainOn,1,PEDVMT_SetTo);
-    SendUnrealEvent('MotionPower','Activate');
-    SendUnrealEvent('EmitFounD','Activate');
-    SendUnrealEvent('EmitFounC','Activate');
-    SendUnrealEvent('EmitFounB','Activate');
-    SendUnrealEvent('EmitFounA','Activate');
-    SendUnrealEvent('FountainMesh','Toggle');
-	SoundActors[0].PlaySound(Sound'SCX_Water.Play_Sfx_Fountain_1', SLOT_SFX, 0.0f, FADE_LINEAR, 60.0f, true );
+    CheckVariables(FountainOn, PEDOT_Equal, 1, 'GardenSwitchB');
+    ChangeVariableValue(FountainOn, 1, PEDVMT_SetTo);
+    SendUnrealEvent('MotionPower', 'Activate');
+    SendUnrealEvent('EmitFounD', 'Activate');
+    SendUnrealEvent('EmitFounC', 'Activate');
+    SendUnrealEvent('EmitFounB', 'Activate');
+    SendUnrealEvent('EmitFounA', 'Activate');
+    SendUnrealEvent('FountainMesh', 'Toggle');
+	SoundActors[0].PlaySound(Sound'SCX_Water.Play_Sfx_Fountain_1', SLOT_SFX, 0.0f, FADE_LINEAR, 60.0f, true);
     End();
 GardenSwitchB:
     Log("When the braker is being switched, fountain effetc going off");
-    ChangeVariableValue(FountainOn,0,PEDVMT_SetTo);
-    SendUnrealEvent('MotionPower','Deactivate');
-    SendUnrealEvent('EmitFounD','Deactivate');
-    SendUnrealEvent('EmitFounC','Deactivate');
-    SendUnrealEvent('EmitFounB','Deactivate');
-    SendUnrealEvent('EmitFounA','Deactivate');
-    SendUnrealEvent('FountainMesh','Toggle');
+    ChangeVariableValue(FountainOn, 0, PEDVMT_SetTo);
+    SendUnrealEvent('MotionPower', 'Deactivate');
+    SendUnrealEvent('EmitFounD', 'Deactivate');
+    SendUnrealEvent('EmitFounC', 'Deactivate');
+    SendUnrealEvent('EmitFounB', 'Deactivate');
+    SendUnrealEvent('EmitFounA', 'Deactivate');
+    SendUnrealEvent('FountainMesh', 'Toggle');
 	SoundActors[0].PlaySound(Sound'SCX_Water.Stop_Sfx_Fountain_1', SLOT_SFX);
-    SendPatternEvent('SamGen','SamGenericsDark');
+    SendPatternEvent('SamGen', 'SamGenericsDark');
     End();
 GardenFrontMotionSensorA:
     Log("When Sam triggers the first motion sensor in the front garden.");
-    SendUnrealEvent('MotionLigSwitsA','Activate');
+    SendUnrealEvent('MotionLigSwitsA', 'Activate');
     End();
 GardenFrontMotionSensorB:
     Log("When Sam triggers the second motion sensor in the front garden.");
-    SendUnrealEvent('MotionLigSwitsB','Activate');
+    SendUnrealEvent('MotionLigSwitsB', 'Activate');
     End();
 GardenFrontMotionSensorC:
     Log("When Sam triggers the third motion sensor in the front garden.");
-    SendUnrealEvent('MotionLigSwitsC','Activate');
+    SendUnrealEvent('MotionLigSwitsC', 'Activate');
     End();
 RamonS:
     Log("RamonS");
-    ChangeVariableValue(V03_Bank(Level.VarObject).RamonSearched,1,PEDVMT_SetTo);
+    ChangeVariableValue(V03_Bank(Level.VarObject).RamonSearched, 1, PEDVMT_SetTo);
     End();
 SprinklersGardenSensors:
     Log("When Sam turns on the valve.");
-    CheckVariables(V03_Bank(Level.VarObject).SpinklerIsOn,PEDOT_Equal,1,'TheEnd');
+    CheckVariables(V03_Bank(Level.VarObject).SpinklerIsOn, PEDOT_Equal, 1, 'TheEnd');
 	SoundActors[1].PlaySound(Sound'SCX_Water.Play_Sfx_Gsplinkler_Idle_1', SLOT_SFX);
 	SoundActors[2].PlaySound(Sound'SCX_Water.Play_Sfx_Gsplinkler_Idle_1', SLOT_SFX);
-    ChangeVariableValue(V03_Bank(Level.VarObject).SpinklerIsOn,1,PEDVMT_SetTo);
-    SendUnrealEvent('GrndSprinklerA','Activate');
+    ChangeVariableValue(V03_Bank(Level.VarObject).SpinklerIsOn, 1, PEDVMT_SetTo);
+    SendUnrealEvent('GrndSprinklerA', 'Activate');
     End();
 TheEnd:
     Log("Ends pattern");

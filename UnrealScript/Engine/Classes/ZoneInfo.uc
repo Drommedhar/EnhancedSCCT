@@ -1,7 +1,7 @@
 //=============================================================================
 // ZoneInfo, the built-in Unreal class for defining properties
 // of zones.  If you place one ZoneInfo actor in a
-// zone you have partioned, the ZoneInfo defines the 
+// zone you have partioned, the ZoneInfo defines the
 // properties of the zone.
 // This is a built-in Unreal class and it shouldn't be modified.
 //=============================================================================
@@ -26,14 +26,14 @@ var()		bool   bAmbientHeat;	// There is ambient heat in this zone.
 
 var(Advanced) bool bUsePortalFix;
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // * dchabot (12 nov. 2001)
 // ***********************************************************************************************
 var()		bool	bFlashlightZone;	// NPCs should use flashlights when in this zone
 var(Camera)	EVolumeSize VolumeSize;
 var() array<Actor>				CustomEchelonLightExclusion;
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // * dchabot (12 nov. 2001)
 // ***********************************************************************************************
 var const array<TerrainInfo> Terrains;
@@ -46,11 +46,11 @@ var float OldFogEnd;
 var float OldFogDensity;
 
 var float DiffFogStart;
-var float DiffFogEnd;		
+var float DiffFogEnd;
 var float DiffFogDensity;
 
 var float fTargetDelay;
-var float fEndTime;	
+var float fEndTime;
 
 var(ZoneLight) float AmbientHeatLevel;
 var(ZoneLight) byte AmbientBrightness, AmbientHue, AmbientSaturation;
@@ -96,14 +96,14 @@ var(Weather) bool           bAffectedByWeather;
 // Iterator functions.
 
 // Iterate through all actors in this zone.
-native(308) final iterator function ZoneActors( class<actor> BaseClass, out actor Actor );
+native(308) final iterator function ZoneActors(class<actor> BaseClass, out actor Actor);
 
 function LinkToSkybox()
 {
 	local skyzoneinfo TempSkyZone;
 
 	// SkyZone.
-	foreach AllActors( class 'SkyZoneInfo', TempSkyZone, '' )
+	foreach AllActors(class 'SkyZoneInfo', TempSkyZone, '')
 		SkyZone = TempSkyZone;
 }
 
@@ -118,14 +118,14 @@ function PreBeginPlay()
 	LinkToSkybox();
 }
 
-native(309) final function SetDynamicPermeating( );
+native(309) final function SetDynamicPermeating();
 
 // When an actor enters this zone.
-event ActorEntered( actor Other )
+event ActorEntered(actor Other)
 {
-    local INT iSoundNb;
+	local INT iSoundNb;
 
-	if ( Other.bIsPawn )
+	if (Other.bIsPawn)
 		VerifyOcclusion();
 
 	if (Other.bIsPlayerPawn)
@@ -134,34 +134,34 @@ event ActorEntered( actor Other )
 		Other.SetReverbEffect(ReverbEffect);
 	}
 
-    if ((Other.bIsPlayerPawn) &&
-        (m_EnterSounds.Length != 0))
-    {
-        for(iSoundNb = 0; iSoundNb < m_EnterSounds.Length; iSoundNb++)
-        {
-            PlaySound(m_EnterSounds[iSoundNb], Sound_type);
-        }
-    }
+	if ((Other.bIsPlayerPawn) &&
+		(m_EnterSounds.Length != 0))
+	{
+		for (iSoundNb = 0; iSoundNb < m_EnterSounds.Length; iSoundNb++)
+		{
+			PlaySound(m_EnterSounds[iSoundNb], Sound_type);
+		}
+	}
 
 }
 
 // When an actor leaves this zone.
-event ActorLeaving( actor Other )
+event ActorLeaving(actor Other)
 {
-    local INT iSoundNb;
+	local INT iSoundNb;
 
-    if ((Other.bIsPlayerPawn) &&
-        (m_ExitSounds.Length != 0))
-    {
-        for(iSoundNb = 0; iSoundNb < m_ExitSounds.Length; iSoundNb++)
-        {
-            PlaySound(m_ExitSounds[iSoundNb], Sound_type);
-        }
-    }
+	if ((Other.bIsPlayerPawn) &&
+		(m_ExitSounds.Length != 0))
+	{
+		for (iSoundNb = 0; iSoundNb < m_ExitSounds.Length; iSoundNb++)
+		{
+			PlaySound(m_ExitSounds[iSoundNb], Sound_type);
+		}
+	}
 
 	if (Other.bIsPlayerPawn)
 	{
-		if ( MaskingIntensity != SM_NoMasking )
+		if (MaskingIntensity != SM_NoMasking)
 			AddMaskingFadeOut();
 	}
 }
@@ -171,7 +171,7 @@ event ActorLeaving( actor Other )
 
 event SetDistanceFog(float _fStartDist, float _fEndDist, float _fDensity, float _fTargetDelay)
 {
-	if( _fTargetDelay > 0.0f )
+	if (_fTargetDelay > 0.0f)
 	{
 		OldFogStart		= DistanceFogStart;
 		OldFogEnd		= DistanceFogEnd;
@@ -197,19 +197,19 @@ event Tick(float DeltaSeconds)
 {
 	local float Status;
 
-	if( fTargetDelay > 0.0f )
+	if (fTargetDelay > 0.0f)
 	{
 		Status = 1.0f - ((fEndTime - Level.TimeSeconds) / fTargetDelay);
 
-		if( Status >= 1.0f )
+		if (Status >= 1.0f)
 		{
-			Status=1.0f;
-			fTargetDelay=0.0f;
+			Status = 1.0f;
+			fTargetDelay = 0.0f;
 		}
 
-		DistanceFogStart	= OldFogStart +	(Status*DiffFogStart);
-		DistanceFogEnd		= OldFogEnd + (Status*DiffFogEnd);
-		DistanceFogDensity	= OldFogDensity + (Status*DiffFogDensity);
+		DistanceFogStart	= OldFogStart +	(Status * DiffFogStart);
+		DistanceFogEnd		= OldFogEnd + (Status * DiffFogEnd);
+		DistanceFogDensity	= OldFogDensity + (Status * DiffFogDensity);
 	}
 }
 

@@ -12,22 +12,22 @@ var()(LockPick) stPickLockInfo	PickLockSetting;
 
 state TriggerToggle
 {
-	function Trigger( Actor Other, Pawn EventInstigator, optional name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional name EventID)
 	{
-		switch( EventID )
+		switch (EventID)
 		{
-		case 'Toggle':
-			bOpenAvailable = !bOpenAvailable;
-			break;
-		case 'Activate':
-			bOpenAvailable = true;
-			break;
-		case 'Deactivate':
-			bOpenAvailable = false;
-			break;
-		default:
-			Super.Trigger(Other, EventInstigator, EventID);
-			break;
+			case 'Toggle':
+				bOpenAvailable = !bOpenAvailable;
+				break;
+			case 'Activate':
+				bOpenAvailable = true;
+				break;
+			case 'Deactivate':
+				bOpenAvailable = false;
+				break;
+			default:
+				Super.Trigger(Other, EventInstigator, EventID);
+				break;
 		}
 	}
 }

@@ -1,6 +1,6 @@
 class TerrainInfo extends Info
 	noexport
-	showcategories(Movement,Collision,Lighting,LightColor,Force)
+	showcategories(Movement, Collision, Lighting, LightColor, Force)
 	native
 	placeable;
 
@@ -68,7 +68,7 @@ struct DecoInfo
 	var vector	TempScale;
 	var color	Color;
 	var int		Distance;
-}; 
+};
 
 struct DecoSectorInfo
 {
@@ -112,6 +112,6 @@ var native const array<byte> OldHeightmap;
 defaultproperties
 {
     TerrainScale=(X=64.0000000,Y=64.0000000,Z=64.0000000)
-    bStatic=true
+    bStatic=True
     Texture=Texture'Engine.S_TerrainInfo'
 }

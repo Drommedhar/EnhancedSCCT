@@ -1,5 +1,5 @@
 class EChangedActorManager extends Actor
-    native;
+	native;
 
 var int		CurrentStep;
 
@@ -61,6 +61,6 @@ cpptext
 
 defaultproperties
 {
-    bHidden=true
-    bIgnoreStasis=true
+    bHidden=True
+    bIgnoreStasis=True
 }

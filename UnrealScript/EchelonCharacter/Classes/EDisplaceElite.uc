@@ -16,7 +16,7 @@ function PostBeginPlay()
 {
 	Super.PostBeginPlay();
 
-	if(IRConeRedMesh == None)
+	if (IRConeRedMesh == None)
 		IRConeRedMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Sfx.IRConeRed", class'StaticMesh'));
 
 
@@ -24,10 +24,10 @@ function PostBeginPlay()
 	IRCone.SetCollision(false);
 	IRCone.SetStaticMesh(IRConeRedMesh);
 	AttachToBone(IRCone, 'BF R Eye', -1, 0);
-	IRCone.SetRelativeRotation(rot(16383,0,0));
-	IRCone.SetRelativeLocation(Vect(0,0,8));
+	IRCone.SetRelativeRotation(rot(16383, 0, 0));
+	IRCone.SetRelativeLocation(Vect(0, 0, 8));
 	IRCone.SetDrawScale(2.0f);
-	IRCone.HeatOpacity=0;
+	IRCone.HeatOpacity = 0;
 }
 
 defaultproperties

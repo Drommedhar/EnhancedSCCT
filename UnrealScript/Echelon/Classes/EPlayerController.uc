@@ -22,9 +22,9 @@ const POUTREMAXMIDSPEED = 50.0;
 const THROWPITCHCUT = -3000.0;
 const THROWLOBDELAY = 0.5;
 
-const INTEREST_FLAGS_EXCLUDEALL					= 0;	
-const INTEREST_FLAGS_INCLUDEDEADBODIES			= 1;	
-const INTEREST_FLAGS_INCLUDEUNCONSCIOUSBODIES	= 2;	
+const INTEREST_FLAGS_EXCLUDEALL					= 0;
+const INTEREST_FLAGS_INCLUDEDEADBODIES			= 1;
+const INTEREST_FLAGS_INCLUDEUNCONSCIOUSBODIES	= 2;
 const INTEREST_FLAGS_INCLUDEOTHERPLAYERS		= 4;
 const INTEREST_FLAGS_USEMAXRADIUS				= 8;
 const INTEREST_FLAGS_DETECTWALLS				= 16;
@@ -47,11 +47,12 @@ enum ePlayerView
 	ePlayerView_Opsat,
 	ePlayerView_Hacking,
 	ePlayerView_Computer,
-    ePlayerView_TomoeNage,
+	ePlayerView_TomoeNage,
 };
 
 // multiplayer
-enum eDynCoopMoves{
+enum eDynCoopMoves
+{
 	DynCoopNone,
 	DynCoopScale,
 	DynCoopPlanchette,
@@ -96,7 +97,7 @@ var eEEVFromState		eEEVFrom;
 var	eObjectType			eCurrentGUIType;
 var EGameplayObject		HighResHacking,					// High res model (spawned one time, kept all the game)
 						HighResLockpick,
-						HighResKeypad, 
+						HighResKeypad,
 						HighResElevator,
 						HighResDetonator,
 						HighResCryoTank,
@@ -200,7 +201,7 @@ var bool						bInCinematic;
 var bool						m_useTarget;
 var bool bShowController;
 var bool bIsPlaying;
-var bool bQuickLoad; 
+var bool bQuickLoad;
 var config bool			m_UseNewThrow;
 var config bool			CanBeGameOver;
 
@@ -395,7 +396,7 @@ const LOOKAT_NARROWGAP			= 1;	//states that ManageLookAt is called from
 const LOOKAT_HandOverHand		= 3;	//states that ManageLookAt is called from
 const LOOKAT_HandOverHandFeetUp = 4;	//states that ManageLookAt is called from
 const LOOKAT_HandOverHandFeetUpProMove = 5;//states that ManageLookAt is called from
-const LOOKAT_HandOverHandHoist	= 6;	
+const LOOKAT_HandOverHandHoist	= 6;
 const LOOKAT_Lookup				= 7;	//used with ELOOK_LookDir
 const LOOKAT_LookDown			= 8;	//used with ELOOK_LookDir
 const LOOKAT_LookLeft			= 9;	//used with ELOOK_LookDir
@@ -440,8 +441,9 @@ var float						m_LookAtSubStateCount;	//manages the substates steps counter
 //var BYTE				IsHandIKOnSwitch;	//0, no hand, 1 = lefthand, 2 = righthand
 
 
-enum e_RelativeLocation { 
-	e_RelativeFront, 
+enum e_RelativeLocation
+{
+	e_RelativeFront,
 	e_RelativeBehind
 };
 
@@ -496,17 +498,17 @@ var float VentHeights[3];
 var EWeapon		ShetMp7, ShetEagle;
 var EGameplayObject	OtomoKnife;
 
-native(1290) final function SetCameraFOV( actor Owner, float NewFOV );
-native(1291) final function SetCameraMode( actor Owner, int NewRendMap );
+native(1290) final function SetCameraFOV(actor Owner, float NewFOV);
+native(1291) final function SetCameraMode(actor Owner, int NewRendMap);
 //native(1292) final function SetCameraView( actor Owner, ePlayerView NewView );
-native(1292) final function PopCamera( actor Owner );
+native(1292) final function PopCamera(actor Owner);
 
-native(1293) final function AddNote( string pack, string sect, string key );
-native(1294) final function AddDocument( byte type, Object pContent, string from, string file );
+native(1293) final function AddNote(string pack, string sect, string key);
+native(1294) final function AddDocument(byte type, Object pContent, string from, string file);
 
 //LPS: Hack for PC sticky cam view sharing
-native(1295) final function float GetCameraFOV( actor Owner );
-native(1296) final function int   GetCameraMode( actor Owner );
+native(1295) final function float GetCameraFOV(actor Owner);
+native(1296) final function int   GetCameraMode(actor Owner);
 
 native(1148) final function FlipCameraLocalTarget();
 native(1078) final function GEOUnCrouch();
@@ -514,7 +516,7 @@ native(1079) final function bool CanFitNarrowGap(bool crouched, vector locationE
 
 native(1149) final function KillPawnSpeed();
 native(1161) final function PlayOnGround(float waitTween);
-native(1179) final function PlayOnGroundSniping( bool bMoving, float Speed, bool bBlendRefPose, optional float animRate, optional bool bPauseWhenNotMoving, optional bool bUseNormalWalk );
+native(1179) final function PlayOnGroundSniping(bool bMoving, float Speed, bool bBlendRefPose, optional float animRate, optional bool bPauseWhenNotMoving, optional bool bUseNormalWalk);
 native(1394) final function PlayCarryDoors(bool bCrouched, bool bLeftSide, bool bSlide);
 native(1395) final function bool CheckLedgeTrans(bool rightSide);
 
@@ -554,7 +556,7 @@ native(1189) final function ComputeDoorAnim(float DeltaTime);
 
 native(1203) final function float GetDegreeAngleYaw(float in_fromyaw, float  in_toyaw);
 native(1204) final function UpdatePlayerList();
-native(1205) final function EPawn CheckNearestNPCDist( out FLOAT Distance, int flags, optional FLOAT MaxRadius, optional FLOAT AngleDegree );
+native(1205) final function EPawn CheckNearestNPCDist(out FLOAT Distance, int flags, optional FLOAT MaxRadius, optional FLOAT AngleDegree);
 
 native(1206) final function NotifyMenu(SCMagmaInteraction.eMenuEvent eMenuEvent, optional int iParam1, optional int iParam2);
 native(1207) final function NotifyInterestObject(Actor inActor, bool in_added);
@@ -588,7 +590,10 @@ event EnableViewSharingInteraction();
 event RemoveViewSharingInteraction();
 
 event PerformCoopAction();
-event bool PerformWalkCoopAction() {return false;}
+event bool PerformWalkCoopAction()
+{
+	return false;
+}
 //native(2527) final function string ConvertKeyReferences( string _szActionKey);
 
 event NotifyTouchWall(vector HitNormal, actor Wall);
@@ -616,7 +621,7 @@ event bool CanLoadGame()
 }
 event bool EscapeView()
 {
-    return false;
+	return false;
 }
 event ActorGotoState(actor a, name newStateName, optional name newLabelName, optional name newJumpLabelName)
 {
@@ -624,7 +629,9 @@ event ActorGotoState(actor a, name newStateName, optional name newLabelName, opt
 	a.GotoState(newStateName, newLabelName);
 }
 
-function PlayCamAnim(INT in_mode) {}
+function PlayCamAnim(INT in_mode)
+{
+}
 function name GetCamReturnState()
 {
 	return 's_PlayerWalking';
@@ -638,10 +645,12 @@ function SetPawnToWaitPose()
 {
 	//log("SetPawnToWaitPose, state "$GetStateName());
 	// Force to go in wait
-	ePawn.ForceWaitingPose(PHYS_NONE, true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_NONE, true, -1, -1, -1);
 }
 
-function PrepareGetOut(){}
+function PrepareGetOut()
+{
+}
 
 function CheckWallInFrontForGunUp(float deltatime)
 {
@@ -669,7 +678,7 @@ function ResetButtons()
 
 event ResetButtonEvents()
 {
-    ResetButtons();
+	ResetButtons();
 }
 
 // leave this function empty to prevent warning logs.
@@ -679,7 +688,7 @@ function NotifyVibrate()
 
 function FlipUpperHand()
 {
-	if(ePawn.m_currentHand == CHRIGHT)
+	if (ePawn.m_currentHand == CHRIGHT)
 		ePawn.m_currentHand = CHLEFT;
 	else
 		ePawn.m_currentHand = CHRIGHT;
@@ -746,7 +755,7 @@ function RumbleRight()
 event RumbleShake(float duration, float Strenth, float Buildup)
 {
 //	log("RumbleShake, dur="$duration$" str="$Strenth$" build="$Buildup$" mission="$MISSION$" rumble="$Rumble);
-	if(MISSION != None)
+	if (MISSION != None)
 	{
 		if (MISSION.m_eMissionStatus != eMissionStatus_none)	//don't shake when mission is failed or succeeded
 		{
@@ -754,14 +763,14 @@ event RumbleShake(float duration, float Strenth, float Buildup)
 			return;
 		}
 	}
-	if(Rumble != None)
+	if (Rumble != None)
 		Rumble.Shake(duration, Strenth, Buildup);
 }
 
 event RumbleVibrate(float duration, float Strenth, float Buildup)
 {
 //	log("RumbleVibrate, dur="$duration$" str="$Strenth$" build="$Buildup$" mission="$MISSION$" rumble="$Rumble);
-	if(MISSION != None)
+	if (MISSION != None)
 	{
 		if (MISSION.m_eMissionStatus != eMissionStatus_none)	//don't shake when mission is failed or succeeded
 		{
@@ -769,7 +778,7 @@ event RumbleVibrate(float duration, float Strenth, float Buildup)
 			return;
 		}
 	}
-	if(Rumble != None)
+	if (Rumble != None)
 		Rumble.Vibrate(duration, Strenth, Buildup);
 }
 
@@ -780,7 +789,7 @@ function NotifyObjectIsThrown()
 function ForceGunAway(optional bool forceAway)
 {
 //	log("Forcegunaway "$forceAway$" state"$GetStateName());
-	if(bInGunTransition || forceAway)
+	if (bInGunTransition || forceAway)
 	{
 		DoSheath();
 		DoSheathK();
@@ -790,27 +799,27 @@ function ForceGunAway(optional bool forceAway)
 
 function UpdateCameraRotation(actor ViewActor)
 {
-    local vector		HitLocation, HitNormal, StartTrace, EndTrace;
+	local vector		HitLocation, HitNormal, StartTrace, EndTrace;
 	local rotator		ViewRotation;
 	local int			PillTag;
 	local EMainGun		mainGun;
 
 	mainGun = EMainGun(ePawn.HandItem);
-	if( mainGun != None && mainGun.IsInScopeMode(ViewRotation) && !bStopInput )
+	if (mainGun != None && mainGun.IsInScopeMode(ViewRotation) && !bStopInput)
 		ViewRotation = ViewRotation;
 	else
 		ViewRotation = Rotation;
 
-	if( m_lastRotationTick != Level.TimeSeconds )
+	if (m_lastRotationTick != Level.TimeSeconds)
 		m_camera.UpdateRotation(ViewActor);
 
-	if( m_useTarget )
+	if (m_useTarget)
 	{
 		StartTrace	= GetFireStart();
-		EndTrace	= StartTrace + 10000 * (Vect(1,0,0) >> ViewRotation);
+		EndTrace	= StartTrace + 10000 * (Vect(1, 0, 0) >> ViewRotation);
 		m_targetActor = ePawn.TraceBone(PillTag, HitLocation, HitNormal, EndTrace, StartTrace);
 
-		if( m_targetActor == None )
+		if (m_targetActor == None)
 			m_targetLocation = EndTrace;
 		else
 			m_targetLocation = HitLocation;
@@ -827,7 +836,7 @@ event AddMultiMapInformation()
 {
 	local EPattern startPattern;
 
-	if(EchelonLevelInfo(Level).StartPatternClass != None)
+	if (EchelonLevelInfo(Level).StartPatternClass != None)
 	{
 		startPattern = Spawn(EchelonLevelInfo(Level).StartPatternClass, Level);
 		startPattern.InitPattern();
@@ -848,7 +857,7 @@ function PawnLookAt()
 function SetFeetIK(bool in_activate, optional float in_fade)
 {
 	//default to 0.0
-	if ( (in_fade == 0.0) && ((epawn.mbFeetIKActive == false) && in_activate))
+	if ((in_fade == 0.0) && ((epawn.mbFeetIKActive == false) && in_activate))
 		in_fade = 0.1f;//blend in slowly if was off
 	if (epawn.mUse2DIK)
 	{
@@ -954,7 +963,7 @@ function CheckForLookAtInterest()
 	flags = flags | INTEREST_FLAGS_DETECTWALLS;				//will not return npc if there is a wall between Sam and NPC
 	flags = flags | INTEREST_FLAGS_INFRONT;					//will not return npc if he's behind sam
 
-	l_actor = CheckNearestNPCDist(l_distanceToNPC, flags, m_CTE_MaxDistToLookAt, 90);   
+	l_actor = CheckNearestNPCDist(l_distanceToNPC, flags, m_CTE_MaxDistToLookAt, 90);
 	//TODO should check for nearest thing to look at ! instead of only pawns
 	if (l_actor != None)
 		m_LookInterestObject = l_actor;
@@ -974,7 +983,7 @@ function bool SetPawnRotation(float rotSpeed, float deltatime)
 	local vector pushingDir;
 
 	pushingDir = GetPushingDir();
-	if(VSize(pushingDir) > 0.0)
+	if (VSize(pushingDir) > 0.0)
 	{
 		newRot.Yaw = Rotation.Yaw + Rotator(pushingDir).Yaw;
 		return ePawn.RotateTowardsRotator(newRot, rotSpeed / 0.5, 0.5);
@@ -987,12 +996,12 @@ function SetPawnAccel(vector X, float accel)
 	local rotator targetRot;
 	local vector NewAccel;
 
-	if(IsPushing())
+	if (IsPushing())
 	{
 		targetRot = Rotation + Rotator(GetPushingDir());
 		targetRot.Pitch = 0;
 		targetRot.Roll = 0;
-		if(X dot Vector(targetRot) > 0.5)
+		if (X dot Vector(targetRot) > 0.5)
 			NewAccel = X;
 	}
 	NewAccel.Z          = 0;
@@ -1000,7 +1009,7 @@ function SetPawnAccel(vector X, float accel)
 	ePawn.Acceleration *= accel;
 }
 
-function bool IsAlphaAnimated( int Channel )
+function bool IsAlphaAnimated(int Channel)
 {
 	return ePawn.IsAnimating(Channel) && epawn.GetAnimBlendAlpha(Channel) > 0.001f;
 }
@@ -1008,19 +1017,19 @@ function bool IsAlphaAnimated( int Channel )
 
 function HandleBreathSounds(float deltaTime)
 {
-	if ( VSize(ePawn.Velocity) != 0.0f )
+	if (VSize(ePawn.Velocity) != 0.0f)
 		ElapsedActionTime += deltaTime;
 	else
 		ElapsedActionTime = 0.0f;
 
-	if ( ElapsedActionTime > 5.0f )
+	if (ElapsedActionTime > 5.0f)
 	{
 		if (!bIsPlaying)
 		{
-			if(!Level.bMultiplayerMap)
-			ePawn.PlaySound( Sound'FisherVoice.Play_Sq_FisherBreathLong', SLOT_SFX );
+			if (!Level.bMultiplayerMap)
+				ePawn.PlaySound(Sound'FisherVoice.Play_Sq_FisherBreathLong', SLOT_SFX);
 			else
-				ePawn.PlaySound( Sound'FisherVoice.Play_CO_LongBreath', SLOT_SFX );
+				ePawn.PlaySound(Sound'FisherVoice.Play_CO_LongBreath', SLOT_SFX);
 
 			bIsPlaying = true;
 		}
@@ -1029,14 +1038,14 @@ function HandleBreathSounds(float deltaTime)
 	{
 		if (bIsPlaying)
 		{
-			if(!Level.bMultiplayerMap)
+			if (!Level.bMultiplayerMap)
 			{
-			ePawn.PlaySound( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks );
-			ePawn.PlaySound( Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX );
+				ePawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks);
+				ePawn.PlaySound(Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX);
 			}
 			else
 			{
-				ePawn.PlaySound( Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX );
+				ePawn.PlaySound(Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX);
 			}
 			bIsPlaying = false;
 		}
@@ -1051,26 +1060,26 @@ function float ArrivalSpeedApprox(float scale)
 //
 // Multiplayer AltCom stuff
 //
-event AltComReady( bool bPlaySound )
+event AltComReady(bool bPlaySound)
 {
 	//log(self@"PlayAltComReady ready?"$bAltComReady$" Peer?"$GetPeerEPC()@EPlayerController(GetPeerEPC()).bAltComReady);
 	// Whether that is a question or an answer, set my flag to say Go next time.
 	bAltComReady = true;
-	if( !bPlaySound )
+	if (!bPlaySound)
 		return;
 
 	// Ask the question to the peer or answer
-	if( !EPlayerController(GetPeerEPC()).bAltComReady )
+	if (!EPlayerController(GetPeerEPC()).bAltComReady)
 		PlayAltComReadyQuestion();
 	else
 		PlayAltComReadyAnswer();
 }
-event AltComCancel( bool bPlaySound )
+event AltComCancel(bool bPlaySound)
 {
-	if( bPlaySound && bAltComReady )
+	if (bPlaySound && bAltComReady)
 		ePawn.PlaySound(Sound'Coop_Agents_Dlg.Play_Com_Mov_Can', SLOT_Ambient);
-	
-	// Make sure to cancel 
+
+	// Make sure to cancel
 	bAltComReady = false;
 }
 event PlayAltComReadyQuestion()
@@ -1085,21 +1094,21 @@ event PlayAltComGo()
 {
 	ePawn.PlaySound(Sound'Coop_Agents_Dlg.Play_Com_Act_Syn_C', SLOT_Ambient);
 }
-event PlayAltComMove( bool forward, bool back, bool left, bool right, bool raise, bool lower, bool stop )
+event PlayAltComMove(bool forward, bool back, bool left, bool right, bool raise, bool lower, bool stop)
 {
-	if( forward )
+	if (forward)
 		ePawn.PlaySound(Sound'Coop_Agents_Dlg.Play_Com_Mov_For', SLOT_Ambient);
-	if( back )
+	if (back)
 		ePawn.PlaySound(Sound'Coop_Agents_Dlg.Play_Com_Mov_Bac', SLOT_Ambient);
-	if( left )
+	if (left)
 		ePawn.PlaySound(Sound'Coop_Agents_Dlg.Play_Com_Mov_Lef', SLOT_Ambient);
-	if( right )
+	if (right)
 		ePawn.PlaySound(Sound'Coop_Agents_Dlg.Play_Com_Mov_Rig', SLOT_Ambient);
-	if( raise )
+	if (raise)
 		ePawn.PlaySound(Sound'Coop_Agents_Dlg.Play_Com_Mov_Hig', SLOT_Ambient);
-	if( lower )
+	if (lower)
 		ePawn.PlaySound(Sound'Coop_Agents_Dlg.Play_Com_Mov_Low', SLOT_Ambient);
-	if( stop )
+	if (stop)
 		ePawn.PlaySound(Sound'Coop_Agents_Dlg.Play_Com_Mov_Stp', SLOT_Ambient);
 }
 
@@ -1116,34 +1125,34 @@ event bool NarrowGap(vector locationEnd, rotator orientationEnd);
 event bool ZipLine(vector locationEnd, rotator orientationEnd, int ZLType);
 event bool Poutre(vector locationEnd, rotator orientationEnd, int PType);
 
-event bool SetPause( BOOL bPause )
+event bool SetPause(BOOL bPause)
 {
 	if (bPause)
 		ResetAllRumble();
 	return Super.SetPause(bPause);
 }
 
-event bool PauseGame(bool bPause, optional bool bPauseAllSounds )
+event bool PauseGame(bool bPause, optional bool bPauseAllSounds)
 {
-    if(bPause)
+	if (bPause)
 	{
-		if( IsGamePaused() )
+		if (IsGamePaused())
 		{
 			return false;
 		}
-		
-        PauseSound(bPauseAllSounds);
+
+		PauseSound(bPauseAllSounds);
 		ResetAllRumble();
 	}
-    else
-    {
-		if( !IsGamePaused() )
+	else
+	{
+		if (!IsGamePaused())
 		{
 			return false;
 		}
 
 		ResumeSound(bPauseAllSounds);
-    }
+	}
 
 	return Level.Game.SetPause(bPause, self);
 }
@@ -1152,14 +1161,14 @@ event bool PauseGameNotSound(bool bPause)
 {
 	if (bPause)
 	{
-		if ( IsGamePaused() )
+		if (IsGamePaused())
 		{
 			return false;
 		}
 	}
 	else
 	{
-		if ( !IsGamePaused() )
+		if (!IsGamePaused())
 		{
 			return false;
 		}
@@ -1176,7 +1185,7 @@ event bool IsGamePaused()
 event QuitComputer();
 
 function PostBeginPlay()
-{		
+{
 	//Init SubObject
 	GoalList    = new class'ESList';
 	ProfileList = new class'ESList';
@@ -1185,13 +1194,13 @@ function PostBeginPlay()
 
 	iGameOverMsg = -1;
 
-    Super.PostBeginPlay();
+	Super.PostBeginPlay();
 
-	if(Level.Game.UseRumble)
+	if (Level.Game.UseRumble)
 	{
 		Rumble = new class'ERumble';
-		if(Rumble == None)
-			Log("Cant create ERumble actor in %s"$self);
+		if (Rumble == None)
+			Log("Cant create ERumble actor in %s" $ self);
 		else
 			Rumble.ownerCtrl = self;
 	}
@@ -1201,12 +1210,12 @@ function PostBeginPlay()
 
 	ProInteract = Spawn(class'EProMoveInteraction', self);
 
-	if( EEV == None )
+	if (EEV == None)
 		EEV = new class'EEEV';
 
 	playerInfo = new class'EPlayerInfo';
 	bkplayerInfo = new class'EPlayerInfo';
-	
+
 	// Set current value to desired value from ini
 	SetCameraFOV(self, DesiredFov);
 
@@ -1216,24 +1225,24 @@ function PostBeginPlay()
 
 event PlayerGiven()
 {
-	if( Player == None )
-		Log(self$" Player shouldn't be None");
-		
+	if (Player == None)
+		Log(self $ " Player shouldn't be None");
 
-  	// Give HUD after all epc and pawn setup and before InitialPattern
-	myHUD = spawn(class'HUD',self);
+
+	// Give HUD after all epc and pawn setup and before InitialPattern
+	myHUD = spawn(class'HUD', self);
 
 }
 
 event OnInventoryChanged()
 {
-	if( HandGun != None )
+	if (HandGun != None)
 		AttachObject(HandGun, HandGun.AttachAwayTag, -1, 0);
 
 	// Try to give one of the guns
 	SelectWeapon();
 
-	if( MainGun != None )
+	if (MainGun != None)
 	{
 		DoSheath();
 	}
@@ -1241,17 +1250,17 @@ event OnInventoryChanged()
 }
 event Possess(Pawn aPawn)
 {
-	local int i,j, Index;
+	local int i, j, Index;
 
 	// Get the EPawn
 	ePawn = EPawn(aPawn);       // set our ePawn reference
 	eGame = EchelonGameInfo(Level.Game);
 
-	if  (ePawn == none)
+	if (ePawn == none)
 		Log("ECHELON--WARNING!!  Possessed Pawn NOT an ePawn!!");
 
 	ePawn.Tag = 'ESam';			// set our pawn's tag
-		
+
 
 	MISSION.PreFillInventory(ePawn);
 
@@ -1279,13 +1288,13 @@ event Possess(Pawn aPawn)
 	// Set weapon
 	MISSION.SetupPlayer(self);
 
-	if( HandGun != None )
+	if (HandGun != None)
 		AttachObject(HandGun, HandGun.AttachAwayTag, -1, 0);
 
 	// Try to give one of the guns
 	SelectWeapon();
 
-	if( MainGun != None )
+	if (MainGun != None)
 	{
 		DoSheath();
 	}
@@ -1296,9 +1305,9 @@ event Possess(Pawn aPawn)
 	// Init PlayerInfo Stuff (TEMP for debuging) (Yanick Mimee)
 	/*if ( playerInfo != None)
 	{
-		playerInfo.PlayerName = "ALAKAZOO_Profile";	
-		playerInfo.ControllerScheme = 1;		
-		playerInfo.Difficulty = 0; 
+		playerInfo.PlayerName = "ALAKAZOO_Profile";
+		playerInfo.ControllerScheme = 1;
+		playerInfo.Difficulty = 0;
 
 		if (eGame != None)
 		{
@@ -1309,7 +1318,7 @@ event Possess(Pawn aPawn)
 		}
 
 		playerInfo.GameSave[1] = "";
-		playerInfo.GameSave[2] = "";			
+		playerInfo.GameSave[2] = "";
 		playerInfo.MapCompleted = 22;
 		iCheatMask = 1;
 	}*/
@@ -1336,14 +1345,14 @@ function PawnDied()
 	SetCameraDead();
 
 	// Reset Interaction
-	if( Interaction != None )
+	if (Interaction != None)
 		Interaction.PostInteract(self);
 	Interaction = None;
 
 	// Make sure states process death before forcing change state
 	ProcessPawnLostIt();
 
-	bInTransition=true; //don't sheathweapon
+	bInTransition = true; //don't sheathweapon
 	GotoState('s_Dead'); // can respawn
 }
 function ProcessPawnLostIt();
@@ -1353,32 +1362,32 @@ function EnterStartState()
 	GotoState('s_PlayerWalking');
 }
 
-//	                                                                                                                        
-//	DDDD    EEEEE   BBBB    UU  U    GGGG            AAA    N   N   DDDD             CCCC   HH  H   EEEEE    AAA    TTTTT   
-//	DD DD   EE      BB  B   UU  U   GG              AA  A   NN  N   DD DD           CC      HH  H   EE      AA  A    TT     
-//	DD  D   EEEE    BBBB    UU  U   GG GG           AAAAA   N N N   DD  D           CC      HHHHH   EEEE    AAAAA    TT     
-//	DD DD   EE      BB  B   UU  U   GG  G           AA  A   N  NN   DD DD           CC      HH  H   EE      AA  A    TT     
-//	DDDD    EEEEE   BBBB    UUUUU    GGGG           AA  A   N   N   DDDD             CCCC   HH  H   EEEEE   AA  A    TT     
-//	
+//
+//	DDDD    EEEEE   BBBB    UU  U    GGGG            AAA    N   N   DDDD             CCCC   HH  H   EEEEE    AAA    TTTTT
+//	DD DD   EE      BB  B   UU  U   GG              AA  A   NN  N   DD DD           CC      HH  H   EE      AA  A    TT
+//	DD  D   EEEE    BBBB    UU  U   GG GG           AAAAA   N N N   DD  D           CC      HHHHH   EEEE    AAAAA    TT
+//	DD DD   EE      BB  B   UU  U   GG  G           AA  A   N  NN   DD DD           CC      HH  H   EE      AA  A    TT
+//	DDDD    EEEEE   BBBB    UUUUU    GGGG           AA  A   N   N   DDDD             CCCC   HH  H   EEEEE   AA  A    TT
+//
 function DisplayDebug(Canvas Canvas, out float YL, out float YPos)
 {
-	Canvas.SetDrawColor(255,0,0);
-	Super.DisplayDebug(Canvas,YL, YPos);
+	Canvas.SetDrawColor(255, 0, 0);
+	Super.DisplayDebug(Canvas, YL, YPos);
 
-	Canvas.DrawText("Target "$m_TargetActor$" ActiveView "$GetEnum(enum'ePlayerView', m_eActiveView));
+	Canvas.DrawText("Target " $ m_TargetActor $ " ActiveView " $ GetEnum(enum'ePlayerView', m_eActiveView));
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
-	Canvas.DrawText("Camera state:"$m_camera.GetStateName()$" Mode:"$GetEnum(enum'ECamMode',m_camera.m_camMode));
+	Canvas.SetPos(4, YPos);
+	Canvas.DrawText("Camera state:" $ m_camera.GetStateName() $ " Mode:" $ GetEnum(enum'ECamMode', m_camera.m_camMode));
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 	Canvas.DrawText
 		("bInTransition:" @ bInTransition @
 		"bInGunTransition:" @ bInGunTransition @
 		"Interaction:" @ Interaction);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 
-	if( bDebugInput )
+	if (bDebugInput)
 	{
 		Canvas.DrawText
 			("AFORWARD:" @ aForward @
@@ -1386,36 +1395,36 @@ function DisplayDebug(Canvas Canvas, out float YL, out float YPos)
 			"ATURN:" @ aTurn @
 			"ALOOKUP:" @ aLookUp);
 		YPos += YL;
-		Canvas.SetPos(4,YPos);
+		Canvas.SetPos(4, YPos);
 		Canvas.DrawText
 			("BPRESSEDJUMP:" @ bPressedJump @
-			"bFire:" @ bFire @ "aFire:" @ aFire @ 
-			"bAltFire:" @ bAltFire @ "aAltFire:" @ aAltFire @ 
+			"bFire:" @ bFire @ "aFire:" @ aFire @
+			"bAltFire:" @ bAltFire @ "aAltFire:" @ aAltFire @
 			"ePawn.bInterpolating:" @ ePawn.bInterpolating);
 		YPos += YL;
 		Canvas.DrawText("Buttons: bScope=" @ bScope @
 			"bInteraction=" @ bInteraction @
-			"bJump="	@bJump @
+			"bJump="	@ bJump @
 			"bJumpHold=" @   bJumpHold @
 			"bDPadUp=" @		bDPadUp @
 			"bDPadDown=" @	bDPadDown @
 			"bDPadLeft=" @	bDPadLeft @
-			"bDPadRight=" @bDPadRight @
+			"bDPadRight=" @ bDPadRight @
 			"bDuck=" @         bDuck @
 			"bDuckHold=" @	   bDuckHold @
 			"bFire=" @		   bFire @
 			"bAltFire=" @	   bAltFire
 			);
-		
-		Canvas.SetPos(4,YPos);
+
+		Canvas.SetPos(4, YPos);
 	}
 }
 
 event function DumpDebug()
 {
-	log("************** cont:"$Self$" "$GetStateName()$" pawn="$epawn$" "$epawn.GetStateName());
-	log("Target "$m_TargetActor$" ActiveView "$GetEnum(enum'ePlayerView', m_eActiveView));
-	log("Camera state:"$m_camera.GetStateName()$" Mode:"$GetEnum(enum'ECamMode',m_camera.m_camMode));
+	log("************** cont:" $ Self $ " " $ GetStateName() $ " pawn=" $ epawn $ " " $ epawn.GetStateName());
+	log("Target " $ m_TargetActor $ " ActiveView " $ GetEnum(enum'ePlayerView', m_eActiveView));
+	log("Camera state:" $ m_camera.GetStateName() $ " Mode:" $ GetEnum(enum'ECamMode', m_camera.m_camMode));
 	log("bInTransition:" @ bInTransition @
 		"bInGunTransition:" @ bInGunTransition @
 		"Animatedgun:" @ AnimatedGun @
@@ -1426,17 +1435,17 @@ event function DumpDebug()
 			"ATURN:" @ aTurn @
 			"ALOOKUP:" @ aLookUp);
 	log("BPRESSEDJUMP:" @ bPressedJump @
-			"bFire:" @ bFire @ "aFire:" @ aFire @ 
-			"bAltFire:" @ bAltFire @ "aAltFire:" @ aAltFire @ 
+			"bFire:" @ bFire @ "aFire:" @ aFire @
+			"bAltFire:" @ bAltFire @ "aAltFire:" @ aAltFire @
 			"ePawn.bInterpolating:" @ ePawn.bInterpolating);
 	log("Buttons: bScope=" @ bScope @
 			"bInteraction=" @ bInteraction @
-			"bJump="	@bJump @
+			"bJump="	@ bJump @
 			"bJumpHold=" @   bJumpHold @
 			"bDPadUp=" @		bDPadUp @
 			"bDPadDown=" @	bDPadDown @
 			"bDPadLeft=" @	bDPadLeft @
-			"bDPadRight=" @bDPadRight @
+			"bDPadRight=" @ bDPadRight @
 			"bDuck=" @         bDuck @
 			"bDuckHold=" @	   bDuckHold @
 			"bFire=" @		   bFire @
@@ -1447,35 +1456,64 @@ event function DumpDebug()
 
 exec function DumpEchelonControlState()
 {
-	log("************** "$Self$" *************");
-	log("Scope      : "$bScope);
-	log("Interaction: "$bInteraction);
-	log("Jump       : "$bJump);
-	log("JumpHold   : "$bJumpHold);
-	log("PadUp      : "$bDPadUp);
-	log("DPadDown   : "$bDPadDown);
-	log("DPadLeft   : "$bDPadLeft);
-	log("DPadRight  : "$bDPadRight);
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
+	log("************** " $ Self $ " *************");
+	log("Scope      : " $ bScope);
+	log("Interaction: " $ bInteraction);
+	log("Jump       : " $ bJump);
+	log("JumpHold   : " $ bJumpHold);
+	log("PadUp      : " $ bDPadUp);
+	log("DPadDown   : " $ bDPadDown);
+	log("DPadLeft   : " $ bDPadLeft);
+	log("DPadRight  : " $ bDPadRight);
 }
 
 //exec function TestLipsync()
 //{
+//	// If cheats are disabled, return
+//	if( bDisableCheat )
+//	{
+//		return;
+//	}
 //	EchelonLevelInfo(Level).SendPatternEvent( 'Lipsync', 'PEDBegin');
 //}
-//
+
 //exec function TestFacial()
 //{
+//	// If cheats are disabled, return
+//	if( bDisableCheat )
+//	{
+//		return;
+//	}
+//
 //	ePawn.Emotions.SetMood(RandRange(0, ePawn.Emotions.EMT_MAX), 255, 0.0f, 0.1f, 3.0f, true);
 //}
 
 exec function FreeCam()
 {
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	m_camera.m_freeCam = !m_camera.m_freeCam;
 	m_camera.m_fixeCam = false;
 }
 
 exec function FixeCam()
 {
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	m_camera.m_fixeCam = !m_camera.m_fixeCam;
 	m_camera.m_freeCam = false;
 }
@@ -1483,38 +1521,66 @@ exec function FixeCam()
 exec function SwitchMesh()
 {
 	local EchelonLevelInfo elevel;
+
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	elevel = EchelonLevelInfo(Level);
-	if( ePawn.Mesh != elevel.SamMesh && elevel.SamMesh != None )
+	if (ePawn.Mesh != elevel.SamMesh && elevel.SamMesh != None)
 		ePawn.SetMesh(elevel.SamMesh);
-	else if( ePawn.Mesh  != elevel.SamMeshAlternate && elevel.SamMeshAlternate != None )
+	else if (ePawn.Mesh  != elevel.SamMeshAlternate && elevel.SamMeshAlternate != None)
 		ePawn.SetMesh(elevel.SamMeshAlternate);
 }
 
 exec function LightMeUp()
 {
 	local EFlashLight f;
+
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	f = spawn(class'EFlashLight', self);
 	ePawn.AttachToBone(f, ePawn.EyeBoneName);
-	f.SetRelativeLocation(vect(2.5,0,0));
-	f.SetRelativeRotation(rot(0,-16383,0));
+	f.SetRelativeLocation(vect(2.5, 0, 0));
+	f.SetRelativeRotation(rot(0, -16383, 0));
 }
 
 exec function Capture()
 {
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	Trigger(None, None, 'SAM_Captured');
 }
-exec function CaptEvent( float i )
+
+exec function CaptEvent(float i)
 {
 	local name eventID;
 	local float r;
+
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	r = i;
-	if( r == 0 )
+	if (r == 0)
 		r = FRand() * 4;
-	if( r<=1 )
+	if (r <= 1)
 		eventID = 'sam_slap';
-	else if( r<=2 )
+	else if (r <= 2)
 		eventID = 'SAM_Grab';
-	else if( r<=3 )
+	else if (r <= 3)
 		eventID = 'SAM_Out';
 	else
 		eventID = 'SAM_In';
@@ -1523,40 +1589,67 @@ exec function CaptEvent( float i )
 
 exec function Electrocute()
 {
-	ePawn.TakeDamage(0, ePawn, ePawn.Location, Vect(0,0,0), vect(0,0,0), DM_Electrocution);
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
+	ePawn.TakeDamage(0, ePawn, ePawn.Location, Vect(0, 0, 0), vect(0, 0, 0), DM_Electrocution);
 }
 
 exec function HS()
 {
 	local EGameplayObject G;
+
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	ForEach DynamicActors(class'EGameplayObject', G)
 	{
-		if( G.Base == None && !G.IsA('EInventoryItem') && G.bUsePhysic )
+		if (G.Base == None && !G.IsA('EInventoryItem') && G.bUsePhysic)
 			G.SetPhysics(PHYS_Havok);
 	}
 }
 
-exec function HI( float i )
+exec function HI(float i)
 {
 	local EGameplayObject G;
+
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	ForEach DynamicActors(class'EGameplayObject', G)
 	{
-		if( G.Base == None && !G.IsA('EInventoryItem') )
-			G.ApplyDamageImpulse(DM_None, 0, i*Vect(0,0,1), Vect(0,0,0));
+		if (G.Base == None && !G.IsA('EInventoryItem'))
+			G.ApplyDamageImpulse(DM_None, 0, i * Vect(0, 0, 1), Vect(0, 0, 0));
 	}
 }
 
-exec function Blast( float force )
+exec function Blast(float force)
 {
 	local EGameplayObject G;
 	local bool  oldInvincible;
+
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	oldInvincible = bInvincible;
-	
+
 	G = spawn(class'EGameplayObject', ePawn);
 	G.ExplosionComponent = new class'ExplosionComponent';
 	G.ExplosionComponent.Momentum = force;
 	G.ExplosionComponent.ExplosionClass = None;
-	
+
 	bInvincible = true;
 	G.Destructed();
 	bInvincible = oldInvincible;
@@ -1565,28 +1658,48 @@ exec function Blast( float force )
 exec function edit()
 {
 	local actor e;
+
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	e = m_targetActor;
-	if( e == None )
+	if (e == None)
 	{
 		log("Edit :: No actor to edit");
 		return;
 	}
-	ConsoleCommand("EA Name="$e.name);
-	Log("= edit actor "$e$" ==============================");
-	Log("- State:	"@e.GetStateName());
-	Log("- Physics:	"@e.Physics);
-	Log("- Region:  "@e.Region.Zone.Name);
-	Log("- Stasis:  "@e.bStasis);
+	ConsoleCommand("EA Name=" $ e.name);
+	Log("= edit actor " $ e $ " ==============================");
+	Log("- State:	" @ e.GetStateName());
+	Log("- Physics:	" @ e.Physics);
+	Log("- Region:  " @ e.Region.Zone.Name);
+	Log("- Stasis:  " @ e.bStasis);
 }
 
 exec function editGUI()
 {
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	ConsoleCommand("EA TAG=GUI");
 }
 
 exec function HideNotes()
 {
 	local EHelpNote n;
+
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	ForEach AllActors(class'EHelpNote', n)
 	{
 		n.bHidden = !n.bHidden;
@@ -1598,20 +1711,26 @@ exec function FreezePawns()
 	local EPawn P;
 
 	// If cheats are disabled, return
-	if( bDisableCheat )
+	if (bDisableCheat)
 	{
 		return;
 	}
 
 	ForEach DynamicActors(class'EPawn', P)
 	{
-		if(!P.bIsPlayerPawn)
+		if (!P.bIsPlayerPawn)
 			P.bDisableAI = true;
 	}
 }
 
 exec function ListItem()
 {
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	ListItemsNative();
 }
 
@@ -1622,17 +1741,17 @@ exec function Invincible()
 	local int i;
 
 	// If cheats are disabled, return
-	if( bDisableCheat )
+	if (bDisableCheat)
 	{
 		return;
 	}
 
-	for(i=0; i<Level.Game.pPlayerList.Length; i++)
+	for (i = 0; i < Level.Game.pPlayerList.Length; i++)
 	{
 		EPlayerController(Level.Game.pPlayerList[i]).bInvincible = !EPlayerController(Level.Game.pPlayerList[i]).bInvincible;
 	}
 
-	if ( bInvincible )
+	if (bInvincible)
 		Pawn.Style = STY_Translucent;
 	else
 		Pawn.style = STY_Normal;
@@ -1641,51 +1760,58 @@ exec function Invincible()
 exec function Health()
 {
 	// If cheats are disabled, return
-	if( bDisableCheat )
+	if (bDisableCheat)
 	{
 		return;
 	}
 
-	if( ePawn.Health > 0 )
+	if (ePawn.Health > 0)
 		ePawn.Health = ePawn.InitialHealth;
 }
 
 /*
 exec function StopTimer()
 {
-	if( EMainHUD(MyHud).TimerView != None )
-		EMainHUD(MyHud).TimerView.Disable('Tick');
-}
-*/
-exec function Ammo()
-{
 	// If cheats are disabled, return
 	if( bDisableCheat )
 	{
 		return;
 	}
 
-	if( MainGun != None )
+	if( EMainHUD(MyHud).TimerView != None )
+		EMainHUD(MyHud).TimerView.Disable('Tick');
+}
+*/
+
+exec function Ammo()
+{
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
+	if (MainGun != None)
 		MainGun.AmmoPool.ClipAmmo = MainGun.AmmoPool.ClipCapacity;
-	if( HandGun != None )
+	if (HandGun != None)
 		HandGun.AmmoPool.ClipAmmo = HandGun.AmmoPool.ClipCapacity;
 }
 
 exec function KillSam()
 {
 	// If cheats are disabled, return
-	if( bDisableCheat )
+	if (bDisableCheat)
 	{
 		return;
 	}
 
-    ePawn.TakeDamage(2000, ePawn, vect(0,0,0), vect(0,0,0), vect(0,0,0), DM_Crush);
+	ePawn.TakeDamage(2000, ePawn, vect(0, 0, 0), vect(0, 0, 0), vect(0, 0, 0), DM_Crush);
 }
 
 exec function ReviveSam()
 {
 	// if cheats are disabled, return
-	if( bDisableCheat )
+	if (bDisableCheat)
 	{
 		return;
 	}
@@ -1694,7 +1820,7 @@ exec function ReviveSam()
 	ePawn.HavokReturnSkeletalActorToAnimationSystem(vect(0, 0, 0));
 	m_camera.StopFixeTarget();
 	m_camera.StopFixeLocation();
-    GotoState('s_PlayerWalking');
+	GotoState('s_PlayerWalking');
 	ePawn.GotoState('DefaultState');
 	ePawn.SwitchAnims();
 	iGameOverMsg = -1;
@@ -1703,21 +1829,28 @@ exec function ReviveSam()
 exec function KillTarget()
 {
 	// if cheats are disabled, return
-	if( bDisableCheat )
+	if (bDisableCheat)
 	{
 		return;
 	}
 
-    m_AttackTarget.TakeDamage(2000, ePawn, vect(0,0,0), vect(0,0,0), vect(0,0,0), DM_Crush);
+	m_AttackTarget.TakeDamage(2000, ePawn, vect(0, 0, 0), vect(0, 0, 0), vect(0, 0, 0), DM_Crush);
 }
 
-exec function Rev( float i )
+exec function Rev(float i)
 {
 	local EAIPawn p;
-	ForEach DynamicActors(class'EAIPawn',p)
+
+	// If cheats are disabled, return
+	if (bDisableCheat)
 	{
-		if( i==0 )
-			p.TakeDamage(0, ePawn, p.Location, p.Location,  Vect(0,0,0), DM_Knock, EPawn.P_Head);
+		return;
+	}
+
+	ForEach DynamicActors(class'EAIPawn', p)
+	{
+		if (i == 0)
+			p.TakeDamage(0, ePawn, p.Location, p.Location,  Vect(0, 0, 0), DM_Knock, EPawn.P_Head);
 		else
 			EAIController(p.Controller).Revive(ePawn);
 	}
@@ -1728,18 +1861,18 @@ exec function KillAll(class<actor> aClass)
 	local Actor A;
 
 	// if cheats are disabled, return
-	if( bDisableCheat )
+	if (bDisableCheat)
 	{
 		return;
 	}
 
-	if ( ClassIsChildOf(aClass, class'Pawn') )
+	if (ClassIsChildOf(aClass, class'Pawn'))
 	{
 		KillAllPawns(class<Pawn>(aClass));
 		return;
 	}
 	ForEach DynamicActors(class 'Actor', A)
-		if ( ClassIsChildOf(A.class, aClass) )
+		if (ClassIsChildOf(A.class, aClass))
 			A.Destroy();
 }
 
@@ -1749,17 +1882,17 @@ function KillAllPawns(class<Pawn> aClass)
 	local Pawn P;
 
 	// if cheats are disabled, return
-	if( bDisableCheat )
+	if (bDisableCheat)
 	{
 		return;
 	}
 
 	ForEach DynamicActors(class'Pawn', P)
-		if ( ClassIsChildOf(P.Class, aClass)
-			&& !P.IsHumanControlled() )
+		if (ClassIsChildOf(P.Class, aClass)
+			&& !P.IsHumanControlled())
 		{
-			//P.TakeDamage(0, None, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), DM_Fire); 
-			P.TakeDamage(P.Health, None, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), DM_Crush);
+			//P.TakeDamage(0, None, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), DM_Fire);
+			P.TakeDamage(P.Health, None, Vect(0, 0, 0), Vect(0, 0, 0), Vect(0, 0, 0), DM_Crush);
 			/*if ( P.Controller != None )
 				P.Controller.Destroy();
 			P.Destroy();*/
@@ -1769,7 +1902,7 @@ function KillAllPawns(class<Pawn> aClass)
 exec function KillPawns()
 {
 	// if cheats are disabled, return
-	if( bDisableCheat )
+	if (bDisableCheat)
 	{
 		return;
 	}
@@ -1779,40 +1912,70 @@ exec function KillPawns()
 
 exec function Stealth()
 {
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	bDebugStealth = !bDebugStealth;
 }
 exec function ShowInput()
 {
-    bDebugInput = !bDebugInput;
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
+	bDebugInput = !bDebugInput;
 }
 
 exec function IM()
 {
 	local int i;
 
-	Log("* IM ["$IManager.Interactions.Length$"]");
-	for( i=0; i<IManager.Interactions.Length; i++ )
-		Log("	"$IManager.Interactions[i].name@IManager.Interactions[i].iPriority);
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
+	Log("* IM [" $ IManager.Interactions.Length $ "]");
+	for (i = 0; i < IManager.Interactions.Length; i++)
+		Log("	" $ IManager.Interactions[i].name @ IManager.Interactions[i].iPriority);
 }
 
 exec function CamInfo()
 {
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
 	log("*** CamInfo ************");
-	log("State:"@m_camera.GetStateName());
-	log("Mode:"@GetEnum(enum'ECamMode',m_camera.m_camMode));
+	log("State:" @ m_camera.GetStateName());
+	log("Mode:" @ GetEnum(enum'ECamMode', m_camera.m_camMode));
 	log("***********************");
 }
 
-exec function Miss( optional float i )
+exec function Miss(optional float i)
 {
-	EndMission(i==0, 4);
+	// If cheats are disabled, return
+	if (bDisableCheat)
+	{
+		return;
+	}
+
+	EndMission(i == 0, 4);
 }
-//	                                                        
-//	EEEEE   N   N   DDDD            DDDD     &&&     CCCC   
-//	EE      NN  N   DD DD           DD DD   && &&   CC      
-//	EEEE    N N N   DD  D           DD  D    &&&    CC      
-//	EE      N  NN   DD DD           DD DD   &  &&   CC      
-//	EEEEE   N   N   DDDD            DDDD     && &    CCCC   
+//
+//	EEEEE   N   N   DDDD            DDDD     &&&     CCCC
+//	EE      NN  N   DD DD           DD DD   && &&   CC
+//	EEEE    N N N   DD  D           DD  D    &&&    CC
+//	EE      N  NN   DD DD           DD DD   &  &&   CC
+//	EEEEE   N   N   DDDD            DDDD     && &    CCCC
 //
 function SpawnHugeSplashUnderLeftFeet()
 {
@@ -1855,7 +2018,7 @@ function AdjustFirePos(out vector pos)
 	pos += (EPawn.Velocity * Level.m_dt);
 
 	// consider Base's velocity
-	if(EPawn.Base != None)
+	if (EPawn.Base != None)
 		pos += (EPawn.Base.Velocity * Level.m_dt);
 }
 
@@ -1877,13 +2040,13 @@ event vector GetFireStart()
 //      Called in every frame so that the player can calculate the appropriate position
 //      for the camera.
 //------------------------------------------------------------------------
-event PlayerCalcView(out actor ViewActor, out vector CameraLocation, out rotator CameraRotation )
+event PlayerCalcView(out actor ViewActor, out vector CameraLocation, out rotator CameraRotation)
 {
 	local EMainGun		mainGun;
 
-	if ( (ViewTarget == None) || ViewTarget.bDeleteMe )
+	if ((ViewTarget == None) || ViewTarget.bDeleteMe)
 	{
-		if ( (ePawn != None) && !ePawn.bDeleteMe )
+		if ((ePawn != None) && !ePawn.bDeleteMe)
 			SetViewTarget(ePawn);
 		else
 			SetViewTarget(self);
@@ -1896,56 +2059,60 @@ event PlayerCalcView(out actor ViewActor, out vector CameraLocation, out rotator
 	CameraRotation = Rotation;
 
 	// if in Followong mode, will overwrite Location and Rotation with camera values
-	if( m_camera.CalcView(ViewTarget, CameraLocation, CameraRotation) )
+	if (m_camera.CalcView(ViewTarget, CameraLocation, CameraRotation))
 		m_lastLocationTick = Level.TimeSeconds;
 
 	// will not be modified if not in sniper mode
 	mainGun = EMainGun(ePawn.HandItem);
-	if( mainGun != None && !bStopInput )
+	if (mainGun != None && !bStopInput)
 		mainGun.IsInScopeMode(CameraRotation);
 }
+
 exec function DisableHud()
 {
 	NotifyMenu(eMenuEvent_DisableHud);
 }
+
 exec function ShowInGameChat()
 {
 	NotifyMenu(eMenuEvent_ShowInGameChat);
 }
+
 exec function QuickInventory()
 {
-    if( Level.Pauser != None)
+	if (Level.Pauser != None)
 		return;
-    if(MISSION.m_eMissionStatus != eMissionStatus_none)
-        return;
-    ProcessQuickInventory();
+	if (MISSION.m_eMissionStatus != eMissionStatus_none)
+		return;
+	ProcessQuickInventory();
 }
+
 function ProcessQuickInventory()
 {
 	// Cancel altfiring
-	if( ePawn.PressingAltFire() )
+	if (ePawn.PressingAltFire())
 		bAltFire = 0;
 
-    // Inform menus
+	// Inform menus
 	Level.AddTotals(GST_numQuickInv, 1);
 	NotifyMenu(eMenuEvent_QuickInventory);
 }
 
 exec function OpsatMenu()
 {
-    //Log("OpsatMenu");
+	//Log("OpsatMenu");
 	DumpDebug();
-    if( Level.Pauser != None || bStripped || bPendingCamera )
+	if (Level.Pauser != None || bStripped || bPendingCamera)
 		return;
-    if(MISSION.m_eMissionStatus != eMissionStatus_none)
-        return;
-    if(!Goggle.CanToggle())
-        return;
-    ProcessOpsat();
+	if (MISSION.m_eMissionStatus != eMissionStatus_none)
+		return;
+	if (!Goggle.CanToggle())
+		return;
+	ProcessOpsat();
 }
 function ProcessOpsat()
 {
-    // Inform menus
+	// Inform menus
 
 	Level.AddTotals(GST_numOpsatInv, 1);
 	NotifyMenu(eMenuEvent_Opsat);
@@ -1953,10 +2120,10 @@ function ProcessOpsat()
 
 exec function PauseMenu()
 {
-    if(MISSION.m_eMissionStatus != eMissionStatus_none)
-        return;
-     if(!Goggle.CanToggle())
-        return;
+	if (MISSION.m_eMissionStatus != eMissionStatus_none)
+		return;
+	if (!Goggle.CanToggle())
+		return;
 
 	ProcessPauseMenu();
 }
@@ -1969,7 +2136,7 @@ function ProcessPauseMenu()
 
 exec function SideToWall()
 {
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessSideToWall();
 }
@@ -1977,56 +2144,56 @@ function ProcessSideToWall();
 
 exec function Whistle()
 {
-	if( Level.Pauser != None || bStopInput || Level.bMultiplayerMap )
+	if (Level.Pauser != None || bStopInput || Level.bMultiplayerMap)
 		return;
-	if( ePawn.IsPlaying(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Whistle') || ePawn.IsPlaying(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Psst') )
+	if (ePawn.IsPlaying(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Whistle') || ePawn.IsPlaying(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Psst'))
 		return;
 	ProcessWhistle();
 }
 function ProcessWhistle()
 {
-	if ( EchelonLevelInfo(Level).MusicObj != None && EchelonLevelInfo(Level).MusicObj.GetClosestDistance() <= 300.0f )
+	if (EchelonLevelInfo(Level).MusicObj != None && EchelonLevelInfo(Level).MusicObj.GetClosestDistance() <= 300.0f)
 		ePawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Psst', SLOT_Interface, 0.0f, FADE_LINEAR, 70.0f);
 	else
 		ePawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Whistle', SLOT_Interface, 0.0f, FADE_LINEAR, 70.0f);
 
 	ePawn.MakeNoise(GetSoundRad(70.0f), AI_HEAR_WHISTLE, ePawn.Location, ePawn);
-	epawn.ValidateFacial(epawn.Emotions.EMT_Whistle, 0.0f); 
+	epawn.ValidateFacial(epawn.Emotions.EMT_Whistle, 0.0f);
 }
 
-exec function Fire( optional float F )
+exec function Fire(optional float F)
 {
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessFire();
 }
 function ProcessFire()
 {
-	if( ePawn.HandItem == None || bInGunTransition )
+	if (ePawn.HandItem == None || bInGunTransition)
 		return;
-	if( ePawn.HandItem == ActiveGun || !ePawn.HandItem.bIsProjectile )
+	if (ePawn.HandItem == ActiveGun || !ePawn.HandItem.bIsProjectile)
 		ePawn.HandItem.Use();
 	else
-		DiscardPickup(,true);
+		DiscardPickup(, true);
 }
 
-exec function AltFire( optional float F )
+exec function AltFire(optional float F)
 {
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessAltFire();
 }
 function ProcessAltFire()
 {
-	if( ePawn.HandItem == None || bInGunTransition ) 
+	if (ePawn.HandItem == None || bInGunTransition)
 		return;
-	if( ePawn.HandItem == ActiveGun )
+	if (ePawn.HandItem == ActiveGun)
 		ActiveGun.AltFire();
 }
 
 exec function SwitchHandness()
 {
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessSwitchHandness();
 }
@@ -2034,7 +2201,7 @@ function ProcessSwitchHandness(optional bool forceIt);
 
 exec function Scope()
 {
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessScope();
 }
@@ -2042,7 +2209,7 @@ function ProcessScope();
 
 exec function Interact()
 {
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessInteract();
 }
@@ -2050,13 +2217,13 @@ function ProcessInteract();
 
 function SwitchEEV()
 {
-	if( Level.bMultiplayerMap )
+	if (Level.bMultiplayerMap)
 		return;
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
-	if( bInTransition || bInGunTransition || bStripped )
+	if (bInTransition || bInGunTransition || bStripped)
 		return;
-    if( !Goggle.CanToggle() )
+	if (!Goggle.CanToggle())
 		return;
 	ProcessEEV();
 }
@@ -2070,14 +2237,14 @@ function bool MayReload()
 
 exec function Reload()
 {
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessReload();
 }
 function ProcessReload()
 {
 	// Interact can call reload with a ActiveGun and no Interactions in the Mngr.
-	if( MayReload() )
+	if (MayReload())
 	{
 		Level.AddTotals(GST_numReload, 1);
 		ActiveGun.Reload();
@@ -2087,11 +2254,11 @@ function ProcessReload()
 function UsePalm(bool bUse)
 {
 //	Log("Global UsePalm"$bUse$" state"$GetStateName());
-	if(bUse)
-    {
-        bPendingCamera=true;
-        GotoState('s_Camera');
-    }
+	if (bUse)
+	{
+		bPendingCamera = true;
+		GotoState('s_Camera');
+	}
 	else
 		OnGroundScope();
 }
@@ -2105,14 +2272,14 @@ event ShakeNpc();
 
 function NotifyGrabColonel()
 {
-	if (epawn!=None)
-		epawn.m_GrabColonelNoiseTarget=0.0f;
+	if (epawn != None)
+		epawn.m_GrabColonelNoiseTarget = 0.0f;
 }
 
 function NotifyDoorBashNoise()
 {
-	if (epawn!=None)
-		epawn.m_MirrorNoiseTarget=0.0f;
+	if (epawn != None)
+		epawn.m_MirrorNoiseTarget = 0.0f;
 }
 
 function NotifyHandOnGun()
@@ -2128,12 +2295,12 @@ function NotifyHandOffGun()
 function NotifyFiring()
 {
 	// Will always get here for mainGun
-	if( ActiveGun != None )
+	if (ActiveGun != None)
 	{
 		RumbleVibrate(0.07, 0.75, 0.0);
-		if(ActiveGun.eROFMode == ROF_Auto)
+		if (ActiveGun.eROFMode == ROF_Auto)
 			RumbleShake(0.07, 0.5, 0.0);
-		ePawn.Recoil(vector(Rotation), ActiveGun.RecoilStrength, ActiveGun.RecoilAngle, 
+		ePawn.Recoil(vector(Rotation), ActiveGun.RecoilStrength, ActiveGun.RecoilAngle,
 									   ActiveGun.RecoilStartAlpha, ActiveGun.RecoilFadeIn, ActiveGun.RecoilFadeOut);
 	}
 }
@@ -2146,7 +2313,7 @@ event NotifyAltFiring()
 	eTransition = PAWNTRANS_AltFiring;
 
 	ePawn.AnimBlendParams(EPawn.ACTIONCHANNEL, 1.0f, 0.0f, 0.0f, ePawn.UpperBodyBoneName);
-	ePawn.PlayAnim(GetRecoilAnim(),, 0.02f, EPawn.ACTIONCHANNEL);
+	ePawn.PlayAnim(GetRecoilAnim(), , 0.02f, EPawn.ACTIONCHANNEL);
 }
 function name GetRecoilAnim()
 {
@@ -2158,16 +2325,16 @@ function NotifyReloading()
 	//log("NotifyReloading");
 	bInGunTransition = true;
 	eTransition = PAWNTRANS_Reloading;
-	
+
 	ePawn.PlayReload(true);
 }
 
-event NotifySwitchItem( EInventoryItem newItem );
+event NotifySwitchItem(EInventoryItem newItem);
 
 function NotifyGoggleActivated()
 {
 	//log("Global NotifyGoggleActivated"@GetEnum(enum'ePlayerView', m_eActiveView)@Goggle.HasAvailableCam());
-	if( Goggle.HasAvailableCam() )
+	if (Goggle.HasAvailableCam())
 		Goggle.SwitchCam(CAM_InOut);
 	else
 		UsePalm(false);
@@ -2175,11 +2342,11 @@ function NotifyGoggleActivated()
 
 exec function SwitchROF()
 {
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
-	if( ePawn.HandItem != ActiveGun || bInGunTransition || bInTransition ) 
+	if (ePawn.HandItem != ActiveGun || bInGunTransition || bInTransition)
 		return;
-	if( ActiveGun != None )
+	if (ActiveGun != None)
 	{
 		ActiveGun.SwitchROF();
 	}
@@ -2188,7 +2355,7 @@ exec function SwitchROF()
 exec function ZoomInOut()
 {
 
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessZoomInOut();
 }
@@ -2196,12 +2363,12 @@ function ProcessZoomInOut();
 
 exec function ZoomIn()
 {
-	if(bStopInput && bOverrideStopInput) // [jjtaoko]: Minimap mouse wheel zoom in/out
+	if (bStopInput && bOverrideStopInput) // [jjtaoko]: Minimap mouse wheel zoom in/out
 	{
 		ProcessZoomIn();
 		return;
 	}
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessZoomIn();
 }
@@ -2212,12 +2379,12 @@ function ProcessZoomIn()
 
 exec function ZoomOut()
 {
-	if(bStopInput && bOverrideStopInput) // [jjtaoko]: Minimap mouse wheel zoom in/out
+	if (bStopInput && bOverrideStopInput) // [jjtaoko]: Minimap mouse wheel zoom in/out
 	{
 		ProcessZoomOut();
 		return;
 	}
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessZoomOut();
 }
@@ -2228,7 +2395,7 @@ function ProcessZoomOut()
 
 exec function ZoomToggle()
 {
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessZoomToggle();
 }
@@ -2240,7 +2407,7 @@ function ProcessZoomToggle()
 exec function SwitchCam()
 {
 //	log("SwitchCam "$GetStateName());
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 		return;
 	ProcessSwitchCam();
 }
@@ -2248,50 +2415,50 @@ function ProcessSwitchCam()
 {
 //	log("ProcessSwitchCam "$GetStateName());
 	// In transition or no cams are available
-	if( bInGunTransition || !Goggle.HasAvailableCam() || bStripped )
+	if (bInGunTransition || !Goggle.HasAvailableCam() || bStripped)
 		return;
 	// Already playing a goggle animation
-	if( !Goggle.CanToggle() )
+	if (!Goggle.CanToggle())
 		return;
-	if( !Goggle.IsInCamMode() )
+	if (!Goggle.IsInCamMode())
 		UsePalm(true);
 	else
 		Goggle.SwitchCam(CAM_InOut);
 }
 
-exec function SwitchHeadset( optional float i )
+exec function SwitchHeadset(optional float i)
 {
-	if( Level.Pauser != None /*|| bStopInput*/ || IsInMainMenu() )
+	if (Level.Pauser != None /*|| bStopInput*/ || IsInMainMenu())
 		return;
 	//LPS: PC version lets user switch visions in the ingame menus.
 	//if( IsPendingOperation() )
 	//	return;
 	ProcessHeadset(i);
 }
-function ProcessHeadSet( float i )
+function ProcessHeadSet(float i)
 {
 	// Quick switch goggle mode
-	if( bInGunTransition || bStripped )
+	if (bInGunTransition || bStripped)
 		return;
 	Goggle.SwitchMode(i);
 }
 
 exec event bool SwitchAttachment()
 {
-	if( Level.Pauser != None)
+	if (Level.Pauser != None)
 		return false;
 	if (Goggle.CanToggle() == false)
 		return false;	//cannot switch attachment if the goggle animation is playing, causes visual glitch especially if mirror targeting
-	if( ePawn.HandItem != ActiveGun || bInGunTransition || bInTransition || Level.bMultiplayerMap) 
+	if (ePawn.HandItem != ActiveGun || bInGunTransition || bInTransition || Level.bMultiplayerMap)
 		return false;
 	ProcessSwitchAttachment();
-    return true;
+	return true;
 }
 function ProcessSwitchAttachment();
 
-exec function Jump( optional float F )
+exec function Jump(optional float F)
 {
-	if( Level.Pauser != None || bStopInput )
+	if (Level.Pauser != None || bStopInput)
 	{
 		return;
 	}
@@ -2302,19 +2469,19 @@ function GetRelativeLocationA(Vector Origin, Rotator InRotation, Vector Destinat
 {
 	local vector direction;
 
-	direction = Destination - Origin; 
+	direction = Destination - Origin;
 
 	GetRelativeLocation(direction, InRotation, relLocation, CosAngle);
 }
 
-function bool ToggleCinematic( EPattern CinematicPattern, bool bStart )
+function bool ToggleCinematic(EPattern CinematicPattern, bool bStart)
 {
 	// Make sure to never start a cinematic delayed
-	if( iGameOverMsg != -1 )
+	if (iGameOverMsg != -1)
 		return false;
 
 	//Log("ToggleCinematic"@bStart@bInCinematic);
-	if( bStart && !bInCinematic )
+	if (bStart && !bInCinematic)
 	{
 		//EMainHUD(myHUD).SaveState();
 		//myHUD.GoToState('s_Cinematic');
@@ -2324,7 +2491,7 @@ function bool ToggleCinematic( EPattern CinematicPattern, bool bStart )
 		SetCameraMode(CinematicPattern, 5/*REN_DynLight*/);
 		SetCameraFOV(CinematicPattern, DesiredFOV);
 		backupRotation	= Rotation;
-		
+
 		CurrentPattern	= CinematicPattern;
 
 		// Reset input (move to function if needed)
@@ -2332,16 +2499,16 @@ function bool ToggleCinematic( EPattern CinematicPattern, bool bStart )
 
 		m_camera.GoToState('s_Fixed');
 	}
-	else if( !bStart && bInCinematic )
+	else if (!bStart && bInCinematic)
 	{
 		bInCinematic	= false;
 		PopCamera(CinematicPattern);
 		SetRotation(backupRotation);
 
 		CurrentPattern	= None;
-		
+
 		m_camera.GoToState('s_Following');
-      //  myHUD.GotoState(EMainHUD(myHUD).RestoreState());
+	  //  myHUD.GotoState(EMainHUD(myHUD).RestoreState());
 	}
 
 	bStopInput = bInCinematic;
@@ -2352,33 +2519,33 @@ function ProcessToggleCinematic()
 	bFire = 0;
 }
 
-event EndMissionCoop( bool bMissionComplete, int iFailureType )
+event EndMissionCoop(bool bMissionComplete, int iFailureType)
 {
-	EndMission(bMissionComplete, iFailureType);	
+	EndMission(bMissionComplete, iFailureType);
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Called as soon as a mission is game over/failed. No state changes
 //------------------------------------------------------------------------
-event EndMission( bool bMissionComplete, int iFailureType )
+event EndMission(bool bMissionComplete, int iFailureType)
 {
 	// Stop player input
 	bStopInput = true;
 
 	//and reset rumbling on all pads
-	ResetAllRumble(); 
+	ResetAllRumble();
 
 	// Check if wouldn't be already in mission state
 	// Or allow the same for timer
-	if( iGameOverMsg != -1 && iGameOverMsg != iFailureType )
+	if (iGameOverMsg != -1 && iGameOverMsg != iFailureType)
 		return;
 
-	if( MISSION.m_eMissionStatus == eMissionStatus_failed) // dont bother setting  again if already failed
+	if (MISSION.m_eMissionStatus == eMissionStatus_failed) // dont bother setting  again if already failed
 		return;
 
 	// Sound Fade Out
-	StartFadeOut( 4.0f );
+	StartFadeOut(4.0f);
 
 	// Extra stuff
 	ProcessEndMission();
@@ -2387,22 +2554,22 @@ event EndMission( bool bMissionComplete, int iFailureType )
 	iGameOverMsg = iFailureType;
 
 	// Update mission status
-	if(bMissionComplete && Pawn.Health>0)
+	if (bMissionComplete && Pawn.Health > 0)
 	{
 		MISSION.m_eMissionStatus = eMissionStatus_success;
 		MISSION.m_eMissionFailureReason = eMissionFailureReason_none; // Reset
-		
+
 	}
-	else 
+	else
 	{
 		MISSION.m_eMissionStatus = eMissionStatus_failed;
-		switch(iFailureType)
+		switch (iFailureType)
 		{
-		default:
-			MISSION.m_eMissionFailureReason = eMissionFailureReason_General;
-			break;
+			default:
+				MISSION.m_eMissionFailureReason = eMissionFailureReason_General;
+				break;
 		};
-	}	
+	}
 
 	// Inform menus
 	NotifyMenu(eMenuEvent_EndMission);
@@ -2433,12 +2600,12 @@ function vector GetTargetPosition()
 //------------------------------------------------------------------------
 function CheckForCrouch()
 {
-    if( bDuck > 0 )
-    {
+	if (bDuck > 0)
+	{
 		ePawn.bWantsToCrouch = !ePawn.bWantsToCrouch;
 		Level.AddTotals(GST_numCrouch, 1);
 		bDuck = 0;
-    }
+	}
 }
 
 function bool SlowGunBack();
@@ -2446,58 +2613,58 @@ function bool SlowGunBack();
 event function bool CanAccessQuick();
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Catch all animEnd
 //------------------------------------------------------------------------
-function AnimEnd( int Channel )
+function AnimEnd(int Channel)
 {
 	local float blendTime;
 	//Log("AnimEnd"$Channel$" "$ePawn.GetAnimName(EPawn.ACTIONCHANNEL)$" "$Epawn);
 
 	// action channel ends
-	if( Channel == EPawn.ACTIONCHANNEL )
+	if (Channel == EPawn.ACTIONCHANNEL)
 	{
-		if( !ePawn.IsAnimating(EPawn.ACTIONCHANNEL) )
+		if (!ePawn.IsAnimating(EPawn.ACTIONCHANNEL))
 		{
 			//Log("AnimEnd Resetting Channel="$EPawn.ACTIONCHANNEL$" alpha"@bIgnoreSwitchAnims);
-			if(SlowGunBack())
+			if (SlowGunBack())
 				blendTime = 0.25;
 			else
 				blendTime = 0.25;
-			ePawn.AnimBlendToAlpha(EPawn.ACTIONCHANNEL,0,blendTime);
+			ePawn.AnimBlendToAlpha(EPawn.ACTIONCHANNEL, 0, blendTime);
 		}
 
-		if( bInGunTransition )
+		if (bInGunTransition)
 		{
 			//Log("AnimEnd EPawn.ACTIONCHANNEL .. not in scope transition anymore");
 			bInGunTransition = false;
-			if( eTransition != PAWNTRANS_None )
-			ActiveGun.TransitionCallback(eTransition, false);
+			if (eTransition != PAWNTRANS_None)
+				ActiveGun.TransitionCallback(eTransition, false);
 		}
 
 		// If weapon in Reload state, will catch the AnimEnd
-		if( ActiveGun != None && ePawn.HandItem == ActiveGun )
+		if (ActiveGun != None && ePawn.HandItem == ActiveGun)
 		{
 			//log("Anim end 69");
 			ActiveGun.AnimEnd(69);
 		}
 	}
 	// Goggle stuff
-	else if( Channel == EPawn.OBJECT_OVERRIDE_CHANNEL )
+	else if (Channel == EPawn.OBJECT_OVERRIDE_CHANNEL)
 	{
 		//Log("* * * * AnimEnd on OBJECT_OVERRIDE_CHANNEL");
-		ePawn.AnimBlendToAlpha(EPawn.OBJECT_OVERRIDE_CHANNEL,0,0.20);
+		ePawn.AnimBlendToAlpha(EPawn.OBJECT_OVERRIDE_CHANNEL, 0, 0.20);
 	}
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Called from animations to perform action synch with anims
 //------------------------------------------------------------------------
 event NotifyAction();
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Called just before a player falls from a high point
 //------------------------------------------------------------------------
 event MayFall()
@@ -2516,15 +2683,15 @@ event MayFall()
 	EndPos = StartPos;
 	EndPos.Z -= 10.0;
 	HitActor = ePawn.Trace(HitLocation, HitNormal, EndPos, StartPos, Extent, , ETT_AsPlayer, true);
-	if(HitActor != None)
+	if (HitActor != None)
 		return;
 
 	res = CheckFallGrab();
-	if(res > 0)
+	if (res > 0)
 	{
 		ePawn.AnimBlendToAlpha(ePawn.ACTIONCHANNEL, 1.0, 0.1);
 
-		if(res == 1)
+		if (res == 1)
 			ePawn.PlayAnim('LedgStFlTl0', 1.0, , ePawn.ACTIONCHANNEL);
 		else
 			ePawn.PlayAnim('LedgStFlTr0', 1.0, , ePawn.ACTIONCHANNEL);
@@ -2548,21 +2715,21 @@ function SendTransmissionMessage(string TextData, EchelonEnums.eTransmissionType
 //*********														   *******
 //************************************************************************
 //************************************************************************
-function NotifyLostInventoryItem( EInventoryItem Item )
+function NotifyLostInventoryItem(EInventoryItem Item)
 {
-	if( Item == None ) 
-        return;
-	
-	if( EWeapon(Item) == MainGun )
+	if (Item == None)
+		return;
+
+	if (EWeapon(Item) == MainGun)
 		MainGun = None;
-	else if( EWeapon(Item) == HandGun )
+	else if (EWeapon(Item) == HandGun)
 		HandGun = None;
 
-    if( EWeapon(Item) == ActiveGun )
-        ActiveGun = None;
+	if (EWeapon(Item) == ActiveGun)
+		ActiveGun = None;
 }
 
-function bool CanSwitchToHandItem( EInventoryItem Item )
+function bool CanSwitchToHandItem(EInventoryItem Item)
 {
 	return !bInGunTransition;
 }
@@ -2586,7 +2753,7 @@ event GoggleUp() // High
 //    {
 //        Log("IK TOGGLE ON" );
 //    }
-        
+
 	Goggle.Up();
 }
 event GoggleDown() // Low
@@ -2596,26 +2763,26 @@ event GoggleDown() // Low
 	Goggle.Down();
 }
 
-function DiscardPickup( optional bool bSheathItem, optional bool bNoVelocity )
+function DiscardPickup(optional bool bSheathItem, optional bool bNoVelocity)
 {
 	local vector DropVel;
 
 //	Log("* * DiscardPickup HAND="$ePawn.HandItem$" in state "$GetStateName()$" Gun="$ActiveGun$" SEL="$ePawn.FullInventory.GetSelectedItem()$" Sheath:"$bSheathItem);
-	if( ePawn.HandItem == None )
+	if (ePawn.HandItem == None)
 		return;
-	
+
 	DropVel = ePawn.Velocity;
-	if( !bNoVelocity )
-		DropVel += ePawn.ToWorldDir(Vect(50,50,0));
+	if (!bNoVelocity)
+		DropVel += ePawn.ToWorldDir(Vect(50, 50, 0));
 
 	// If it's a simple g.o. so item can not be added to inventory
-	if( !ePawn.HandItem.IsA('EInventoryItem') )
+	if (!ePawn.HandItem.IsA('EInventoryItem'))
 	{
-		ePawn.SetBoneRotation('B R Hand',Rot(-2000,-8000,0),,10,3,1);
+		ePawn.SetBoneRotation('B R Hand', Rot(-2000, -8000, 0), , 10, 3, 1);
 		ePawn.HandItem.Throw(self, DropVel);
 	}
-	else if( bSheathItem )
-		SelectWeapon(,bSheathItem);
+	else if (bSheathItem)
+		SelectWeapon(, bSheathItem);
 
 	AdjustHandItem(); //reset the hand
 
@@ -2623,27 +2790,27 @@ function DiscardPickup( optional bool bSheathItem, optional bool bNoVelocity )
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Fall back on available weapon
 //------------------------------------------------------------------------
-event SelectWeapon( optional bool bForceHandGun, optional bool bChangeToNone )
+event SelectWeapon(optional bool bForceHandGun, optional bool bChangeToNone)
 {
 	//Log("SelectWeapon ActiveGun["$ActiveGun$"] HandItem["$ePawn.HandItem$"]"$"ChangeToNone:"$bChangeToNone$" in state "$GetStateName()$" ");
-	
+
 	// Force HandGun
-	if( bForceHandGun && HandGun != None )
+	if (bForceHandGun && HandGun != None)
 		ePawn.FullInventory.SetSelectedItem(HandGun);
-	
+
 	// Fallback to currently active gun
-	else if( ActiveGun != None )
+	else if (ActiveGun != None)
 		ePawn.FullInventory.SetSelectedItem(ActiveGun);
-	
+
 	// Fallback to any available weapon
-	else if( MainGun != None )
+	else if (MainGun != None)
 		ePawn.FullInventory.SetSelectedItem(MainGun);
-	else if( HandGun != None )
+	else if (HandGun != None)
 		ePawn.FullInventory.SetSelectedItem(HandGun);
-	else if( bChangeToNone )
+	else if (bChangeToNone)
 		ePawn.FullInventory.UnEquipItem(ePawn.FullInventory.GetSelectedItem());
 }
 
@@ -2651,38 +2818,38 @@ event SelectWeapon( optional bool bForceHandGun, optional bool bChangeToNone )
 // Description
 //		Do the actual handItem change, for egameplayobject
 //------------------------------------------------------------------------
-event ChangeHandObject( EGameplayObject Obj, optional bool bSheathItem )
+event ChangeHandObject(EGameplayObject Obj, optional bool bSheathItem)
 {
 	//Log(" * * * * CHangeHandObject to="$Obj$" HAND="$ePawn.HandItem$" SEL="$ePawn.FullInventory.GetSelectedItem()$" in state "$GetStateName()$" ");
 
 	// Do nothing for maingun and handgun
-	if( Obj != MainGun && Obj != HandGun )
+	if (Obj != MainGun && Obj != HandGun)
 	{
 		// if ePawn.HandItem != None .. maybe should drop it
 		DiscardPickup(bSheathItem);
 
 		ePawn.HandItem = Obj;
-		if( Obj != None )
+		if (Obj != None)
 		{
 			ChooseAttachTag(Obj);
 //			AttachObject(Obj, 'tagF57', -1, 0);
 		}
 	}
 	// Only notify inventory item if selecting a weapon
-	else if( ePawn.HandItem != None && ePawn.HandItem.IsA('EInventoryItem') )
+	else if (ePawn.HandItem != None && ePawn.HandItem.IsA('EInventoryItem'))
 	{
 		ePawn.HandItem = None;
 	}
 
 	// Set ActiveGun for any weapon coming in hands
-	if( EWeapon(Obj) != None )
+	if (EWeapon(Obj) != None)
 		ActiveGun = EWeapon(Obj);
 
 	AdjustHandItem(); //will not adjust hand if object is hidden
 	CheckHandObject();
 
 	// Auto Switch to maingun
-	if( Obj == None )
+	if (Obj == None)
 	{
 		SelectWeapon();
 	}
@@ -2692,10 +2859,10 @@ event ChangeHandObject( EGameplayObject Obj, optional bool bSheathItem )
 
 function CheckHandObject()
 {
-	if( EWeapon(ePawn.HandItem) != None )
+	if (EWeapon(ePawn.HandItem) != None)
 	{
 		// test case one or two handed weapon
-		if( ePawn.HandItem.IsA('ETwoHandedWeapon') )
+		if (ePawn.HandItem.IsA('ETwoHandedWeapon'))
 			ePawn.WeaponStance = 2;
 		else
 			ePawn.WeaponStance = 1;
@@ -2706,16 +2873,16 @@ function CheckHandObject()
 	//Log("@ calling switchanims"@ePawn.WeaponStance@epawn.handitem@activegun);
 
 	// call to set animations for each different character
-	if( !bIgnoreSwitchAnims )
+	if (!bIgnoreSwitchAnims)
 		ePawn.SwitchAnims();
 }
 
 //------------------------------------------------------------------------
 //		Attach an object to a bone name
 //------------------------------------------------------------------------
-event AttachObject( EGameplayObject Obj, name AttachTag, optional INT inDummyAttachIndex, optional INT in_Channel, optional name DASource, optional name DATarget, optional name DATransition, optional Vector DATransitionRelPos, optional Rotator DATransitionRelRot )
+event AttachObject(EGameplayObject Obj, name AttachTag, optional INT inDummyAttachIndex, optional INT in_Channel, optional name DASource, optional name DATarget, optional name DATransition, optional Vector DATransitionRelPos, optional Rotator DATransitionRelRot)
 {
-	if( Obj == None )
+	if (Obj == None)
 		return;
 
 	// Handle physic
@@ -2723,26 +2890,26 @@ event AttachObject( EGameplayObject Obj, name AttachTag, optional INT inDummyAtt
 
 //	Log("Attaching "$Obj$" to bone "$AttachTag$" of "$ePawn$" in state "$GetStateName()$" ");
 	ePawn.AttachToBone(Obj, AttachTag, inDummyAttachIndex, in_Channel, DASource, DATarget, DATransition, DATransitionRelPos, DATransitionRelRot);
-	Obj.SetRelativeLocation(Vect(0,0,0));
-	Obj.SetRelativeRotation(Rot(0,0,0));
+	Obj.SetRelativeLocation(Vect(0, 0, 0));
+	Obj.SetRelativeRotation(Rot(0, 0, 0));
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		For sheath/draw animation, play returned anim inverted
 //------------------------------------------------------------------------
 function name GetWeaponAnimation()
 {
-	if( /*ActiveGun == None ||*/ ActiveGun.IsA('EOneHandedWeapon') )
+	if (/*ActiveGun == None ||*/ ActiveGun.IsA('EOneHandedWeapon'))
 	{
-		if( !ePawn.bIsCrouched )
+		if (!ePawn.bIsCrouched)
 			return 'DrawStSpBg1';
 		else
 			return 'DrawCrSpBg1';
 	}
 	else
 	{
-		if( !ePawn.bIsCrouched )
+		if (!ePawn.bIsCrouched)
 			return 'DrawStSpBg2';
 		else
 			return 'DrawCrSpBg2';
@@ -2752,7 +2919,7 @@ function name GetWeaponAnimation()
 //------------------------------------------------------------------------
 //		Restore back weapon in pawn's hands
 //------------------------------------------------------------------------
-function DrawWeapon( optional Name AnimName, optional bool bFullSkel, optional bool bForceHandGun, optional float tweenTime )
+function DrawWeapon(optional Name AnimName, optional bool bFullSkel, optional bool bForceHandGun, optional float tweenTime)
 {
 	local name BoneStart;
 	//Log("* * * DrawWeapon handitem["$ePawn.HandItem$"] activegun["$ActiveGun$"]");
@@ -2764,13 +2931,13 @@ function DrawWeapon( optional Name AnimName, optional bool bFullSkel, optional b
 	bDrawWeapon = true;
 
 	// Give default anim
-	if( AnimName == '' )
+	if (AnimName == '')
 		AnimName = GetWeaponAnimation();
 
 	bInGunTransition = true;
 	eTransition = PAWNTRANS_Drawing;
 
-	if( bFullSkel )
+	if (bFullSkel)
 		BoneStart = '';
 	else
 		BoneStart = ePawn.UpperBodyBoneName;
@@ -2782,47 +2949,47 @@ function DrawWeapon( optional Name AnimName, optional bool bFullSkel, optional b
 //------------------------------------------------------------------------
 //		Send in hand weapon in pawn's back
 //------------------------------------------------------------------------
-function SheathWeapon( optional name AnimName, optional name BoneStart, optional bool bFullSkel, optional bool longblend )
+function SheathWeapon(optional name AnimName, optional name BoneStart, optional bool bFullSkel, optional bool longblend)
 {
 	//Log("* * * SheathWeapon handitem["$ePawn.HandItem$"] activeGun["$ActiveGun$"] in state["$GetStateName()$"]");
 
 	bDrawWeapon = false;
 
-	if( ActiveGun == None )
-		Log("Trying to Sheath no active gun ..."@ePawn.HandItem@ActiveGun);
+	if (ActiveGun == None)
+		Log("Trying to Sheath no active gun ..." @ ePawn.HandItem @ ActiveGun);
 
-	else if( ActiveGun != ePawn.FullInventory.GetSelectedItem() )
+	else if (ActiveGun != ePawn.FullInventory.GetSelectedItem())
 	{
-		Log("ERROR: SheathWeapon called when ActiveGun not selected"@ActiveGun@ePawn.FullInventory.GetSelectedItem());
+		Log("ERROR: SheathWeapon called when ActiveGun not selected" @ ActiveGun @ ePawn.FullInventory.GetSelectedItem());
 		//return; // so that we may call Sheath on a picked up main/hand gun
 	}
 
 	// Give default anim
-	if( AnimName == '' )
+	if (AnimName == '')
 		AnimName = GetWeaponAnimation();
 
 	bInGunTransition = true;
 	eTransition = PAWNTRANS_Sheathing;
 
-	if(bFullSkel)
+	if (bFullSkel)
 		BoneStart = '';
-	else if( BoneStart == '' || ePawn.bIsCrouched )
+	else if (BoneStart == '' || ePawn.bIsCrouched)
 		BoneStart = ePawn.UpperBodyBoneName;
 
 //sheathing a gun can be done by an animation that snaps the gun to a tag afterward (by a notify weapon)
 //if it`s the case, AnimatedGun needs to be set to the gun that has to be animated
 	if (AnimatedGun != None)
-		Log("WARNING------- Gun "$AnimatedGun$" is animating and another animation is called throug gun "$ActiveGun$". A sheath animation must be missing a notify.");
+		Log("WARNING------- Gun " $ AnimatedGun $ " is animating and another animation is called throug gun " $ ActiveGun $ ". A sheath animation must be missing a notify.");
 	AnimatedGun = ActiveGun;
-    //use dummy attach to sheath weapon if any
+	//use dummy attach to sheath weapon if any
 	if ((ActiveGun.AttachDATag != '') && (epawn.GetNumDummyAttachs(AnimName) > 0))
 	{
-		AttachObject(ActiveGun, '', 0, epawn.ACTIONCHANNEL,ActiveGun.AttachTag, ActiveGun.AttachAwayTag, ActiveGun.AttachDATag, ActiveGun.AttachTransitionRelPos, ActiveGun.AttachTransitionRelRot);
+		AttachObject(ActiveGun, '', 0, epawn.ACTIONCHANNEL, ActiveGun.AttachTag, ActiveGun.AttachAwayTag, ActiveGun.AttachDATag, ActiveGun.AttachTransitionRelPos, ActiveGun.AttachTransitionRelRot);
 	}
 	if (longblend)
-		ePawn.BlendAnimOverCurrent(AnimName, 1, BoneStart,,,,true,0.5f);
+		ePawn.BlendAnimOverCurrent(AnimName, 1, BoneStart, , , , true, 0.5f);
 	else
-	ePawn.BlendAnimOverCurrent(AnimName, 1, BoneStart,,,,true,0.2f);
+		ePawn.BlendAnimOverCurrent(AnimName, 1, BoneStart, , , , true, 0.2f);
 	epawn.AnimBlendParams(epawn.OBJECT_OVERRIDE_CHANNEL, 0.001f, 0.0f, 0.0f);
 
 	// Make sure gun is not in reload state here
@@ -2833,7 +3000,7 @@ function SheathWeapon( optional name AnimName, optional name BoneStart, optional
 function NotifyWeapon()
 {
 	//Log("NotifyWeapon ["@bDrawWeapon$"] in state["$GetStateName());
-	if( bDrawWeapon )
+	if (bDrawWeapon)
 		DoDrawW();
 	else
 		DoSheath();
@@ -2842,21 +3009,21 @@ function DoDrawW()
 {
 	//Log("DoDrawW ["@ePawn.HandItem@ActiveGun$"] in state["$GetStateName()$"]");
 	// Grab start will call this .. do nothing if no weapon in hands
-	if( ActiveGun == None )
+	if (ActiveGun == None)
 		return;
 
 	ActiveGun.InTargetingMode = true;
 
 	ePawn.HandItem = ActiveGun;
 
-	if(bLeftHandness && ePawn.IsMirrorAnim())
+	if (bLeftHandness && ePawn.IsMirrorAnim())
 		AttachObject(ActiveGun, ActiveGun.AttachTagSwitch, -1, 0);
 	else
 	{
 		if (ActiveGun.AttachDATag == '')
 			AttachObject(ActiveGun, ActiveGun.AttachTag, -1, 0);
 		else
-			AttachObject(ActiveGun, '', 0, epawn.ACTIONCHANNEL,ActiveGun.AttachAwayTag, ActiveGun.AttachTag, ActiveGun.AttachDATag, ActiveGun.AttachTransitionRelPos, ActiveGun.AttachTransitionRelRot);
+			AttachObject(ActiveGun, '', 0, epawn.ACTIONCHANNEL, ActiveGun.AttachAwayTag, ActiveGun.AttachTag, ActiveGun.AttachDATag, ActiveGun.AttachTransitionRelPos, ActiveGun.AttachTransitionRelRot);
 	}
 
 	CheckHandObject();
@@ -2875,17 +3042,17 @@ function DoSheath()
 //sheathing a gun can be done by an animation that snaps the gun to a tag afterward (by a notify weapon)
 //if it`s the case, AnimatedGun needs to be set to the gun that has to be animated
 //Activegun can be null while a gun is animated to be sheathed
-	if ( AnimatedGun != None)
+	if (AnimatedGun != None)
 	{
 		AttachObject(AnimatedGun, AnimatedGun.AttachAwayTag, -1, 0);
 		AnimatedGun = None;
 	}
-	if( ActiveGun == None || (ePawn.HandItem!=None && ActiveGun != ePawn.HandItem))
+	if (ActiveGun == None || (ePawn.HandItem != None && ActiveGun != ePawn.HandItem))
 		return;
 
 	ActiveGun.InTargetingMode = false;
 
-	if( ActiveGun == MainGun || ActiveGun == HandGun )
+	if (ActiveGun == MainGun || ActiveGun == HandGun)
 		ePawn.HandItem = None;
 
 	AttachObject(ActiveGun, ActiveGun.AttachAwayTag, -1, 0);
@@ -2903,7 +3070,7 @@ function NotifyKnife()
 	//iugnore notify if stripped or level says not to draw it, he doesn't have the knife !
 	if ((bStripped == false) && (Level.LevelSpecs == LSPECS_NORMAL))
 	{
-		if( bDrawKnife )
+		if (bDrawKnife)
 			DoDrawK();
 		else
 			DoSheathK();
@@ -2913,7 +3080,7 @@ function DoDrawK()
 {
 	bDrawKnife = false;
 	AttachObject(Knife, 'tagKnife', -1, 0);
-	if( bFlipKnife )
+	if (bFlipKnife)
 	{
 		// flip knife and change position because knife not exported with pivot in center of handle :o(
 		Knife.SetRelativeRotation(rot(32768, 0, 0));
@@ -2958,29 +3125,29 @@ function NotifyWeapon4()
 
 function bool CanPlayBoredSounds()
 {
-		return false;
+	return false;
 }
 
 // Toggle to prevent paying extra anim
-function Trigger( actor Other, pawn EventInstigator , optional Name EventID)
+function Trigger(actor Other, pawn EventInstigator , optional Name EventID)
 {
 	//log("trigger "$Other$" "$EventInstigator$" "$EventID$" "$GetStateName());
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'SAM_Captured':
+		case 'SAM_Captured':
 			GotoState('s_HandCuffed');
-		break;
+			break;
 
-	case 'SAM_Converse':
-		ProcessConversation();
-		break;
+		case 'SAM_Converse':
+			ProcessConversation();
+			break;
 
-	case 'Sam_promove':
-		GotoState(,'MktPromove');//used by marketing for the promove
+		case 'Sam_promove':
+			GotoState(, 'MktPromove');//used by marketing for the promove
 
-	default:
-		SpecialWaitAnim = '';
-		break;
+		default:
+			SpecialWaitAnim = '';
+			break;
 	}
 }
 function ProcessConversation()
@@ -2992,9 +3159,9 @@ function ProcessConversation()
 event bool ChangeView(ePlayerView eNextPlayerView)
 {
 
-	if(IsActiveView(eNextPlayerView))
+	if (IsActiveView(eNextPlayerView))
 		return false;
-	if(MISSION.m_eMissionStatus != eMissionStatus_none)
+	if (MISSION.m_eMissionStatus != eMissionStatus_none)
 		return false;
 
 //	log("ChangeView::m_eActiveView"@GetEnum(enum'ePlayerView', m_eActiveView));
@@ -3010,16 +3177,16 @@ event bool ChangeView(ePlayerView eNextPlayerView)
 // Restores HUD state to Normal view
 event bool RestoreView(ePlayerView eFROMPlayerView)
 {
-	if(!IsActiveView(eFROMPlayerView))
+	if (!IsActiveView(eFROMPlayerView))
 		return false;
 
 	ChangeView(ePlayerView_Normal);
 
 	// Don't change back the view if we are not in a mission
-	if(MISSION.m_eMissionStatus != eMissionStatus_none)
+	if (MISSION.m_eMissionStatus != eMissionStatus_none)
 		return false;
 
-	if(eFROMPlayerView != ePlayerView_TomoeNage)
+	if (eFROMPlayerView != ePlayerView_TomoeNage)
 		NotifyMenu(eMenuEvent_ViewChanged, eFROMPlayerView, 0);
 	//log("RestoreView::m_eActiveView %i"@GetEnum(enum'ePlayerView', m_eActiveView));
 	return true;
@@ -3044,7 +3211,7 @@ event bool IsActiveView(ePlayerView eNextPlayerView)
 
 function ResetGrabAnim(vector localSpeed)
 {
-	if(localSpeed.X > 0.0)
+	if (localSpeed.X > 0.0)
 	{
 		ePawn.PlayAnim(ePawn.ABlendGrab.m_backward, , 0.05, 0, true);
 		m_AttackTarget.PlayAnim(m_AttackTarget.ABlendGrab.m_backward, , 0.05, 0, true);
@@ -3069,21 +3236,21 @@ state s_Grab
 {
 	Ignores MayReload, ProcessSwitchCam;
 
-    function BeginState()
-    {
+	function BeginState()
+	{
 		local vector EndPos, offset;
 		m_GECanGoForward = false; // used when in label begin
 		bInGrabPut = false;
-		if(!m_GrabTargeting)
+		if (!m_GrabTargeting)
 		{
-			if(GrabThruActor != None)
+			if (GrabThruActor != None)
 				Level.AddTotals(GST_numGrabTru, 1);
 			else
 				Level.AddTotals(GST_numGrab, 1);
 			m_didSpecialTrans = false;
 			m_AttackTarget.Controller.GoTostate('s_Grabbed');
 			EAIController(m_AttackTarget.Controller).LinkedPlayer = self;
-			if(GrabThruActor != None)
+			if (GrabThruActor != None)
 				m_AttackTarget.SetTimer(0.9, false); // set timer longer than normal grab
 			bInTransition = true;
 
@@ -3093,7 +3260,7 @@ state s_Grab
 			offset = Normal(ePawn.Location - m_AttackTarget.Location);
 			EndPos = m_AttackTarget.Location + offset * (m_AttackTarget.CollisionRadius + ePawn.CollisionRadius + 2.0);
 			offset.Z = 0;
-			
+
 			ePawn.m_orientationStart	= ePawn.Rotation;
 			ePawn.m_orientationEnd		= Rotator(-offset);
 			ePawn.m_locationStart		= ePawn.Location;
@@ -3109,17 +3276,17 @@ state s_Grab
 		m_camera.SetMode(ECM_Grab);
 		m_GrabTargeting = false;
 		m_SMInTrans = false;
-		
+
 		//set a satisfied mood on Sam's face
 
 		/////////E3 Lipsynch test
 //		m_AttackTarget.BlendAnimOverCurrent('talk_prince',1,m_AttackTarget.HeadBoneName,1.0f,0.0,m_AttackTarget.LIPSYNCHCHANNEL,false,0,true);
 		/////////E3 Lipsynch test end
-		ePawn.bEyeAnimation=false;
+		ePawn.bEyeAnimation = false;
 		JumpLabelPrivate = '';
-    }
+	}
 
-    function EndState()
+	function EndState()
 	{
 //		log("Endstate grab");
 		m_GECanGoForward = false; // used when in label begin
@@ -3129,9 +3296,9 @@ state s_Grab
 		bNoLedgePush = false;
 		bInProMove = false;
 
-		if(!m_GrabTargeting)
+		if (!m_GrabTargeting)
 		{
-			if(m_AttackTarget != None)
+			if (m_AttackTarget != None)
 			{
 				m_AttackTarget.SetStepDamping(0.0);
 			}
@@ -3142,62 +3309,62 @@ state s_Grab
 			bNoLedgePush = false;
 			DoSheathK();
 
-			if( (ePawn.Health <= 0) || ePawn.bWantsElec )
+			if ((ePawn.Health <= 0) || ePawn.bWantsElec)
 			{
-				if( Level.bMultiplayerMap )
+				if (Level.bMultiplayerMap)
 				{
 					// If the player is dead and we are in a coop map, knock the NPC out in case he is out of his navmesh.
-					if( m_AttackTarget != None )
+					if (m_AttackTarget != None)
 					{
 						m_AttackTarget.SetBase(None);
-						m_AttackTarget.TakeDamage( 1000, None, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), DM_Crush ); 
+						m_AttackTarget.TakeDamage(1000, None, Vect(0, 0, 0), Vect(0, 0, 0), Vect(0, 0, 0), DM_Crush);
 						m_AttackTarget = None;
 					}
 				}
 				else
 				{
-				KillPawnSpeed();
-				m_AttackTarget.Controller.GotoState(,'FinishAlone');
+					KillPawnSpeed();
+					m_AttackTarget.Controller.GotoState(, 'FinishAlone');
+				}
 			}
-			}
-			else if( m_AttackTarget != None )
+			else if (m_AttackTarget != None)
 			{
 				m_AttackTarget.SetBase(None);
-				if(JumpLabel != 'FromGrab')
+				if (JumpLabel != 'FromGrab')
 					m_AttackTarget = None;
 			}
 		}
 		m_SMInTrans = false;
-		ePawn.bEyeAnimation=true;
-        SetTimer(0.f,false);    // reset timer for this state
+		ePawn.bEyeAnimation = true;
+		SetTimer(0.f, false);    // reset timer for this state
 
 		//take off our stripped anim if any
-		ePawn.AnimBlendToAlpha(ePawn.ACTIONCHANNEL,0,0.10);
+		ePawn.AnimBlendToAlpha(ePawn.ACTIONCHANNEL, 0, 0.10);
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_GRABCOLONEL, epawn.BITOP_CLEAR);
-		epawn.m_GrabColonelNoiseTarget=0.0f;
+		epawn.m_GrabColonelNoiseTarget = 0.0f;
 	}
 
 	event StepDampingChanged()
 	{
-		if(m_AttackTarget != None)
+		if (m_AttackTarget != None)
 			m_AttackTarget.SetStepDamping(ePawn.GetStepDamping());
 	}
 
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		local bool bTalking;
-		if( m_AttackTarget != None && m_AttackTarget.Interaction != None )
-		bTalking = m_AttackTarget.Interaction.GetStateName() == 's_NpcTalking';
-		// Case 1 : When not conversating, any of these interactions are available
-		// Case 2 : Target interaction is always valid (talking or not talking)
-		if( (!bTalking && 
+		if (m_AttackTarget != None && m_AttackTarget.Interaction != None)
+			bTalking = m_AttackTarget.Interaction.GetStateName() == 's_NpcTalking';
+			// Case 1 : When not conversating, any of these interactions are available
+			// Case 2 : Target interaction is always valid (talking or not talking)
+		if ((!bTalking &&
 			 (IntObj.class.name == 'ERetinalScannerInteraction'	 ||
 			  IntObj.class.name == 'EForceComputerInteraction'	||
 			  IntObj.class.name == 'ECoopRetinalScannerInt'))	||
 			(IntObj.Owner == m_AttackTarget))
 		{
 			return !bInTransition && ePawn.Physics != PHYS_Falling;
-	}
+		}
 		else
 		{
 			return false;
@@ -3215,9 +3382,9 @@ state s_Grab
 		local vector pushingDir;
 
 		pushingDir = GetPushingDir();
-		if(VSize(pushingDir) > 0.0)
+		if (VSize(pushingDir) > 0.0)
 		{
-			if(!epawn.bStrafeback)
+			if (!epawn.bStrafeback)
 				newRot.Yaw = 32768;
 			newRot.Yaw += Rotation.Yaw + Rotator(pushingDir).Yaw;
 			return ePawn.RotateTowardsRotator(newRot, rotSpeed / 0.5, 0.5);
@@ -3227,10 +3394,10 @@ state s_Grab
 
 	function ProcessFire()
 	{
-		if( !bInGunTransition && !bInTransition && ePawn.Physics != PHYS_Falling)
+		if (!bInGunTransition && !bInTransition && ePawn.Physics != PHYS_Falling)
 		{
 			bInTransition = true;
-			if(EchelonLevelInfo(Level).SamsAttacksNeverKill) // special global falgs that prevents killing NPCs
+			if (EchelonLevelInfo(Level).SamsAttacksNeverKill) // special global falgs that prevents killing NPCs
 				GotoState(, 'ReleaseKnock');
 			else
 				GotoState(, 'Push');
@@ -3239,10 +3406,10 @@ state s_Grab
 
 	function ProcessAltFire()
 	{
-		if( !bInGunTransition && !bInTransition && ePawn.Physics != PHYS_Falling)
+		if (!bInGunTransition && !bInTransition && ePawn.Physics != PHYS_Falling)
 		{
 			bInTransition = true;
-			if(m_AttackTarget.bKnockKills) // always kill NPCs flaged bKnockKills=True
+			if (m_AttackTarget.bKnockKills) // always kill NPCs flaged bKnockKills=True
 				GoToState(, 'Push');
 			else
 				GoToState(, 'ReleaseKnock');
@@ -3251,7 +3418,7 @@ state s_Grab
 
 	function ProcessScope()
 	{
-		if( (AnimatedGun != None) || bInGunTransition || bStripped || bInTransition || HandGun == None || ePawn.Physics == PHYS_Falling)
+		if ((AnimatedGun != None) || bInGunTransition || bStripped || bInTransition || HandGun == None || ePawn.Physics == PHYS_Falling)
 			return;
 
 		m_GrabTargeting = true;
@@ -3260,7 +3427,7 @@ state s_Grab
 
 	event MayFall()
 	{
-		if( !bInTransition && ShouldReleaseNPC())
+		if (!bInTransition && ShouldReleaseNPC())
 		{
 			CheckFallGrab();
 			GotoState(, 'Falling');
@@ -3283,15 +3450,15 @@ state s_Grab
 		local vector NewAccel;
 		local float l_dot;
 
-		if(IsPushing())
+		if (IsPushing())
 		{
 			targetRot = Rotation + Rotator(GetPushingDir());
 			targetRot.Pitch = 0;
 			targetRot.Roll = 0;
 			l_dot = X dot Vector(targetRot);
-			if(l_dot > 0.5)
+			if (l_dot > 0.5)
 				NewAccel = X;
-			else if(l_dot < -0.7f)
+			else if (l_dot < -0.7f)
 			{
 				epawn.bStrafeback = true;
 				NewAccel = X;
@@ -3304,46 +3471,46 @@ state s_Grab
 		ePawn.Acceleration *= accel;
 	}
 
-    function PlayerMove( float DeltaTime )
-    {
-        local vector X,Y,Z, NewAccel, targetDir, localSpeed, extent;
+	function PlayerMove(float DeltaTime)
+	{
+		local vector X, Y, Z, NewAccel, targetDir, localSpeed, extent;
 		local float dist, totRadius;
 
 //		log("Grab "$m_AttackTarget$" "$m_AttackTarget.GetStateName()$" "$m_SMInTrans$" "$bInTransition$" "$bNoLedgePush$" "$m_GECanGoForward$" "$bInGrabPut$" "$bInProMove$" "$ePawn.Physics);
-		if( m_AttackTarget == None )
+		if (m_AttackTarget == None)
 		{
 			GoToState('s_PlayerWalking');
 			return;
 		}
 
-		if(m_SMInTrans && m_AttackTarget != None && m_AttackTarget.GetStateName() == 's_Grabbed')
+		if (m_SMInTrans && m_AttackTarget != None && m_AttackTarget.GetStateName() == 's_Grabbed')
 		{
 			m_AttackTarget.SetPhysics(PHYS_None);
-			m_AttackTarget.Velocity = vect(0,0,0);
-			m_AttackTarget.Acceleration = vect(0,0,0);
-			if(!m_didSpecialTrans)
-			m_AttackTarget.RotateTowardsRotator(ePawn.m_orientationEnd, 70000);
+			m_AttackTarget.Velocity = vect(0, 0, 0);
+			m_AttackTarget.Acceleration = vect(0, 0, 0);
+			if (!m_didSpecialTrans)
+				m_AttackTarget.RotateTowardsRotator(ePawn.m_orientationEnd, 70000);
 			targetDir.Z = ePawn.Location.Z - m_AttackTarget.Location.Z;
 			dist = FMin(Abs(targetDir.Z), 90.0f * DeltaTime);
-			if(dist > 0.001)
+			if (dist > 0.001)
 			{
 				// bring up to proper height
 				m_AttackTarget.Move(Normal(targetDir) * dist);
 			}
-			if(m_didSpecialTrans)
+			if (m_didSpecialTrans)
 			{
 				targetDir = ePawn.Location - m_AttackTarget.Location;
 				targetDir.Z = 0;
 				m_AttackTarget.RotateTowardsRotator(Rotator(-targetDir), 50000);
 				ePawn.RotateTowardsRotator(Rotator(-targetDir), 50000);
 				totRadius = ePawn.CollisionRadius + m_AttackTarget.CollisionRadius + 2.0;
-				if(VSize(targetDir) > (totRadius + 0.1))
+				if (VSize(targetDir) > (totRadius + 0.1))
 				{
 					dist = FMin(VSize(targetDir) - totRadius, 90.0f * DeltaTime);
 					// Sam cant make it to destination so bring NPC closer
 					m_AttackTarget.Move(Normal(targetDir) * dist);
 				}
-				if(VSize(targetDir) < (totRadius - 0.1))
+				if (VSize(targetDir) < (totRadius - 0.1))
 				{
 					dist = FMin(totRadius - VSize(targetDir), 90.0f * DeltaTime);
 					// Sam cant make it to destination so bring NPC closer
@@ -3353,15 +3520,15 @@ state s_Grab
 		}
 
 		// if Npc is on fire
-		if( m_AttackTarget != None && m_AttackTarget.Base == ePawn && m_AttackTarget.IsBodyEffected() )
+		if (m_AttackTarget != None && m_AttackTarget.Base == ePawn && m_AttackTarget.IsBodyEffected())
 		{
 			m_AttackTarget.AttenuateEffect(0.8);
-			ePawn.TakeDamage(0, None, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), DM_Fire); 
+			ePawn.TakeDamage(0, None, Vect(0, 0, 0), Vect(0, 0, 0), Vect(0, 0, 0), DM_Fire);
 		}
 
 		// If npc dies while being grabbed
 		// but not when being pushed
-		if( m_AttackTarget != None && m_AttackTarget.GetStateName() != 's_Grabbed' && (!(bInTransition && bNoLedgePush) || m_GECanGoForward))
+		if (m_AttackTarget != None && m_AttackTarget.GetStateName() != 's_Grabbed' && (!(bInTransition && bNoLedgePush) || m_GECanGoForward))
 		{
 			GoToState(, 'ReleaseDead');
 			bInTransition = true;
@@ -3369,74 +3536,74 @@ state s_Grab
 			return;
 		}
 
-		if(bInGrabPut)
+		if (bInGrabPut)
 		{
 			KillPawnSpeed();
 			ePawn.GroundSpeed = 0.0;
 			extent = ePawn.GetExtent();
 			extent.Z -= ePawn.CollisionRadius * 0.5; // avoid 45 degree slopes
-			if(!ePawn.FastPointCheck(ePawn.ToWorld(tmpvect(-(ePawn.CollisionRadius * 0.5), 0, ePawn.CollisionRadius * 0.5)), extent, ETT_AsPlayer, true))
+			if (!ePawn.FastPointCheck(ePawn.ToWorld(tmpvect(-(ePawn.CollisionRadius * 0.5), 0, ePawn.CollisionRadius * 0.5)), extent, ETT_AsPlayer, true))
 			{
 				ePawn.Move(Vector(ePawn.Rotation) * (60.0 * DeltaTime)); // move backward a little
 			}
 		}
 
-		if(bInTransition || bInProMove || ePawn.Physics == PHYS_Falling)
+		if (bInTransition || bInProMove || ePawn.Physics == PHYS_Falling)
 			return ;
 
 		ForceGrabTargPos();
 
-		GetAxes(ePawn.Rotation,X,Y,Z);
+		GetAxes(ePawn.Rotation, X, Y, Z);
 
 		epawn.bStrafeback = false;
 
 		// Update acceleration.
 		SetPawnAccel(-X, eGame.m_onGroundAccel);
-		SetPawnRotation(40000,DeltaTime);
+		SetPawnRotation(40000, DeltaTime);
 		// For GameplayObject detection, always keep Npc Velocity in synch with player
 		m_AttackTarget.Velocity = ePawn.Velocity;
 
-		if(IsPushing())
+		if (IsPushing())
 			ePawn.GroundSpeed = m_speedGrab;
 		else
 			ePawn.GroundSpeed = 0.0;
 
-		if(VSize(ePawn.Velocity) > 0)
+		if (VSize(ePawn.Velocity) > 0)
 		{
 			if (bStripped)
-				ePawn.AnimBlendToAlpha(ePawn.ACTIONCHANNEL,0,0.0);
+				ePawn.AnimBlendToAlpha(ePawn.ACTIONCHANNEL, 0, 0.0);
 			localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
-			if(localSpeed.X > 0.0)
+			if (localSpeed.X > 0.0)
 			{
 				ePawn.LoopAnimOnly(ePawn.ABlendGrab.m_backward, , 0.05, true);
-				m_AttackTarget.LoopAnimOnly(m_AttackTarget.ABlendGrab.m_backward, ,0.05, true);
+				m_AttackTarget.LoopAnimOnly(m_AttackTarget.ABlendGrab.m_backward, , 0.05, true);
 			}
 			else
 			{
-				ePawn.LoopAnimOnly(ePawn.ABlendGrab.m_backward, ,0.05);
-				m_AttackTarget.LoopAnimOnly(m_AttackTarget.ABlendGrab.m_backward, ,0.05);
+				ePawn.LoopAnimOnly(ePawn.ABlendGrab.m_backward, , 0.05);
+				m_AttackTarget.LoopAnimOnly(m_AttackTarget.ABlendGrab.m_backward, , 0.05);
 			}
 		}
 		else
 		{
-		if (bStripped)
-		{
-				ePawn.AnimBlendToAlpha(ePawn.ACTIONCHANNEL,1,0.0);
-				if (ePawn.GetAnimName() == ePawn.ABlendGrab.m_backward) 
+			if (bStripped)
+			{
+				ePawn.AnimBlendToAlpha(ePawn.ACTIONCHANNEL, 1, 0.0);
+				if (ePawn.GetAnimName() == ePawn.ABlendGrab.m_backward)
 					epawn.FadeAnim(epawn.BASEMOVEMENTCHANNEL, epawn.TRANSITIONCHANNEL, 1.0f, 0.2, true);
-				ePawn.LoopAnim(ePawn.AGrabWait, ,0.1);
+				ePawn.LoopAnim(ePawn.AGrabWait, , 0.1);
 			}
 			else
-				ePawn.LoopAnimOnly(ePawn.AGrabWait, ,0.2);
-			m_AttackTarget.LoopAnimOnly(m_AttackTarget.AGrabWait, ,0.2);
+				ePawn.LoopAnimOnly(ePawn.AGrabWait, , 0.2);
+			m_AttackTarget.LoopAnimOnly(m_AttackTarget.AGrabWait, , 0.2);
 		}
 	}
 
-	function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 	{
 		// Make sure to catch the global msg
 		Global.Trigger(Other, EventInstigator, EventID);
-		if( Interaction != None )
+		if (Interaction != None)
 			Interaction.PostInteract(self);
 	}
 
@@ -3452,7 +3619,7 @@ state s_Grab
 		Extent = ePawn.GetExtent();
 		Extent.Z *= 0.8;
 
-		if(ePawn.Trace(HitLocation, HitNormal, TraceEnd, TraceStart, Extent, , ETT_AsPlayer) != None)
+		if (ePawn.Trace(HitLocation, HitNormal, TraceEnd, TraceStart, Extent, , ETT_AsPlayer) != None)
 		{
 			// if obstacle in front, play until hit obstacle
 			delayTakeDamage *= 0.2 + (VSize(HitLocation - TraceStart) / 200.0) * 0.7;
@@ -3465,7 +3632,7 @@ state s_Grab
 
 		SetTimer(delayTakeDamage, false);
 
-		if(ePawn.FastPointCheck(ePawn.ToWorld(tmpVect(ePawn.CollisionRadius * 2.0, 0, 0)), Extent, ETT_AsPlayer))
+		if (ePawn.FastPointCheck(ePawn.ToWorld(tmpVect(ePawn.CollisionRadius * 2.0, 0, 0)), Extent, ETT_AsPlayer))
 			return 0.95;
 		else
 			return 0.65; // obstacle in front
@@ -3473,22 +3640,22 @@ state s_Grab
 
 	function Timer()
 	{
-        if(m_AttackTarget != None)
+		if (m_AttackTarget != None)
 			m_AttackTarget.TakeDamage(2000, ePawn, m_AttackTarget.Location, ePawn.Velocity, ePawn.Velocity, DM_None, EPawn.P_Head);
 	}
 
 	event NotifyAction()
 	{
-		if(m_AttackTarget != None)
+		if (m_AttackTarget != None)
 			m_AttackTarget.TakeDamage(m_AttackTarget.health / 2.0, ePawn, m_AttackTarget.Location, ePawn.Velocity, ePawn.Velocity, DM_Knock, EPawn.P_Head);
 	}
 
 	function NotifyWeapon1()
 	{
-		if(GrabThruActor != None)
-			GrabThruActor.TakeDamage(6, ePawn, ePawn.Location, vect(0,0,0), vect(0,0,0), DM_Crush); // needs to be 6 instead of 5 to prevent floating point precision problems
-		if(GrabThruActor2 != None)
-			GrabThruActor2.TakeDamage(6, ePawn, ePawn.Location, vect(0,0,0), vect(0,0,0), DM_Crush);
+		if (GrabThruActor != None)
+			GrabThruActor.TakeDamage(6, ePawn, ePawn.Location, vect(0, 0, 0), vect(0, 0, 0), DM_Crush); // needs to be 6 instead of 5 to prevent floating point precision problems
+		if (GrabThruActor2 != None)
+			GrabThruActor2.TakeDamage(6, ePawn, ePawn.Location, vect(0, 0, 0), vect(0, 0, 0), DM_Crush);
 	}
 
 	function ProcessConversation()
@@ -3499,13 +3666,13 @@ state s_Grab
 	function ShakeNpc()
 	{
 		// Don't do the shake unless the other one has ended.  Prevent getting stuck w/ bInProMove=true
-		if( !bInProMove )
+		if (!bInProMove)
 			GotoState(, 'ForceInterrogate');
 	}
 
 	function bool SafeCheckStrippedGrap()
 	{
-		if( ePawn.HasAnim('Lc11GrabStAlBg4_nude') )
+		if (ePawn.HasAnim('Lc11GrabStAlBg4_nude'))
 			return true;
 
 		log("***************************************************************************************** ");
@@ -3518,9 +3685,9 @@ Falling:
 	KillPawnSpeed();
 	DoSheath();
 	DoSheathK();
-	if ( m_AttackTarget.Interaction != none )
+	if (m_AttackTarget.Interaction != none)
 		ENpcZoneInteraction(m_AttackTarget.Interaction).ResetInert();
-	if(m_AttackTarget.bKnockKills)
+	if (m_AttackTarget.bKnockKills)
 		m_AttackTarget.TakeDamage(2000, ePawn, m_AttackTarget.Location, ePawn.Velocity, Vector(ePawn.Rotation) * 2000.0, DM_Crush);
 	else
 		m_AttackTarget.TakeDamage(m_AttackTarget.health / 2.0, ePawn, m_AttackTarget.Location, ePawn.Velocity, Vector(ePawn.Rotation) * 2000.0, DM_Knock, EPawn.P_Head);
@@ -3535,14 +3702,14 @@ Begin:
 	KillPawnSpeed();
 	ePawn.SetPhysics(PHYS_Linear);
 	m_SMInTrans = true;
-	if(GrabThruActor != None)
+	if (GrabThruActor != None)
 		GrabThruActor.ColFlagNPC = ECF_None;
-	if(GrabThruActor2 != None)
+	if (GrabThruActor2 != None)
 		GrabThruActor2.ColFlagNPC = ECF_None;
-	if(ePawn.bIsCrouched)
-		MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(200.0, true,ePawn.AWalk);
+		MoveToDestination(200.0, true, ePawn.AWalk);
 	ePawn.SetRotation(ePawn.m_orientationEnd);
 	m_AttackTarget.SetRotation(ePawn.m_orientationEnd);
 	KillPawnSpeed();
@@ -3552,29 +3719,29 @@ Begin:
 	if (bStripped == false)
 		bDrawKnife = true;	//no knife when stripped !
 	ePawn.SwitchAnims();
-	if(GrabThruActor != None)
+	if (GrabThruActor != None)
 	{
-		ePawn.PlayAnimOnly('GrabMdTwBg4', ,0.1);
-		m_AttackTarget.PlayAnimOnly('grabsttwbg0', ,0.1);
+		ePawn.PlayAnimOnly('GrabMdTwBg4', , 0.1);
+		m_AttackTarget.PlayAnimOnly('grabsttwbg0', , 0.1);
 	}
 	else
 	{
-		ePawn.PlayAnimOnly(ePawn.AGrabStart, ,0.1);
-		m_AttackTarget.PlayAnimOnly(m_AttackTarget.AGrabStart, ,0.1);
+		ePawn.PlayAnimOnly(ePawn.AGrabStart, , 0.1);
+		m_AttackTarget.PlayAnimOnly(m_AttackTarget.AGrabStart, , 0.1);
 	}
 	RumbleShake(2.0, 0.2, -0.2);
-	if(GrabThruActor != None)
+	if (GrabThruActor != None)
 		RumbleVibrate(2.0, 0.2, -0.2);
 	// Force uncrouch without collision
 	m_AttackTarget.SetCollisionSize(m_AttackTarget.StandRadius, m_AttackTarget.StandHeight);
 	m_AttackTarget.bWantsToCrouch = false;
-	m_AttackTarget.PrePivot = vect(0,0,0);
-	if(!m_AttackTarget.HandItem.IsA('EWeapon'))
+	m_AttackTarget.PrePivot = vect(0, 0, 0);
+	if (!m_AttackTarget.HandItem.IsA('EWeapon'))
 		m_AttackTarget.DropAllItems(); // at mid anim
 	Sleep(ePawn.GetAnimTime(ePawn.AGrabStart) * 0.5);
 	m_AttackTarget.DropAllItems(); // at mid anim
 	RumbleShake(2.0, 0.2, -0.2);
-	if(GrabThruActor != None)
+	if (GrabThruActor != None)
 		RumbleVibrate(2.0, 0.5, -0.5);
 	FinishAnim();
 	if (bStripped)
@@ -3582,15 +3749,15 @@ Begin:
 		if (SafeCheckStrippedGrap())
 		{
 			//done, when Sam is stripped, he needs to set his hand accordingly using the same old pose
-			ePawn.BlendAnimOverCurrent('Lc11GrabStAlBg4_nude', 
-										1.0f,/*blendalpha*/ 
+			ePawn.BlendAnimOverCurrent('Lc11GrabStAlBg4_nude',
+										1.0f, /*blendalpha*/
 				'B R Clavicle', /*from bone*/
-										1,/*rate*/ 
-										0.0f,/*tween*/
+										1, /*rate*/
+										0.0f, /*tween*/
 				epawn.ACTIONCHANNEL,
-										false,/*backward*/
-				0.15f,/*blendtime*/
-										false,/*loops ?*/
+										false, /*backward*/
+				0.15f, /*blendtime*/
+										false, /*loops ?*/
 				0.0f /*pause at this frame*/
 										);
 
@@ -3607,7 +3774,7 @@ Begin:
 
 ForceInterrogate:
 	//Don't shake Npc if already shaking him
-	if( IsAlphaAnimated(EPawn.ACTIONCHANNEL) )
+	if (IsAlphaAnimated(EPawn.ACTIONCHANNEL))
 		Stop;
 
 	bInProMove = true;
@@ -3619,30 +3786,30 @@ ForceInterrogate:
 	if (bStripped)
 	{
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_GRABCOLONEL, epawn.BITOP_OREQUAL);
-		epawn.m_GrabColonelNoiseTarget=1.0f;
+		epawn.m_GrabColonelNoiseTarget = 1.0f;
 	}
 	FinishAnim(EPawn.ACTIONCHANNEL); //must wait because if Sam walks with NPC while interrogate, causes interpenetrations
-	ePawn.AnimBlendToAlpha(ePawn.ACTIONCHANNEL,0,0.2);
+	ePawn.AnimBlendToAlpha(ePawn.ACTIONCHANNEL, 0, 0.2);
 	if (bStripped)
 	{
 		if (SafeCheckStrippedGrap())
 		{
 			//done, when Sam is stripped, he needs to set his hand accordingly using the same old pose
-			ePawn.BlendAnimOverCurrent('Lc11GrabStAlBg4_nude', 
-				1.0f,/*blendalpha*/ 
+			ePawn.BlendAnimOverCurrent('Lc11GrabStAlBg4_nude',
+				1.0f, /*blendalpha*/
 				'B R Clavicle', /*from bone*/
-				1,/*rate*/ 
-				0.0f,/*tween*/
+				1, /*rate*/
+				0.0f, /*tween*/
 				epawn.TRANSITIONCHANNEL,
-				false,/*backward*/
-				0.0f,/*blendtime*/
-				false,/*loops ?*/
+				false, /*backward*/
+				0.0f, /*blendtime*/
+				false, /*loops ?*/
 				0.0f /*pause at this frame*/
 				);
 
 		}
 	}
-	epawn.m_GrabColonelNoiseTarget=0.0f; //will clearNOISEMOTION_GRABCOLONEL
+	epawn.m_GrabColonelNoiseTarget = 0.0f; //will clearNOISEMOTION_GRABCOLONEL
 	bInProMove = false;
 	Stop;
 
@@ -3669,17 +3836,17 @@ ReleaseDeadTargeting:
 	GoToState('s_FirstPersonTargeting');
 
 ReleaseKnock:
-			
+
 	bInTransition = true;
 	bNoLedgePush = true;
 	m_GECanGoForward = true; //if npc dies while choking him, must satisfy condition to get out of here
-	if ( m_AttackTarget.Interaction != none )
+	if (m_AttackTarget.Interaction != none)
 		ENpcZoneInteraction(m_AttackTarget.Interaction).ResetInert();
 	KillPawnSpeed();
-	if( m_AttackTarget.bInexperienced )
-		m_AttackTarget.PlaySound( Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Gra_Thr', SLOT_Barks );
+	if (m_AttackTarget.bInexperienced)
+		m_AttackTarget.PlaySound(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Gra_Thr', SLOT_Barks);
 	else
-		m_AttackTarget.PlaySound( Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Gra_Thr', SLOT_Barks );
+		m_AttackTarget.PlaySound(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Gra_Thr', SLOT_Barks);
 	bDrawWeapon = false;
 	ePawn.PlayAnimOnly('grabstkobg4');
 	m_AttackTarget.PlayAnimOnly('grabstkobgk');
@@ -3688,7 +3855,7 @@ ReleaseKnock:
 	RumbleVibrate(1.0, 0.3, -0.5);
 	bInGrabPut = false;
 	// Make sure to not enter here if wanna go in specific state
-	if((bAltFire != 0 || bFire != 0) && 
+	if ((bAltFire != 0 || bFire != 0) &&
 		JumpLabelPrivate == '')
 	{
 		JumpLabel = 'FromGrab';
@@ -3703,16 +3870,16 @@ ReleaseKnock:
 		ePawn.PlayAnimOnly('GrabStKoEd4');
 		FinishAnim();
 		m_AttackTarget.BodyFallType = BF_Quiet;
-		if( JumpLabelPrivate == 'Conversation' )
+		if (JumpLabelPrivate == 'Conversation')
 			Global.ProcessConversation();
 		else
-		GoToState('s_PlayerWalking');
+			GoToState('s_PlayerWalking');
 	}
 
 Push:
 	bInTransition = true;
 	bNoLedgePush = true;
-	if ( m_AttackTarget.Interaction != none )
+	if (m_AttackTarget.Interaction != none)
 		ENpcZoneInteraction(m_AttackTarget.Interaction).ResetInert();
 	KillPawnSpeed();
 	m_camera.SetMode(ECM_Walking);
@@ -3722,20 +3889,20 @@ Push:
 	m_SMTemp = GetPushAnimTime();
 	bDrawKnife = false;
 	RumbleVibrate(1.0, 0.15, 0.0);
-	if(m_SMTemp < 0.9)
+	if (m_SMTemp < 0.9)
 	{
 		// push the NPC
 		m_AttackTarget.ApplyHavokImpulse(0, ePawn.ToWorldDir(vect(5000.0, 0, 10000.0)));
 	}
 	Sleep(m_SMTemp * ePawn.GetAnimTime('grabstpubg4') * 0.55);
 	RumbleShake(0.5, 0.4, -2.0);
-	if(m_SMTemp < 0.9)
+	if (m_SMTemp < 0.9)
 	{
 		// push the NPC again...
 		m_AttackTarget.ApplyHavokImpulse(0, ePawn.ToWorldDir(vect(5000.0, 0, 25000.0)));
 	}
 	Sleep(m_SMTemp * ePawn.GetAnimTime('grabstpubg4') * 0.45);
-	if(m_SMTemp > 0.9)
+	if (m_SMTemp > 0.9)
 	{
 		ePawn.PlayAnimOnly('grabstpued4');
 		m_AttackTarget.BodyFallType = BF_None;
@@ -3755,31 +3922,31 @@ RetinalScan:
 	m_camera.SetMode(ECM_HSphere);
 
 	bInTransition = true;
-	bInProMove=false;
+	bInProMove = false;
 	KillPawnSpeed();
 
 	// Animate pawns towards InteractLocation
-	ePawn.LoopAnimOnly(ePawn.ABlendGrab.m_backward,,0.05, true);
-	m_AttackTarget.LoopAnimOnly(m_AttackTarget.ABlendGrab.m_backward,,0.05, true);
+	ePawn.LoopAnimOnly(ePawn.ABlendGrab.m_backward, , 0.05, true);
+	m_AttackTarget.LoopAnimOnly(m_AttackTarget.ABlendGrab.m_backward, , 0.05, true);
 
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	MoveToDestination(200.0, true);
 
 	ePawn.SetPhysics(PHYS_Walking);
-    
+
 	ePawn.PlayAnimOnly(ePawn.AGrabRetinalStart, , 0.1);
 //	log("RetinalScan "$m_AttackTarget);
 	m_AttackTarget.PlayAnimOnly(m_AttackTarget.AGrabRetinalStart, , 0.1);
 	FinishAnim();
-	
+
 	// Interact after grab start animation
 	Interaction.Interact(m_AttackTarget.Controller);
-	
+
 	ePawn.LoopAnimOnly(ePawn.AGrabRetinalWait, , 0.1);
 	m_AttackTarget.LoopAnimOnly(m_AttackTarget.AGrabRetinalWait, , 0.1);
 	Stop;
-	
+
 RetinalEnd:
 	ePawn.PlayAnimOnly(ePawn.AGrabRetinalEnd, , 0.1);
 	m_AttackTarget.PlayAnimOnly(m_AttackTarget.AGrabRetinalEnd, , 0.1);
@@ -3788,7 +3955,7 @@ RetinalEnd:
 	bInTransition = false;
 	m_camera.SetMode(ECM_Grab);
 
-	if( JumpLabel != '' )
+	if (JumpLabel != '')
 		Goto(JumpLabel);
 	Stop;
 FromFP:
@@ -3806,11 +3973,11 @@ state s_GrabTargeting
 		m_useTarget = true;
 		ePawn.MovementRatio = 0;
 		ePawn.SoundWalkingRatio = 0;
-		ePawn.Acceleration = vect(0,0,0);
+		ePawn.Acceleration = vect(0, 0, 0);
 		m_camera.SetMode(ECM_GrabFP);
 
 		// Prevents looping hold animation
-		ePawn.AnimBlendToAlpha(ePawn.REFPOSECHANNEL,0,0.10);
+		ePawn.AnimBlendToAlpha(ePawn.REFPOSECHANNEL, 0, 0.10);
 
 		ResetGrabAnim(ePawn.ToLocalDir(ePawn.Velocity));
 
@@ -3825,7 +3992,7 @@ state s_GrabTargeting
 
 	event StepDampingChanged()
 	{
-		if(m_AttackTarget != None)
+		if (m_AttackTarget != None)
 			m_AttackTarget.SetStepDamping(ePawn.GetStepDamping());
 	}
 
@@ -3834,30 +4001,30 @@ state s_GrabTargeting
 		bInTransition = false;
 		m_useTarget = false;
 		RestoreView(ePlayerView_Targeting);
-		ePawn.AnimBlendToAlpha(ePawn.BLENDMOVEMENTCHANNEL,0,0.10);
+		ePawn.AnimBlendToAlpha(ePawn.BLENDMOVEMENTCHANNEL, 0, 0.10);
 
-		if(m_AttackTarget != None)
+		if (m_AttackTarget != None)
 			m_AttackTarget.SetStepDamping(0.0);
 		ePawn.SetStepDamping(0.0);
 
 		// If Sam dies, release Npc
-		if( (ePawn.Health <= 0) || ePawn.bWantsElec )
+		if ((ePawn.Health <= 0) || ePawn.bWantsElec)
 		{
-			if( Level.bMultiplayerMap )
+			if (Level.bMultiplayerMap)
 			{
 				// If the player is dead and we are in a coop map, knock the NPC out in case he is out of his navmesh.
-				if( m_AttackTarget != None )
+				if (m_AttackTarget != None)
 				{
 					m_AttackTarget.SetBase(None);
-					m_AttackTarget.TakeDamage( 1000, None, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), DM_Crush ); 
+					m_AttackTarget.TakeDamage(1000, None, Vect(0, 0, 0), Vect(0, 0, 0), Vect(0, 0, 0), DM_Crush);
 					m_AttackTarget = None;
 				}
 			}
 			else
 			{
-			KillPawnSpeed();
-			m_AttackTarget.Controller.GotoState(,'FinishAlone');
-		}
+				KillPawnSpeed();
+				m_AttackTarget.Controller.GotoState(, 'FinishAlone');
+			}
 		}
 		epawn.m_GunupNoiseTarget = 0.0f;
 	}
@@ -3881,8 +4048,8 @@ state s_GrabTargeting
 				from = ePawn.ToWorld(vect(20.0, -20.0, 40.0));
 			else
 				from = ePawn.ToWorld(vect(20.0, 20.0, 40.0));
-			to = from + ePawn.ToWorldDir(vect(60,0,0));
-			l_wallinfront = (ePawn.Trace(HitLocation, HitNormal, to, from, vect(0,0,0), , ETT_AsPlayer, true) != None);
+			to = from + ePawn.ToWorldDir(vect(60, 0, 0));
+			l_wallinfront = (ePawn.Trace(HitLocation, HitNormal, to, from, vect(0, 0, 0), , ETT_AsPlayer, true) != None);
 			if (l_wallinfront)
 			{
 				ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_GUNUP_GRAB, epawn.BITOP_OREQUAL);
@@ -3890,7 +4057,7 @@ state s_GrabTargeting
 			}
 			else
 				epawn.m_GunupNoiseTarget = 0.0f;
-	}
+		}
 	}
 
 	function ReduceCameraSpeed(out float turnMul)
@@ -3903,18 +4070,18 @@ state s_GrabTargeting
 		if ((ePawn.Physics == PHYS_Falling) || bInGunTransition || (AnimatedGun != None) || ePawn.IsAnimating(EPawn.ACTIONCHANNEL))
 			return;
 
-			GoToState( ,'UnAim');
+		GoToState(, 'UnAim');
 	}
 
 	function ProcessFire()
 	{
-		if(ePawn.Physics != PHYS_Falling)
+		if (ePawn.Physics != PHYS_Falling)
 			Global.ProcessFire();
 	}
 
 	event MayFall()
 	{
-		if( !bInTransition && ShouldReleaseNPC())
+		if (!bInTransition && ShouldReleaseNPC())
 		{
 			CheckFallGrab();
 			GotoState('s_Grab', 'Falling');
@@ -3931,22 +4098,22 @@ state s_GrabTargeting
 		return true;
 	}
 
-    function PlayerMove( float DeltaTime )
-    {
-        local vector X,Y,Z, NewAccel;
+	function PlayerMove(float DeltaTime)
+	{
+		local vector X, Y, Z, NewAccel;
 		local float pushingForce;
 
 		pushingForce = GetPushingForce();
 
 		// if Npc is on fire
-		if( m_AttackTarget != None && m_AttackTarget.Base == ePawn && m_AttackTarget.IsBodyEffected() )
+		if (m_AttackTarget != None && m_AttackTarget.Base == ePawn && m_AttackTarget.IsBodyEffected())
 		{
 			m_AttackTarget.AttenuateEffect(0.8);
-			ePawn.TakeDamage(0, None, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), DM_Fire); 
+			ePawn.TakeDamage(0, None, Vect(0, 0, 0), Vect(0, 0, 0), Vect(0, 0, 0), DM_Fire);
 		}
 
 		// If npc dies while being grabbed
-		if( m_AttackTarget != None && m_AttackTarget.GetStateName() != 's_Grabbed' )
+		if (m_AttackTarget != None && m_AttackTarget.GetStateName() != 's_Grabbed')
 		{
 			GoToState('s_Grab', 'ReleaseDeadTargeting');
 			bInTransition = true;
@@ -3955,18 +4122,18 @@ state s_GrabTargeting
 			return;
 		}
 
-		if(ePawn.Physics == PHYS_Falling)
+		if (ePawn.Physics == PHYS_Falling)
 			return ;
 
-		if( bInGunTransition && ((ePawn.Rotation.yaw & 65535) != (Rotation.yaw & 65535)))
+		if (bInGunTransition && ((ePawn.Rotation.yaw & 65535) != (Rotation.yaw & 65535)))
 			return;
 
-		if( bInTransition )
+		if (bInTransition)
 			return;
 
 		ForceGrabTargPos();
 
-		GetAxes(Rotation,X,Y,Z);
+		GetAxes(Rotation, X, Y, Z);
 
 		// Update acceleration.
 		NewAccel            = aForward * X + aStrafe * Y;
@@ -3978,13 +4145,13 @@ state s_GrabTargeting
 
 		ePawn.AimAt(AAHOH, Vector(Rotation), Vector(ePawn.Rotation), 0, 0, -30, 40);
 
-		if(pushingForce > eGame.m_gentleForce)
+		if (pushingForce > eGame.m_gentleForce)
 		{
 			ePawn.GroundSpeed = pushingForce * m_speedGrabFP;
 			ePawn.MovementRatio = VSize(ePawn.Velocity / m_speedGrabFP);
 			m_AttackTarget.MovementRatio = ePawn.MovementRatio;
 			ePawn.PlayMove(ePawn.ABlendGrab, Rotation, ePawn.Velocity, 0.1, true, true, true);
-			m_AttackTarget.PlayMove(m_AttackTarget.ABlendGrab, Rotation, ePawn.Velocity, 0.1,true,true, true);
+			m_AttackTarget.PlayMove(m_AttackTarget.ABlendGrab, Rotation, ePawn.Velocity, 0.1, true, true, true);
 		}
 		else
 		{
@@ -4014,12 +4181,12 @@ state s_GrabTargeting
 		if (bInGunTransition || (ePawn.GetAnimName(EPawn.ACTIONCHANNEL) != 'GrabStAlFr1'))
 		{
 			if (epawn.IsAnimating(EPawn.ACTIONCHANNEL))
-				ePawn.BlendAnimOverCurrent('GrabStAlFr1', 1, ePawn.UpperBodyBoneName,/*rate*/, 0.2,/*channel*/,/*backward*/,0.0);//need tweening for quick firing while draw weapon
+				ePawn.BlendAnimOverCurrent('GrabStAlFr1', 1, ePawn.UpperBodyBoneName, /*rate*/, 0.2, /*channel*/, /*backward*/, 0.0);//need tweening for quick firing while draw weapon
 			else
-				ePawn.BlendAnimOverCurrent('GrabStAlFr1', 1, ePawn.UpperBodyBoneName,/*rate*/, 0.05);//need tweening for quick firing while draw weapon
-	}
+				ePawn.BlendAnimOverCurrent('GrabStAlFr1', 1, ePawn.UpperBodyBoneName, /*rate*/, 0.05);//need tweening for quick firing while draw weapon
+		}
 		else
-			ePawn.BlendAnimOverCurrent('GrabStAlFr1', 1, ePawn.UpperBodyBoneName,/*rate*/, 0.0);//need tweening for quick firing while draw weapon
+			ePawn.BlendAnimOverCurrent('GrabStAlFr1', 1, ePawn.UpperBodyBoneName, /*rate*/, 0.0);//need tweening for quick firing while draw weapon
 	}
 
 	function name GetWeaponAnimation()
@@ -4044,8 +4211,8 @@ state s_Carry
 {
 	Ignores Fire, ProcessSwitchCam;
 
-    function BeginState()
-    {
+	function BeginState()
+	{
 		Level.AddTotals(GST_numCarry, 1);
 		bInGrabPut = false;
 		m_SMInTrans = false;
@@ -4054,15 +4221,15 @@ state s_Carry
 		JumpLabelPrivate = '';
 		m_camera.SetMode(ECM_CarryCr);
 
-		if ( !Level.bMultiplayerMap )
-		ePawn.AddSoundRequest(Sound'FisherVoice.Play_Random_SamCarryBody', SLOT_SFX, 1.25f);
+		if (!Level.bMultiplayerMap)
+			ePawn.AddSoundRequest(Sound'FisherVoice.Play_Random_SamCarryBody', SLOT_SFX, 1.25f);
 		else
 			ePawn.AddSoundRequest(Sound'FisherVoice.Play_random_CO_Car', SLOT_SFX, 1.25f);
 
 		ePawn.SoundWalkingRatio = 0.45;
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_BREATH_NOARMS, epawn.BITOP_OREQUAL);
 		SetFeetIK(true);
-    }
+	}
 
 	function EndState()
 	{
@@ -4070,9 +4237,9 @@ state s_Carry
 		bNoLedgePush = false;
 
 		// If Sam dies, release Npc
-		if( (ePawn.Health <= 0) || ePawn.bWantsElec)
+		if ((ePawn.Health <= 0) || ePawn.bWantsElec)
 		{
-			if( !ePawn.bIsCrouched )
+			if (!ePawn.bIsCrouched)
 				NpcSetup(true);
 			else
 				NpcSetup(true);
@@ -4080,16 +4247,16 @@ state s_Carry
 
 		m_AttackTarget = None;
 		ElapsedActionTime = 0.0f;
-		if(bIsPlaying)
+		if (bIsPlaying)
 		{
-			if(!Level.bMultiplayerMap)
+			if (!Level.bMultiplayerMap)
 			{
-			ePawn.PlaySound( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks );
-			ePawn.PlaySound( Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX );
+				ePawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks);
+				ePawn.PlaySound(Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX);
 			}
 			else
 			{
-				ePawn.PlaySound( Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX );
+				ePawn.PlaySound(Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX);
 			}
 			bIsPlaying = false;
 		}
@@ -4097,11 +4264,11 @@ state s_Carry
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_BREATH_NOARMS, epawn.BITOP_CLEAR);
 		SetFeetIK(false);
 		epawn.mbSkipHipAdj = false;
-    }
+	}
 
 	event MayFall()
 	{
-		if( !bInTransition && ShouldReleaseNPC())
+		if (!bInTransition && ShouldReleaseNPC())
 		{
 			CheckFallGrab();
 			GotoState(, 'Falling');
@@ -4123,7 +4290,7 @@ state s_Carry
 		return !bInTransition;
 	}
 
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		// Allow only opendoor
 		return	IntObj.class.name == 'EDoorInteraction' ||
@@ -4135,17 +4302,17 @@ state s_Carry
 
 	function bool IsCarryingOtomo()
 	{
-		return m_AttackTarget != None && 
-			   m_AttackTarget.Interaction != None  && 
+		return m_AttackTarget != None &&
+			   m_AttackTarget.Interaction != None  &&
 			   m_AttackTarget.Interaction.IsA('EOtomoInteraction');
 	}
 
 	function ProcessScope()
 	{
 		// Otomo special case, no quick drop
-		if( IsCarryingOtomo() )
+		if (IsCarryingOtomo())
 			return;
-		if( !bInTransition && ePawn.Physics != PHYS_Falling )
+		if (!bInTransition && ePawn.Physics != PHYS_Falling)
 		{
 			bGenericAttack = true; // take gun out after droping
 			GotoState(, 'QuickDrop');
@@ -4155,18 +4322,18 @@ state s_Carry
 	function ProcessInteract()
 	{
 		// Otomo special case, no quick drop
-		if( IsCarryingOtomo() )
+		if (IsCarryingOtomo())
 			return;
-		if( !bInTransition && ePawn.Physics != PHYS_Falling)
+		if (!bInTransition && ePawn.Physics != PHYS_Falling)
 			GoToState(, 'Drop');
 	}
 
 	function ProcessAltFire()
 	{
 		// Otomo special case, no quick drop
-		if( IsCarryingOtomo() )
+		if (IsCarryingOtomo())
 			return;
-		if( !bInTransition && ePawn.Physics != PHYS_Falling)
+		if (!bInTransition && ePawn.Physics != PHYS_Falling)
 			GoToState(, 'Drop');
 	}
 
@@ -4176,47 +4343,47 @@ state s_Carry
 		GotoState(, 'QuickDrop');
 	}
 
-	function PlayerTick( float deltaTime )
-	{		
+	function PlayerTick(float deltaTime)
+	{
 		Super.PlayerTick(DeltaTime);
 		HandleBreathSounds(deltaTime);
 	}
 
-    function PlayerMove( float DeltaTime )
-    {
-        local vector X,Y,Z, targetDir, movement, extent;
+	function PlayerMove(float DeltaTime)
+	{
+		local vector X, Y, Z, targetDir, movement, extent;
 		local float tweenTime;
 		local bool wasCrouch;
 
 //		log("grab:"$bInGrabPut$" trans:"$m_SMInTrans$" int:"$Interaction$" inttrans:"$bInTransition$" vel="$ePawn.Velocity$" acc:"$eGame.m_onGroundAccel$" push:"$IsPushingGentle()$" grnd:"$ePawn.GroundSpeed$" speedcar:"$ePawn.GroundSpeed);
 
-		if(bInGrabPut)
+		if (bInGrabPut)
 		{
 			KillPawnSpeed();
 			ePawn.GroundSpeed = 0.0;
 			extent = ePawn.GetExtent();
 			extent.Z -= ePawn.CollisionRadius * 0.5; // avoid 45 degree slopes
-			if(!ePawn.FastPointCheck(ePawn.ToWorld(tmpvect(ePawn.CollisionRadius, 0, ePawn.CollisionRadius * 0.5)), extent, ETT_AsPlayer, true))
+			if (!ePawn.FastPointCheck(ePawn.ToWorld(tmpvect(ePawn.CollisionRadius, 0, ePawn.CollisionRadius * 0.5)), extent, ETT_AsPlayer, true))
 			{
 				ePawn.Move(Vector(ePawn.Rotation) * (-70.0 * DeltaTime)); // move backward a little
-				if(!ePawn.FastPointCheck(ePawn.ToWorld(tmpvect(-4, 0, 0)), ePawn.GetExtent() + vect(0, 0, -4), ETT_AsPlayer, true))
+				if (!ePawn.FastPointCheck(ePawn.ToWorld(tmpvect(-4, 0, 0)), ePawn.GetExtent() + vect(0, 0, -4), ETT_AsPlayer, true))
 				{
 					LetGoNPC();
-					GotoState(,'Finish');
+					GotoState(, 'Finish');
 				}
 			}
 		}
 
-		if(m_SMInTrans)
+		if (m_SMInTrans)
 		{
 			m_AttackTarget.RollPawn(0);
 			targetDir = ePawn.Location - m_AttackTarget.Location;
-			if(ePawn.bIsCrouched)
+			if (ePawn.bIsCrouched)
 				targetDir.Z += ePawn.StandHeight - ePawn.CrouchHeight;
-			if(VSize(targetDir) > 0.1)
+			if (VSize(targetDir) > 0.1)
 			{
 				movement = Normal(targetDir) * (60.0 * DeltaTime);
-				if(VSize(movement) > VSize(targetDir))
+				if (VSize(movement) > VSize(targetDir))
 					movement = Normal(movement) * VSize(targetDir);
 
 				m_AttackTarget.Move(movement);
@@ -4224,50 +4391,50 @@ state s_Carry
 		}
 
 		// if Npc is on fire
-		if( m_AttackTarget != None && m_AttackTarget.Base == ePawn && m_AttackTarget.IsBodyEffected() )
+		if (m_AttackTarget != None && m_AttackTarget.Base == ePawn && m_AttackTarget.IsBodyEffected())
 		{
 			m_AttackTarget.AttenuateEffect(0.8);
-			ePawn.TakeDamage(0, None, Vect(0,0,0), Vect(0,0,0), Vect(0,0,0), DM_Fire); 
+			ePawn.TakeDamage(0, None, Vect(0, 0, 0), Vect(0, 0, 0), Vect(0, 0, 0), DM_Fire);
 		}
 
 		// Possible that Interaction is a pick lock
 		// So process input to Interaction
-		if( Interaction != None )
+		if (Interaction != None)
 			Interaction.ProcessAxis(self, aForward, aStrafe, aTurn, aLookUp);
 
-		if(bInTransition)
+		if (bInTransition)
 			return;
 
-		GetAxes(ePawn.Rotation,X,Y,Z);
+		GetAxes(ePawn.Rotation, X, Y, Z);
 
 		// Update acceleration.
 		SetPawnAccel(X, eGame.m_onGroundAccel);
-		SetPawnRotation(40000,DeltaTime);
+		SetPawnRotation(40000, DeltaTime);
 		// For GameplayObject detection, always keep Npc Velocity in synch with player
 		m_AttackTarget.Velocity = ePawn.Velocity;
 
-		if( bDuck > 0 )
+		if (bDuck > 0)
 		{
 			ePawn.bWantsToCrouch = !ePawn.bWantsToCrouch;
 			bDuck = 0;
-			if(VSize(ePawn.Velocity) == 0)
+			if (VSize(ePawn.Velocity) == 0)
 			{
-				if(ePawn.bIsCrouched)
-					GoToState(,'UnCrouch');
+				if (ePawn.bIsCrouched)
+					GoToState(, 'UnCrouch');
 				else
-					GoToState(,'Crouch');
+					GoToState(, 'Crouch');
 				return;
 			}
 		}
 
-		if(ePawn.bIsCrouched)
+		if (ePawn.bIsCrouched)
 			m_camera.SetMode(ECM_CarryCr);
 		else
 			m_camera.SetMode(ECM_Carry);
 
-		if(IsPushingGentle())
+		if (IsPushingGentle())
 		{
-			if(ePawn.bIsCrouched)
+			if (ePawn.bIsCrouched)
 				ePawn.GroundSpeed = m_speedCarry * 0.8;
 			else
 				ePawn.GroundSpeed = m_speedCarry;
@@ -4278,15 +4445,15 @@ state s_Carry
 		}
 
 		wasCrouch = ePawn.GetAnimName() == 'CaryCrAlFd0' || ePawn.GetAnimName() == 'CaryCrAlNt0';
-		if(!wasCrouch && ePawn.bIsCrouched || wasCrouch && !ePawn.bIsCrouched)
+		if (!wasCrouch && ePawn.bIsCrouched || wasCrouch && !ePawn.bIsCrouched)
 			tweenTime = 0.3;
 		else
 			tweenTime = 0.15;
 
-		if(VSize(ePawn.Velocity) > 0)
+		if (VSize(ePawn.Velocity) > 0)
 		{
 			epawn.ValidateFeetIK(true);
-			if(ePawn.bIsCrouched)
+			if (ePawn.bIsCrouched)
 				ePawn.LoopAnimOnly('CaryCrAlFd0', , tweenTime);
 			else
 				ePawn.LoopAnimOnly('CaryStAlFd0', , tweenTime);
@@ -4302,15 +4469,15 @@ state s_Carry
 		}
 
 
-		if(bPressedJump && !IsCarryingOtomo())
+		if (bPressedJump && !IsCarryingOtomo())
 		{
 			bInTransition = true;
 			bGenericAttack = false; // dont take gun out after droping
 			GotoState(, 'QuickDrop');
 		}
-    }
+	}
 
-	function NpcSetup(bool quick )
+	function NpcSetup(bool quick)
 	{
 		local vector DropPos;
 		local vector Impulse;
@@ -4321,15 +4488,15 @@ state s_Carry
 		m_AttackTarget.SetCollision(false);
 		m_AttackTarget.bCollides = false;
 
-		if(quick)
+		if (quick)
 		{
-			m_AttackTarget.ApplyDamageImpulse(DM_Knock, ePawn.P_Head, ePawn.ToWorldDir(vect(0, -1, 2)) * 2000.0, vect(0,0,0));
+			m_AttackTarget.ApplyDamageImpulse(DM_Knock, ePawn.P_Head, ePawn.ToWorldDir(vect(0, -1, 2)) * 2000.0, vect(0, 0, 0));
 			m_AttackTarget.SetBase(None);
 			m_AttackTarget.SetPhysics(PHYS_None);
-			if( m_AttackTarget.Controller != None )
+			if (m_AttackTarget.Controller != None)
 				m_AttackTarget.Controller.GoTostate('s_Unconscious');
 
-			if( m_AttackTarget.Health > 0 )
+			if (m_AttackTarget.Health > 0)
 				m_AttackTarget.GoTostate('s_Unconscious');
 			else
 				m_AttackTarget.GoTostate('s_Dying');
@@ -4337,26 +4504,26 @@ state s_Carry
 		else
 		{
 			DropPos = ePawn.Location;
-			if(ePawn.bIsCrouched)
+			if (ePawn.bIsCrouched)
 				DropPos.Z += (ePawn.StandHeight - ePawn.CrouchHeight);
 			m_AttackTarget.SetLocation(DropPos);
 			m_AttackTarget.SetRotation(ePawn.Rotation);
 			// Make sur the NPC stays attached to Sam during DropDown anim. (for movers)
 			m_AttackTarget.SetBase(ePawn);
 			m_AttackTarget.SetPhysics(PHYS_None);
-			m_AttackTarget.Velocity = vect(0,0,0);
+			m_AttackTarget.Velocity = vect(0, 0, 0);
 		}
 
-		if ( m_AttackTarget.Interaction != none )
+		if (m_AttackTarget.Interaction != none)
 			ENpcZoneInteraction(m_AttackTarget.Interaction).ResetInert();
 	}
 
 	function LetGoNPC()
 	{
-		if( m_AttackTarget.Controller != None )
+		if (m_AttackTarget.Controller != None)
 			m_AttackTarget.Controller.GoTostate('s_Unconscious');
 
-		if( m_AttackTarget.Health > 0 )
+		if (m_AttackTarget.Health > 0)
 			m_AttackTarget.GoTostate('s_Unconscious');
 		else
 			m_AttackTarget.GoTostate('s_Dying');
@@ -4365,14 +4532,14 @@ state s_Carry
 	function NotifyAction()
 	{
 		// On wall
-		if( IsCarryingOtomo() )
-	{
-			if( ePawn.HandItem != None )
-				ePawn.HandItem.GotoState('s_PawnPlacement','PlaceOnWall');
+		if (IsCarryingOtomo())
+		{
+			if (ePawn.HandItem != None)
+				ePawn.HandItem.GotoState('s_PawnPlacement', 'PlaceOnWall');
 		}
 
 		// open door interaction
-		else if( Interaction != None )
+		else if (Interaction != None)
 			Interaction.Interact(self);
 	}
 	function NotifyUnHideItem()
@@ -4386,19 +4553,19 @@ state s_Carry
 	{
 		bInTransition = false;
 	}
-	event bool KeyEvent( string Key, EInputAction Action, FLOAT Delta, optional int iKey)
+	event bool KeyEvent(string Key, EInputAction Action, FLOAT Delta, optional int iKey)
 	{
 		returnValue = Super.KeyEvent(Key, Action, Delta, iKey);
 
-		// Prevent 
-		if( Interaction != None && Level.Pauser == None )
+		// Prevent
+		if (Interaction != None && Level.Pauser == None)
 			returnValue = Interaction.KeyEvent(Key, Action, Delta, iKey);
 
 		return returnValue;
 	}
 	function bool CheckStuckDrop(float frontVal)
 	{
-		return(	!ePawn.FastPointCheck(ePawn.ToWorld(tmpvect(frontVal, 0, 0)), ePawn.GetExtent(), ETT_AsPlayer, true));
+		return (!ePawn.FastPointCheck(ePawn.ToWorld(tmpvect(frontVal, 0, 0)), ePawn.GetExtent(), ETT_AsPlayer, true));
 	}
 
 Falling:
@@ -4413,7 +4580,7 @@ QuickDrop:
 
 	m_AttackTarget.BodyFallType = BF_Medium;
 
-	if(!ePawn.bIsCrouched)
+	if (!ePawn.bIsCrouched)
 		ePawn.PlayAnimOnly('CaryStAlQk0', , 0.1);
 	else
 		ePawn.PlayAnimOnly('CaryCrAlQk0', , 0.1);
@@ -4424,16 +4591,16 @@ QuickDrop:
 
 
 	//m_AttackTarget.bWasCarried = true;
-	if(ActiveGun != None)
+	if (ActiveGun != None)
 		Sleep(ePawn.GetAnimTime('CaryCrAlQk0') * 0.4);
 	else
 		FinishAnim();
 	bInTransition = false;
 	bNoLedgePush = false;
 	// if ActiveGun, go in targeting mode automatically
-	if( JumpLabelPrivate == 'Conversation' )
+	if (JumpLabelPrivate == 'Conversation')
 		Global.ProcessConversation();
-	else if( ActiveGun != None && !bStripped && bGenericAttack)
+	else if (ActiveGun != None && !bStripped && bGenericAttack)
 		OnGroundScope();
 	else
 		GotoState('s_PlayerWalking');
@@ -4444,7 +4611,7 @@ Drop:
 	bNoLedgePush = true;
 	KillPawnSpeed();
 	m_camera.SetMode(ECM_CarryCr);
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
 		ePawn.PlayAnimOnly('CaryStAlBg0', 1.0, 0.1, true);
 		FinishAnim();
@@ -4461,10 +4628,10 @@ Drop:
 	ePawn.PlayAnimOnly('CaryCrAlDn0');
 
 	// check for stuck case
-	if(CheckStuckDrop(4.0))
+	if (CheckStuckDrop(4.0))
 	{
 		ePawn.Move(ePawn.ToWorldDir(vect(-4, 0, 0)));
-		if(CheckStuckDrop(4.0))
+		if (CheckStuckDrop(4.0))
 		{
 			LetGoNPC();
 			Goto('Finish');
@@ -4473,7 +4640,7 @@ Drop:
 
 	// check first collision
 	Sleep(ePawn.GetAnimTime('CaryCrAlDn0') * 0.05);
-	if(CheckStuckDrop(8.0))
+	if (CheckStuckDrop(8.0))
 	{
 		// not enough place, so let NPC go earlier
 		LetGoNPC();
@@ -4482,7 +4649,7 @@ Drop:
 
 	// check again
 	Sleep(ePawn.GetAnimTime('CaryCrAlDn0') * 0.05);
-	if(CheckStuckDrop(14.0))
+	if (CheckStuckDrop(14.0))
 	{
 		// not enough place, so let NPC go earlier
 		LetGoNPC();
@@ -4491,7 +4658,7 @@ Drop:
 
 	// hmm, check again
 	Sleep(ePawn.GetAnimTime('CaryCrAlDn0') * 0.05);
-	if(CheckStuckDrop(20.0))
+	if (CheckStuckDrop(20.0))
 	{
 		// not enough place, so let NPC go earlier
 		LetGoNPC();
@@ -4500,7 +4667,7 @@ Drop:
 
 	// and check again...
 	Sleep(ePawn.GetAnimTime('CaryCrAlDn0') * 0.05);
-	if(CheckStuckDrop(26.0))
+	if (CheckStuckDrop(26.0))
 	{
 		// not enough place, so let NPC go earlier
 		LetGoNPC();
@@ -4510,7 +4677,7 @@ Drop:
 	// finally!
 	Sleep(ePawn.GetAnimTime('CaryCrAlDn0') * 0.2);
 	bInGrabPut = false;
-	if(!ePawn.FastPointCheck(ePawn.ToWorld(tmpvect(ePawn.CollisionRadius * 2.0, 0, 0)), ePawn.GetExtent(), ETT_AsPlayer, true))
+	if (!ePawn.FastPointCheck(ePawn.ToWorld(tmpvect(ePawn.CollisionRadius * 2.0, 0, 0)), ePawn.GetExtent(), ETT_AsPlayer, true))
 	{
 		// still not enough place, so let NPC go earlier
 		LetGoNPC();
@@ -4552,7 +4719,7 @@ UnCrouch:
 Begin:
 	bNoLedgePush = true;
 	// force crouch after pickup body
-	if(JumpLabel != 'FromGrab')
+	if (JumpLabel != 'FromGrab')
 	{
 		ePawn.Crouch(false);
 		ePawn.bWantsToCrouch = true;
@@ -4562,18 +4729,18 @@ Begin:
 		ePawn.UnCrouch(false);
 		ePawn.bWantsToCrouch = false;
 	}
-	if(JumpLabel != 'FromGrab')
+	if (JumpLabel != 'FromGrab')
 	{
 		// from ground
 		epawn.mbSkipHipAdj = true; //avoid doing hip adjustment
 		ePawn.SetPhysics(PHYS_Linear);
 		ePawn.PlayAnimOnly('CaryCrAlUp0', 0.001, 0.3);
 		m_SMTemp = Level.TimeSeconds;
-		if(ePawn.bIsCrouched)
-			MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+		if (ePawn.bIsCrouched)
+			MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 		else
-			MoveToDestination(200.0, true,ePawn.AWalk);
-		if((Level.TimeSeconds - m_SMTemp) < 0.3)
+			MoveToDestination(200.0, true, ePawn.AWalk);
+		if ((Level.TimeSeconds - m_SMTemp) < 0.3)
 			Sleep((m_SMTemp + 0.3) - Level.TimeSeconds);
 		ePawn.SetRotation(ePawn.m_orientationEnd);
 		ePawn.SetPhysics(PHYS_Walking);
@@ -4586,11 +4753,11 @@ Begin:
 	}
 	m_AttackTarget.RemoveDamageImpulse();
 	RumbleShake(2.0, 0.3, -0.4);
-	if( m_AttackTarget.Controller != None )
+	if (m_AttackTarget.Controller != None)
 		m_AttackTarget.Controller.GoTostate('s_Carried');
 	m_AttackTarget.GoTostate('s_Carried');
 	m_SMInTrans = true;
-	if(JumpLabel != 'FromGrab')
+	if (JumpLabel != 'FromGrab')
 	{
 		// from ground
 		epawn.mbSkipHipAdj = true; //avoid doing hip adjustment
@@ -4617,16 +4784,16 @@ Begin:
 	m_AttackTarget.LoopAnimOnly('CaryStAlNt0', 0.0001, 0.0);
 	m_AttackTarget.SetBase(None);	// Leave this line there. It is important
 	ePawn.AttachToBone(m_AttackTarget, 'tagCarryBody', -1, 0);
-	if(JumpLabel == 'FromGrab')
+	if (JumpLabel == 'FromGrab')
 		ePawn.LoopAnimOnly('CaryStAlNt0', , 0.1);
 	else
 		ePawn.LoopAnimOnly('CaryCrAlNt0', , 0.1);
 
 	m_AttackTarget.SetRelativeRotation(rot(0, 0, 0));
 	m_AttackTarget.SetRelativeLocation(vect(0.0, 0.0, 0.0));
-	if(JumpLabel != 'FromGrab')
+	if (JumpLabel != 'FromGrab')
 	{
-		if(!ePawn.bIsCrouched)
+		if (!ePawn.bIsCrouched)
 		{
 			ePawn.PlayAnimOnly('CaryStAlBg0', 1.0);
 			FinishAnim();
@@ -4646,7 +4813,7 @@ Otomo:
 	bNoLedgePush = true;
 	ePawn.Crouch(false);
 	ePawn.bWantsToCrouch = true;
-	if( m_AttackTarget.Controller != None )
+	if (m_AttackTarget.Controller != None)
 		m_AttackTarget.Controller.GoTostate('s_Carried');
 	m_AttackTarget.GoTostate('s_Carried');
 
@@ -4694,7 +4861,7 @@ FromAttack:
 	ePawn.UnCrouch(false);
 	ePawn.bWantsToCrouch = false;
 	KillPawnSpeed();
-	if( m_AttackTarget.Controller != None )
+	if (m_AttackTarget.Controller != None)
 		m_AttackTarget.Controller.GoTostate('s_Carried');
 	m_AttackTarget.GoTostate('s_Carried');
 	// from grab
@@ -4733,7 +4900,7 @@ SlideClose:
 	Goto('DoOpen');
 
 SlideOpenForceStand:
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 	{
 		ePawn.bWantsToCrouch = false;
 		ePawn.UnCrouch(false);
@@ -4746,20 +4913,20 @@ SlideOpen:
 
 DoOpen:
 	bInTransition = true;
-	if(Interaction != None)
+	if (Interaction != None)
 	{
 		ePawn.SetPhysics(PHYS_Linear, true);
 		Interaction.SetInteractLocation(ePawn);
 		if (ePawn.bIsCrouched)
-			MoveToDestination(100.0, true,'CaryCrAlFd0',,0.2);
+			MoveToDestination(100.0, true, 'CaryCrAlFd0', , 0.2);
 		else
-			MoveToDestination(100.0, true,'CaryStAlFd0',,0.2);
+			MoveToDestination(100.0, true, 'CaryStAlFd0', , 0.2);
 		ePawn.SetPhysics(PHYS_Walking);
 	}
 
 	PlayCarryDoors(ePawn.bIsCrouched, m_didSpecialTrans != ePawn.bLeftSideDoor, bSlideOpenCarry);
 	FinishAnim();
-	if(Interaction != None)
+	if (Interaction != None)
 		Interaction.PostInteract(self);
 	bInTransition = false;
 	Stop;
@@ -4770,7 +4937,7 @@ DoPick:
 
 OtomoC4:
 	bInTransition = true;
-	if(Interaction != None)
+	if (Interaction != None)
 	{
 		ePawn.SetPhysics(PHYS_Linear, true);
 		Interaction.SetInteractLocation(ePawn);
@@ -4778,15 +4945,15 @@ OtomoC4:
 		ePawn.SetPhysics(PHYS_Walking);
 	}
 	// Place c4
-	ePawn.PlayAnimOnly('Lc11StAlBg0_Mine',, 0.2);
+	ePawn.PlayAnimOnly('Lc11StAlBg0_Mine', , 0.2);
 	FinishAnim();
 
-	ePawn.PlayAnimOnly('Lc11StAlNt0_Mine',, 0.1);
+	ePawn.PlayAnimOnly('Lc11StAlNt0_Mine', , 0.1);
 	FinishAnim();
 	//Interaction.Interact(self);
-	ePawn.PlayAnimOnly('Lc11StAlNt0_Mine02',, 0.1);
+	ePawn.PlayAnimOnly('Lc11StAlNt0_Mine02', , 0.1);
 	FinishAnim();
-	ePawn.PlayAnimOnly('Lc11StAlEd0_Mine',, 0.1);
+	ePawn.PlayAnimOnly('Lc11StAlEd0_Mine', , 0.1);
 	FinishAnim();
 	bInTransition = false;
 	Stop;
@@ -4794,7 +4961,7 @@ OtomoC4:
 
 function bool OnGroundScope()
 {
-	if( ePawn.HandItem != None && ePawn.HandItem.bIsProjectile )
+	if (ePawn.HandItem != None && ePawn.HandItem.bIsProjectile)
 	{
 		GotoState('s_Throw');
 		return true;
@@ -4803,25 +4970,25 @@ function bool OnGroundScope()
 	//Log("ONGROUNDSCOPE"@ePawn.HandItem@ActiveGun@bInGunTransition);
 
 	// Do Nothing if busy with weapon or stripped
-	if( bInGunTransition || bStripped )
+	if (bInGunTransition || bStripped)
 	{
 		return false;
 	}
 
 	// May draw weapon if nothing in hand
-	if( ActiveGun != None && ePawn.HandItem == None )
+	if (ActiveGun != None && ePawn.HandItem == None)
 		GotoState('s_FirstPersonTargeting');
 
 	// Allow drawing other items than ActiveGun
-	if( ePawn.HandItem != None && !ePawn.HandItem.Scope() )
+	if (ePawn.HandItem != None && !ePawn.HandItem.Scope())
 	{
 		// only aim if we have a gun
-		if( MainGun != None || HandGun != None )
+		if (MainGun != None || HandGun != None)
 			GotoState('s_FirstPersonTargeting');
 	}
 
 	// Do Nothing if no weapon in inventory
-	else if( ActiveGun == None )
+	else if (ActiveGun == None)
 		return false;
 
 	return true;
@@ -4831,17 +4998,17 @@ function bool CheckLadderFromWalk(vector locationEnd, rotator orientationEnd, in
 {
 	local vector HitLocation, HitNormal;
 	// We hit a ladder with the arms zone. If we push long enough on it, we grab it
-	if(IsPushingToward(-ePawn.m_geoNormal, m_towardAngle))
+	if (IsPushingToward(-ePawn.m_geoNormal, m_towardAngle))
 	{
 		ePawn.SoundWalkingRatio = 0.0f;
 
-		if(ePawn.bIsCrouched)
+		if (ePawn.bIsCrouched)
 		{
 			GEOUnCrouch();
 		}
-		else if(m_LPStartTime < (Level.TimeSeconds - eGame.m_grabbingDelay))
+		else if (m_LPStartTime < (Level.TimeSeconds - eGame.m_grabbingDelay))
 		{
-			if(ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None)
+			if (ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None)
 			{
 				// We grab it
 				GoToState('s_GrabbingNarrowLadder', 'FromGround');
@@ -4863,17 +5030,17 @@ function bool CheckPipeFromWalk(vector locationEnd, rotator orientationEnd)
 {
 	local vector HitLocation, HitNormal;
 	// We hit a pipe with the arms zone. If we push long enough on it, we grab it
-	if(IsPushingToward(-ePawn.m_geoNormal, m_towardAngle))
+	if (IsPushingToward(-ePawn.m_geoNormal, m_towardAngle))
 	{
 		ePawn.SoundWalkingRatio = 0.0f;
 
-		if(ePawn.bIsCrouched)
+		if (ePawn.bIsCrouched)
 		{
 			GEOUnCrouch();
 		}
-		else if(m_LPStartTime < (Level.TimeSeconds - eGame.m_grabbingDelay))
+		else if (m_LPStartTime < (Level.TimeSeconds - eGame.m_grabbingDelay))
 		{
-			if(ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None)
+			if (ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None)
 			{
 				// We grab it
 				GoToState('s_GrabbingPipe', 'FromGround');
@@ -4896,33 +5063,33 @@ function bool CheckNarrowGapFromWalk(vector locationEnd, rotator orientationEnd)
 	local bool wasMirror;
 
 	// We hit a pipe with the feet zone. If we push long enough on it, we grab it
-	if(IsPushingToward(ePawn.m_geoNormal, m_towardAngle))
+	if (IsPushingToward(ePawn.m_geoNormal, m_towardAngle))
 	{
 		ePawn.Velocity *= 0.7;
 		ePawn.Acceleration *= 0.7;
-		if(ePawn.bIsCrouched && CanFitNarrowGap(false, locationEnd, orientationEnd))
+		if (ePawn.bIsCrouched && CanFitNarrowGap(false, locationEnd, orientationEnd))
 		{
 			KillPawnSpeed();
 			GEOUnCrouch();
 			return false;
 		}
-		else if(!ePawn.bIsCrouched && !CanFitNarrowGap(false, locationEnd, orientationEnd) && CanFitNarrowGap(true, locationEnd, orientationEnd))
+		else if (!ePawn.bIsCrouched && !CanFitNarrowGap(false, locationEnd, orientationEnd) && CanFitNarrowGap(true, locationEnd, orientationEnd))
 		{
 			KillPawnSpeed();
-			ePawn.bWantsToCrouch = True;
+			ePawn.bWantsToCrouch = true;
 			ePawn.Crouch(false);
 			m_LPStartTime = Level.TimeSeconds;
 			return false;
 		}
 
-		if(m_LPStartTime < (Level.TimeSeconds - (eGame.m_grabbingDelay + 0.2)))
+		if (m_LPStartTime < (Level.TimeSeconds - (eGame.m_grabbingDelay + 0.2)))
 		{
-			if(CanFitNarrowGap(ePawn.bIsCrouched, locationEnd, orientationEnd))
+			if (CanFitNarrowGap(ePawn.bIsCrouched, locationEnd, orientationEnd))
 			{
 				wasMirror = ePawn.IsMirrorAnim();
 				GoToState('s_NarrowGap', 'FromGround');
 				ePawn.MirrorAnim(wasMirror);
-				if(ePawn.bIsCrouched)
+				if (ePawn.bIsCrouched)
 					ePawn.PlayAnimOnly('NaroCrAlFd0', 0.01, 0.3);
 				else
 					ePawn.PlayAnimOnly('NaroStAlFd0', 0.01, 0.3);
@@ -4951,20 +5118,20 @@ state s_PlayerWalking
 
 	function ProcessSideToWall()
 	{
-		if(bInTransition)
+		if (bInTransition)
 			return;
 		// try SideToWall
-		if(CheckSideToWall())
+		if (CheckSideToWall())
 			GotoState('s_SideToWall', 'FromGround');
 	}
 
-    function BeginState()
-    {
+	function BeginState()
+	{
 		// make sur to reset everything related to MirrorAnim
 		ePawn.MirrorAnim(false);
 		bLeftHandness = false;
 		bInGrabPut = false;
-		if(ePawn.WeaponStance != 0 && !ePawn.IsAnimating(ePawn.ACTIONCHANNEL))
+		if (ePawn.WeaponStance != 0 && !ePawn.IsAnimating(ePawn.ACTIONCHANNEL))
 		{
 			ForceGunAway(true);
 			ePawn.WeaponStance = 0;
@@ -4977,19 +5144,19 @@ state s_PlayerWalking
 		ePawn.SetPhysics(PHYS_Walking);
 		m_camera.SetMode(ECM_Walking);
 		EPawn.TurnDegrees = 0;
-		epawn.RotationSpeed=0;
+		epawn.RotationSpeed = 0;
 		ePawn.bCloseEyes = false;
 
 		//start breathing
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_BREATH, epawn.BITOP_OREQUAL);
-        // FOOT SLIDING CORRECTION
+		// FOOT SLIDING CORRECTION
 		epawn.ResetHumanIKVars(0);
 		SetFeetIK(true);
 		//if the movetodestination was playing, shut it off
-		ePawn.AnimBlendToAlpha(EPawn.TRANSITIONCHANNEL,0,0.2f);
+		ePawn.AnimBlendToAlpha(EPawn.TRANSITIONCHANNEL, 0, 0.2f);
 
 		//make sure knife is away (bug 34608, hard to reproduce, don't really know why, maybe notify is skipped for some reason)
-		if (Knife!=None) 
+		if (Knife != None)
 		{
 			if (bStripped == false)
 			{
@@ -5003,7 +5170,7 @@ state s_PlayerWalking
 		AdjustHandItem();
 
 		//reset rumble on this pad
-		if(Level.bMultiplayerMap)
+		if (Level.bMultiplayerMap)
 		{
 			if (Rumble != None)
 				Rumble.Reset();
@@ -5011,24 +5178,24 @@ state s_PlayerWalking
 
 
 
-    }
+	}
 
-    function EndState()
-    {
+	function EndState()
+	{
 		m_camera.m_CTERatio = 0.0;
-		ePawn.IdleTime=0;
+		ePawn.IdleTime = 0;
 		prevWalkingRatio = 0.0;
 		ElapsedActionTime = 0.0;
 		if (bIsPlaying)
 		{
-			if(!Level.bMultiplayerMap)
+			if (!Level.bMultiplayerMap)
 			{
-			ePawn.PlaySound( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks );
-			ePawn.PlaySound( Sound'FisherVoice.Stop_Sq_FisherBreathRun', SLOT_SFX );
+				ePawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks);
+				ePawn.PlaySound(Sound'FisherVoice.Stop_Sq_FisherBreathRun', SLOT_SFX);
 			}
 			else
 			{
-				ePawn.PlaySound( Sound'FisherVoice.Stop_Seq_CO_Run', SLOT_SFX );
+				ePawn.PlaySound(Sound'FisherVoice.Stop_Seq_CO_Run', SLOT_SFX);
 			}
 			bIsPlaying = false;
 		}
@@ -5038,7 +5205,7 @@ state s_PlayerWalking
 		//interrupt the stopwalk anim if any
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_INTERRUPTSTOPWALK, epawn.BITOP_CLEAR);
 		//interrupt the extend right arm is any
-		epawn.m_RightArmNoiseTarget=0.0f;
+		epawn.m_RightArmNoiseTarget = 0.0f;
 
 		// FOOT SLIDING CORRECTION
 		epawn.ResetHumanIKVars(1);
@@ -5057,7 +5224,7 @@ state s_PlayerWalking
 //		IsHandIKOnSwitch=0;
 //		m_SwitchObject=None;
 		ResetCTE();
-    }
+	}
 
 	function SetPawnAccel(vector X, float accel)
 	{
@@ -5065,7 +5232,7 @@ state s_PlayerWalking
 		local vector NewAccel;
 		local float l_dot;
 
-		if(IsPushing())
+		if (IsPushing())
 		{
 			epawn.ValidateFeetIK(true);
 
@@ -5080,17 +5247,17 @@ state s_PlayerWalking
 			if ((l_dot <= -0.5f) && epawn.bStrafeback)
 			{
 				NewAccel = X;
-				NewAccel.x *=-1;
-				NewAccel.y *=-1;
+				NewAccel.x *= -1;
+				NewAccel.y *= -1;
 			}
 			//Log("IsPushing Set Accel "$NewAccel$" | old "$ePawn.Acceleration$" | "$l_dot$" X "$X$" accel "$accel$" back "$epawn.bStrafeback);
-		}								 
+		}
 		else
 		{
 			epawn.ValidateFeetIK(false);
 		}
 		NewAccel.Z = 0;
-		if(!IsPushing() || !((VSize(NewAccel) == 0) && (VSize(ePawn.Velocity) > 0.0)))
+		if (!IsPushing() || !((VSize(NewAccel) == 0) && (VSize(ePawn.Velocity) > 0.0)))
 		{
 			ePawn.Acceleration  = NewAccel;
 			ePawn.Acceleration *= accel;
@@ -5098,7 +5265,7 @@ state s_PlayerWalking
 
 		}
 	}
-	
+
 	function bool SetPawnRotation(float rotSpeed, float deltatime)
 	{
 		local bool l_doneTurning, wasBackward;
@@ -5106,14 +5273,14 @@ state s_PlayerWalking
 		local vector pushingDir;
 		local float speedRatio, turnSpeedRatio, l_tmp;
 
-		pushingDir = GetPushingDir();		   
+		pushingDir = GetPushingDir();
 		wasBackward = ePawn.bStrafeBack;
-		ePawn.bStrafeBack=false;
-		epawn.m_RightArmNoiseTarget=0.0f;
-		if(VSize(pushingDir) > 0.0)
+		ePawn.bStrafeBack = false;
+		epawn.m_RightArmNoiseTarget = 0.0f;
+		if (VSize(pushingDir) > 0.0)
 		{
- 			epawn.RotationSpeed = FMax(epawn.RotationSpeed, rotSpeed*0.25);
-			epawn.RotationSpeed=epawn.RotationSpeed + 240000*deltatime;
+			epawn.RotationSpeed = FMax(epawn.RotationSpeed, rotSpeed * 0.25);
+			epawn.RotationSpeed = epawn.RotationSpeed + 240000 * deltatime;
 			epawn.RotationSpeed = FMin(epawn.RotationSpeed, rotSpeed);	//don't go over what has been asked
 			rotSpeed = epawn.RotationSpeed;
 			newRot.Yaw = Rotation.Yaw + Rotator(pushingDir).Yaw;
@@ -5162,73 +5329,73 @@ state s_PlayerWalking
 			//else
 			//{
 				//if it's a 180 degree turn, don't do it here, there is an anim for that
-				if ( IsPushing() && (GetPushingForce() < eGame.m_moveBackwardThreshold) && (EPawn.TurnDegrees >= OTHERSIDE_TURN_MIN_ANGLE))
+			if (IsPushing() && (GetPushingForce() < eGame.m_moveBackwardThreshold) && (EPawn.TurnDegrees >= OTHERSIDE_TURN_MIN_ANGLE))
+			{
+				//just strafe back instead of turning
+				//Log("Strafe back, "$EPawn.TurnDegrees$" "$OTHERSIDE_TURN_MIN_ANGLE);
+				ePawn.bStrafeBack = true;
+				l_doneTurning = true;
+			}
+			else //if (EPawn.TurnDegrees < OTHERSIDE_TURN_MIN_ANGLE)
+			{
+				//Log("Normal turn..."$EPawn.TurnDegrees$" prev="$prevRot.Yaw$" new="$newRot.Yaw);
+				//it's a normal turn
+				ePawn.RotateTowardsRotator(newRot, rotSpeed * 2.0f, 0.5);
+				if (Abs(prevRot.Yaw - ePawn.Rotation.Yaw) < 2)
 				{
-					//just strafe back instead of turning
-					//Log("Strafe back, "$EPawn.TurnDegrees$" "$OTHERSIDE_TURN_MIN_ANGLE);
-					ePawn.bStrafeBack=true;
 					l_doneTurning = true;
 				}
-				else //if (EPawn.TurnDegrees < OTHERSIDE_TURN_MIN_ANGLE) 
+
+				deltaRot = ePawn.Rotation - prevRot;
+				if (ePawn.Velocity dot Vector(ePawn.Rotation) > 0.0)
+					ePawn.Velocity = ePawn.Velocity >> deltaRot;
+				if (ePawn.Acceleration dot Vector(ePawn.Rotation) > 0.0)
+					ePawn.Acceleration = ePawn.Acceleration >> deltaRot;
+				speedRatio = FClamp(VSize(ePawn.Velocity) / m_speedRun, 0.0, 1.0);
+				deltaRot = Normalize(deltaRot);
+				turnSpeedRatio = FClamp((float(deltaRot.Yaw) / Level.m_dt) / rotSpeed, -1.0, 1.0);
+				ePawn.RollPawn(int(speedRatio * turnSpeedRatio * 2000.0));
+
+				//when Sam turns right, make the arm rotate a bit outside anim (avoid interpenetration)
+				if (IsPushingGentle() && (epawn.bIsCrouched) && (epawn.eCTEMode == ECTEM_Normal) && EPawn.TurnDegrees > 5)
 				{
-					//Log("Normal turn..."$EPawn.TurnDegrees$" prev="$prevRot.Yaw$" new="$newRot.Yaw);
-					//it's a normal turn
-					ePawn.RotateTowardsRotator(newRot, rotSpeed * 2.0f, 0.5);
-					if (Abs(prevRot.Yaw - ePawn.Rotation.Yaw) < 2)
+					//
+					if (prevRot.Yaw < ePawn.Rotation.Yaw)
 					{
-						l_doneTurning = true;
-					}
-
-					deltaRot = ePawn.Rotation - prevRot;
-					if(ePawn.Velocity dot Vector(ePawn.Rotation) > 0.0)
-						ePawn.Velocity = ePawn.Velocity >> deltaRot;
-					if(ePawn.Acceleration dot Vector(ePawn.Rotation) > 0.0)
-						ePawn.Acceleration = ePawn.Acceleration >> deltaRot;
-					speedRatio = FClamp(VSize(ePawn.Velocity) / m_speedRun, 0.0, 1.0);
-					deltaRot = Normalize(deltaRot);
-					turnSpeedRatio = FClamp((float(deltaRot.Yaw) / Level.m_dt) / rotSpeed, -1.0, 1.0);
-					ePawn.RollPawn(int(speedRatio * turnSpeedRatio * 2000.0));
-
-					//when Sam turns right, make the arm rotate a bit outside anim (avoid interpenetration)
-					if (IsPushingGentle() && (epawn.bIsCrouched) && (epawn.eCTEMode == ECTEM_Normal) && EPawn.TurnDegrees > 5)
-					{
-						//
-						if (prevRot.Yaw < ePawn.Rotation.Yaw)
+						if (((prevRot.Yaw < 0) && (ePawn.Rotation.Yaw > 0)) && (ePawn.Rotation.Yaw > 20000))
 						{
-							if (((prevRot.Yaw < 0) && (ePawn.Rotation.Yaw > 0)) && (ePawn.Rotation.Yaw > 20000))
+							l_tmp = ePawn.Rotation.Yaw - 65536;
+							if (prevRot.Yaw  < l_tmp)
 							{
-								l_tmp = ePawn.Rotation.Yaw - 65536;
-								if (prevRot.Yaw  < l_tmp)
-								{
-									//Log("Wrap Right turn "$prevRot.Yaw$" "$ePawn.Rotation.Yaw);
-									ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_EXTENDRIGHTARM, epawn.BITOP_OREQUAL);
-									epawn.m_RightArmNoiseTarget = 1.0f;
-								}
-							}
-							else
-							{
-								//Log("Right turn "$prevRot.Yaw$" "$ePawn.Rotation.Yaw);
+								//Log("Wrap Right turn "$prevRot.Yaw$" "$ePawn.Rotation.Yaw);
 								ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_EXTENDRIGHTARM, epawn.BITOP_OREQUAL);
 								epawn.m_RightArmNoiseTarget = 1.0f;
 							}
 						}
-						else if (prevRot.Yaw > ePawn.Rotation.Yaw)
+						else
 						{
-							if ((prevRot.Yaw > 0 && ePawn.Rotation.Yaw < 0) && (prevRot.Yaw > 20000))
+							//Log("Right turn "$prevRot.Yaw$" "$ePawn.Rotation.Yaw);
+							ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_EXTENDRIGHTARM, epawn.BITOP_OREQUAL);
+							epawn.m_RightArmNoiseTarget = 1.0f;
+						}
+					}
+					else if (prevRot.Yaw > ePawn.Rotation.Yaw)
+					{
+						if ((prevRot.Yaw > 0 && ePawn.Rotation.Yaw < 0) && (prevRot.Yaw > 20000))
+						{
+							l_tmp = prevRot.Yaw - 65536;
+							if (prevRot.Yaw > l_tmp)
 							{
-								l_tmp = prevRot.Yaw - 65536;
-								if (prevRot.Yaw > l_tmp)
-								{
-									//Log("Wrap1 Right turn "$prevRot.Yaw$" "$ePawn.Rotation.Yaw);
-									ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_EXTENDRIGHTARM, epawn.BITOP_OREQUAL);
-									epawn.m_RightArmNoiseTarget = 1.0f;
-								}
+								//Log("Wrap1 Right turn "$prevRot.Yaw$" "$ePawn.Rotation.Yaw);
+								ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_EXTENDRIGHTARM, epawn.BITOP_OREQUAL);
+								epawn.m_RightArmNoiseTarget = 1.0f;
 							}
 						}
 					}
 				}
-			//}
-			if(wasBackward && !ePawn.bStrafeBack)
+			}
+		//}
+			if (wasBackward && !ePawn.bStrafeBack)
 			{
 				KillPawnSpeed();
 				ePawn.GroundSpeed = 0;
@@ -5245,7 +5412,7 @@ state s_PlayerWalking
 
 	function ProcessScope()
 	{
-		if( !bInTransition )
+		if (!bInTransition)
 			OnGroundScope();
 	}
 
@@ -5258,11 +5425,11 @@ state s_PlayerWalking
 			return;
 		Global.ProcessSwitchCam();
 	}
-	function PlayerTick( float deltaTime )
-	{		
+	function PlayerTick(float deltaTime)
+	{
 		Super.PlayerTick(DeltaTime);
 
-		if ( ePawn.SoundWalkingRatio >= 0.65f && VSize(ePawn.Velocity) != 0.0f && !ePawn.bIsCrouched)
+		if (ePawn.SoundWalkingRatio >= 0.65f && VSize(ePawn.Velocity) != 0.0f && !ePawn.bIsCrouched)
 		{
 			ElapsedActionTime += deltaTime;
 		}
@@ -5271,14 +5438,14 @@ state s_PlayerWalking
 			ElapsedActionTime = 0.0f;
 		}
 
-		if ( ElapsedActionTime > 7.0f )
+		if (ElapsedActionTime > 7.0f)
 		{
 			if (!bIsPlaying)
 			{
-				if(!Level.bMultiplayerMap)
-				ePawn.PlaySound( Sound'FisherVoice.Play_Sq_FisherBreathRun', SLOT_SFX );
+				if (!Level.bMultiplayerMap)
+					ePawn.PlaySound(Sound'FisherVoice.Play_Sq_FisherBreathRun', SLOT_SFX);
 				else
-					ePawn.PlaySound( Sound'FisherVoice.Play_Seq_CO_Run', SLOT_SFX );
+					ePawn.PlaySound(Sound'FisherVoice.Play_Seq_CO_Run', SLOT_SFX);
 
 				bIsPlaying = true;
 			}
@@ -5287,25 +5454,25 @@ state s_PlayerWalking
 		{
 			if (bIsPlaying)
 			{
-				if(!Level.bMultiplayerMap)
+				if (!Level.bMultiplayerMap)
 				{
-				ePawn.PlaySound( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks );
-				ePawn.PlaySound( Sound'FisherVoice.Stop_Sq_FisherBreathRun', SLOT_SFX );
+					ePawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks);
+					ePawn.PlaySound(Sound'FisherVoice.Stop_Sq_FisherBreathRun', SLOT_SFX);
 				}
 				else
 				{
-					ePawn.PlaySound( Sound'FisherVoice.Stop_Seq_CO_Run', SLOT_SFX );
+					ePawn.PlaySound(Sound'FisherVoice.Stop_Seq_CO_Run', SLOT_SFX);
 				}
 				bIsPlaying = false;
 			}
 		}
 	}
-	
+
 //	function bool CheckForRoughTurns()
 //	{
 //		//updates the rough turning animations
 //		if (Abs(ePawn.TurnDegrees) > OTHERSIDE_TURN_MIN_ANGLE)
-//		{						
+//		{
 //			//make sure it pushes a bit in this direction...
 //			if (IsPushingGentle() && ePawn.bStrafeBack==false)
 //			{
@@ -5354,23 +5521,23 @@ state s_PlayerWalking
 			//}
 			//else
 			//{
-				if (VSize(ePawn.Velocity) > 1)
+			if (VSize(ePawn.Velocity) > 1)
+			{
+				if (epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_STOPWALKSLOW, epawn.BITOP_AND) == 0)
 				{
-					if (epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_STOPWALKSLOW, epawn.BITOP_AND) == 0)
-					{
-						//set the stop walk anim
-						ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_STOPWALKSLOW, epawn.BITOP_OREQUAL);
-						if (epawn.bIsCrouched)
-							ePawn.fVeloAtStop = VSize(ePawn.Velocity)*0.5f;
-						else
-							ePawn.fVeloAtStop = VSize(ePawn.Velocity);
-					}
+					//set the stop walk anim
+					ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_STOPWALKSLOW, epawn.BITOP_OREQUAL);
+					if (epawn.bIsCrouched)
+						ePawn.fVeloAtStop = VSize(ePawn.Velocity) * 0.5f;
+					else
+						ePawn.fVeloAtStop = VSize(ePawn.Velocity);
 				}
-			//}
+			}
+		//}
 		}
 		else
 		{
-			//interrupt the stopwalk anim 
+			//interrupt the stopwalk anim
 			ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_INTERRUPTSTOPWALK, epawn.BITOP_CLEAR);
 		}
 
@@ -5395,9 +5562,9 @@ state s_PlayerWalking
 
 		// TMP - disable CTE in multiplayer while Z gap is to high
 //		if(Level.bMultiplayerMap && (l_pawn != None))
-		if(l_pawn != None)
+		if (l_pawn != None)
 		{
-			if(abs(ePawn.Location.Z - l_pawn.Location.Z) > ePawn.CollisionHeight)
+			if (abs(ePawn.Location.Z - l_pawn.Location.Z) > ePawn.CollisionHeight)
 			{
 				l_distanceToNPC = -1;
 			}
@@ -5423,7 +5590,7 @@ state s_PlayerWalking
 		}
 
 		// percentage of "closeness" to use by camera
-		if((l_distanceToNPC <= m_CTE_DistToGCTE) && ePawn.bIsCrouched)
+		if ((l_distanceToNPC <= m_CTE_DistToGCTE) && ePawn.bIsCrouched)
 		{
 			m_camera.m_CTERatio = FClamp((l_distanceToNPC - 50.0) / (m_CTE_DistToGCTE - 50.0), 0.0f, 1.0f);
 		}
@@ -5441,7 +5608,7 @@ state s_PlayerWalking
 				epawn.bCTEModeSwitch = true;
 				epawn.AssignAnimStPack(epawn.ATCTEStAnims);
 				epawn.AssignAnimCrPack(epawn.ATCTECrAnims);
-				//hand knife anim on 
+				//hand knife anim on
 				//epawn.AnimBlendParams(epawn.FLASHLIGHTCHANNEL, 1.0f, 0.0f, 0.0f, EPawn.RClavicleBoneName);
 				//if( EPawn.bIsCrouched )
 				//	EPawn.LoopAnim('WalkCrAlFd4', 1.0f, 0.0f, epawn.FLASHLIGHTCHANNEL);
@@ -5490,33 +5657,33 @@ state s_PlayerWalking
 		}
 	}
 
-    function PlayerMove( float DeltaTime )
-    {
-        local vector X,Y,Z;
+	function PlayerMove(float DeltaTime)
+	{
+		local vector X, Y, Z;
 
-		if( bInTransition )
+		if (bInTransition)
 			return;
 
 		// anti-bug...
-		if(ePawn.bIsProne)
+		if (ePawn.bIsProne)
 			ePawn.UnProne();
 
 
 		CheckForLookAtInterest();
 		PawnLookAt();
 
-        GetAxes(ePawn.Rotation,X,Y,Z);
-        
+		GetAxes(ePawn.Rotation, X, Y, Z);
+
 		// Update acceleration.
 		SetPawnAccel(X, eGame.m_onGroundAccel);
-		SetPawnRotation(80000,DeltaTime);
+		SetPawnRotation(80000, DeltaTime);
 
 		// Check if player wants to roll
 		//
 		// Player must not be already crouched
 		// Must be going forward (Over a certain speed?)
 		//
-		if( bDuck > 0 &&  IsPushingFull() && (VSize(ePawn.Velocity) > (m_speedRunCr - 1.0)))
+		if (bDuck > 0 &&  IsPushingFull() && (VSize(ePawn.Velocity) > (m_speedRunCr - 1.0)))
 		{
 			//Log("playermove walking"@bIntransition);
 			GotoState('s_Roll', 'FromWalking');
@@ -5524,7 +5691,7 @@ state s_PlayerWalking
 		}
 
 		CheckForBreath();
-		CheckForCrouch();															 
+		CheckForCrouch();
 		//if (epawn.mUseHumanIK == false || epawn.mFootIKGlobalWeight <= 0.0 )
 		//{
 		//	if(CheckForRoughTurns())
@@ -5534,20 +5701,20 @@ state s_PlayerWalking
 		CheckForStoppingAnim();
 //		CheckForHandFade();
 
-		if (bIsCollidingAWall==false)// && (IsHandIKOnSwitch==0))
+		if (bIsCollidingAWall == false)// && (IsHandIKOnSwitch==0))
 			epawn.FadeHumanik(1.0f, 0.1f);
-		
+
 		ePawn.ResetZones();
 
 		PlayOnGround(0.4);
 
-		if( bInGunTransition )
+		if (bInGunTransition)
 			return;
 
-    	if( bPressedJump )
-        {
+		if (bPressedJump)
+		{
 			TryJump();
-        }
+		}
 
 		if ((AnimatedGun != None) && !ePawn.IsAnimating(EPawn.ACTIONCHANNEL))
 		{
@@ -5555,7 +5722,7 @@ state s_PlayerWalking
 			ForceGunAway(true);
 		}
 
-    }
+	}
 
 	function ProcessAltFire()
 	{
@@ -5564,7 +5731,7 @@ state s_PlayerWalking
 
 	function ProcessFire()
 	{
-		if( !CheckAttack() )
+		if (!CheckAttack())
 			Global.ProcessFire();
 	}
 
@@ -5578,7 +5745,7 @@ state s_PlayerWalking
 		return !bInTransition && !bInGunTransition && !bStripped;
 	}
 
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		return true;
 	}
@@ -5590,7 +5757,7 @@ state s_PlayerWalking
 
 	function bool CanPlayBoredSounds()
 	{
-		if ( bStopInput )
+		if (bStopInput)
 			return false;
 		else
 			return true;
@@ -5598,7 +5765,7 @@ state s_PlayerWalking
 
 	event bool Poutre(vector locationEnd, rotator orientationEnd, int PType)
 	{
-		if(PType == 1) // pushing toward the Poutre
+		if (PType == 1) // pushing toward the Poutre
 		{
 			GoToState('s_Poutre', 'FromWalking');
 			bInTransition = true;
@@ -5618,18 +5785,18 @@ state s_PlayerWalking
 	{
 		local vector HitLocation, HitNormal, destination, extent;
 		// We hit a ladder with the feet zone. If we push long enough on it, we grab it
-		if(IsPushingToward(ePawn.m_geoNormal, m_towardAngle))
+		if (IsPushingToward(ePawn.m_geoNormal, m_towardAngle))
 		{
 			extent = ePawn.GetExtent();
-			destination = locationEnd + ((vect(1,0,0) >> orientationEnd) * (extent.X + extent.X + 7.0));
+			destination = locationEnd + ((vect(1, 0, 0) >> orientationEnd) * (extent.X + extent.X + 7.0));
 			destination.Z -= extent.Z;
 			ePawn.SoundWalkingRatio = 0.0f;
 
-			if(m_LPStartTime < (Level.TimeSeconds - eGame.m_grabbingDelay))
+			if (m_LPStartTime < (Level.TimeSeconds - eGame.m_grabbingDelay))
 			{
-				if(	ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, extent, , ETT_AsPlayer, true) == None &&
+				if (ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, extent, , ETT_AsPlayer, true) == None &&
 					ePawn.FastPointCheck(destination, extent, ETT_AsPlayer, false) &&
-					ePawn.FastPointCheck(destination + vect(0,0,40.0), extent, ETT_AsPlayer, false))
+					ePawn.FastPointCheck(destination + vect(0, 0, 40.0), extent, ETT_AsPlayer, false))
 				{
 					// We grab it
 					GoToState('s_GrabbingNarrowLadder', 'FromTop');
@@ -5654,19 +5821,19 @@ state s_PlayerWalking
 	{
 		local vector HitLocation, HitNormal, testPos, testExtent;
 		// We hit a pipe with the feet zone. If we push long enough on it, we grab it
-		if(IsPushingToward(ePawn.m_geoNormal, m_towardAngle))
+		if (IsPushingToward(ePawn.m_geoNormal, m_towardAngle))
 		{
 			ePawn.SoundWalkingRatio = 0.0f;
 
-			if(ePawn.bIsCrouched)
+			if (ePawn.bIsCrouched)
 			{
 				GEOUnCrouch();
 			}
-			else if(m_LPStartTime < (Level.TimeSeconds - eGame.m_grabbingDelay))
+			else if (m_LPStartTime < (Level.TimeSeconds - eGame.m_grabbingDelay))
 			{
 				testPos = locationEnd + (vect(35, 0, -20) >> orientationEnd);;
 				testExtent = vect(5, 5, 5);
-				if(	(ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None) &&
+				if ((ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None) &&
 					ePawn.FastPointCheck(testPos, testExtent, ETT_AsPlayer, true))
 				{
 					// We grab it
@@ -5692,7 +5859,7 @@ state s_PlayerWalking
 //	{
 //		//which hand is closest?
 //		local float l_blendval, l_blendtime, l_blendtarget;
-//		
+//
 //		//do we have a switch object to turn on ?
 //		if (m_SwitchObject == None)
 //		{
@@ -5791,7 +5958,7 @@ state s_PlayerWalking
 ////		l_finaldest = Normal(l_targeting);
 //
 ////		log("dist= "$in_centimetersfromtarget$"l_dist "$l_dist);
-//		if ((l_dist <= in_centimetersfromtarget) &&  (l_dist > 20)) 
+//		if ((l_dist <= in_centimetersfromtarget) &&  (l_dist > 20))
 //			return false;//don't need to move!
 //
 ////		l_dist = l_dist-in_centimetersfromtarget;
@@ -5819,7 +5986,7 @@ state s_PlayerWalking
 //		l_angledeg = GetDegreeAngleYaw(epawn.Rotation.Yaw, Rotator(l_targeting).Yaw);
 ////		log("angle "$l_angledeg);
 //		if (l_angledeg > 100)
-//			return false;	
+//			return false;
 //		return true;
 //	}
 
@@ -5840,10 +6007,10 @@ state s_PlayerWalking
 ////			SetHandIKTarget(m_SwitchObject.Location, 0.1, false);//will fade the hand IK to this object in 0.1 sec.
 ////			ePawn.SetBoneDirection('B R Hand',HandIKTargetRot,,1,SBD_ROT);
 //////			log("Start switch right");
-//			ePawn.BlendAnimOverCurrent('LightSwchStNmFd_R', 
-//							1.0f,/*blendalpha*/ 
+//			ePawn.BlendAnimOverCurrent('LightSwchStNmFd_R',
+//							1.0f,/*blendalpha*/
 //							'B R Clavicle', /*ePawn.UpperBodyBoneName from bone*/
-//							1,/*rate*/ 
+//							1,/*rate*/
 //							0.0f,/*tween*/
 //							epawn.TRANSITIONCHANNEL,
 //							false,/*backward*/
@@ -5861,10 +6028,10 @@ state s_PlayerWalking
 ////			SetHandIKTarget(m_SwitchObject.Location, 0.1, true);//will fade the hand IK to this object in 0.1 sec.
 ////			ePawn.SetBoneDirection('B L Hand',HandIKTargetRot,,1, SBD_ROT);
 //////			log("Start switch left");
-//			ePawn.BlendAnimOverCurrent('LightSwchStNmFd_L', 
-//								1.0f,/*blendalpha*/ 
+//			ePawn.BlendAnimOverCurrent('LightSwchStNmFd_L',
+//								1.0f,/*blendalpha*/
 //								'B L Clavicle', /*ePawn.UpperBodyBoneName from bone*/
-//								1,/*rate*/ 
+//								1,/*rate*/
 //								0.0f,/*tween*/
 //								epawn.TRANSITIONCHANNEL,
 //								false,/*backward*/
@@ -5874,7 +6041,7 @@ state s_PlayerWalking
 //								);
 //
 //		}
-////		epawn.FadeHumanik(0.0f, 0.1f);//need to fade it out since hand bone coords are the one out of spacebases without humanik when calculating 
+////		epawn.FadeHumanik(0.0f, 0.1f);//need to fade it out since hand bone coords are the one out of spacebases without humanik when calculating
 //	}
 
 	event NotifySwitchObject(Actor switchobject)
@@ -5888,7 +6055,7 @@ state s_PlayerWalking
 	event NotifyTouchWall(vector HitNormal, actor Wall)
 	{
 		//while sam touches the wall let humanik out
-		bIsCollidingAWall=true;
+		bIsCollidingAWall = true;
 		if (epawn.IsFadeHumanikDone() && (epawn.mFootIKGlobalWeight > 0.0001f))
 			epawn.FadeHumanik(0.0f, 0.1f); //just in case!
 	}
@@ -5906,20 +6073,20 @@ state s_PlayerWalking
 		flatRot.Roll = 0;
 		flatRot.Pitch = 0;
 
-		bIsCollidingAWall=true;
+		bIsCollidingAWall = true;
 		epawn.FadeHumanik(0.0f, 0.1f);
 
-		if(	IsPushingTowardFront(m_towardAngle) &&
+		if (IsPushingTowardFront(m_towardAngle) &&
 			ePawn.CheckFence(normal, wall, position, flatRot) &&
 			((HitNormal dot Vector(ePawn.Rotation)) < -0.707))
 		{
-			if(ePawn.bIsCrouched)
+			if (ePawn.bIsCrouched)
 			{
 				ePawn.bWantsToCrouch = false;
 				ePawn.UnCrouch(false);
 				m_LPStartTime = Level.TimeSeconds;
 			}
-			else if(m_LPStartTime < (Level.TimeSeconds - eGame.m_grabbingDelay))
+			else if (m_LPStartTime < (Level.TimeSeconds - eGame.m_grabbingDelay))
 			{
 				m_EnterDir = GetPushingDir();
 				ePawn.m_validFence = true;
@@ -5928,8 +6095,8 @@ state s_PlayerWalking
 				ePawn.SetBase(wall, normal);
 			}
 		}
-        return true;  // don't notify pawn
-    }
+		return true;  // don't notify pawn
+	}
 
 	function ProcessEEV()
 	{
@@ -5937,7 +6104,7 @@ state s_PlayerWalking
 	}
 
 begin:
-	if( bInTransition )
+	if (bInTransition)
 	{
 		LOG("ERROR: This shouldn't be happening anymore. Each states finish his own stuff before coming back to PlayerWalking");
 		//FinishAnim();           // finish any transitions from other states
@@ -5950,7 +6117,7 @@ jumpstart:
 	bInTransition = true;
 	bJump = 0;
 
-	if(ePawn.PlayJumpStart(CheckJumpStance()))
+	if (ePawn.PlayJumpStart(CheckJumpStance()))
 		FinishAnim();
 
 	ePawn.DoJumping();
@@ -5968,10 +6135,10 @@ OverObstacle:
 	MoveToDestination(ArrivalSpeedApprox(2.0));
 	KillPawnSpeed();
 
-	ePawn.m_locationEnd = ePawn.ToWorld(vect(84.0,0,0));
+	ePawn.m_locationEnd = ePawn.ToWorld(vect(84.0, 0, 0));
 	m_camera.SetFixeTarget(ePawn.m_locationEnd, 125.0);
 
-	if(m_CrStart)
+	if (m_CrStart)
 		m_SMTemp = 0.3;
 	else
 		m_SMTemp = 0.1;
@@ -5979,7 +6146,7 @@ OverObstacle:
 	ePawn.PlayAnimOnly(m_HoistSt, , m_SMTemp);
 	ePawn.BlendAnimOverCurrent(m_HoistStB, m_HoistingBlend, , , m_SMTemp);
 
-	if(m_SkipHasFloor)
+	if (m_SkipHasFloor)
 	{
 		FinishAnim();
 		ePawn.AnimBlendToAlpha(EPawn.ACTIONCHANNEL, 0.0, 0.05f);
@@ -5987,7 +6154,7 @@ OverObstacle:
 		m_camera.StopFixeTarget();
 		ePawn.bWantsToCrouch = m_CrStart;
 		epawn.ResetRootBone();
-		ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+		ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 		bInTransition = false;
 	}
 	else
@@ -6019,7 +6186,7 @@ OnObstacle:
 	MoveToDestination(ArrivalSpeedApprox(2.0));
 	KillPawnSpeed();
 
-	if(m_CrStart)
+	if (m_CrStart)
 		m_SMTemp = 0.3;
 	else
 		m_SMTemp = 0.1;
@@ -6048,7 +6215,7 @@ state s_Vent
 		m_camera.m_forceTargetOffset = vect(0, 0, 0);
 		// Once we came back, remove flag
 		//log("s_Vent BeginState eEEVFrom:"$GetEnum(enum'eEEVFromState',eEEVFrom));
-		if( eEEVFrom != eEEVFrom_None )
+		if (eEEVFrom != eEEVFrom_None)
 		{
 			eEEVFrom = eEEVFrom_None;
 			return;
@@ -6067,11 +6234,11 @@ state s_Vent
 		m_camera.m_forceTargetOffset = vect(0, 0, 0);
 		//log("s_Vent EndState eEEVFrom:"$GetEnum(enum'eEEVFromState',eEEVFrom));
 		Interaction.PostInteract(Self);
-		if( eEEVFrom != eEEVFrom_None )
+		if (eEEVFrom != eEEVFrom_None)
 			return;
 		ePawn.bCollides = true; // failsafe
 		ePawn.UnProne();
-		if(m_camera.m_fixedTarget)
+		if (m_camera.m_fixedTarget)
 			m_camera.StopFixeTarget();
 		m_camera.StopFixeRotation();
 	}
@@ -6080,7 +6247,7 @@ state s_Vent
 	{
 		return !bInTransition && (!m_GECanGoForward || !m_GECanGoBackward);
 	}
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		return !bInTransition && (!m_GECanGoForward || !m_GECanGoBackward) && (IntObj.class.name == 'EVentInteraction');
 	}
@@ -6088,18 +6255,18 @@ state s_Vent
 	function SetCameraDead()
 	{
 		m_camera.SetMode(ECM_Dead);
-		if(!bInTransition)
+		if (!bInTransition)
 			m_camera.SetFixeLocation(Location, 0);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector localSpeed, X, Y, Z, HitLocationLeft, HitLocationRight, HitNormalLeft, HitNormalRight, newX, newY, testPos, testExtent;
 		local float outHeight, leftDist, rightDist;
 		local bool pushFront, pushBack, playBackward;
 		local float targetSpeed;
 
-		if(bInTransition)
+		if (bInTransition)
 			return;
 
 		pushFront = aForward > eGame.m_forwardGentle;
@@ -6109,15 +6276,15 @@ state s_Vent
 		m_GECanGoForward = !ePawn.FastPointCheck(ePawn.ToWorld(vect(71, 0, 2)), testExtent, ETT_AsPlayer, true);
 		m_GECanGoBackward = !ePawn.FastPointCheck(ePawn.ToWorld(vect(-71, 0, 2)), testExtent, ETT_AsPlayer, true);
 
-		GetAxes(ePawn.Rotation,X,Y,Z);
+		GetAxes(ePawn.Rotation, X, Y, Z);
 		targetSpeed = 40;
 
-		if(pushFront && m_GECanGoForward)
+		if (pushFront && m_GECanGoForward)
 		{
 			ePawn.GroundSpeed = DampFloat(ePawn.GroundSpeed, targetSpeed, (STWDAMPING * targetSpeed), Level.m_dT);
 			ePawn.Acceleration = X * (STWDAMPING * targetSpeed);
 		}
-		else if(pushBack && m_GECanGoBackward)
+		else if (pushBack && m_GECanGoBackward)
 		{
 			ePawn.GroundSpeed = DampFloat(ePawn.GroundSpeed, targetSpeed, (STWDAMPING * targetSpeed), Level.m_dT);
 			ePawn.Acceleration = -X * (STWDAMPING * targetSpeed);
@@ -6130,25 +6297,25 @@ state s_Vent
 
 		localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
 
-		if(Abs(localSpeed.X) > 0.1 && (pushFront || pushBack))
+		if (Abs(localSpeed.X) > 0.1 && (pushFront || pushBack))
 			m_SMTemp = DampFloat(m_SMTemp, 1.0, STWDAMPING, Level.m_dT);
 		else
 			m_SMTemp = DampFloat(m_SMTemp, 0.0, STWDAMPING, Level.m_dT);
 
-		if(m_SMTemp == 0.0)
+		if (m_SMTemp == 0.0)
 			ePawn.PauseAnim(0, true);
 		else
 			ePawn.PauseAnim(0, false);
 
 		playBackward = ePawn.IsAnimBackward();
-		if((localSpeed.X < -0.01) && !playBackward)
+		if ((localSpeed.X < -0.01) && !playBackward)
 			ePawn.LoopAnimOnly('VentPrWkFd0', , , true, true);
-		else if((localSpeed.X > -0.01) && playBackward)
+		else if ((localSpeed.X > -0.01) && playBackward)
 			ePawn.LoopAnimOnly('VentPrWkFd0', , , false, true);
 
 		ePawn.SetAnimRate(0, m_SMTemp);
 
-		if(	VSize(localSpeed) > 0.1 &&
+		if (VSize(localSpeed) > 0.1 &&
 			ePawn.Trace(HitLocationLeft, HitNormalLeft, ePawn.Location + Y * -45.0, ePawn.Location, , , ETT_AsPlayer, true) != None &&
 			ePawn.Trace(HitLocationRight, HitNormalRight, ePawn.Location + Y * 45.0, ePawn.Location, , , ETT_AsPlayer, true) != None)
 		{
@@ -6157,20 +6324,20 @@ state s_Vent
 			HitNormalLeft.Z = 0;
 			HitNormalLeft = Normal(HitNormalLeft);
 
-			if((HitNormalLeft dot HitNormalRight) < 0.0) // must be same direction
+			if ((HitNormalLeft dot HitNormalRight) < 0.0) // must be same direction
 				HitNormalLeft = -HitNormalLeft;
 
 			newY = Normal(HitNormalLeft + HitNormalRight);
 			newX = newY >> rot(0, -16384, 0);
-			if((Vector(ePawn.Rotation) dot newX) < 0.0)
+			if ((Vector(ePawn.Rotation) dot newX) < 0.0)
 				newX = -newX;
 			ePawn.RotateTowardsRotator(Rotator(newX), 12000, 0.5);
 			leftDist = VSize(ePawn.Location - HitLocationLeft);
 			rightDist = VSize(ePawn.Location - HitLocationRight);
-			if(Abs(leftDist - rightDist) > 1.0)
+			if (Abs(leftDist - rightDist) > 1.0)
 			{
 				// deviating too much, move back to center
-				if(rightDist > leftDist)
+				if (rightDist > leftDist)
 					ePawn.Move(Y * 0.1);
 				else
 					ePawn.Move(Y * -0.1);
@@ -6190,7 +6357,7 @@ In:
 	ePawn.SetPhysics(PHYS_Linear);
 	MoveToDestination(ArrivalSpeedApprox(2.0));
 	ePawn.SetPhysics(PHYS_Walking);
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 		ePawn.PlayAnimOnly(JumpLabel, , 0.1);
 	else
 		ePawn.PlayAnimOnly(JumpLabel, , 0.3);
@@ -6223,7 +6390,7 @@ OutFront:
 	ePawn.PlayAnimOnly(JumpLabel);
 	m_EnterDir = ePawn.ToWorld(vect(70, 0, 0));
 	RumbleVibrate(2.0, 0.2, -0.2);
-	if(m_SMInTrans)
+	if (m_SMInTrans)
 		m_SMTemp = ePawn.CrouchHeight;
 	else
 		m_SMTemp = ePawn.StandHeight;
@@ -6232,8 +6399,8 @@ OutFront:
 	m_camera.SetFixeTarget(m_EnterDir, 700.0, ePawn.m_locationEnd + tmpVect(0, 0, m_SMTemp - ePawn.ProneHeight), ePawn.ProneHeight);
 //	m_camera.SetFixeRotation(ePawn.Rotation + rot(0, 32768, 0));
 	Sleep(0.1);
-		m_camera.m_forcedPawnHeight = m_SMTemp;
-		m_camera.SetMode(ECM_Walking);
+	m_camera.m_forcedPawnHeight = m_SMTemp;
+	m_camera.SetMode(ECM_Walking);
 	Sleep(0.5);
 	m_camera.m_forceTargetOffset = vect(0, 0, 0);
 	Sleep(0.5);
@@ -6243,7 +6410,7 @@ OutFront:
 	m_camera.StopFixeTarget();
 	ePawn.bCollides = false;
 	ePawn.SetLocation(ePawn.m_locationEnd);
-	if(!m_SMInTrans) // if med or high Vent exit, turn to right
+	if (!m_SMInTrans) // if med or high Vent exit, turn to right
 		ePawn.SetRotation(ePawn.Rotation + rot(0, 16384, 0));
 	ePawn.bCollides = true;
 	ePawn.UnProne(m_SMInTrans, true);
@@ -6285,12 +6452,12 @@ state s_Roll
 
 	function EndState()
 	{
-		if(m_didSpecialTrans) // was rolling
-		RumbleShake(10.0, 0.0, -0.5); // fade out shake
+		if (m_didSpecialTrans) // was rolling
+			RumbleShake(10.0, 0.0, -0.5); // fade out shake
 		m_didSpecialTrans		= false;
 		ePawn.bWantsToCrouch = !m_rollGetUp;
 		bDuck = 0;
-        SetTimer(0.f,false);    // reset timer for this state
+		SetTimer(0.f, false);    // reset timer for this state
 	}
 
 	function bool SetPawnRotation(float rotSpeed, float deltatime)
@@ -6299,11 +6466,11 @@ state s_Roll
 		local vector pushingDir;
 
 		pushingDir = GetPushingDir();
-		if(VSize(pushingDir) > 0.0)
+		if (VSize(pushingDir) > 0.0)
 		{
 			//Log("  4-SetPawnRotation, %f"$rotSpeed$"pushingDir = %f,%f,%f"$pushingDir.x$pushingDir.y$pushingDir.z);
 			newRot.Yaw = Rotation.Yaw + Rotator(pushingDir).Yaw;
-			if((Vector(newRot) dot Vector(ePawn.Rotation)) > 0.0)
+			if ((Vector(newRot) dot Vector(ePawn.Rotation)) > 0.0)
 			{
 				return ePawn.RotateTowardsRotator(newRot, rotSpeed / 0.5, 0.5);
 			}
@@ -6311,20 +6478,20 @@ state s_Roll
 		return true;
 	}
 
-	function PlayerMove( Float DeltaTime )
+	function PlayerMove(Float DeltaTime)
 	{
 		local rotator prevRot, deltaRot;
-		
+
 		// Check to get out crouched/uncrouched
-		if( bInTransition && bDuck > 0 )
+		if (bInTransition && bDuck > 0)
 		{
 			m_rollGetUp = !m_rollGetUp;
 			bDuck = 0;
 		}
 
-		if( !bInTransition && bDuck == 0 )
+		if (!bInTransition && bDuck == 0)
 		{
-			if(m_rollCrouch)
+			if (m_rollCrouch)
 				m_rollGetUp = true;
 			GotoState('s_PlayerWalking');
 			prevWalkingRatio = ePawn.MovementRatio;
@@ -6332,7 +6499,7 @@ state s_Roll
 		}
 
 		prevRot				= ePawn.Rotation;
-		SetPawnRotation(15000,DeltaTime);
+		SetPawnRotation(15000, DeltaTime);
 		deltaRot			= ePawn.Rotation - prevRot;
 		ePawn.Velocity		= ePawn.Velocity >> deltaRot;
 		ePawn.Acceleration	= ePawn.Acceleration >> deltaRot;
@@ -6340,7 +6507,7 @@ state s_Roll
 
 	event NotifyAction()
 	{
-		if(!IsPushingGentle())
+		if (!IsPushingGentle())
 			KillPawnSpeed();
 	}
 
@@ -6350,20 +6517,20 @@ state s_Roll
 		bDuck = 0;
 		GotoState(, 'DoRoll');
 	}
-	
+
 	function ProcessScope()
 	{
 		m_rollScope = true;
 	}
 
 FromWalking:
-	SetTimer(0.2f,false);
+	SetTimer(0.2f, false);
 	Stop;
 
 DoRoll:
 	m_didSpecialTrans = true;
 	RumbleShake(100.0, 0.2, 0.0); // shake long time
-	if(VSize(ePawn.Acceleration) == 0.0)
+	if (VSize(ePawn.Acceleration) == 0.0)
 		GotoState('s_PlayerWalking');
 	else
 		ePawn.Acceleration = Normal(ePawn.Acceleration) * 10000;
@@ -6374,13 +6541,13 @@ DoRoll:
 	FinishAnim();
 
 	bInTransition = false;
-	if( m_rollScope )
+	if (m_rollScope)
 	{
 		OnGroundScope();
 	}
 	else
 	{
-		if( m_rollGetUp )
+		if (m_rollGetUp)
 			ePawn.bWantsToCrouch = false;
 		ePawn.LoopAnim(ePawn.AWalkCrouch, 1.0, 0.0);
 		ePawn.SynchAnim(ePawn.AJoggCrouch, 4, true, 0.0, 1.0);
@@ -6397,7 +6564,7 @@ DoRoll:
 state PlayerFlying
 {
 	Ignores Bump, ProcessSwitchCam; // DPadDown used to move straight down
-		
+
 	function BeginState()
 	{
 		Pawn.SetPhysics(PHYS_Flying);
@@ -6405,26 +6572,26 @@ state PlayerFlying
 	}
 
 	// DPadUp used for moving straight up
-	function ProcessHeadSet( float i )
+	function ProcessHeadSet(float i)
 	{
-		if( i != Goggle.SWITCH_EEV )
+		if (i != Goggle.SWITCH_EEV)
 			Global.ProcessHeadSet(i);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
-		local vector X,Y,Z;
+		local vector X, Y, Z;
 
-		GetAxes(Rotation,X,Y,Z);
-		Pawn.Acceleration = (aForward*X + aStrafe*Y) * 30000;
+		GetAxes(Rotation, X, Y, Z);
+		Pawn.Acceleration = (aForward * X + aStrafe * Y) * 30000;
 		Pawn.Acceleration.Z += bDPadUp * 30000;
 		Pawn.Acceleration.Z -= bDPadDown * 30000;
-		
+
 		ePawn.bLuminosityCalculated = true;
 		ePawn.LuminosityFactor = 0.0f;
-		
-		if (Pawn.Acceleration == vect(0,0,0)) 
-			Pawn.Velocity = vect(0,0,0);
+
+		if (Pawn.Acceleration == vect(0, 0, 0))
+			Pawn.Velocity = vect(0, 0, 0);
 
 		ePawn.ForceWaitingPose(PHYS_None);
 	}
@@ -6449,20 +6616,20 @@ state s_Camera
 		ePawn.AnimBlendToAlpha(EPAWN.FADEEXTRABASEMOVEMENTCHANNEL, 0.0, 0.1);
 		ePawn.AnimBlendToAlpha(EPAWN.BLENDMOVEMENTCHANNEL, 0.0, 0.1);
 		ePawn.AnimBlendToAlpha(EPAWN.FADEBLENDMOVEMENTCHANNEL, 0.0, 0.1);
-        bPendingCamera = false;
+		bPendingCamera = false;
 	}
 
 	function UsePalm(bool bUse)
 	{
 //		log("Camera UsePalm"$bUse);
-		if( !bUse )
+		if (!bUse)
 			Global.UsePalm(bUse);
 	}
 
 	function bool OnGroundScope()
 	{
 		//log("Camera OnGroundScope"@GetEnum(enum'ECamMode',m_camera.m_camMode));
-		if(m_camera.m_camMode != ECM_Walking)
+		if (m_camera.m_camMode != ECM_Walking)
 		{
 			//log("    JumpLabelPrivate = 'BackToTargeting' & return Global.OnGroundScope()");
 			JumpLabelPrivate = 'BackToTargeting';
@@ -6471,27 +6638,27 @@ state s_Camera
 		else
 		{
 			//log("    GotoState(,'End')");
-			GotoState(,'End');
+			GotoState(, 'End');
 		}
 	}
 
 	function NotifyGoggleActivated()
 	{
 		//log("Camera NotifyGoggleActivated"@GetEnum(enum'ePlayerView', m_eActiveView)@Goggle.HasAvailableCam());
-		if( Goggle.HasAvailableCam() )
+		if (Goggle.HasAvailableCam())
 			Goggle.SwitchCam(CAM_InOut);
 		else
-			GotoState(,'End');
+			GotoState(, 'End');
 	}
 
 	function PlayCamAnim(INT in_mode)
 	{
 		if (in_mode == 0)
-			ePawn.PlayAnimOnly('PalmStNtBg0',,0.3);
+			ePawn.PlayAnimOnly('PalmStNtBg0', , 0.3);
 		if (in_mode == 1)
-			ePawn.LoopAnimOnly('PalmCrAlNt0',,0.4);
+			ePawn.LoopAnimOnly('PalmCrAlNt0', , 0.4);
 		if (in_mode == 2)
-			ePawn.LoopAnimOnly('PalmStAlNt0',,0.1);
+			ePawn.LoopAnimOnly('PalmStAlNt0', , 0.1);
 	}
 
 	function name GetCamReturnState()
@@ -6502,21 +6669,21 @@ state s_Camera
 	function ProcessPawnLostIt()
 	{
 		//log("ProcessPawnLostIt"@Goggle.IsInCamMode());
-		if( Goggle.IsInCamMode() )
-		Goggle.SwitchCam(CAM_InOut);
+		if (Goggle.IsInCamMode())
+			Goggle.SwitchCam(CAM_InOut);
 	}
 	function MayFall()
 	{
 		ProcessPawnLostIt();
-		SheathWeapon(,,,true);
+		SheathWeapon(, , , true);
 		Global.MayFall();
 	}
 
-	event bool KeyEvent( string Key, EInputAction Action, FLOAT Delta, optional int iKey)
-    {
+	event bool KeyEvent(string Key, EInputAction Action, FLOAT Delta, optional int iKey)
+	{
 		local EGameplayObject pLocCamera;
 		// Escape from camera instead of going into Pause menu
-        if( Level.Pauser == None && Action == IST_Press && Key == "PauseMenu" )
+		if (Level.Pauser == None && Action == IST_Press && Key == "PauseMenu")
 		{
 			if (Goggle.currentCamera != -1)
 			{
@@ -6533,7 +6700,7 @@ state s_Camera
 			returnValue = Super.KeyEvent(Key, Action, Delta, iKey);
 
 		return returnValue;
-    }
+	}
 BackToTargeting:
 	Stop;
 
@@ -6548,8 +6715,8 @@ Begin:
 	//log("begin animation");
 	// wait for end of weapon sheathing
 // BEGIN USELESS BUT LEFT FOR THE CAUSE!
-	if( IsAlphaAnimated(EPawn.ACTIONCHANNEL) )
-	FinishAnim(EPawn.ACTIONCHANNEL);
+	if (IsAlphaAnimated(EPawn.ACTIONCHANNEL))
+		FinishAnim(EPawn.ACTIONCHANNEL);
 	ForceGunAway(true); //make sure it was a gun anim !
 // END USELESS
 	DiscardPickup();
@@ -6558,8 +6725,8 @@ Begin:
 	// to switch into cam control mode
 	m_camera.SetMode(ECM_Walking);
 	Goggle.SwitchMode(, eForce_In);
-	
-	if( !ePawn.bIsCrouched )
+
+	if (!ePawn.bIsCrouched)
 	{
 		PlayCamAnim(0);
 		FinishAnim();
@@ -6567,7 +6734,7 @@ Begin:
 //	log("finish animation1");
 
 	// play palm anim dynamically
-	if( ePawn.bIsCrouched )
+	if (ePawn.bIsCrouched)
 		PlayCamAnim(1);
 	else
 		PlayCamAnim(2);
@@ -6578,17 +6745,17 @@ Begin:
 End:
 	//log("[EPlayerController::End GOTO]");
 	Goggle.SynchGoggleStatus();
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
-		ePawn.PlayAnimOnly('PalmStNtBg0',,0.3, true);
+		ePawn.PlayAnimOnly('PalmStNtBg0', , 0.3, true);
 		FinishAnim();
 	}
 	GotoState(GetCamReturnState());
 }
 
 function float GetGroundSpeed()
-{	
-	if( ePawn.bIsCrouched )
+{
+	if (ePawn.bIsCrouched)
 		return m_speedWalkFPCr;
 	else
 		return m_speedWalkFP;
@@ -6624,7 +6791,7 @@ state s_Targeting
 	{
 		m_useTarget	= false;
 
-		if( !bInTransition )
+		if (!bInTransition)
 		{
 			if (AnimatedGun != None)
 			{
@@ -6634,7 +6801,7 @@ state s_Targeting
 			else
 			{
 //				log("Sheathweapon");
-				SheathWeapon(,,,true);
+				SheathWeapon(, , , true);
 			}
 		}
 	}
@@ -6647,11 +6814,11 @@ state s_Targeting
 	}
 
 	// Make sure we don't lose weapon while using it
-	function NotifyLostInventoryItem( EInventoryItem Item )
+	function NotifyLostInventoryItem(EInventoryItem Item)
 	{
 		// Force release fire
 		bFire = 0;
-		if( Item != None && Item == ePawn.HandItem )
+		if (Item != None && Item == ePawn.HandItem)
 			ProcessScope();
 		// Reset things
 		Global.NotifyLostInventoryItem(Item);
@@ -6660,34 +6827,34 @@ state s_Targeting
 	function SwitchCameraMode()
 	{
 		//return; // alaincamera
-		if(ePawn.bIsCrouched)
+		if (ePawn.bIsCrouched)
 			m_camera.SetMode(ECM_FirstPersonCr);
 		else
 			m_camera.SetMode(ECM_FirstPerson);
 	}
 
 	function float GetGroundSpeed()
-	{	
-		if(bPeeking)
+	{
+		if (bPeeking)
 			return 30.0;
-		if( ePawn.bIsCrouched )
+		if (ePawn.bIsCrouched)
 			return m_speedWalkFPCr;
 		else
 			return m_speedWalkFP;
 	}
 
-    function PlayerMove( float DeltaTime )
-    {
-        local vector X,Y,Z, NewAccel;
+	function PlayerMove(float DeltaTime)
+	{
+		local vector X, Y, Z, NewAccel;
 		local float pushingForce, speed, animRate;
 
 		speed = VSize(ePawn.Velocity);
 
 		pushingForce = GetPushingForce();
-        GetAxes(Rotation,X,Y,Z);
+		GetAxes(Rotation, X, Y, Z);
 
 		// Update acceleration.
-		NewAccel            = aForward*X + aStrafe*Y;
+		NewAccel            = aForward * X + aStrafe * Y;
 		NewAccel.Z          = 0;
 		ePawn.Acceleration  = NewAccel;
 		ePawn.Acceleration *= eGame.m_onGroundAccel;
@@ -6695,10 +6862,10 @@ state s_Targeting
 		ePawn.MovementRatio = speed / GetGroundSpeed();
 
 		CheckForCrouch();
-		if(ePawn.bIsCrouched != ePawn.bWantsToCrouch)
+		if (ePawn.bIsCrouched != ePawn.bWantsToCrouch)
 		{
-			if(ePawn.bWantsToCrouch || (ePawn.FastPointCheck(ePawn.ToWorld(tmpVect(0.0, 0.0, ePawn.StandHeight - ePawn.CrouchHeight)), vect(35, 35, 87.5), ETT_AsPlayer, true)) )
-			m_camera.m_flipCrouch = 2;
+			if (ePawn.bWantsToCrouch || (ePawn.FastPointCheck(ePawn.ToWorld(tmpVect(0.0, 0.0, ePawn.StandHeight - ePawn.CrouchHeight)), vect(35, 35, 87.5), ETT_AsPlayer, true)))
+				m_camera.m_flipCrouch = 2;
 		}
 
 		if (bInGunTransition)
@@ -6707,14 +6874,14 @@ state s_Targeting
 			FastIKFade();
 		ePawn.AimAt(AAVERT, Vector(Rotation), Vector(ePawn.Rotation), 0, 0, -90, 90);
 
-		if(Level.bMultiplayerMap)
+		if (Level.bMultiplayerMap)
 			animRate = 1.0;
 		else
 			animRate = 0.6;
 
 		PlayOnGroundSniping(pushingForce > eGame.m_gentleForce, pushingForce * GetGroundSpeed(), true, animRate);
 
-		if(!bInGunTransition)
+		if (!bInGunTransition)
 			bPeeking = false;
 	}
 
@@ -6723,7 +6890,7 @@ state s_Targeting
 		return !bInTransition && !bInGunTransition;
 	}
 
-	function bool CanSwitchToHandItem( EInventoryItem Item )
+	function bool CanSwitchToHandItem(EInventoryItem Item)
 	{
 		return Item.IsA('ESecondaryAmmo');
 	}
@@ -6741,7 +6908,7 @@ state s_FirstPersonTargeting extends s_Targeting
 		Level.AddTotals(GST_numOnGroundAiming, 1);
 		Super.BeginState();
 
-		if( !bInTransition )
+		if (!bInTransition)
 			DrawWeapon();
 
 		ePawn.SoundWalkingRatio = 0.45f;
@@ -6750,8 +6917,8 @@ state s_FirstPersonTargeting extends s_Targeting
 
 		SetFeetIK(true, 0.1f); //fade out instead of snapping
 
-		bFire=0; //funny patch for bug 47069.  Player could stay stuck in firspersontargeting if entering while pressing the trigger
-		bAltFire=0; //funny patch for bug 47069.  Player could stay stuck in firspersontargeting if entering while pressing the trigger
+		bFire = 0; //funny patch for bug 47069.  Player could stay stuck in firspersontargeting if entering while pressing the trigger
+		bAltFire = 0; //funny patch for bug 47069.  Player could stay stuck in firspersontargeting if entering while pressing the trigger
 
 	}
 
@@ -6777,7 +6944,7 @@ state s_FirstPersonTargeting extends s_Targeting
 		// this needs to be after Super.EndState
 		// make sur to reset everything related to MirrorAnim
 //		log("Endstate firstperson, guntrans "$bInGunTransition$" left="$bLeftHandness$" active="$ActiveGun);
-		if(bInGunTransition && bLeftHandness && ActiveGun != None)
+		if (bInGunTransition && bLeftHandness && ActiveGun != None)
 		{
 			if (ActiveGun.AttachDATag == '')
 			{
@@ -6787,14 +6954,14 @@ state s_FirstPersonTargeting extends s_Targeting
 			else
 			{
 //				log("attach object out");
-				AttachObject(ActiveGun, '', 0, epawn.ACTIONCHANNEL,ActiveGun.AttachTagSwitch, ActiveGun.AttachAwayTag, ActiveGun.AttachDATag, ActiveGun.AttachTransitionRelPos, ActiveGun.AttachTransitionRelRot);
+				AttachObject(ActiveGun, '', 0, epawn.ACTIONCHANNEL, ActiveGun.AttachTagSwitch, ActiveGun.AttachAwayTag, ActiveGun.AttachDATag, ActiveGun.AttachTransitionRelPos, ActiveGun.AttachTransitionRelRot);
 			}
 		}
 		//make sure we go back to a good pose (bug 2465, when falling while switching weapons)
 		bIgnoreSwitchAnims = false;
 		epawn.SwitchAnims();
 
-		bInTransition=false;  //could happen when selecting a grenade in quick inventory while having the maingun in hand (or handgun)
+		bInTransition = false;  //could happen when selecting a grenade in quick inventory while having the maingun in hand (or handgun)
 
 		ePawn.MirrorAnim(false);
 		bLeftHandness = false;
@@ -6824,13 +6991,13 @@ state s_FirstPersonTargeting extends s_Targeting
 		GunUpTimer -= deltatime;
 		if (GunUpTimer < 0)
 		{
-            GunUpTimer = 0.1 + (FRand() * 0.2);//updates every 0.1 to 0.3 secs
+			GunUpTimer = 0.1 + (FRand() * 0.2);//updates every 0.1 to 0.3 secs
 			if (epawn.IsMirrorAnim())
 				from = ePawn.ToWorld(vect(20.0, -20.0, 40.0));
 			else
 				from = ePawn.ToWorld(vect(20.0, 20.0, 40.0));
-			to = from + ePawn.ToWorldDir(vect(60,0,0));
-			l_wallinfront = (ePawn.Trace(HitLocation, HitNormal, to, from, vect(0,0,0), , ETT_AsPlayer, true) != None);
+			to = from + ePawn.ToWorldDir(vect(60, 0, 0));
+			l_wallinfront = (ePawn.Trace(HitLocation, HitNormal, to, from, vect(0, 0, 0), , ETT_AsPlayer, true) != None);
 			if (l_wallinfront)
 			{
 				if (ActiveGun == MainGun)
@@ -6857,18 +7024,18 @@ state s_FirstPersonTargeting extends s_Targeting
 				epawn.m_GunupNoiseTarget = 0.0f;
 				epawn.m_MainGunupNoiseTarget = 0.0f;
 			}
-		}		
+		}
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		Super.PlayerMove(DeltaTime);
-		if(bWasLeftHand)
+		if (bWasLeftHand)
 		{
 			ProcessSwitchHandness();
 			bWasLeftHand = false;
 		}
-		if(Level.bMultiplayerMap == false)
+		if (Level.bMultiplayerMap == false)
 			CheckWallInFrontForGunUp(DeltaTime);
 		//else
 		//{
@@ -6895,10 +7062,10 @@ state s_FirstPersonTargeting extends s_Targeting
 			fRepeatFireTick += fDeltaSeconds;
 	}
 
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
-		if( IntObj.class.name == 'EDoorInteraction' ||
-			IntObj.class.name == 'ETriggerInteraction' )
+		if (IntObj.class.name == 'EDoorInteraction' ||
+			IntObj.class.name == 'ETriggerInteraction')
 			return true;
 	}
 
@@ -6909,10 +7076,10 @@ state s_FirstPersonTargeting extends s_Targeting
 
 	function NotifyFiring()
 	{
-		if( ePawn.WeaponStance == 1 )
+		if (ePawn.WeaponStance == 1)
 		{
 			RumbleVibrate(0.07, 0.75, 0.0);
-			if( !ePawn.bIsCrouched )
+			if (!ePawn.bIsCrouched)
 				ePawn.BlendAnimOverCurrent('WaitStSpFr1', 1, ePawn.UpperBodyBoneName, , , , , 0.025f);
 			else
 				ePawn.BlendAnimOverCurrent('WaitCrSpFr1', 1, ePawn.UpperBodyBoneName, , , , , 0.025f);
@@ -6921,16 +7088,16 @@ state s_FirstPersonTargeting extends s_Targeting
 			Global.NotifyFiring();
 	}
 
-	function NotifySwitchItem( EInventoryItem newItem )
+	function NotifySwitchItem(EInventoryItem newItem)
 	{
 		//log("NotifySwitchItem newItem:"$newItem$" ActiveGun:"$ActiveGun);
-		if( !newItem.IsA('EWeapon') )
+		if (!newItem.IsA('EWeapon'))
 			ProcessScope();
 		// Do not process all this if the call is to switch to current ActiveGun
 		// This happen from the BeginState -> DrawWeapon();
-		else if( newItem != ActiveGun )
+		else if (newItem != ActiveGun)
 		{
-			if( bLeftHandness )
+			if (bLeftHandness)
 				ProcessSwitchHandness();
 			bIgnoreSwitchAnims = true;
 			m_useTarget	= false;
@@ -6938,48 +7105,48 @@ state s_FirstPersonTargeting extends s_Targeting
 			SheathWeapon();
 			epawn.m_GunupNoiseTarget = 0.0f;
 			epawn.m_MainGunupNoiseTarget = 0.0f;
-			GotoState(,'SwitchWeapon');
+			GotoState(, 'SwitchWeapon');
 		}
 	}
 
 	function ProcessScope()
 	{
-		if( bInGunTransition )
+		if (bInGunTransition)
 			return;
-		if( ePawn.PressingFire() || ePawn.PressingAltFire() )
+		if (ePawn.PressingFire() || ePawn.PressingAltFire())
 			return;
-			GotoState('s_PlayerWalking');
-		}
+		GotoState('s_PlayerWalking');
+	}
 
 	function ProcessSwitchHandness(optional bool forceIt)
 	{
 //		log("ProcessSwitchHandness trans"$bInTransition$", guntrans "$bInGunTransition$" left="$bLeftHandness$" active="$ActiveGun);
-		if(!bInTransition && !bInGunTransition && (!ePawn.IsTweening(ePawn.REFPOSECHANNEL) || forceIt) && !epawn.IsAnimating(epawn.OBJECT_OVERRIDE_CHANNEL))
+		if (!bInTransition && !bInGunTransition && (!ePawn.IsTweening(ePawn.REFPOSECHANNEL) || forceIt) && !epawn.IsAnimating(epawn.OBJECT_OVERRIDE_CHANNEL))
 		{
 			bLeftHandness = !bLeftHandness;
 			ePawn.StopAnimating();
 			ActiveGun.BackupAttachBone();
 
-			if(bLeftHandness)
+			if (bLeftHandness)
 				AttachObject(ActiveGun, ActiveGun.AttachTagSwitch, -1, 0);
 			else
 				AttachObject(ActiveGun, ActiveGun.AttachTag, -1, 0);
 
 			ePawn.MirrorAnim(bLeftHandness);
 			Level.AddTotals(GST_numSwitchHandness, 1);
-			if(VSize(ePawn.Velocity) < 1.0) // play switch anim if not moving
+			if (VSize(ePawn.Velocity) < 1.0) // play switch anim if not moving
 			{
 				ePawn.AnimBlendParams(ePawn.ACTIONCHANNEL, 1, 0.0, 0.0);
-				if(ActiveGun == HandGun)
+				if (ActiveGun == HandGun)
 				{
-					if(ePawn.bIsCrouched)
+					if (ePawn.bIsCrouched)
 						ePawn.PlayAnim('waitcrspsw1', 1.0, , ePawn.ACTIONCHANNEL, true);
 					else
 						ePawn.PlayAnim('waitstspsw1', 1.0, , ePawn.ACTIONCHANNEL, true);
 				}
 				else
 				{
-					if(ePawn.bIsCrouched)
+					if (ePawn.bIsCrouched)
 						ePawn.PlayAnim('waitcrspsw2', 1.0, , ePawn.ACTIONCHANNEL, true);
 					else
 						ePawn.PlayAnim('waitstspsw2', 1.0, , ePawn.ACTIONCHANNEL, true);
@@ -6990,12 +7157,12 @@ state s_FirstPersonTargeting extends s_Targeting
 
 	function ProcessSwitchAttachment()
 	{
-		if( ActiveGun != None && ActiveGun == MainGun && EMainGun(MainGun).CanSwitchAttach() )
+		if (ActiveGun != None && ActiveGun == MainGun && EMainGun(MainGun).CanSwitchAttach())
 		{
 			bWasLeftHand = bLeftHandness;
-			if(bLeftHandness)
+			if (bLeftHandness)
 				ProcessSwitchHandness(true);
-			bInTransition=true;	//not to sheathweapon when exitting state
+			bInTransition = true;	//not to sheathweapon when exitting state
 			GotoState('s_SwitchAttachment');
 		}
 	}
@@ -7008,13 +7175,13 @@ state s_FirstPersonTargeting extends s_Targeting
 	}
 	function UsePalm(bool bUse)
 	{
-		if(bUse == false)
+		if (bUse == false)
 			Global.UsePalm(bUse);
 		else
-        {
-            bPendingCamera=true;
-            GotoState(,'UsePalmCheck');
-        }
+		{
+			bPendingCamera = true;
+			GotoState(, 'UsePalmCheck');
+		}
 	}
 
 	function NotifyStartCrouch()
@@ -7030,17 +7197,17 @@ state s_FirstPersonTargeting extends s_Targeting
 	function ProcessZoomToggle()
 	{
 		local bool prevLeftHand;
-		// Don't come in if pushing too much to prevent 
+		// Don't come in if pushing too much to prevent
 		// hitting zoom while moving by mistake
-		if( aTurn > 0.7 )
+		if (aTurn > 0.7)
 			return;
-		if( ActiveGun == MainGun && !bInGunTransition )
+		if (ActiveGun == MainGun && !bInGunTransition)
 		{
 			mouseWheelFactorModifiable = false;
 			bInTransition = true; // prevent the SheathWeapon
 			prevLeftHand = bLeftHandness;
 			GotoState('s_PlayerSniping');
-			if(prevLeftHand)
+			if (prevLeftHand)
 			{
 				ePawn.MirrorAnim(true);
 				bLeftHandness = true;
@@ -7049,7 +7216,7 @@ state s_FirstPersonTargeting extends s_Targeting
 	}
 
 UsePalmCheck:
-	if( bLeftHandness )
+	if (bLeftHandness)
 	{
 		ProcessSwitchHandness();
 		FinishAnim(ePawn.ACTIONCHANNEL);
@@ -7058,7 +7225,7 @@ UsePalmCheck:
 	else
 		bInTransition = true;
 
-    bPendingCamera=true;
+	bPendingCamera = true;
 	GotoState('s_Camera', 'RecoilAndHolster');
 	Stop;
 
@@ -7077,7 +7244,7 @@ FromBash:
 Begin:
 	// will not happen from Sniper mode
 	// DrawWeapon in BeginState to prevent a PlayerMove with bInGunTransition==false
-	if( !bInTransition )
+	if (!bInTransition)
 		FinishAnim(EPawn.ACTIONCHANNEL);
 
 	bPeeking = false;
@@ -7088,7 +7255,7 @@ Begin:
 
 	// If mission failed happened during draw weapon anim
 	// send after anim is over.
-	if( iGameOverMsg != -1 )
+	if (iGameOverMsg != -1)
 	{
 		ProcessScope();
 	}
@@ -7121,7 +7288,7 @@ state s_PlayerSniping extends s_Targeting
 
 	function float GetSniperPosVar()
 	{
-		if(ePawn.bIsCrouched)
+		if (ePawn.bIsCrouched)
 			return 1.2;
 		else
 			return 1.0;
@@ -7129,22 +7296,22 @@ state s_PlayerSniping extends s_Targeting
 
 	function ReduceCameraSpeed(out float turnMul)
 	{
-		if( m_camera.m_camMode == ECM_FirstPerson )	// turn fast like OverShoulder while reloading
+		if (m_camera.m_camMode == ECM_FirstPerson)	// turn fast like OverShoulder while reloading
 			turnMul = m_turnMul;
 		else
 		{
 			turnMul = (EMainGun(ActiveGun).GetZoom() / DesiredFOV) * 0.5;
 			//log(EMainGun(ActiveGun).GetZoom()@EMainGun(ActiveGun).GetZoom() / DesiredFOV@turnMul);
-			if( m_holdingBreath )
+			if (m_holdingBreath)
 				turnMul /= 2;
 		}
 	}
 
 	function SwitchCameraMode()
 	{
-		if( bHideSam )
+		if (bHideSam)
 			m_camera.SetMode(ECM_Sniping);
-		else if(ePawn.bIsCrouched)
+		else if (ePawn.bIsCrouched)
 			m_camera.SetMode(ECM_FirstPersonCr);
 		else
 			m_camera.SetMode(ECM_FirstPerson);
@@ -7159,18 +7326,18 @@ state s_PlayerSniping extends s_Targeting
 		RestoreView(ePlayerView_Sniper);
 		SwitchCameraMode();
 		Global.NotifyReloading();
-		GotoState(,'Reload');
+		GotoState(, 'Reload');
 	}
 
 	function ProcessScope()
 	{
-		if( !bInGunTransition && !ePawn.PressingFire() )
+		if (!bInGunTransition && !ePawn.PressingFire())
 			GotoState('s_PlayerWalking');
 	}
 
-	function ProcessHeadSet( float i )
+	function ProcessHeadSet(float i)
 	{
-		if( ePawn.HandItem == None || bInGunTransition || bInTransition ) 
+		if (ePawn.HandItem == None || bInGunTransition || bInTransition)
 			return;
 		Global.ProcessHeadSet(i);
 	}
@@ -7178,7 +7345,7 @@ state s_PlayerSniping extends s_Targeting
 	// Step zoom (Deactivated)
 	function ProcessZoomInOut()
 	{
-		if( bInGunTransition )
+		if (bInGunTransition)
 			return;
 
 		EMainGun(ActiveGun).Zoom();
@@ -7186,7 +7353,7 @@ state s_PlayerSniping extends s_Targeting
 	// Zoom In
 	function ProcessZoomIn()
 	{
-		if( bInGunTransition )
+		if (bInGunTransition)
 			return;
 
 		EMainGun(ActiveGun).ZoomIn();
@@ -7194,14 +7361,14 @@ state s_PlayerSniping extends s_Targeting
 	// Zoom Out
 	function ProcessZoomOut()
 	{
-		if( bInGunTransition )
+		if (bInGunTransition)
 			return;
 
 		EMainGun(ActiveGun).ZoomOut();
 	}
 	function ProcessZoomToggle()
-		{
-		if( bInGunTransition )
+	{
+		if (bInGunTransition)
 			return;
 
 		// Get out
@@ -7217,7 +7384,7 @@ state s_PlayerSniping extends s_Targeting
 
 	function CheckRepeatFire(float fDeltaSeconds)
 	{
-		if( EMainGun(ActiveGun).IsSniperActive() )
+		if (EMainGun(ActiveGun).IsSniperActive())
 			return;
 		MainGun.eROFMode = ROF_Auto;
 		MainGun.PlayEmptySound = false;
@@ -7236,16 +7403,16 @@ state s_PlayerSniping extends s_Targeting
 		RestoreView(ePlayerView_Sniper);
 		SwitchCameraMode();
 		Global.NotifyAltFiring();
-		GotoState(,'Sniped');
+		GotoState(, 'Sniped');
 	}
 
-    function PlayerMove( float DeltaTime )
-    {
-		if( m_holdingBreath )
+	function PlayerMove(float DeltaTime)
+	{
+		if (m_holdingBreath)
 			Level.AddTotals(GST_timeHoldBreath, DeltaTime);
-		
+
 		// Movement only allowed when breathing
-		if( !m_holdingBreath )
+		if (!m_holdingBreath)
 			Super.PlayerMove(DeltaTime);
 		else
 		{
@@ -7260,14 +7427,14 @@ state s_PlayerSniping extends s_Targeting
 	}
 
 	function float GetGroundSpeed()
-	{	
-		return m_speedWalkSniping;		
+	{
+		return m_speedWalkSniping;
 	}
 
 	function bool CanAccessQuick()
- 	{
- 		return false;
- 	}
+	{
+		return false;
+	}
 
 Sniped:
 	FinishAnim(EPawn.ACTIONCHANNEL);
@@ -7278,7 +7445,7 @@ Sniped:
 Reload:
 	FinishAnim(EPawn.ACTIONCHANNEL);
 Begin:
-	if( !ChangeView(ePlayerView_Sniper) )
+	if (!ChangeView(ePlayerView_Sniper))
 		Stop;
 	bHideSam = true;
 	bSniping = true;
@@ -7289,7 +7456,7 @@ Begin:
 
 state s_EEV
 {
-    Ignores ProcessSwitchCam, ProcessOpsat, CanSwitchGoggleUp;
+	Ignores ProcessSwitchCam, ProcessOpsat, CanSwitchGoggleUp;
 
 	function BeginState()
 	{
@@ -7303,12 +7470,12 @@ state s_EEV
 		Level.AddTotals(GST_numEEV, 1);
 
 		// Set m_camera mode
-		if( eEEVFrom == eEEVFrom_Vent )
+		if (eEEVFrom == eEEVFrom_Vent)
 		{
 			m_camera.SetMode(ECM_VentEEV);
 			ePawn.PauseAnim(epawn.BASEMOVEMENTCHANNEL, true);
 		}
-		else if( eEEVFrom == eEEVFrom_Split )
+		else if (eEEVFrom == eEEVFrom_Split)
 			m_camera.SetMode(ECM_SplitJumpEEV);
 		else
 		{
@@ -7329,11 +7496,11 @@ state s_EEV
 		m_useTarget = false;
 		EEV.Desinit();
 		Goggle.SynchGoggleStatus();
-        NotifyMenu(eMenuEvent_Computer, 0); // When Sam die call it -- fix Bug Id 29759 
+		NotifyMenu(eMenuEvent_Computer, 0); // When Sam die call it -- fix Bug Id 29759
 		RestoreView(ePlayerView_EEV);
 		SetCameraFOV(self, DesiredFOV);
-		if( eEEVFrom == eEEVFrom_None )
-		ePawn.ForceWaitingPose(PHYS_None, false,-1,-1,-1);
+		if (eEEVFrom == eEEVFrom_None)
+			ePawn.ForceWaitingPose(PHYS_None, false, -1, -1, -1);
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_EEV, epawn.BITOP_CLEAR);
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_EEV_VENT, epawn.BITOP_CLEAR);
 	}
@@ -7341,7 +7508,7 @@ state s_EEV
 	function ProcessZoomInOut()
 	{
 		// Can't zoom while doing something in EEV
-		if( EEV.eCurrentAction > eEEVActions_Scan )
+		if (EEV.eCurrentAction > eEEVActions_Scan)
 			return;
 
 		EEV.EEVZoom(false);
@@ -7349,7 +7516,7 @@ state s_EEV
 	function ProcessZoomIn()
 	{
 		// Can't zoom while doing something in EEV
-		if( EEV.eCurrentAction > eEEVActions_Scan )
+		if (EEV.eCurrentAction > eEEVActions_Scan)
 			return;
 
 		EEV.EEVZoomIn();
@@ -7357,7 +7524,7 @@ state s_EEV
 	function ProcessZoomOut()
 	{
 		// Can't zoom while doing something in EEV
-		if( EEV.eCurrentAction > eEEVActions_Scan )
+		if (EEV.eCurrentAction > eEEVActions_Scan)
 			return;
 
 		EEV.EEVZoomOut();
@@ -7365,11 +7532,11 @@ state s_EEV
 	function ProcessZoomToggle()
 	{
 		// Can't zoom while doing something in EEV
-		if( EEV.eCurrentAction > eEEVActions_Scan )
+		if (EEV.eCurrentAction > eEEVActions_Scan)
 			return;
 
 		//log("EEV ProcessZoomToggle OUT eEEVFrom:"$GetEnum(enum'eEEVFromState',eEEVFrom));
-		EPawn.PlaySound( Sound'SCX_FisherGadget.Play_Sfx_EEV_ZoomOut', SLOT_Interface );
+		EPawn.PlaySound(Sound'SCX_FisherGadget.Play_Sfx_EEV_ZoomOut', SLOT_Interface);
 		ReturnFromInteraction();
 	}
 	function ResetFOV()
@@ -7380,34 +7547,34 @@ state s_EEV
 	function ProcessWhistle()
 	{
 		// No whistle in vents
-		if( eEEVFrom != eEEVFrom_Vent )
+		if (eEEVFrom != eEEVFrom_Vent)
 			Global.ProcessWhistle();
 	}
 
 	function ReturnFromInteraction()
 	{
-		if( eEEVFrom == eEEVFrom_Vent )
+		if (eEEVFrom == eEEVFrom_Vent)
 			GotoState('s_Vent', 'InEEV');
-		else if( eEEVFrom == eEEVFrom_Split )
+		else if (eEEVFrom == eEEVFrom_Split)
 			GotoState('s_Split', 'InEEV');
 		else
 			GotoState('s_PlayerWalking');
 	}
 
 	function QuitComputer()
-    {
+	{
 		//log("EEV QuitComputer eEEVFrom:"$GetEnum(enum'eEEVFromState',eEEVFrom));
 		NotifyMenu(eMenuEvent_Computer, 0);
-		if( Interaction != None )
-	        Interaction.PostInteract(self);
-    }
+		if (Interaction != None)
+			Interaction.PostInteract(self);
+	}
 
-	function bool KeyEvent( string Key, EInputAction Action, FLOAT Delta, optional int iKey)
+	function bool KeyEvent(string Key, EInputAction Action, FLOAT Delta, optional int iKey)
 	{
 		returnValue = Super.KeyEvent(Key, Action, Delta, iKey);
 
-		// Prevent 
-		if( Interaction != None && Level.Pauser == None )
+		// Prevent
+		if (Interaction != None && Level.Pauser == None)
 			returnValue = Interaction.KeyEvent(Key, Action, Delta, iKey);
 
 		return returnValue;
@@ -7419,11 +7586,11 @@ state s_EEV
 	}
 
 	function float GetGroundSpeed()
-	{	
-		return m_speedWalkSniping;		
+	{
+		return m_speedWalkSniping;
 	}
 
-	function PlayerTick( float deltaTime )
+	function PlayerTick(float deltaTime)
 	{
 		//LPS: Axis inputs are always blocked in the PC version when interacting in menus
 		//     We can't call KillPawnSpeed since we need to process eventPlayerInput when interacting
@@ -7437,14 +7604,14 @@ state s_EEV
 		//	KillPawnSpeed();
 	}
 
-	function PlayerMove( float deltaTime )
+	function PlayerMove(float deltaTime)
 	{
-		local vector X,Y,Z, NewAccel;
+		local vector X, Y, Z, NewAccel;
 		local float pushingForce, speed, animRate;
 
-		if( eEEVFrom == eEEVFrom_Vent )
+		if (eEEVFrom == eEEVFrom_Vent)
 			ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_EEV_VENT, epawn.BITOP_OREQUAL);
-		if( eEEVFrom != eEEVFrom_None )
+		if (eEEVFrom != eEEVFrom_None)
 			return;
 
 		speed = VSize(ePawn.Velocity);
@@ -7452,10 +7619,10 @@ state s_EEV
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_EEV, epawn.BITOP_OREQUAL);
 
 		pushingForce = GetPushingForce();
-		GetAxes(Rotation,X,Y,Z);
+		GetAxes(Rotation, X, Y, Z);
 
 		// Update acceleration.
-		NewAccel            = aForward*X + aStrafe*Y;
+		NewAccel            = aForward * X + aStrafe * Y;
 		NewAccel.Z          = 0;
 		ePawn.Acceleration  = NewAccel;
 		ePawn.Acceleration *= eGame.m_onGroundAccel;
@@ -7464,7 +7631,7 @@ state s_EEV
 
 		CheckForCrouch();
 
-		if( eEEVFrom == eEEVFrom_None )
+		if (eEEVFrom == eEEVFrom_None)
 			animRate = 1.0;
 		else
 			animRate = 0.6f;
@@ -7473,7 +7640,7 @@ state s_EEV
 
 	function ProcessEndMission()
 	{
-		EPawn.PlaySound( Sound'SCX_FisherGadget.Stop_Sfx_EEV_Scan', SLOT_Interface );
+		EPawn.PlaySound(Sound'SCX_FisherGadget.Stop_Sfx_EEV_Scan', SLOT_Interface);
 	}
 }
 
@@ -7500,7 +7667,7 @@ state s_SwitchAttachment
 		m_camera.m_abMaxPitch = 0;
 	}
 
-	function bool StepSwitchAttachment( eSwitchAttachPart Part )
+	function bool StepSwitchAttachment(eSwitchAttachPart Part)
 	{
 		local EMainGun mainGun;
 		mainGun = EMainGun(ActiveGun);
@@ -7524,46 +7691,46 @@ state s_SwitchAttachment
 		EMainGun(ActiveGun).StepSwitch(4);
 	}
 
-	function ProcessHeadSet( float i )
+	function ProcessHeadSet(float i)
 	{
 		// Quick switch goggle mode
 		Goggle.SwitchMode(i);
 	}
 
 	// TODO fix this
-	function AnimEnd( int Channel );
+	function AnimEnd(int Channel);
 
 begin:
 	// Check if needs to crouch
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
 		ePawn.bWantsToCrouch = true;
-		ePawn.PlayAnimOnly(ePawn.AWaitCrouchIn,,0.1);
+		ePawn.PlayAnimOnly(ePawn.AWaitCrouchIn, , 0.1);
 		FinishAnim();
 	}
-	
+
 	// begin anim
-	ePawn.PlayAnimOnly('FN2KCrAtBg2',,0.4);
+	ePawn.PlayAnimOnly('FN2KCrAtBg2', , 0.4);
 	FinishAnim();
 
-	if(StepSwitchAttachment(WPART_Scope))
+	if (StepSwitchAttachment(WPART_Scope))
 	{
-		ePawn.PlayAnimOnly('FN2KCrAtTp2',,);
+		ePawn.PlayAnimOnly('FN2KCrAtTp2', ,);
 		FinishAnim();
 	}
-	if(StepSwitchAttachment(WPART_Grip))
+	if (StepSwitchAttachment(WPART_Grip))
 	{
-		ePawn.PlayAnimOnly('FN2KCrAtBm2',,);
+		ePawn.PlayAnimOnly('FN2KCrAtBm2', ,);
 		FinishAnim();
 	}
 	// Only use end anim if mag change was not called
 	else
 	{
-		ePawn.PlayAnimOnly('FN2KCrAtBg2',,,true);
+		ePawn.PlayAnimOnly('FN2KCrAtBg2', , , true);
 	}
 	FinishAnim();
 
-	EMainGun(ActiveGun).SwitchAttachment();	
+	EMainGun(ActiveGun).SwitchAttachment();
 	NotifyMenu(eMenuEvent_WeaponChanged);
 	bInGunTransition = false;
 
@@ -7577,7 +7744,7 @@ function bool CheckInAirHoist(vector locationEnd, rotator orientationEnd, name h
 	m_HoistCr = hoistCr;
 	m_HoistCrOffset = hoistCrOffset;
 
-	if(	!bInTransition &&
+	if (!bInTransition &&
 		(m_LastLedgeFenceTime + 0.2 < Level.TimeSeconds) &&
 		ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None &&
 		TryHoisting(locationEnd, orientationEnd, m_HoistCrOffset, m_HoistCr))
@@ -7611,7 +7778,7 @@ state s_PlayerJumping
 		{
 			//make it faster...we must have finished the anim before touching the ground
 			epawn.SetAnimRate(epawn.ACTIONCHANNEL, 1.65f);
-	}
+		}
 	}
 
 	function EndState()
@@ -7621,21 +7788,21 @@ state s_PlayerJumping
 		m_LastHOHTime = 0;
 		m_LastNLPipeTime = 0;
 		m_LastZipLineTime = 0;
-		m_FallGrabDir = vect(0,0,0);
+		m_FallGrabDir = vect(0, 0, 0);
 		ePawn.SpecialAnim = '';
 		m_AttackTarget = None;
 		ePawn.MirrorAnim(false);
 	}
 
-    function PlayerMove(float deltaTime)
-    {
-        local vector X,Y,Z, NewAccel, HitNormal;
+	function PlayerMove(float deltaTime)
+	{
+		local vector X, Y, Z, NewAccel, HitNormal;
 		local rotator flatRot;
 		local actor wall;
 
-		if(bInTransition)
+		if (bInTransition)
 		{
-			if(VSize(m_FallGrabDir) > 0.0 && m_AttackTarget != None)
+			if (VSize(m_FallGrabDir) > 0.0 && m_AttackTarget != None)
 			{
 				ePawn.RotateTowardsRotator(Rotator(m_FallGrabDir), 80000, 0.9);
 			}
@@ -7649,7 +7816,7 @@ state s_PlayerJumping
 		CheckForLookAtInterest();
 		PawnLookAt();
 
-		if(VSize(m_FallGrabDir) > 0.0 && ePawn.m_currentHand == CHNONE)
+		if (VSize(m_FallGrabDir) > 0.0 && ePawn.m_currentHand == CHNONE)
 		{
 			ePawn.Velocity.X = 0.0;
 			ePawn.Velocity.Y = 0.0;
@@ -7667,11 +7834,11 @@ state s_PlayerJumping
 		SetPawnAccel(X, eGame.m_inAirAccel);
 
 		// No turning when FallGrab
-		if(VSize(m_FallGrabDir) == 0.0)
-			SetPawnRotation(30000,DeltaTime);
+		if (VSize(m_FallGrabDir) == 0.0)
+			SetPawnRotation(30000, DeltaTime);
 
 		// will falling, we can only crouch to stealth, never uncrouch to noisy
-		if( bDuck > 0 )
+		if (bDuck > 0)
 		{
 			ePawn.bWantsToCrouch = true; // always go to crouch when pressing while falling. To prevent unwanted noisy uncrouch
 			Level.AddTotals(GST_numCrouch, 1);
@@ -7681,19 +7848,19 @@ state s_PlayerJumping
 		ePawn.SetNormalZones(); // No Crouching zones in air
 
 		// Look for a fence in front
-		if(	ePawn.Velocity.Z < eGame.m_FMaxGrabbingSpeed &&
+		if (ePawn.Velocity.Z < eGame.m_FMaxGrabbingSpeed &&
 			ePawn.Velocity.Z > eGame.m_FMinGrabbingSpeed &&
 			(m_LastLedgeFenceTime + 0.3 < Level.TimeSeconds))
 		{
-			if(ePawn.CheckFence(HitNormal, wall, ePawn.Location, flatRot))
+			if (ePawn.CheckFence(HitNormal, wall, ePawn.Location, flatRot))
 			{
 				ePawn.m_validFence = true;
 				ePawn.SetRotation(Rotator(-HitNormal));
 
 				ePawn.PlaySound(Sound'FisherFoley.Play_Random_FisherFenceVib', SLOT_SFX, 0.0f, FADE_LINEAR, 60.0f, false);
-				ePawn.MakeNoise(600.0f, AI_HEAR_HEAVY_FOOTSTEP,ePawn.Location, ePawn);
+				ePawn.MakeNoise(600.0f, AI_HEAR_HEAVY_FOOTSTEP, ePawn.Location, ePawn);
 				LastFenceType = SURFACE_FenceMetal;
-	
+
 				GoToState('s_Fence', 'FromAir');
 				ePawn.SetBase(wall, HitNormal);
 				return;
@@ -7701,7 +7868,7 @@ state s_PlayerJumping
 		}
 
 		ePawn.PlayInAir();
-    }
+	}
 
 	event bool FeetLedge(vector locationEnd, rotator orientationEnd)
 	{
@@ -7711,7 +7878,7 @@ state s_PlayerJumping
 
 		CurrentAnimSeq = ePawn.GetAnimName();
 
-		if(CurrentAnimSeq == ePawn.AJumpForwardL)
+		if (CurrentAnimSeq == ePawn.AJumpForwardL)
 		{
 //			standing = 'ledgstalftl';
 			crouch = 'ledgcralftl';
@@ -7723,14 +7890,14 @@ state s_PlayerJumping
 		}
 
 		// No more Standing hoist... so always use crouch
-		return !bInTransition && !bInGunTransition && (m_FallGrabDir == vect(0,0,0)) &&
+		return !bInTransition && !bInGunTransition && (m_FallGrabDir == vect(0, 0, 0)) &&
 			   CheckInAirHoist(locationEnd, orientationEnd, crouch, ePawn.m_HoistFeetCrOffset);
 	}
 
 	event bool WaistLedge(vector locationEnd, rotator orientationEnd)
 	{
 		// No more Standing hoist... so always use crouch
-		return !bInTransition && !bInGunTransition && 
+		return !bInTransition && !bInGunTransition &&
 			   CheckInAirHoist(locationEnd, orientationEnd, 'ledgcralqk0', ePawn.m_HoistWaistCrOffset);
 	}
 
@@ -7739,7 +7906,7 @@ state s_PlayerJumping
 		local vector handsPosition, handsSize, HitLocation, HitNormal;
 
 		// We have a ledge in the arms zone.
-		if(	!bInTransition &&
+		if (!bInTransition &&
 			(m_LastLedgeFenceTime + eGame.m_grabbingDelay < Level.TimeSeconds) &&	// dont grab twice too fast
 			ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None)
 		{
@@ -7751,7 +7918,7 @@ state s_PlayerJumping
 			handsPosition.Y = 0;
 			handsPosition.Z = ePawn.CollisionHeight + handsSize.Z;
 			handsPosition = locationEnd + (handsPosition >> orientationEnd);
-			if(ePawn.FastPointCheck(handsPosition, handsSize, ETT_AsPlayer, true))
+			if (ePawn.FastPointCheck(handsPosition, handsSize, ETT_AsPlayer, true))
 			{
 				GoToState('s_GrabbingLedge', 'Above');
 				return true;
@@ -7764,7 +7931,7 @@ state s_PlayerJumping
 	{
 		local vector HitLocation, HitNormal;
 		// We have a hoh in the arms zone.
-		if(	!bInTransition &&
+		if (!bInTransition &&
 			(ePawn.CollisionHeight == ePawn.StandHeight) &&
 			(m_LastHOHTime + eGame.m_grabbingDelay < Level.TimeSeconds) &&	// dont grab twice too fast
 			(ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None))
@@ -7779,15 +7946,15 @@ state s_PlayerJumping
 	{
 		local vector HitLocation, HitNormal;
 		// We have a narrowladder in the arms zone.
-		if(	!bInTransition &&
+		if (!bInTransition &&
 			(m_LastNLPipeTime + eGame.m_grabbingDelay < Level.TimeSeconds) &&	// dont grab twice too fast
 			(ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None))
 		{
-			if(NLType == 0)
+			if (NLType == 0)
 			{
 				GoToState('s_GrabbingNarrowLadder', 'FromAir');
 			}
-			else if(NLType == 1)
+			else if (NLType == 1)
 			{
 				GoToState('s_GrabbingNarrowLadder', 'FromUnder');
 			}
@@ -7800,7 +7967,7 @@ state s_PlayerJumping
 	{
 		local vector HitLocation, HitNormal;
 		// We have a Pipe in the arms zone.
-		if(	!bInTransition &&
+		if (!bInTransition &&
 			(m_LastNLPipeTime + eGame.m_grabbingDelay < Level.TimeSeconds) &&	// dont grab twice too fast
 			(ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None))
 		{
@@ -7815,7 +7982,7 @@ state s_PlayerJumping
 		local vector HitLocation, HitNormal;
 
 		// We have a ZipLine in the arms zone.
-		if(	!bInTransition &&
+		if (!bInTransition &&
 			((m_LastZipLineTime * 2.0) + eGame.m_grabbingDelay < Level.TimeSeconds) &&	// dont grab twice too fast
 			ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None)
 		{
@@ -7826,8 +7993,8 @@ state s_PlayerJumping
 	}
 
 	// Exit Condition for this state
-    event bool NotifyLanded(vector HitNormal, Actor HitActor)
-    {
+	event bool NotifyLanded(vector HitNormal, Actor HitActor)
+	{
 		local float damage;
 		local vector hitOffset, rightSide, newFront, sideVel;
 		local EPawn other;
@@ -7849,10 +8016,10 @@ state s_PlayerJumping
 		*********************************************** */
 
 		other = EPawn(HitActor);
-		if(abs(ePawn.Velocity.Z) >= eGame.MinBeforeDamage)
+		if (abs(ePawn.Velocity.Z) >= eGame.MinBeforeDamage)
 		{
-			damage = (Abs(ePawn.Velocity.Z) - eGame.MinBeforeDamage) / (eGame.MaxBeforeDeath-eGame.MinBeforeDamage) * (ePawn.InitialHealth);
-			if(other != None)
+			damage = (Abs(ePawn.Velocity.Z) - eGame.MinBeforeDamage) / (eGame.MaxBeforeDeath - eGame.MinBeforeDamage) * (ePawn.InitialHealth);
+			if (other != None)
 				damage /= eGame.NPCCushionDivider;
 
 			sideVel = tmpVect(RandRange(-50.0, 50.0), RandRange(-50.0, 50.0), 0);
@@ -7860,19 +8027,19 @@ state s_PlayerJumping
 			ePawn.Velocity.Y = FClamp(ePawn.Velocity.Y, -200, 200);
 
 			ePawn.TakeDamage(damage, ePawn, ePawn.Location, HitNormal, ePawn.Velocity + sideVel, DM_Crush);
-			if( CurrentVolume == None || !CurrentVolume.bLiquid )
+			if (CurrentVolume == None || !CurrentVolume.bLiquid)
 			{
-				if ( !Level.bMultiplayerMap )
-				ePawn.PlaySound(Sound'FisherVoice.Play_Random_FisherHitGeometry', SLOT_SFX);
+				if (!Level.bMultiplayerMap)
+					ePawn.PlaySound(Sound'FisherVoice.Play_Random_FisherHitGeometry', SLOT_SFX);
 				else
 					ePawn.PlaySound(Sound'FisherVoice.Play_random_CO_HitGeometry', SLOT_SFX);
 
 				ePawn.PlaySound(Sound'FisherFoley.Play_FisherAnkleCreak', SLOT_SFX);
-				ePawn.MakeNoise(200.0, AI_HEAR_QUIET_FOOTSTEP,Location, ePawn);
+				ePawn.MakeNoise(200.0, AI_HEAR_QUIET_FOOTSTEP, Location, ePawn);
 			}
 		}
 
-		if(other != None)
+		if (other != None)
 		{
 			m_AttackTarget = other;
 			hitOffset = m_AttackTarget.Location - ePawn.Location;
@@ -7883,7 +8050,7 @@ state s_PlayerJumping
 			ePawn.bWantsToCrouch = false;
 
 			RumbleShake(1.0, 1.0, -2.0); // fade out shake
-			if(VSize(hitOffset) < 35.0)
+			if (VSize(hitOffset) < 35.0)
 			{
 				// use generic kick
 				ePawn.ALandAttack = 'LandStAkDn0';
@@ -7898,7 +8065,7 @@ state s_PlayerJumping
 				rightSide = ePawn.ToWorldDir(vect(0, 1, 0));
 				m_tmpDirection = Normal(hitOffset);
 
-				if((rightSide dot m_tmpDirection) < 0.0)
+				if ((rightSide dot m_tmpDirection) < 0.0)
 				{
 					m_FallGrabDir = m_tmpDirection << rot(0, -16384, 0);
 					ePawn.MirrorAnim(true);
@@ -7914,13 +8081,13 @@ state s_PlayerJumping
 
 		}
 
-		if( ePawn.Health <= 0 )
+		if (ePawn.Health <= 0)
 			return true;
 
 		//Log("Notify Landed");
 
 		// Handle landing animation here to prevent losing velocity values
-		if( (other == None) && ShouldRoll() )
+		if ((other == None) && ShouldRoll())
 		{
 			bInTransition = true;
 			GotoState('s_Roll', 'DoRoll');
@@ -7929,18 +8096,18 @@ state s_PlayerJumping
 
 		bInTransition = true;
 
-		if(HitActor.bIsPlayerPawn)
+		if (HitActor.bIsPlayerPawn)
 		{
 			ePawn.BaseChange();
-			GotoState(,'OverAnotherPlayer');
+			GotoState(, 'OverAnotherPlayer');
 		}
-		else if( ePawn.PlayLanding())
-			GotoState(,'Land');
+		else if (ePawn.PlayLanding())
+			GotoState(, 'Land');
 		else
-			GotoState(,'FinishNoLand');
+			GotoState(, 'FinishNoLand');
 
-        return true;           // do not pass notification to pawn
-    }
+		return true;           // do not pass notification to pawn
+	}
 
 	function NotifyReloading()
 	{
@@ -7951,16 +8118,16 @@ state s_PlayerJumping
 	}
 	event NotifyAction()
 	{
-		if(m_AttackTarget != None)
+		if (m_AttackTarget != None)
 		{
-			m_AttackTarget.TakeDamage(m_AttackTarget.Health / 2, ePawn, m_AttackTarget.Location, vect(0,0,1), m_tmpDirection, DM_Knock, EPawn.P_Head);
+			m_AttackTarget.TakeDamage(m_AttackTarget.Health / 2, ePawn, m_AttackTarget.Location, vect(0, 0, 1), m_tmpDirection, DM_Knock, EPawn.P_Head);
 			m_AttackTarget = None;
 		}
 	}
 
 	event bool NotifyHitWall(vector HitNormal, actor Wall)
 	{
-		if(bInTransition && ePawn.Physics == PHYS_Linear)
+		if (bInTransition && ePawn.Physics == PHYS_Linear)
 		{
 			ePawn.Acceleration = 0.5 * ((ePawn.Acceleration dot HitNormal) * HitNormal * (-2.0) + ePawn.Acceleration);
 			ePawn.Velocity = ePawn.Acceleration;
@@ -7984,7 +8151,7 @@ state s_PlayerJumping
 LedgeHoist:
 	bInTransition = true;
 	m_LastLedgeFenceTime = Level.TimeSeconds;
-	if(ePawn.bWantsToCrouch)
+	if (ePawn.bWantsToCrouch)
 		ePawn.PlayAnimOnly(m_HoistCr, 1.0, 0.2);
 	else
 		ePawn.PlayAnimOnly(m_HoistSt, 1.0, 0.2);
@@ -7992,7 +8159,7 @@ LedgeHoist:
 	ePawn.m_orientationEnd = ePawn.m_orientationStart;
 	MoveToDestination(ArrivalSpeedApprox(2.0));
 	bInTransition = false;
-	if(TryHoisting(ePawn.Location, hoistTargetRot, m_HoistCrOffset, m_HoistCr))
+	if (TryHoisting(ePawn.Location, hoistTargetRot, m_HoistCrOffset, m_HoistCr))
 		GoToState('s_HoistingAboveLedge', 'NoPlay');
 	ePawn.SetPhysics(PHYS_Falling);
 	Stop;
@@ -8004,7 +8171,7 @@ OverAnotherPlayer:
 
 Land:
 	ePawn.m_currentHand = CHNONE;
-	if(ePawn.Base != None) // only if not InAir
+	if (ePawn.Base != None) // only if not InAir
 		KillPawnSpeed();
 	Sleep(ePawn.GetAnimTime(ePawn.GetAnimName()) * 0.3);
 	FinishAnim();
@@ -8015,15 +8182,15 @@ FinishNoLand:
 	Goto('Finish');
 Finish:
 	bInTransition = false;
-	if( IsPushingGentle() )
+	if (IsPushingGentle())
 	{
 		prevWalkingRatio = 1.0;
 		ePawn.MovementRatio = prevWalkingRatio;
 		ePawn.SoundWalkingRatio = prevWalkingRatio;
 	}
 	//go in the relax pose
-	if(ePawn.bIsCrouched)
-		ePawn.ForceWaitingPose(PHYS_None, true,-1,,-1);
+	if (ePawn.bIsCrouched)
+		ePawn.ForceWaitingPose(PHYS_None, true, -1, , -1);
 	GotoState('s_PlayerWalking');
 }
 
@@ -8040,13 +8207,13 @@ state s_Throw
 		m_ThrowLobExtra = 0.0;
 		bThrowLob = false;
 		Level.AddTotals(GST_numThrow, 1);
-		if( ePawn.HandItem != None )
+		if (ePawn.HandItem != None)
 			ePawn.HandItem.NotifyThrow(true);
 		m_ThrowSpeed = m_ThrowMinSpeed;
 		FastIKFade();
 		bInTransition = true;
 		bInGunTransition = false;
-		if(m_UseNewThrow)
+		if (m_UseNewThrow)
 		{
 			ChangeView(ePlayerView_Targeting);
 			m_useTarget = true;
@@ -8065,16 +8232,16 @@ state s_Throw
 	{
 		NormalIKFade();
 		CheckHandObject();
-		if( ePawn.HandItem != None )
+		if (ePawn.HandItem != None)
 			ePawn.HandItem.NotifyThrow(false);
-		if(m_UseNewThrow)
+		if (m_UseNewThrow)
 		{
 			RestoreView(ePlayerView_Targeting);
 			m_useTarget = false;
 		}
 		else
 			bThrowTargeting = false;
-		ePawn.AnimBlendToAlpha(EPawn.ACTIONCHANNEL, 0.0, 0.4); 
+		ePawn.AnimBlendToAlpha(EPawn.ACTIONCHANNEL, 0.0, 0.4);
 		SetTimer(0.0, false);
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_BREATH, epawn.BITOP_CLEAR);
 
@@ -8094,7 +8261,7 @@ state s_Throw
 
 	function ProcessFire()
 	{
-		if(!bInGunTransition && m_ThrowLobExtra == 0.0)
+		if (!bInGunTransition && m_ThrowLobExtra == 0.0)
 		{
 			bThrowLob = false;
 			GotoState(, 'Throw');
@@ -8103,7 +8270,7 @@ state s_Throw
 
 	function ProcessAltFire()
 	{
-		if(!bInGunTransition && m_ThrowLobExtra == 0.0)
+		if (!bInGunTransition && m_ThrowLobExtra == 0.0)
 		{
 			m_ThrowLobExtra = 0.001;
 			SetTimer(THROWLOBDELAY, false); // maximum time to wait before foring lob
@@ -8120,16 +8287,16 @@ state s_Throw
 
 	function ProcessScope()
 	{
-		if(!bInGunTransition)
+		if (!bInGunTransition)
 		{
-			ePawn.ForceWaitingPose(PHYS_Walking, false,-1,,-1);
+			ePawn.ForceWaitingPose(PHYS_Walking, false, -1, , -1);
 			GotoState('s_PlayerWalking');
-	}
+		}
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
-        local vector X,Y,Z, NewAccel;
+		local vector X, Y, Z, NewAccel;
 		local float pushingForce;
 		local vector minSpeed;
 
@@ -8138,30 +8305,30 @@ state s_Throw
 		ePawn.AimAt(AAVERT, Vector(Rotation), Vector(ePawn.Rotation), 0, 0, -60, 80);
 
 		// Change min speed dynamically depending on camera orientation
-		if( IsOverThrow() )
+		if (IsOverThrow())
 			minSpeed = m_ThrowMidSpeed;
 		else
 			minSpeed = m_ThrowMinSpeed;
 
 		// Mouse targeting
-		if(bAltFire != 0)
+		if (bAltFire != 0)
 			m_ThrowSpeed = DampVec(m_ThrowSpeed, m_ThrowMaxSpeed, m_ThrowVarSpeed, DeltaTime);
 		// Gamepad targeting
 		else
 			m_ThrowSpeed = DampVec(m_ThrowSpeed, ((1.0 - aAltFire) * minSpeed) + (aAltFire * m_ThrowMaxSpeed), m_ThrowVarSpeed, DeltaTime);
 
-		if(ePawn.bIsCrouched)
+		if (ePawn.bIsCrouched)
 			m_camera.SetMode(ECM_ThrowCr);
 		else
 			m_camera.SetMode(ECM_Throw);
 
-		if(bAltFire != 0)
+		if (bAltFire != 0)
 		{
-			if(!bInGunTransition)
+			if (!bInGunTransition)
 				m_ThrowLobExtra += DeltaTime;
 			return;
 		}
-		else if(m_ThrowLobExtra > 0 && !bThrowLob && !bInTransition && !bInGunTransition)
+		else if (m_ThrowLobExtra > 0 && !bThrowLob && !bInTransition && !bInGunTransition)
 		{
 			SetTimer(0.0, false);
 			bThrowLob = true;
@@ -8172,14 +8339,14 @@ state s_Throw
 		}
 
 
-		if( bInGunTransition )
-   		{
-   			return;
-   		}
- 
-        GetAxes(Rotation,X,Y,Z);
+		if (bInGunTransition)
+		{
+			return;
+		}
 
-		NewAccel            = aForward*X + aStrafe*Y;
+		GetAxes(Rotation, X, Y, Z);
+
+		NewAccel            = aForward * X + aStrafe * Y;
 		NewAccel.Z          = 0;
 		ePawn.Acceleration  = NewAccel;
 		ePawn.Acceleration *= eGame.m_onGroundAccel;
@@ -8190,7 +8357,7 @@ state s_Throw
 
 		PlayOnGroundSniping((pushingForce > eGame.m_gentleForce), pushingForce * GetGroundSpeed(), false);
 
-		if( bInTransition )
+		if (bInTransition)
 			return;
 
 		ePawn.AnimBlendParams(ePawn.ACTIONCHANNEL, 1, 0.0, 0.0, ePawn.UpperBodyBoneName);
@@ -8200,22 +8367,22 @@ state s_Throw
 	//0=begin, 1=neutral, 2=Throw
 	function name GetThrowAnim(int a)
 	{
-		if( IsOverThrow() )
+		if (IsOverThrow())
 		{
-			if( ePawn.bIsCrouched )
+			if (ePawn.bIsCrouched)
 			{
-				if( a==0 )
+				if (a == 0)
 					return 'ThroCrBgOv0';
-				else if( a==1 )
+				else if (a == 1)
 					return 'ThroCrNtOv0';
 				else
 					return 'ThroCrEdOv0';
 			}
 			else
 			{
-				if( a==0 )
+				if (a == 0)
 					return 'ThroStBgOv0';
-				else if( a==1 )
+				else if (a == 1)
 					return 'ThroStNtOv0';
 				else
 					return 'ThroStEdOv0';
@@ -8223,20 +8390,20 @@ state s_Throw
 		}
 		else
 		{
-			if( ePawn.bIsCrouched )
+			if (ePawn.bIsCrouched)
 			{
-				if( a==0 )
+				if (a == 0)
 					return 'ThroCrBgUd0';
-				else if( a==1 )
+				else if (a == 1)
 					return 'ThroCrNtUd0';
 				else
 					return 'ThroCrEdUd0';
 			}
 			else
 			{
-				if( a==0 )
+				if (a == 0)
 					return 'ThroStBgUd0';
-				else if( a==1 )
+				else if (a == 1)
 					return 'ThroStNtUd0';
 				else
 					return 'ThroStEdUd0';
@@ -8248,9 +8415,9 @@ state s_Throw
 	{
 		local vector throwSpeed;
 
-		if(m_UseNewThrow)
+		if (m_UseNewThrow)
 		{
-			if( !IsOverThrow() )
+			if (!IsOverThrow())
 			{
 				bThrowLob = false; // no lob with throw under
 				ePawn.HandItem.Restitution = 0.5; // more bouncy when underthrow...
@@ -8276,15 +8443,15 @@ state s_Throw
 
 		testExt.X = ePawn.CollisionRadius;
 		testExt.Y = ePawn.CollisionRadius;
-		testExt.Z = ePawn.StandHeight-15;
+		testExt.Z = ePawn.StandHeight - 15;
 		if (ePawn.bIsCrouched)
 		{
-			testExt.Z = ePawn.CrouchHeight-15;
+			testExt.Z = ePawn.CrouchHeight - 15;
 			l_wallinfront = !ePawn.FastPointCheck(ePawn.ToWorld(vect(20.0, 0.0, 0.0)), testExt, ETT_AsPlayer, true);
 		}
 		else
 		{
-			testExt.Z = ePawn.StandHeight-15;
+			testExt.Z = ePawn.StandHeight - 15;
 			l_wallinfront = !ePawn.FastPointCheck(ePawn.ToWorld(vect(40.0, 0.0, 0.0)), testExt, ETT_AsPlayer, true);
 		}
 		//always overthrow if there is a wall close to us
@@ -8293,19 +8460,19 @@ state s_Throw
 				 (ePawn.Trace(HitLocation, HitNormal, m_targetLocation, ePawn.ToWorld(tmpVect(0, 0, -(ePawn.CollisionHeight * 0.5))), vect(0, 0, 0), , ETT_AsProj, true) != None)));
 	}
 
-	function AnimEnd( int Channel )
+	function AnimEnd(int Channel)
 	{
 		// make sur google anims dont stay on forever...
-		if( Channel == EPawn.OBJECT_OVERRIDE_CHANNEL )
-			ePawn.AnimBlendToAlpha(EPawn.OBJECT_OVERRIDE_CHANNEL,0,0.20);
+		if (Channel == EPawn.OBJECT_OVERRIDE_CHANNEL)
+			ePawn.AnimBlendToAlpha(EPawn.OBJECT_OVERRIDE_CHANNEL, 0, 0.20);
 	}
 
 Begin:
 	if (AnimatedGun != None)
 		ForceGunAway(true);
 	bInTransition = true;
-	ePawn.AnimBlendParams(ePawn.ACTIONCHANNEL, 1,,, ePawn.UpperBodyBoneName);
-	ePawn.PlayAnim(GetThrowAnim(0),, 0.05, ePawn.ACTIONCHANNEL);
+	ePawn.AnimBlendParams(ePawn.ACTIONCHANNEL, 1, , , ePawn.UpperBodyBoneName);
+	ePawn.PlayAnim(GetThrowAnim(0), , 0.05, ePawn.ACTIONCHANNEL);
 	FinishAnim(ePawn.ACTIONCHANNEL);
 	bInTransition = false;
 	Stop;
@@ -8317,18 +8484,18 @@ Throw:
 	bInTransition = true;
 	bInGunTransition = true;
 	KillPawnSpeed();
-	if(m_UseNewThrow)
+	if (m_UseNewThrow)
 	{
 			// play slow when throwing near, play fast when throwing far...
-		if(bThrowLob)
-			m_SMTemp = FClamp( m_ThrowLobExtra / THROWLOBDELAY, 0.0, 1.0);
+		if (bThrowLob)
+			m_SMTemp = FClamp(m_ThrowLobExtra / THROWLOBDELAY, 0.0, 1.0);
 		else
 			m_SMTemp = FClamp(VSize(m_targetLocation - Location), 0.0, 1000.0) / 1000.0;
 
 		ePawn.PlayAnimOnly(GetThrowAnim(2), 0.7 + (0.4 * m_SMTemp)); // 0.7 is minimal rate, 1.1 is maximal rate
 	}
 	else
-		ePawn.PlayAnimOnly(GetThrowAnim(2), 1.0 + 0.5 * ((VSize(m_ThrowSpeed) - VSize(m_ThrowMinSpeed)) / (VSize(m_ThrowMaxSpeed) - VSize(m_ThrowMinSpeed))),0.05);
+		ePawn.PlayAnimOnly(GetThrowAnim(2), 1.0 + 0.5 * ((VSize(m_ThrowSpeed) - VSize(m_ThrowMinSpeed)) / (VSize(m_ThrowMaxSpeed) - VSize(m_ThrowMinSpeed))), 0.05);
 	FinishAnim();
 	Goto('ObjectThrown');
 ObjectThrown:
@@ -8342,7 +8509,7 @@ ObjectThrown:
 // ----------------------------------------------------------------------
 state s_InteractWithObject
 {
-    Ignores ProcessSwitchCam, ProcessOpsat, ProcessWhistle;
+	Ignores ProcessSwitchCam, ProcessOpsat, ProcessWhistle;
 
 	function BeginState()
 	{
@@ -8353,7 +8520,7 @@ state s_InteractWithObject
 		SetPawnToWaitPose(); //overwrite this function in derived state if not desired
 
 		m_camera.SetMode(ECM_Walking);
-		
+
 		// reset flag
 		bInterruptedInteraction = false;
 
@@ -8364,7 +8531,7 @@ state s_InteractWithObject
 	function EndState()
 	{
 		bNoLedgePush = false;
-		if( Interaction != None && !Interaction.bDeleteMe)
+		if (Interaction != None && !Interaction.bDeleteMe)
 			Interaction.PostInteract(self);
 		Interaction = None;
 	}
@@ -8374,28 +8541,28 @@ state s_InteractWithObject
 	event NotifyAction()
 	{
 		// Might happen in open door for a backward anim at the end doesn't need to call this
-		if( Interaction != None && !Interaction.bDeleteMe )
+		if (Interaction != None && !Interaction.bDeleteMe)
 			Interaction.Interact(self);
 	}
 
-    event bool KeyEvent( string Key, EInputAction Action, FLOAT Delta, optional int iKey)
-    {
-        returnValue = Super.KeyEvent(Key, Action, Delta, iKey);
+	event bool KeyEvent(string Key, EInputAction Action, FLOAT Delta, optional int iKey)
+	{
+		returnValue = Super.KeyEvent(Key, Action, Delta, iKey);
 
-		// Prevent 
-        if( Interaction != None && Level.Pauser == None )
-            returnValue = Interaction.KeyEvent(Key, Action, Delta, iKey);
+		// Prevent
+		if (Interaction != None && Level.Pauser == None)
+			returnValue = Interaction.KeyEvent(Key, Action, Delta, iKey);
 
-        return returnValue;
-    }
+		return returnValue;
+	}
 
 	event bool NotifyLanded(vector HitNormal, actor Wall)
 	{
 		log("**** PROBLEM - Not enough space to move *************");
-		log("NotifyLanded wall:"$Wall@bInTransition);
+		log("NotifyLanded wall:" $ Wall @ bInTransition);
 		log("*****************************************************");
 		// We cannot reach destination without collision... give up
-		if( !bInTransition )
+		if (!bInTransition)
 			GoToState('s_PlayerWalking');
 		return true;
 	}
@@ -8403,10 +8570,10 @@ state s_InteractWithObject
 	event bool NotifyHitWall(vector HitNormal, actor Wall)
 	{
 		log("**** PROBLEM - Not enough space to move *************");
-		log("NotifyHitWall wall:"$Wall@bInTransition);
+		log("NotifyHitWall wall:" $ Wall @ bInTransition);
 		log("*****************************************************");
 		// We cannot reach destination without collision... give up
-		if( !bInTransition )
+		if (!bInTransition)
 			GoToState('s_PlayerWalking');
 		return true;
 	}
@@ -8432,38 +8599,38 @@ state s_Conversation extends s_InteractWithObject
 		return true;
 	}
 
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		// Allow only current conversation
-		return IntObj.class.name == 'ENpcZoneInteraction' && 
+		return IntObj.class.name == 'ENpcZoneInteraction' &&
 			   IntObj.GetStateName() == 's_NpcTalking' &&
 			   ENpcZoneInteraction(IntObj).EPC == self;
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		// Always look toward Npc while talking
 		PawnLookAt();
 
-		if( m_LookInterestObject != None )
+		if (m_LookInterestObject != None)
 			ePawn.RotateTowardsRotator(Rotator(m_LookInterestObject.Location - ePawn.Location));
 	}
 
-	function Trigger( actor Other, pawn EventInstigator , optional Name EventID)
+	function Trigger(actor Other, pawn EventInstigator , optional Name EventID)
 	{
-		switch( EventID )
+		switch (EventID)
 		{
-		case 'SAM_ConverseEnd':
-			ReturnFromInteraction();
-			break;
+			case 'SAM_ConverseEnd':
+				ReturnFromInteraction();
+				break;
 		}
 	}
 
 Begin:
 	// Make player look at conversating pawn
-	if( Interaction != None )
+	if (Interaction != None)
 		m_LookInterestObject = Interaction.Owner;
-	else if( EchelonPlayerStart(StartSpot).ConversationTarget != None )
+	else if (EchelonPlayerStart(StartSpot).ConversationTarget != None)
 		m_LookInterestObject = EchelonPlayerStart(StartSpot).ConversationTarget;
 
 	// Remove CTE
@@ -8494,10 +8661,10 @@ state s_PickUp extends s_InteractWithObject
 		AdjustHandItem();
 	}
 
-	event bool NotifyHitWall( Vector hitNormal, Actor Wall )
+	event bool NotifyHitWall(Vector hitNormal, Actor Wall)
 	{
-		if( !bInTransition )
-			GotoState(,'Interrupted');
+		if (!bInTransition)
+			GotoState(, 'Interrupted');
 		return true;
 	}
 	event bool NotifyLanded(vector HitNormal, actor Wall)
@@ -8512,7 +8679,7 @@ state s_PickUp extends s_InteractWithObject
 		SetHandIKFadeout(0.2);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		// Always look toward interaction
 		m_LookInterestObject = Interaction;
@@ -8525,10 +8692,10 @@ Begin:
 	bNoLedgePush = true;
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(200.0, true,ePawn.AWalk);
+		MoveToDestination(200.0, true, ePawn.AWalk);
 	KillPawnSpeed();
 	ePawn.SetPhysics(PHYS_Walking);
 
@@ -8536,16 +8703,16 @@ Interrupted:
 	bInTransition = true;
 
 	// Drop handItem within cylinder with no extra velocity
-	DiscardPickup(,true);
+	DiscardPickup(, true);
 
-	if( JumpLabel == '' )
+	if (JumpLabel == '')
 		Log("ERROR : JumpLabel should be defined in PickUp interaction");
 	Goto(JumpLabel);
 
 PickupHighToCrouch:
 	//must go in crouch and pickuphigh
 //	log("pickhightocrouch");
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
 		//should always be the case
 		ePawn.Crouch(false);
@@ -8556,7 +8723,7 @@ PickupHighToCrouch:
 PickupHighToStand:
 	//must go in stand and pickuphigh
 //	log("pickhightostand");
-	if( ePawn.bIsCrouched )
+	if (ePawn.bIsCrouched)
 	{
 		//should always be the case
 		ePawn.UnCrouch(false);
@@ -8566,11 +8733,11 @@ PickupHighToStand:
 
 PickupHigh:
 //	log("pickhigh");
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
 //		log("pickhigh stand");
 		SetHandIKTarget(Interaction.Location, 0.7, false);//will fade the hand IK to this object in 0.2 sec.
-		ePawn.PlayAnimOnly('PickStAlFd0', ,0.1);
+		ePawn.PlayAnimOnly('PickStAlFd0', , 0.1);
 	}
 	else
 	{
@@ -8578,30 +8745,30 @@ PickupHigh:
 		//don't do IK in this case
 		if (Abs(Interaction.Location.Z - epawn.Location.Z) < 15)
 			SetHandIKTarget(Interaction.Location, 0.3, false);//will fade the hand IK to this object in 0.2 sec.
-		ePawn.PlayAnimOnly('PickCrAlFd0', ,0.1);
+		ePawn.PlayAnimOnly('PickCrAlFd0', , 0.1);
 	}
 	goto('Finish');
 
 PickupLow:
 //	log("picklow");
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
 //		log("picklow stand");
 		SetHandIKTarget(Interaction.Location, 0.25, false);//will fade the hand IK to this object in 0.2 sec.
-		ePawn.PlayAnimOnly('PickStAlUp0', ,0.1);
+		ePawn.PlayAnimOnly('PickStAlUp0', , 0.1);
 	}
 	else
 	{
 //		log("picklow crouch");
 		SetHandIKTarget(Interaction.Location, 0.3, false);//will fade the hand IK to this object in 0.2 sec.
-		ePawn.PlayAnimOnly('PickCrAlUp0', ,0.1);
+		ePawn.PlayAnimOnly('PickCrAlUp0', , 0.1);
 	}
 	goto('Finish');
 
 Finish:
 	Level.AddTotals(GST_numPickUp, 1);
 	FinishAnim();
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 	bInTransition = false;
 	GotoState('s_PlayerWalking');
 }
@@ -8622,7 +8789,7 @@ function PullTowardSam(float DeltaTime)
 	flatMove = Normal(flatMove);
 
 	// if pulling too much along body, add some sideway force too
-	if(Abs(flatMove dot XDir) > 0.8)
+	if (Abs(flatMove dot XDir) > 0.8)
 	{
 		flatMove += spineCoord.ZAxis;
 	}
@@ -8647,7 +8814,7 @@ state s_PullNPC
 
 Higher:
 	//Sam is higher than the body, make him crouch
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
 		ePawn.Crouch(false);
 		ePawn.bWantsToCrouch = true;
@@ -8656,7 +8823,7 @@ Higher:
 
 Lower:
 	//Sam is higher than the body, make him crouch
-	if( ePawn.bIsCrouched )
+	if (ePawn.bIsCrouched)
 	{
 		ePawn.UnCrouch(false);
 		ePawn.bWantsToCrouch = false;
@@ -8666,28 +8833,28 @@ Begin:
 
 	if (epawn.bIsCrouched)
 	{
-		if ((ePawn.Location.Z + ePawn.CollisionHeight*0.5) < m_AttackTarget.Location.Z)
+		if ((ePawn.Location.Z + ePawn.CollisionHeight * 0.5) < m_AttackTarget.Location.Z)
 		{
 			ePawn.UnCrouch(false);
 			ePawn.bWantsToCrouch = false;
-			ePawn.ForceWaitingPose(PHYS_Walking,true, -1,,-1);
+			ePawn.ForceWaitingPose(PHYS_Walking, true, -1, , -1);
 		}
 	}
 	else
 	{
-		if ((ePawn.Location.Z + ePawn.CollisionHeight*0.5) > m_AttackTarget.Location.Z)
+		if ((ePawn.Location.Z + ePawn.CollisionHeight * 0.5) > m_AttackTarget.Location.Z)
 		{
 			ePawn.Crouch(false);
 			ePawn.bWantsToCrouch = true;
-			ePawn.ForceWaitingPose(PHYS_Walking,true, -1,,-1);
+			ePawn.ForceWaitingPose(PHYS_Walking, true, -1, , -1);
 		}
 	}
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 		ePawn.PlayAnimOnly('PickStAlFd0', 1.5, 0.1);
 	else
 		ePawn.PlayAnimOnly('PickCrAlFd0', 1.5, 0.1);
 	FinishAnim();
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 	GotoState('s_PlayerWalking');
 }
 
@@ -8726,7 +8893,7 @@ state s_KeyPadInteract extends s_InteractWithObject
 	{
 		return false;
 	}
-	}
+}
 
 // ----------------------------------------------------------------------
 // state s_Computer
@@ -8752,10 +8919,10 @@ state s_Computer extends s_InteractWithObject
 		return NotifyHitWall(HitNormal, Wall);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		// if !bInTransition, means collision interrupted, make it go to rotation
-		if( !bInTransition && Interaction != None )
+		if (!bInTransition && Interaction != None)
 			ePawn.RotateTowardsRotator(Rotator(Interaction.Location - ePawn.Location));
 	}
 
@@ -8765,8 +8932,8 @@ state s_Computer extends s_InteractWithObject
 		//log("move to destination failed, using hand ik");
 		ePawn.RotateTowardsRotator(Rotator(Interaction.Location - ePawn.Location));
 		// No ik if no keyboard animation
-		if( bInProMove )
-		SetHandIKTarget(Interaction.Location, 0.3, true);//will fade the hand IK to this object in 0.2 sec.
+		if (bInProMove)
+			SetHandIKTarget(Interaction.Location, 0.3, true);//will fade the hand IK to this object in 0.2 sec.
 	}
 
 	function NotifyGoggleActivated()
@@ -8774,14 +8941,14 @@ state s_Computer extends s_InteractWithObject
 		//log("Computer NotifyGoggleActivated");
 		Interaction.KeyEvent("Change", IST_Press, 1);
 	}
-    function QuitComputer()
-    {
-        if(Goggle.CanToggle())
-        {
-		    if( Interaction != None )
-			    Interaction.PostInteract(self);
-        }
-    }
+	function QuitComputer()
+	{
+		if (Goggle.CanToggle())
+		{
+			if (Interaction != None)
+				Interaction.PostInteract(self);
+		}
+	}
 	function ReturnFromInteraction()
 	{
 		GotoState(, 'ComputerEnd');
@@ -8794,42 +8961,42 @@ state s_Computer extends s_InteractWithObject
 	}
 
 	// Allow this for the Hacking gameplay
-	function ProcessHeadSet( float i )
+	function ProcessHeadSet(float i)
 	{
 		// Switch available only in transition
-		//if( !bInTransition ) 
+		//if( !bInTransition )
 		//	return;
 		Global.ProcessHeadSet(i);
 	}
 
 	function bool PlayBeginAnimation()
 	{
-		if( ePawn.bIsCrouched )
+		if (ePawn.bIsCrouched)
 		{
-			if( bInProMove )
-				ePawn.PlayAnimOnly('PalmCrHkBg0',,0.1);
+			if (bInProMove)
+				ePawn.PlayAnimOnly('PalmCrHkBg0', , 0.1);
 			else
 				return false;
 		}
 		else
-	{
-			if( bInProMove )
-				ePawn.PlayAnimOnly('PalmStHkBg0',,0.1);
+		{
+			if (bInProMove)
+				ePawn.PlayAnimOnly('PalmStHkBg0', , 0.1);
 			else
-				ePawn.PlayAnimOnly('PalmStNtBg0',,0.1);
+				ePawn.PlayAnimOnly('PalmStNtBg0', , 0.1);
 		}
 		return true;
 	}
 
-Begin:	
-			
+Begin:
+
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(300.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(300.0, true,ePawn.AWalk);
+		MoveToDestination(300.0, true, ePawn.AWalk);
 	DiscardPickup();
 
 DoInteract:
@@ -8840,22 +9007,22 @@ DoInteract:
 
 	// bInProMove might be defined to FALSE here, means, no keyboard available
 	// Will use standard palm - no keyboard - animation like the camera state
-	if( PlayBeginAnimation() )
+	if (PlayBeginAnimation())
 	{
 		Sleep(0.6);
 		SetHandIKFadeout(0.2); //if any !
-	FinishAnim();
+		FinishAnim();
 	}
 	Interaction.Interact(self);
 
 	// Stop auto rotation
 	bInTransition = true;
-	if( ePawn.bIsCrouched )
+	if (ePawn.bIsCrouched)
 	{
-		if( bInProMove )
-		ePawn.LoopAnimOnly('PalmCrAlNt0');
-	else
-			ePawn.LoopAnimOnly('PalmCrAlNt0',,0.4);
+		if (bInProMove)
+			ePawn.LoopAnimOnly('PalmCrAlNt0');
+		else
+			ePawn.LoopAnimOnly('PalmCrAlNt0', , 0.4);
 	}
 	else
 		ePawn.LoopAnimOnly('PalmStAlNt0');
@@ -8864,28 +9031,28 @@ DoInteract:
 
 ComputerEnd:
 	//log("ComputerEnd");
-    NotifyMenu(eMenuEvent_Computer, 0, 0);
+	NotifyMenu(eMenuEvent_Computer, 0, 0);
 
 	Goggle.SynchGoggleStatus();
 	Level.AddTotals(GST_numComputer, 1);
-	if( ePawn.bIsCrouched )
-		ePawn.PlayAnimOnly('PalmCrHkBg0',,,true);
+	if (ePawn.bIsCrouched)
+		ePawn.PlayAnimOnly('PalmCrHkBg0', , , true);
 	else
-		ePawn.PlayAnimOnly('PalmStHkBg0',,,true);
+		ePawn.PlayAnimOnly('PalmStHkBg0', , , true);
 	FinishAnim();
-    
+
 	epawn.AnimBlendToAlpha(EPawn.REFPOSECHANNEL, 0.0, 0.2f);
 	// No FinishAnim to be able to start moving
 
-	if( ePawn.bIsCrouched )
-		ePawn.ForceWaitingPose(PHYS_None, true,-1,-1,-1); //force the player to be snapped in his relaxed pose, first frame, don't change physic, let it as it was
+	if (ePawn.bIsCrouched)
+		ePawn.ForceWaitingPose(PHYS_None, true, -1, -1, -1); //force the player to be snapped in his relaxed pose, first frame, don't change physic, let it as it was
 
 	bInTransition = false;
 	GotoState('s_PlayerWalking');
 }
 
 // ----------------------------------------------------------------------
-// state s_Keyboard 
+// state s_Keyboard
 // (Simple interact with keyboard, turrets, computer boot, ...
 // ----------------------------------------------------------------------
 state s_Keyboard extends s_InteractWithObject
@@ -8916,21 +9083,21 @@ Begin:
 	ePawn.SetPhysics(PHYS_Walking);
 	DiscardPickup();
 	Goto(JumpLabel);
-	
+
 Turret:
 	// Crouch
 	ePawn.bWantsToCrouch = true;
 	ePawn.Crouch(false);
 	// Begin
-	ePawn.PlayAnimOnly('KbrdCrAlBg0',,0.05);
+	ePawn.PlayAnimOnly('KbrdCrAlBg0', , 0.05);
 	FinishAnim();
 	// Cycle
-	ePawn.LoopAnimOnly('KbrdCrAlNt0',,0.01);
+	ePawn.LoopAnimOnly('KbrdCrAlNt0', , 0.01);
 	Sleep(1.5);
 	bInTransition = false;
 	Interaction.Interact(self);
 	// End
-	ePawn.PlayAnimOnly('KbrdCrAlBg0',,0.1, true);
+	ePawn.PlayAnimOnly('KbrdCrAlBg0', , 0.1, true);
 	Goto('End');
 
 ForceKeyboardStand:
@@ -8941,25 +9108,25 @@ ForceKeyboardStand:
 
 Computer:
 	// Stand
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
 		// Begin
-		ePawn.PlayAnimOnly('KbrdStAlBg0',,0.05);
+		ePawn.PlayAnimOnly('KbrdStAlBg0', , 0.05);
 		FinishAnim();
 		bInTransition = false;
 		Interaction.Interact(self);
 		// Cycle
-		ePawn.LoopAnimOnly('KbrdStAlNt0',,0.01);
+		ePawn.LoopAnimOnly('KbrdStAlNt0', , 0.01);
 		Sleep(0.2);
 		SetHandIKFadeout(0.2); //if any
 		// End
-		ePawn.PlayAnimOnly('KbrdStAlBg0',,0.1, true);
+		ePawn.PlayAnimOnly('KbrdStAlBg0', , 0.1, true);
 	}
 	// Crouch
 	else
 	{
 		// Only one anim
-		ePawn.PlayAnimOnly('KbrdCrMdNt0',,0.05);
+		ePawn.PlayAnimOnly('KbrdCrMdNt0', , 0.05);
 		Sleep(0.5);
 		SetHandIKFadeout(0.2); //if any
 	}
@@ -8970,7 +9137,7 @@ End:
 	SetHandIKFadeout(0.1); //if any
 	bInTransition = false;
 	JumpLabel = '';
-	ePawn.ForceWaitingPose(PHYS_None, true,-1,-1,-1); //force the player to be snapped in his relaxed pose, first frame, don't change physic, let it as it was
+	ePawn.ForceWaitingPose(PHYS_None, true, -1, -1, -1); //force the player to be snapped in his relaxed pose, first frame, don't change physic, let it as it was
 	GotoState('s_PlayerWalking');
 }
 
@@ -8988,7 +9155,7 @@ state s_OpticCable extends s_InteractWithObject
 		bInTransition = true;
 		DiscardPickup();
 		// Discard anything in hand
-		if( OpticCable == None )
+		if (OpticCable == None)
 			OpticCable = EPawn.FullInventory.GetItemByClass('EOpticCable');
 		//stop running if he was
 		ePawn.FadeAll(0, 0.2);
@@ -8997,12 +9164,12 @@ state s_OpticCable extends s_InteractWithObject
 	}
 	function ReturnFromInteraction()
 	{
-		GotoState(,'End');
+		GotoState(, 'End');
 	}
 
-	function ProcessHeadSet( float i )
+	function ProcessHeadSet(float i)
 	{
-		if( !bInTransition )
+		if (!bInTransition)
 			Global.ProcessHeadSet(i);
 	}
 	function NotifyGoggleActivated()
@@ -9010,26 +9177,26 @@ state s_OpticCable extends s_InteractWithObject
 		OpticCable.GotoState('s_Sneaking');
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		Super.PlayerMove(DeltaTime);
 		//can get out of this state at any moment after 0.5 sec of optic cable anim
 		if (bIsPlaying)
 		{
-			if(IsPushing())
-				GotoState(,'ReallyEnd');
+			if (IsPushing())
+				GotoState(, 'ReallyEnd');
 		}
 	}
 
 	//LPS: Function not used in PC view sharing. Call RemoveViewSharingInteraction instead
 	//function OpticEndForCoop();
 
-    function NotifyViewSharing();
+	function NotifyViewSharing();
 
-	event bool KeyEvent( string Key, EInputAction Action, FLOAT Delta, optional int iKey)
-    {
+	event bool KeyEvent(string Key, EInputAction Action, FLOAT Delta, optional int iKey)
+	{
 		// Escape from optic cable instead of going into Pause menu
-        if( Level.Pauser == None && Action == IST_Press && Key == "PauseMenu" )
+		if (Level.Pauser == None && Action == IST_Press && Key == "PauseMenu")
 		{
 			OpticCable.DoExit();
 			// Don't process ESC key
@@ -9038,14 +9205,14 @@ state s_OpticCable extends s_InteractWithObject
 		else
 			returnValue = Super.KeyEvent(Key, Action, Delta, iKey);
 		return returnValue;
-    }
+	}
 
 
 begin:
 	bIsPlaying = false;
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	else
 		MoveToDestination(300.0, true, ePawn.AWalk);
@@ -9053,21 +9220,21 @@ begin:
 	//always end up crouch
 	ePawn.Crouch(false);
 	ePawn.bWantsToCrouch = true;
-	ePawn.ForceWaitingPose(PHYS_Linear, true,0.82,-1,0.2); //force the player to be tween to his relaxed pose, first frame, don't change physic, let it as it was
+	ePawn.ForceWaitingPose(PHYS_Linear, true, 0.82, -1, 0.2); //force the player to be tween to his relaxed pose, first frame, don't change physic, let it as it was
 
 	//at the same time, make Sam take out the optic cable and wait for this to be done
-	ePawn.BlendAnimOverCurrent('LockStAlBG0', 
-								1.0f,/*blendalpha*/ 
+	ePawn.BlendAnimOverCurrent('LockStAlBG0',
+								1.0f, /*blendalpha*/
 								ePawn.UpperBodyBoneName, /*from bone*/
-								1,/*rate*/ 
-								0.0f,/*tween*/
+								1, /*rate*/
+								0.0f, /*tween*/
 								epawn.TRANSITIONCHANNEL,
-								false,/*backward*/
+								false, /*backward*/
 								0.05f/*blendtime*/);
 	FinishAnim(epawn.TRANSITIONCHANNEL);
 	//LPS: Still too early for PC view sharing. Let OpticCable call it when it's properly set
-    //NotifyViewSharing();
-    bInTransition = false;
+	//NotifyViewSharing();
+	bInTransition = false;
 	Goggle.SwitchMode(, eForce_In);
 
 	Stop;
@@ -9078,13 +9245,13 @@ End:
 	//get out of optic mode
 	bInTransition	= true;
 	//make Sam put back the optic cable and wait for this to be done
-	ePawn.BlendAnimOverCurrent('LockStAlBG0', 
-								1.0f,/*blendalpha*/ 
+	ePawn.BlendAnimOverCurrent('LockStAlBG0',
+								1.0f, /*blendalpha*/
 								ePawn.UpperBodyBoneName, /*from bone*/
-								1.25,/*rate*/ 
-								0.05f,/*tween*/
+								1.25, /*rate*/
+								0.05f, /*tween*/
 								epawn.TRANSITIONCHANNEL,
-								true,/*backward*/
+								true, /*backward*/
 								0.00f/*blendtime*/);//set to 0, we already are at 1.0 of alpha
 	Sleep(0.5);//don't wait for anim finish.
 	bIsPlaying = true; //from this point, we can get out
@@ -9093,11 +9260,11 @@ End:
 ReallyEnd:
 	bIsPlaying = false;
 	//clean up what we put in
-	ePawn.AnimBlendToAlpha(EPawn.TRANSITIONCHANNEL,0,0.3f);
+	ePawn.AnimBlendToAlpha(EPawn.TRANSITIONCHANNEL, 0, 0.3f);
 
 	bInTransition = false;
-	ePawn.ForceWaitingPose(PHYS_None, true,0.82,,-1); //force the player to be tween to his relaxed pose, first frame, don't change physic, let it as it was
-	GotoState('s_PlayerWalking'); 
+	ePawn.ForceWaitingPose(PHYS_None, true, 0.82, , -1); //force the player to be tween to his relaxed pose, first frame, don't change physic, let it as it was
+	GotoState('s_PlayerWalking');
 }
 
 // ----------------------------------------------------------------------
@@ -9109,7 +9276,7 @@ state s_PickLock extends s_InteractWithObject
 
 	function BeginState()
 	{
-		Super.BeginState();		
+		Super.BeginState();
 		DiscardPickup();
 		//stop running if he was
 		ePawn.FadeAll(0, 0.2);
@@ -9120,15 +9287,15 @@ state s_PickLock extends s_InteractWithObject
 	{
 		Super.EndState();
 		//clean up what we put in
-		ePawn.AnimBlendToAlpha(EPawn.REFPOSECHANNEL,0,0.2f);
-		ePawn.AnimBlendToAlpha(EPawn.TRANSITIONCHANNEL,0,0.2f);
+		ePawn.AnimBlendToAlpha(EPawn.REFPOSECHANNEL, 0, 0.2f);
+		ePawn.AnimBlendToAlpha(EPawn.TRANSITIONCHANNEL, 0, 0.2f);
 
 		//Make sure all lockpicking sounds are stopped
-		StopAllSoundsType( SLOT_Interface );
-		ePawn.StopSound( Sound'SCX_FisherFoleyFinal.Play_Fol_LockStAlBG0' );
+		StopAllSoundsType(SLOT_Interface);
+		ePawn.StopSound(Sound'SCX_FisherFoleyFinal.Play_Fol_LockStAlBG0');
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		epawn.ResetRelax();
 		// Give Axis to interaction, move camera
@@ -9148,34 +9315,34 @@ state s_PickLock extends s_InteractWithObject
 	}
 
 PickStand:
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 	{
 		ePawn.UnCrouch(false);
 		ePawn.bWantsToCrouch = false;
-		ePawn.PlayWait(0,0);
+		ePawn.PlayWait(0, 0);
 		Sleep(0.2);	//give time to get up
 	}
 	Goto('begin');
 
 PickCrouched:
-	if(!ePawn.bIsCrouched)
+	if (!ePawn.bIsCrouched)
 	{
 		ePawn.bWantsToCrouch = true;
 		ePawn.Crouch(false);
-		ePawn.PlayWait(0,0);
+		ePawn.PlayWait(0, 0);
 		Sleep(0.2);	//give time to crouch down
 	}
 	//Even if Sam is crouched, he might not be at the good relax pose to pick crouched
 	//Set him to the good frame using another channel
-	ePawn.BlendAnimOverCurrent(epawn.ABaseCrAnim.m_Relax, 
-								1.0f,/*blendalpha*/ 
+	ePawn.BlendAnimOverCurrent(epawn.ABaseCrAnim.m_Relax,
+								1.0f, /*blendalpha*/
 								, /*from bone*/
-								1,/*rate*/ 
-								0.0f,/*tween*/
+								1, /*rate*/
+								0.0f, /*tween*/
 								epawn.REFPOSECHANNEL,
-								false,/*backward*/
-								0.2f,/*blendtime*/
-								false,/*loops ?*/
+								false, /*backward*/
+								0.2f, /*blendtime*/
+								false, /*loops ?*/
 								0.82f /*pause at this frame*/
 								);
 	//continue in begin:
@@ -9184,19 +9351,19 @@ PickCrouched:
 begin:
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
-	if( ePawn.bIsCrouched )
-		MoveToDestination(300.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(300.0, true,ePawn.AWalk);
-	
+		MoveToDestination(300.0, true, ePawn.AWalk);
+
 	//make Sam take out the lockpick and wait for this to be done
-	ePawn.BlendAnimOverCurrent('LockStAlBG0', 
-								1.0f,/*blendalpha*/ 
+	ePawn.BlendAnimOverCurrent('LockStAlBG0',
+								1.0f, /*blendalpha*/
 								ePawn.UpperBodyBoneName, /*from bone*/
-								1,/*rate*/ 
-								0.0f,/*tween*/
+								1, /*rate*/
+								0.0f, /*tween*/
 								epawn.TRANSITIONCHANNEL,
-								false,/*backward*/
+								false, /*backward*/
 								0.05f/*blendtime*/);
 	FinishAnim(epawn.TRANSITIONCHANNEL);
 	Interaction.InitInteract(self);
@@ -9218,7 +9385,7 @@ state s_BreakLock extends s_InteractWithObject
 	function NotifyKnife()
 	{
 		// Attach knife on dummy attach 0
-		if( bDrawKnife )
+		if (bDrawKnife)
 			AttachObject(Knife, '', 0, 0);
 		else
 			DoSheathK();
@@ -9227,26 +9394,26 @@ state s_BreakLock extends s_InteractWithObject
 
 begin:
 	bInTransition = true;
-	if(!ePawn.bIsCrouched)
+	if (!ePawn.bIsCrouched)
 	{
 		ePawn.bWantsToCrouch = true;
 		ePawn.Crouch(false);
-		ePawn.PlayWait(0,0);
+		ePawn.PlayWait(0, 0);
 		Sleep(0.2);	//give time to crouch down
 	}
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
-	if( ePawn.bIsCrouched )
-		MoveToDestination(300.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(300.0, true,ePawn.AWalk);
+		MoveToDestination(300.0, true, ePawn.AWalk);
 
 	DiscardPickup();
 	bDrawKnife = true;
 	PlayDoorAnim('Break', 0.1);
 	FinishAnim();
 Abort:
-	ePawn.ForceWaitingPose(PHYS_None, true,-1,-1,-1); //force the player to be snapped in his relaxed pose, first frame, don't change physic, let it as it was
+	ePawn.ForceWaitingPose(PHYS_None, true, -1, -1, -1); //force the player to be snapped in his relaxed pose, first frame, don't change physic, let it as it was
 	bInTransition = false;
 	GoToState('s_PlayerWalking');
 }
@@ -9261,7 +9428,7 @@ state s_HackWire extends s_InteractWithObject
 	function NotifyKnife()
 	{
 		// Attach knife on dummy attach 0
-		if( bDrawKnife )
+		if (bDrawKnife)
 			AttachObject(Knife, '', 0, 0);
 		else
 			DoSheathK();
@@ -9273,12 +9440,12 @@ Begin:
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(100.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(100.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(100.0, true,ePawn.AWalk);
+		MoveToDestination(100.0, true, ePawn.AWalk);
 
-	if(!ePawn.bIsCrouched)
+	if (!ePawn.bIsCrouched)
 	{
 		ePawn.bWantsToCrouch = true;
 		ePawn.Crouch(false);
@@ -9289,10 +9456,10 @@ Begin:
 	bDrawKnife = true;
 	if (Knife != None)
 		AttachObject(Knife, '', 0, 0);
-	ePawn.PlayAnimOnly('Lc04CrDnFr1_BugCamera',,0.2);
+	ePawn.PlayAnimOnly('Lc04CrDnFr1_BugCamera', , 0.2);
 	ePawn.SetPhysics(PHYS_RootMotion);
 	FinishAnim();
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 	AttachObject(Knife, 'tagKnifeAway', -1, 0);
 	bInTransition = false;
 	GoToState('s_PlayerWalking');
@@ -9308,12 +9475,12 @@ Begin:
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(100.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(100.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(100.0, true,ePawn.AWalk);
+		MoveToDestination(100.0, true, ePawn.AWalk);
 
-	if(!ePawn.bIsCrouched)
+	if (!ePawn.bIsCrouched)
 	{
 		ePawn.bWantsToCrouch = true;
 		ePawn.Crouch(false);
@@ -9323,9 +9490,9 @@ Begin:
 	// Attach knife on dummy attach 0
 	bDrawKnife = true;
 	bFlipKnife = true;
-	ePawn.PlayAnimOnly('LC07CrNmDn_Elev',,0.2);
+	ePawn.PlayAnimOnly('LC07CrNmDn_Elev', , 0.2);
 	FinishAnim();
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 	bFlipKnife = false;
 
 	bInTransition = false;
@@ -9337,7 +9504,7 @@ Begin:
 // ----------------------------------------------------------------------
 state s_AltComm extends s_InteractWithObject
 {
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		return IntObj.IsA('ECommInteraction');
 	}
@@ -9348,9 +9515,9 @@ state s_AltComm extends s_InteractWithObject
 }
 
 // 0:all, 1:maingun, 2:handgun, 3:knife
-function SetHide( bool b, optional int iWho )
+function SetHide(bool b, optional int iWho)
 {
-	if( (iWho==0||iWho==1) && MainGun != None )
+	if ((iWho == 0 || iWho == 1) && MainGun != None)
 	{
 		MainGun.bHidden = b;
 		MainGun.Magazine.bHidden = b;
@@ -9360,13 +9527,13 @@ function SetHide( bool b, optional int iWho )
 		EMainGun(MainGun).Grip.bHidden = b;
 		EMainGun(MainGun).Stock.bHidden = b;
 	}
-	if( (iWho==0||iWho==2) && HandGun != None )
+	if ((iWho == 0 || iWho == 2) && HandGun != None)
 	{
 		HandGun.bHidden = b;
 		HandGun.Magazine.bHidden = b;
 		EHandGun(HandGun).Slider.bHidden = b;
 	}
-	if( (iWho==0||iWho==3) && Knife != None )
+	if ((iWho == 0 || iWho == 3) && Knife != None)
 		Knife.bHidden = b;
 }
 
@@ -9381,13 +9548,13 @@ state s_HandCuffed extends s_InteractWithObject
 	{
 		bBlockInput = false;
 		Super.BeginState();
-		bInGunTransition=false;
+		bInGunTransition = false;
 
 		//Make sure no alarm is ringing
 		PlaySound(EchelonLevelInfo(Level).AlertStopSound, SLOT_Ambient);
 
 		//Stop HQ Comms
-		StopAllSoundsType( SLOT_VoiceHQ );
+		StopAllSoundsType(SLOT_VoiceHQ);
 	}
 	function EndState()
 	{
@@ -9395,7 +9562,7 @@ state s_HandCuffed extends s_InteractWithObject
 		bMemorablyInvincible = false;
 	}
 
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		return IntObj.IsA('EHandCuffsInteraction');
 	}
@@ -9412,34 +9579,34 @@ state s_HandCuffed extends s_InteractWithObject
 		log("***********************************************");
 		log("***********************************************");
 		log("Hancuff Stop picking");
-		Log("bInTransition:"$bInTransition);
-		Log("HandCuffs.Interaction:"$HandCuffs.Interaction);
+		Log("bInTransition:" $ bInTransition);
+		Log("HandCuffs.Interaction:" $ HandCuffs.Interaction);
 		log("***********************************************");
 		log("***********************************************");
-		if( !bInTransition && HandCuffs.Interaction == None )
-			GotoState(,'Free');
+		if (!bInTransition && HandCuffs.Interaction == None)
+			GotoState(, 'Free');
 	}
 
-	function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
-		switch( EventID )
+		switch (EventID)
 		{
-		case 'SAM_Slap':
-			GotoState(,'Slap');
-			break;
+			case 'SAM_Slap':
+				GotoState(, 'Slap');
+				break;
 
-		case 'SAM_Grab':
-			GotoState(,'Grab');
-			break;
+			case 'SAM_Grab':
+				GotoState(, 'Grab');
+				break;
 
-		case'SAM_Out':
-			GotoState(,'Out');
-			break;
+			case'SAM_Out':
+				GotoState(, 'Out');
+				break;
 
-		case 'SAM_In':
-			GotoState(,'In');
-			break;
+			case 'SAM_In':
+				GotoState(, 'In');
+				break;
 		}
 	}
 
@@ -9450,15 +9617,15 @@ state s_HandCuffed extends s_InteractWithObject
 		bHasMesh = EchelonLevelInfo(Level).SamMeshAlternate != None;
 		bHasCuffs = EchelonLevelInfo(Level).HandCuffs != None;
 
-		if( bHasAnim && bHasMesh && bHasCuffs )
+		if (bHasAnim && bHasMesh && bHasCuffs)
 			return;
 
 		log("***************************************************************************************** ");
-		if( !bHasAnim )
+		if (!bHasAnim)
 			log("*** ERROR s_HandCuffed Specify the proper animation set package in the level info     *** ");
-		if( !bHasMesh )
+		if (!bHasMesh)
 			log("*** ERROR s_HandCuffed Specify an Alternate mesh for sam in the level info            *** ");
-		if( !bHasCuffs )
+		if (!bHasCuffs)
 			log("*** ERROR s_HandCuffed Lookup the handcuffs placed in the map                         *** ");
 		log("***************************************************************************************** ");
 
@@ -9467,18 +9634,18 @@ state s_HandCuffed extends s_InteractWithObject
 
 	function SetupHandCuffs()
 	{
-		if( HandCuffs == None )
+		if (HandCuffs == None)
 			HandCuffs = EchelonLevelInfo(Level).HandCuffs;
 		HandCuffs.bHidden = false;
 		HandCuffs.SetBase(ePawn);
-		HandCuffs.SetRelativeLocation(vect(0,0,0));
-		HandCuffs.SetRelativeRotation(rot(0,0,0));
+		HandCuffs.SetRelativeLocation(vect(0, 0, 0));
+		HandCuffs.SetRelativeRotation(rot(0, 0, 0));
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		// Give Axis to interaction, move camera
-		if( Interaction != None )
+		if (Interaction != None)
 			Interaction.ProcessAxis(self, aForward, aStrafe, aTurn, aLookUp);
 	}
 
@@ -9487,7 +9654,7 @@ state s_HandCuffed extends s_InteractWithObject
 	function CancelInteractionPossibility()
 	{
 		bInTransition = true;
-		if( Interaction != None )
+		if (Interaction != None)
 			Interaction.PostInteract(self);
 	}
 
@@ -9530,8 +9697,8 @@ Wait01:
 Slap:
 	//log("Slap");
 	CancelInteractionPossibility();
-	ePawn.PlayAnimOnly('Lc11SiCPFr0_Hurt01',,0.2);
-	HandCuffs.PlayAnim('Lc11SiCPFr0_Hurt01Cuffs',,0.2);
+	ePawn.PlayAnimOnly('Lc11SiCPFr0_Hurt01', , 0.2);
+	HandCuffs.PlayAnim('Lc11SiCPFr0_Hurt01Cuffs', , 0.2);
 	FinishAnim();
 	bInTransition = false;
 	Goto('Wait01');
@@ -9539,8 +9706,8 @@ Slap:
 Grab:
 	//log("Grab");
 	CancelInteractionPossibility();
-	ePawn.PlayAnimOnly('Lc11SiCPFr0_Hurt02',,0.2);
-	HandCuffs.PlayAnim('Lc11SiCPFr0_Hurt02Cuffs',,0.2);
+	ePawn.PlayAnimOnly('Lc11SiCPFr0_Hurt02', , 0.2);
+	HandCuffs.PlayAnim('Lc11SiCPFr0_Hurt02Cuffs', , 0.2);
 	FinishAnim();
 	bInTransition = false;
 	Goto('Wait01');
@@ -9548,15 +9715,15 @@ Grab:
 Out:
 	//log("Out");
 	CancelInteractionPossibility();
-	ePawn.PlayAnimOnly('Lc11SiCPFr0_Sleep01',,0.2);
-	HandCuffs.PlayAnim('Lc11SiCPFr0_Sleep01Cuffs',,0.2);
+	ePawn.PlayAnimOnly('Lc11SiCPFr0_Sleep01', , 0.2);
+	HandCuffs.PlayAnim('Lc11SiCPFr0_Sleep01Cuffs', , 0.2);
 	FinishAnim();
 	Goto('Sleep');
 
 In:
 	//log("In");
-	ePawn.PlayAnimOnly('Lc11SiCPFr0_Sleep02',,0.2);
-	HandCuffs.PlayAnim('Lc11SiCPFr0_Sleep02Cuffs',,0.2);
+	ePawn.PlayAnimOnly('Lc11SiCPFr0_Sleep02', , 0.2);
+	HandCuffs.PlayAnim('Lc11SiCPFr0_Sleep02Cuffs', , 0.2);
 	FinishAnim();
 	bInTransition = false;
 	Goto('Wait01');
@@ -9569,24 +9736,24 @@ Sleep:
 	Goto('Sleep');
 
 Free:
-		
+
 	//log("End");
 	CancelInteractionPossibility();
-	
+
 	// Add NPC collision
 	ePawn.ColFlagNpc = ECF_Block;
 
 	// Free Sam
-	ePawn.PlayAnimOnly('Lc11CrCPFr0_Free',,0.2);
-	HandCuffs.PlayAnim('Lc11CrCPFr0_FreeCuffs',,0.2);
+	ePawn.PlayAnimOnly('Lc11CrCPFr0_Free', , 0.2);
+	HandCuffs.PlayAnim('Lc11CrCPFr0_FreeCuffs', , 0.2);
 	FinishAnim();
-	
+
 	// Detach HandCuffs
 	HandCuffs.SendPattern(GOEV_Trigger, ePawn);
 	HandCuffs.SetBase(None);
-	
+
 	// Put back collision on chair
-	if( EchelonPlayerStart(StartSpot).UnconsciousRevivePoint != None )
+	if (EchelonPlayerStart(StartSpot).UnconsciousRevivePoint != None)
 		EchelonPlayerStart(StartSpot).UnconsciousRevivePoint.SetCollision(true);
 
 	// Force crouch
@@ -9594,7 +9761,7 @@ Free:
 	ePawn.Crouch(false);
 
 	// Prevent root motion pop
-	ePawn.PlayWait(0,0.2);
+	ePawn.PlayWait(0, 0.2);
 	ePawn.SetPhysics(PHYS_Walking);
 
 	// Get out
@@ -9609,7 +9776,7 @@ state s_GrabEquipment extends s_InteractWithObject
 {
 	function NotifyWeapon()
 	{
-		if( bDrawWeapon )
+		if (bDrawWeapon)
 		{
 			SetHide(false, 2);
 			AttachObject(HandGun, HandGun.AttachTag, -1, 0);
@@ -9622,16 +9789,16 @@ state s_GrabEquipment extends s_InteractWithObject
 Begin:
 	bInTransition = true;
 
-	Interaction.SetInteractLocation( EPawn );
+	Interaction.SetInteractLocation(EPawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	MoveToDestination(300.0, true,ePawn.AWalk);
+	MoveToDestination(300.0, true, ePawn.AWalk);
 
 	// Drop handItem
 	DiscardPickup();
 
 	// Play first anim
-	ePawn.PlayAnimOnly('Lc11StBgFr0_Recover',,0.3);
+	ePawn.PlayAnimOnly('Lc11StBgFr0_Recover', , 0.3);
 	FinishAnim();
 	Sleep(3);
 
@@ -9645,7 +9812,7 @@ Begin:
 	bDrawWeapon = true;
 	ePawn.PlayAnimOnly('Lc11StEdFr0_Recover');
 	FinishAnim();
-	
+
 	bInTransition = false;
 	GotoState('s_PlayerWalking');
 }
@@ -9659,7 +9826,7 @@ state s_MemorableShetland extends s_InteractWithObject
 
 	function HandleDown()
 	{
-		if( Interaction != None )
+		if (Interaction != None)
 			Interaction.KeyEvent("Handle", IST_Press, 1);
 	}
 	function HandleUp()
@@ -9672,12 +9839,12 @@ state s_MemorableShetland extends s_InteractWithObject
 		local bool bSamHasAnim, bHasShetland, bShetlandHasAnim;
 		bSamHasAnim = ePawn.HasAnim('LC10StAlNt2_Sam_faceoff');
 		bHasShetland = GetShetland() != None;
-		if( bHasShetland )
+		if (bHasShetland)
 			bShetlandHasAnim = GetShetland().HasAnim('LC10StAlNt2_Shetland_faceoff');
 
 		// Safe bullet check
 		log(HandGun.AmmoPool.ClipAmmo);
-		if( HandGun.AmmoPool.ClipAmmo == 0 )
+		if (HandGun.AmmoPool.ClipAmmo == 0)
 		{
 			log("Adding INFAMOUS bullet to Sam's handGun");
 			EHandGun(HandGun).Slider.SetRelativeLocation(EHandGun(HandGun).Slider.AttachOffset);
@@ -9685,15 +9852,15 @@ state s_MemorableShetland extends s_InteractWithObject
 			HandGun.AmmoPool.TotalAmmo = 1;
 		}
 
-		if( bSamHasAnim && bHasShetland && bShetlandHasAnim )
+		if (bSamHasAnim && bHasShetland && bShetlandHasAnim)
 			return;
 
 		log("***************************************************************************************** ");
-		if( !bSamHasAnim )
+		if (!bSamHasAnim)
 			log("*** ERROR s_MemorableShetland Specify the proper animation package for the player  ****** ");
-		if( !bHasShetland )
+		if (!bHasShetland)
 			log("*** ERROR s_MemorableShetland Shetland link is invalid, set properly in EShetlandDoor *** ");
-		if( !bShetlandHasAnim )
+		if (!bShetlandHasAnim)
 			log("*** ERROR s_MemorableShetland Specify the proper animation package for Shetland    ****** ");
 		log("***************************************************************************************** ");
 
@@ -9718,14 +9885,14 @@ state s_MemorableShetland extends s_InteractWithObject
 	function ProcessScope()
 	{
 		//log("ProcessScope()");
-		if( !bInTransition )
-			GotoState(,'Scene1LowerGun');
+		if (!bInTransition)
+			GotoState(, 'Scene1LowerGun');
 	}
 	function ProcessFire()
 	{
 		//log("ProcessFire()");
-		if( !bInTransition )
-			GotoState(,'Scene1ShootAndKill');
+		if (!bInTransition)
+			GotoState(, 'Scene1ShootAndKill');
 	}
 
 	// From Sam anim when he draws his pistol
@@ -9741,17 +9908,17 @@ state s_MemorableShetland extends s_InteractWithObject
 		AttachObject(HandGun, HandGun.AttachAwayTag, -1, 0);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
-		if( bInTransition )
+		if (bInTransition)
 			return;
-		
+
 		ePawn.AimAt(AAHOH, Vector(Rotation), Vector(ePawn.Rotation), -50, 50, -50, 50);
 	}
 
-	function AnimEnd( int Channel )
+	function AnimEnd(int Channel)
 	{
-		if( Channel != EPawn.EXTRABASEMOVEMENTCHANNEL )
+		if (Channel != EPawn.EXTRABASEMOVEMENTCHANNEL)
 			return;
 		ePawn.AnimBlendToAlpha(EPawn.EXTRABASEMOVEMENTCHANNEL, 0, 0.1);
 	}
@@ -9760,29 +9927,29 @@ state s_MemorableShetland extends s_InteractWithObject
 		local float r;
 		local name animName;
 		r = Frand();
-			if( r < 0.3 )
-				animName = 'LC10StAlNt2_faceoff_breaker01';
-			else if( r < 0.6 )
-				animName = 'LC10StAlNt2_faceoff_breaker02';
-			else
-				animName = 'LC10StAlNt2_faceoff_breaker03';
-		
+		if (r < 0.3)
+			animName = 'LC10StAlNt2_faceoff_breaker01';
+		else if (r < 0.6)
+			animName = 'LC10StAlNt2_faceoff_breaker02';
+		else
+			animName = 'LC10StAlNt2_faceoff_breaker03';
+
 		ePawn.AnimBlendParams(EPawn.EXTRABASEMOVEMENTCHANNEL, 1.0f);
-		ePawn.PlayAnim(animName,, 0.01, EPawn.EXTRABASEMOVEMENTCHANNEL);
-		}
+		ePawn.PlayAnim(animName, , 0.01, EPawn.EXTRABASEMOVEMENTCHANNEL);
+	}
 	function CheckBreakerShetland()
-		{
+	{
 		local float r;
 		local name animName;
 		r = Frand();
-		if( r < 0.5 )
+		if (r < 0.5)
 			animName = 'LC10StAlNt2_breaker01';
 		else
 			animName = 'LC10StAlNt2_breaker02';
 
 		GetShetland().AnimBlendParams(EPawn.EXTRABASEMOVEMENTCHANNEL, 1.0f);
-		GetShetland().PlayAnim(animName,, 0.01, EPawn.EXTRABASEMOVEMENTCHANNEL);
-		}
+		GetShetland().PlayAnim(animName, , 0.01, EPawn.EXTRABASEMOVEMENTCHANNEL);
+	}
 
 	function AlignWeaponOnHead()
 	{
@@ -9791,19 +9958,19 @@ state s_MemorableShetland extends s_InteractWithObject
 		SetRotation(rotator(headDir));
 	}
 
-	function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
-		switch( EventID )
+		switch (EventID)
 		{
-		case 'SHETLAND_Slow':
-			ePawn.SetAnimRate(ePawn.BASEMOVEMENTCHANNEL, 0.25);
-			GetShetland().SetAnimRate(ePawn.BASEMOVEMENTCHANNEL, 0.25);
-			break;
-		case 'SHETLAND_Normal':
-			ePawn.SetAnimRate(ePawn.BASEMOVEMENTCHANNEL, 1);
-			GetShetland().SetAnimRate(ePawn.BASEMOVEMENTCHANNEL, 1);
-			break;
+			case 'SHETLAND_Slow':
+				ePawn.SetAnimRate(ePawn.BASEMOVEMENTCHANNEL, 0.25);
+				GetShetland().SetAnimRate(ePawn.BASEMOVEMENTCHANNEL, 0.25);
+				break;
+			case 'SHETLAND_Normal':
+				ePawn.SetAnimRate(ePawn.BASEMOVEMENTCHANNEL, 1);
+				GetShetland().SetAnimRate(ePawn.BASEMOVEMENTCHANNEL, 1);
+				break;
 		}
 	}
 
@@ -9821,10 +9988,10 @@ Begin:
 	ePawn.UnCrouch(false);
 	ePawn.bWantsToCrouch = false;
 
-	Interaction.SetInteractLocation( EPawn );
+	Interaction.SetInteractLocation(EPawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	MoveToDestination(300.0, true,ePawn.AWalk);
+	MoveToDestination(300.0, true, ePawn.AWalk);
 
 	// Say tho EShetland that he's in memorable
 	GetShetland().bInterpolating = true;
@@ -9858,38 +10025,38 @@ Begin:
 
 	//1st Line
 	CheckBreakerShetland();
-	GetShetland().PlaySound( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_01She', SLOT_VoiceHQ,/*fade*/,/*fadetype*/,/*dbvalue*/,/*Mask*/, true/*uselipsynch*/ );
-	Sleep( GetSoundDuration( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_01She' ) + 0.5f );
+	GetShetland().PlaySound(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_01She', SLOT_VoiceHQ, /*fade*/, /*fadetype*/, /*dbvalue*/, /*Mask*/, true/*uselipsynch*/);
+	Sleep(GetSoundDuration(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_01She') + 0.5f);
 
 	//2nd Line
 	CheckBreakerSam();
-	ePawn.PlaySound( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_02Fis', SLOT_VoiceHQ,/*fade*/,/*fadetype*/,/*dbvalue*/,/*Mask*/, true/*uselipsynch*/ );
-	Sleep( GetSoundDuration( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_02Fis' ) + 0.5f );
+	ePawn.PlaySound(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_02Fis', SLOT_VoiceHQ, /*fade*/, /*fadetype*/, /*dbvalue*/, /*Mask*/, true/*uselipsynch*/);
+	Sleep(GetSoundDuration(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_02Fis') + 0.5f);
 
 	//3rd Line
 	CheckBreakerShetland();
-	GetShetland().PlaySound( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_03She', SLOT_VoiceHQ,/*fade*/,/*fadetype*/,/*dbvalue*/,/*Mask*/, true/*uselipsynch*/ );
-	Sleep( GetSoundDuration( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_03She' ) + 0.5f );
+	GetShetland().PlaySound(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_03She', SLOT_VoiceHQ, /*fade*/, /*fadetype*/, /*dbvalue*/, /*Mask*/, true/*uselipsynch*/);
+	Sleep(GetSoundDuration(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_03She') + 0.5f);
 
 	//4th Line
 	CheckBreakerSam();
-	ePawn.PlaySound( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_04Fis', SLOT_VoiceHQ,/*fade*/,/*fadetype*/,/*dbvalue*/,/*Mask*/, true/*uselipsynch*/ );
-	Sleep( GetSoundDuration( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_04Fis' ) + 0.5f );
+	ePawn.PlaySound(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_04Fis', SLOT_VoiceHQ, /*fade*/, /*fadetype*/, /*dbvalue*/, /*Mask*/, true/*uselipsynch*/);
+	Sleep(GetSoundDuration(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_04Fis') + 0.5f);
 
 	//5th Line
 	CheckBreakerShetland();
-	GetShetland().PlaySound( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_05She', SLOT_VoiceHQ,/*fade*/,/*fadetype*/,/*dbvalue*/,/*Mask*/, true/*uselipsynch*/ );
-	Sleep( GetSoundDuration( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_05She' ) + 0.5f );
+	GetShetland().PlaySound(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_05She', SLOT_VoiceHQ, /*fade*/, /*fadetype*/, /*dbvalue*/, /*Mask*/, true/*uselipsynch*/);
+	Sleep(GetSoundDuration(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_05She') + 0.5f);
 
 	//6th Line
 	CheckBreakerSam();
-	ePawn.PlaySound( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_06Fis', SLOT_VoiceHQ,/*fade*/,/*fadetype*/,/*dbvalue*/,/*Mask*/, true/*uselipsynch*/ );
-	Sleep( GetSoundDuration( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_06Fis' ) + 0.5f );
+	ePawn.PlaySound(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_06Fis', SLOT_VoiceHQ, /*fade*/, /*fadetype*/, /*dbvalue*/, /*Mask*/, true/*uselipsynch*/);
+	Sleep(GetSoundDuration(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_06Fis') + 0.5f);
 
 	//7th Line
 	CheckBreakerShetland();
-	GetShetland().PlaySound( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_07She', SLOT_VoiceHQ,/*fade*/,/*fadetype*/,/*dbvalue*/,/*Mask*/, true/*uselipsynch*/ );
-	Sleep( GetSoundDuration( Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_07She' ) - 7.73f );
+	GetShetland().PlaySound(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_07She', SLOT_VoiceHQ, /*fade*/, /*fadetype*/, /*dbvalue*/, /*Mask*/, true/*uselipsynch*/);
+	Sleep(GetSoundDuration(Sound'SCX_Voice_10Bathhouse.Play_SPC_10_020_07She') - 7.73f);
 
 	//Play walk back anims
 	ePawn.PlayAnimOnly('LC10StAlNt2_faceoff_walk');
@@ -9901,7 +10068,7 @@ Begin:
 	// Switch camera while holding weapon for Sam
 	// while Shetland lowers his gun
 	bInTransition = false;
-	
+
 	// Make the handGun the active one for the reticle menu
 	ActiveGun = HandGun;
 	ActiveGun.Accuracy = ActiveGun.default.AccuracyBase;
@@ -9920,7 +10087,7 @@ Scene1LowerGun:
 	m_camera.SetMode(ECM_Walking);
 	RestoreView(ePlayerView_Targeting);
 	// Sam decides to lower gun
-	ePawn.PlayAnimOnly('LC10StAlNt2_faceoff_LowerGun',, 0.1);
+	ePawn.PlayAnimOnly('LC10StAlNt2_faceoff_LowerGun', , 0.1);
 	FinishAnim();
 	// Sam kills Shetland by knife
 	AttachObject(Knife, '', 0, 0);
@@ -9929,7 +10096,7 @@ Scene1LowerGun:
 	GetShetland().PlayAnimOnly('LC10StAlNt2_DeathKnife');
 	GetShetland().AttachToBone(ShetEagle,  '', 0);
 	FinishAnim();
-	EndMission( true, 0 );
+	EndMission(true, 0);
 	Stop;
 
 Scene1ShootAndKill:
@@ -9942,7 +10109,7 @@ Scene1ShootAndKill:
 	GetShetland().PlayAnimOnly('LC10StAlNt2_DeathGun');
 	GetShetland().AttachToBone(ShetEagle,  '', 0);
 	FinishAnim();
-	EndMission( true, 0 );
+	EndMission(true, 0);
 	Stop;
 }
 
@@ -9958,15 +10125,15 @@ state s_SaveOtomo extends s_InteractWithObject
 		bOtomoHasAnim = GetOtomo().HasAnim('Lc11_SaveOtomo_Otomo');
 		OtomoKnife = GetOtomoKnife();
 
-		if( bSamHasAnim && bOtomoHasAnim && OtomoKnife != None )
+		if (bSamHasAnim && bOtomoHasAnim && OtomoKnife != None)
 			return;
 
 		log("***************************************************************************************** ");
-		if( !bSamHasAnim )
+		if (!bSamHasAnim)
 			log("*** ERROR s_SaveOtomo Specify the proper animation package for the player          ****** ");
-		if( !bOtomoHasAnim )
+		if (!bOtomoHasAnim)
 			log("*** ERROR s_SaveOtomo Specify the proper animation package for Otomo               ****** ");
-		if( OtomoKnife == None )
+		if (OtomoKnife == None)
 			log("*** ERROR s_SaveOtomo Could not find Otomo knife attachment                        ****** ");
 		log("***************************************************************************************** ");
 
@@ -9981,11 +10148,11 @@ state s_SaveOtomo extends s_InteractWithObject
 	{
 		local EPawn Otomo;
 		local int i;
-		
+
 		Otomo = GetOtomo();
-		for(i=0; i<Otomo.Attached.Length; i++ )
+		for (i = 0; i < Otomo.Attached.Length; i++)
 		{
-			if( Otomo.Attached[i].bIsGameplayObject )
+			if (Otomo.Attached[i].bIsGameplayObject)
 				return EGameplayObject(Otomo.Attached[i]);
 		}
 	}
@@ -10002,19 +10169,19 @@ Begin:
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(300.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(300.0, true,ePawn.AWalk);
+		MoveToDestination(300.0, true, ePawn.AWalk);
 
 	// Attaching Otomo knife to Sam's dummy attach
 	AttachObject(OtomoKnife, '', 0, 0);
 
-	ePawn.PlayAnimOnly('Lc11_SaveOtomo_Sam',, 0.1);
+	ePawn.PlayAnimOnly('Lc11_SaveOtomo_Sam', , 0.1);
 	ePawn.SetPhysics(PHYS_RootMotion);
-	GetOtomo().PlayAnimOnly('Lc11_SaveOtomo_Otomo',, 0.1);
+	GetOtomo().PlayAnimOnly('Lc11_SaveOtomo_Otomo', , 0.1);
 	FinishAnim();
-	
+
 	// Leave knife on floor
 	ePawn.DetachFromBone(OtomoKnife);
 
@@ -10033,13 +10200,13 @@ state s_SaveMorgenholt extends s_InteractWithObject
 		local bool bSamHasAnim, bMorgenholtHasAnim;
 		bSamHasAnim = ePawn.HasAnim('LC01StAlNt2_Dignity');
 		bMorgenholtHasAnim = GetMorgenholt().HasAnim('LC01StNmNt0_Morgen_Dignity');
-		if( bSamHasAnim && bMorgenholtHasAnim )
+		if (bSamHasAnim && bMorgenholtHasAnim)
 			return;
 
 		log("***************************************************************************************** ");
-		if( !bSamHasAnim )
+		if (!bSamHasAnim)
 			log("*** ERROR s_SaveMorgenholt Specify the proper animation package for the player     ****** ");
-		if( !bMorgenholtHasAnim )
+		if (!bMorgenholtHasAnim)
 			log("*** ERROR s_SaveMorgenholt Specify the proper animation package for Morgenholt     ****** ");
 		log("***************************************************************************************** ");
 
@@ -10067,17 +10234,17 @@ Begin:
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	MoveToDestination(300.0, true,ePawn.AWalk);
+	MoveToDestination(300.0, true, ePawn.AWalk);
 
 	bDrawKnife = true;
 	bFlipKnife = true;
-	ePawn.PlayAnimOnly('LC01StAlNt2_Dignity',, 0.1);
-	GetMorgenholt().PlayAnimOnly('LC01StNmNt0_Morgen_Dignity',, 0.1);
+	ePawn.PlayAnimOnly('LC01StAlNt2_Dignity', , 0.1);
+	GetMorgenholt().PlayAnimOnly('LC01StNmNt0_Morgen_Dignity', , 0.1);
 	FinishAnim();
 	bFlipKnife = false;
 	bDrawKnife = false;
 
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, , -1);
 	bInTransition = false;
 	GotoState('s_PlayerWalking');
 }
@@ -10099,13 +10266,13 @@ MoveToWall:
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(300.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(300.0, true,ePawn.AWalk);
+		MoveToDestination(300.0, true, ePawn.AWalk);
 
 	// Telemetric (force uncrouch)
-	if( ePawn.bIsCrouched )
+	if (ePawn.bIsCrouched)
 	{
 		ePawn.UnCrouch(false);
 		ePawn.bWantsToCrouch = false;
@@ -10124,16 +10291,16 @@ Begin:
 
 	// Begin
 	bInTransition = true;
-	if( !ePawn.bIsCrouched )
-		ePawn.PlayAnimOnly('minestalbg0',,0.1);
+	if (!ePawn.bIsCrouched)
+		ePawn.PlayAnimOnly('minestalbg0', , 0.1);
 	else
-		ePawn.PlayAnimOnly('minecralbg0',,0.1);
+		ePawn.PlayAnimOnly('minecralbg0', , 0.1);
 	FinishAnim();
 	//ePawn.HandItem.GotoState('s_PawnPlacement','QuickCheck');
-	ePawn.HandItem.GotoState('s_PawnPlacement','PlaceOnWall');
+	ePawn.HandItem.GotoState('s_PawnPlacement', 'PlaceOnWall');
 
 	// Loop
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 		ePawn.PlayAnimOnly('minestalnt0');
 	else
 		ePawn.PlayAnimOnly('minecralnt0');
@@ -10141,7 +10308,7 @@ Begin:
 	//ePawn.HandItem.GotoState('s_PawnPlacement','PlaceOnWall');
 
 	// End
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 		ePawn.PlayAnimOnly('minestaled0');
 	else
 		ePawn.PlayAnimOnly('minecraled0');
@@ -10151,19 +10318,19 @@ Aborted:
 	bInTransition = false;
 
 	//Stop all sounds from anim
-	ePawn.StopSound( Sound'SCX_FisherFoleyFinal.Play_Fol_minecralbg0' );
-	ePawn.StopSound( Sound'SCX_FisherFoleyFinal.Play_Fol_minecraled0' );
-	ePawn.StopSound( Sound'SCX_FisherFoleyFinal.Play_Fol_minecralnt0' );
+	ePawn.StopSound(Sound'SCX_FisherFoleyFinal.Play_Fol_minecralbg0');
+	ePawn.StopSound(Sound'SCX_FisherFoleyFinal.Play_Fol_minecraled0');
+	ePawn.StopSound(Sound'SCX_FisherFoleyFinal.Play_Fol_minecralnt0');
 
-	if( !ePawn.bIsCrouched )
-		ePawn.PlayAnimOnly('minestalbg0',,0.1, true, ePawn.GetAnimName()=='minestalbg0');
+	if (!ePawn.bIsCrouched)
+		ePawn.PlayAnimOnly('minestalbg0', , 0.1, true, ePawn.GetAnimName() == 'minestalbg0');
 	else
-		ePawn.PlayAnimOnly('minecralbg0',,0.1, true, ePawn.GetAnimName()=='minecralbg0');
+		ePawn.PlayAnimOnly('minecralbg0', , 0.1, true, ePawn.GetAnimName() == 'minecralbg0');
 
 Finish:
 	FinishAnim();
 	bInTransition = false;
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 	GotoState('s_PlayerWalking');
 }
 
@@ -10186,22 +10353,22 @@ state s_DefuseObject extends s_InteractWithObject
 		local float dist;
 		flatLoc = Interaction.Owner.Location;
 		flatLoc.z = epawn.location.z;
-		dist = Vsize(flatLoc-ePawn.Location);
+		dist = Vsize(flatLoc - ePawn.Location);
 		// From Wallmine placement calculation
-		if( dist > ePawn.CollisionRadius + 15 )
-		GoToState(,'Aborted');
+		if (dist > ePawn.CollisionRadius + 15)
+			GoToState(, 'Aborted');
 	}
 
-	function PlayerMove( float DelaTime )
+	function PlayerMove(float DelaTime)
 	{
 		Super.PlayerMove(DelaTime);
 
-		if( bInTransition || Interaction == None )
+		if (bInTransition || Interaction == None)
 			return;
 
 		// Check if wallmine wouldn't be on a moving surface
-		if( Interaction.Owner.Location != m_HoistStOffset )
-			GotoState(,'Aborted');
+		if (Interaction.Owner.Location != m_HoistStOffset)
+			GotoState(, 'Aborted');
 	}
 
 	function NotifyAction()
@@ -10213,24 +10380,24 @@ state s_DefuseObject extends s_InteractWithObject
 Begin:
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(200.0, true,ePawn.AWalk);
+		MoveToDestination(200.0, true, ePawn.AWalk);
 	KillPawnSpeed();
 	ePawn.SetPhysics(PHYS_Walking);
-	
-	// Keep track of wallmine distance 
+
+	// Keep track of wallmine distance
 	m_HoistStOffset = Interaction.Owner.Location;
 	bInTransition = false;
 
-	if( JumpLabel == '' )
+	if (JumpLabel == '')
 		Log("ERROR : JumpLabel should be defined in DisableWallMine interaction");
 	Goto(JumpLabel);
 
 DefuseCrouch:
 	// Check if needs to crouch
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
 		ePawn.Crouch(false);
 		ePawn.bWantsToCrouch = true;
@@ -10239,7 +10406,7 @@ DefuseCrouch:
 
 DefuseStand:
 	// Check if needs to uncrouch
-	if( ePawn.bIsCrouched )
+	if (ePawn.bIsCrouched)
 	{
 		ePawn.UnCrouch(false);
 		ePawn.bWantsToCrouch = false;
@@ -10248,20 +10415,20 @@ DefuseStand:
 
 Defuse:
 	// Begin
-	if( !ePawn.bIsCrouched )
-		ePawn.PlayAnimOnly('minestaled0',,0.1, true);
+	if (!ePawn.bIsCrouched)
+		ePawn.PlayAnimOnly('minestaled0', , 0.1, true);
 	else
-		ePawn.PlayAnimOnly('minecraled0',,0.1, true);
+		ePawn.PlayAnimOnly('minecraled0', , 0.1, true);
 	FinishAnim();
 
 	// Cycle
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 		ePawn.LoopAnimOnly('minestalnt0');
 	else
 		ePawn.LoopAnimOnly('minecralnt0');
 
 	// Check if looping time has been specified
-	if( m_Elongation != 0 )
+	if (m_Elongation != 0)
 		Sleep(m_Elongation);
 	else
 		Sleep(2.0);
@@ -10272,21 +10439,21 @@ Defuse:
 
 SheathMine:
 	// End
-	if( !ePawn.bIsCrouched )
-		ePawn.PlayAnimOnly('minestalbg0',,, true);
+	if (!ePawn.bIsCrouched)
+		ePawn.PlayAnimOnly('minestalbg0', , , true);
 	else
-		ePawn.PlayAnimOnly('minecralbg0',,, true);
+		ePawn.PlayAnimOnly('minecralbg0', , , true);
 	FinishAnim();
 
 Aborted:
 	//Stop all sounds from anim
-	ePawn.StopSound( Sound'SCX_FisherFoleyFinal.Play_Fol_minecralbg0' );
-	ePawn.StopSound( Sound'SCX_FisherFoleyFinal.Play_Fol_minecraled0' );
-	ePawn.StopSound( Sound'SCX_FisherFoleyFinal.Play_Fol_minecralnt0' );
+	ePawn.StopSound(Sound'SCX_FisherFoleyFinal.Play_Fol_minecralbg0');
+	ePawn.StopSound(Sound'SCX_FisherFoleyFinal.Play_Fol_minecraled0');
+	ePawn.StopSound(Sound'SCX_FisherFoleyFinal.Play_Fol_minecralnt0');
 
 	JumpLabel = '';
 	bInTransition = false;
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 	GotoState('s_PlayerWalking');
 }
 
@@ -10301,10 +10468,10 @@ Begin:
 	DiscardPickup();
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(200.0, true,ePawn.AWalk);
+		MoveToDestination(200.0, true, ePawn.AWalk);
 	KillPawnSpeed();
 	ePawn.SetPhysics(PHYS_Walking);
 
@@ -10316,14 +10483,14 @@ Begin:
 	bInTransition = true;
 	bDrawKnife = true;
 	bFlipKnife = true;
-	ePawn.PlayAnimOnly('Lc10CrNmBg_Bomb',,0.1);
+	ePawn.PlayAnimOnly('Lc10CrNmBg_Bomb', , 0.1);
 	FinishAnim();
 	ePawn.LoopAnimOnly('Lc10CrNmNt_Bomb');
 	Sleep(m_Elongation);
 	// End cycle
 	FinishAnim();
 	// End anim
-	ePawn.PlayAnimOnly('Lc10CrNmEd_Bomb',,0.1);
+	ePawn.PlayAnimOnly('Lc10CrNmEd_Bomb', , 0.1);
 	FinishAnim();
 	bFlipKnife = false;
 
@@ -10344,26 +10511,26 @@ Begin:
 
 	// Stand - begin/cycle/end
 	// Crouch - Long tween to cycle
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
-		ePawn.PlayAnimOnly('PalmStNtBg0',,0.3);
-	FinishAnim();
+		ePawn.PlayAnimOnly('PalmStNtBg0', , 0.3);
+		FinishAnim();
 	}
 
 	// play palm anim dynamically
-	if( ePawn.bIsCrouched )
-		ePawn.LoopAnimOnly('PalmCrAlNt0',,0.7);
+	if (ePawn.bIsCrouched)
+		ePawn.LoopAnimOnly('PalmCrAlNt0', , 0.7);
 	else
-		ePawn.LoopAnimOnly('PalmStAlNt0',,0.1);
+		ePawn.LoopAnimOnly('PalmStAlNt0', , 0.1);
 	Sleep(1);
 	Interaction.Interact(self);
-	Interaction.PostInteract(Self);		// do it here instead of inside EndState. While jumped over, we'll make sure the 
+	Interaction.PostInteract(Self);		// do it here instead of inside EndState. While jumped over, we'll make sure the
 	Interaction = None;					// detonation always occured
 
-	if( !ePawn.bIsCrouched )
+	if (!ePawn.bIsCrouched)
 	{
-		ePawn.PlayAnimOnly('PalmStNtBg0',,0.3, true);
-	FinishAnim();
+		ePawn.PlayAnimOnly('PalmStNtBg0', , 0.3, true);
+		FinishAnim();
 	}
 	bInTransition = false;
 	GotoState('s_PlayerWalking');
@@ -10376,7 +10543,7 @@ state s_Tracker extends s_InteractWithObject
 {
 	function MoveToDestinationFailed()
 	{
-		GotoState(,'Action');
+		GotoState(, 'Action');
 	}
 
 Begin:
@@ -10387,20 +10554,20 @@ Begin:
 	ePawn.bWantsToCrouch = true;
 
 	Interaction.SetInteractLocation(ePawn);
-	ePawn.ForceWaitingPose(PHYS_Linear,true, -1,,0.2); //force Sam down
-	MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+	ePawn.ForceWaitingPose(PHYS_Linear, true, -1, , 0.2); //force Sam down
+	MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 
 Action:
 	ePawn.SetPhysics(PHYS_Walking);
-	ePawn.PlayAnimOnly('LockCrAlBg0',,0.2);
+	ePawn.PlayAnimOnly('LockCrAlBg0', , 0.2);
 	FinishAnim();
 
 	NotifyAction();
-	ePawn.PlayAnimOnly('LockCrAlBg0',,0.2, true);
+	ePawn.PlayAnimOnly('LockCrAlBg0', , 0.2, true);
 	FinishAnim();
 
 	bInTransition = false;
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 	GotoState('s_PlayerWalking');
 }
 
@@ -10411,7 +10578,7 @@ state s_DisableMic extends s_InteractWithObject
 {
 	function MoveToDestinationFailed()
 	{
-		GotoState(,'Action');
+		GotoState(, 'Action');
 	}
 
 begin:
@@ -10423,19 +10590,19 @@ begin:
 	ePawn.bWantsToCrouch = true;
 
 	Interaction.SetInteractLocation(ePawn);
-	ePawn.ForceWaitingPose(PHYS_Linear,true, -1,,0.2); //force Sam down
-	MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+	ePawn.ForceWaitingPose(PHYS_Linear, true, -1, , 0.2); //force Sam down
+	MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 
 Action:
 //	ePawn.SetPhysics(PHYS_Walking);
 	bDrawKnife = true;
 	bFlipKnife = true;
-	ePawn.PlayAnimOnly('MikeCrNmFd0',,0.2);
+	ePawn.PlayAnimOnly('MikeCrNmFd0', , 0.2);
 	ePawn.SetPhysics(PHYS_RootMotion);
 	FinishAnim();
 	bFlipKnife = false;
 	bInTransition = false;
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 
 	GotoState('s_PlayerWalking');
 }
@@ -10453,7 +10620,7 @@ state s_PierceObject extends s_InteractWithObject
 
 	function MoveToDestinationFailed()
 	{
-		GotoState(,'Action');
+		GotoState(, 'Action');
 	}
 begin:
 	bInTransition = true;
@@ -10464,16 +10631,16 @@ begin:
 	ePawn.bWantsToCrouch = true;
 
 	Interaction.SetInteractLocation(ePawn);
-	ePawn.ForceWaitingPose(PHYS_Linear,true, -1,,0.2); //force Sam down
-	MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+	ePawn.ForceWaitingPose(PHYS_Linear, true, -1, , 0.2); //force Sam down
+	MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 
 Action:
 	ePawn.SetPhysics(PHYS_Walking);
 	bDrawKnife = true;
-	ePawn.PlayAnimOnly('CutkCrNmFd0_gas_tank',,0.2);
+	ePawn.PlayAnimOnly('CutkCrNmFd0_gas_tank', , 0.2);
 	FinishAnim();
 	bInTransition = false;
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 
 	GotoState('s_PlayerWalking');
 }
@@ -10489,20 +10656,20 @@ begin:
 
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 	else
-	MoveToDestination(200.0, true, ePawn.AWalk);
+		MoveToDestination(200.0, true, ePawn.AWalk);
 	KillPawnSpeed();
 	ePawn.SetPhysics(PHYS_Walking);
 
-	ePawn.PlayAnimOnly('SdraCrNmFd0',,0.4);
+	ePawn.PlayAnimOnly('SdraCrNmFd0', , 0.4);
 	FinishAnim();
 	bInTransition = false;
 
 	ePawn.bWantsToCrouch = true;
 	ePawn.Crouch(false);
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 
 	GotoState('s_PlayerWalking');
 }
@@ -10525,12 +10692,12 @@ state s_OpenDoor extends s_InteractWithObject
 		Super.EndState();
 		ePawn.MirrorAnim(false);
 		SetFeetIK(false);
-		epawn.m_MirrorNoiseTarget=0.0f;
+		epawn.m_MirrorNoiseTarget = 0.0f;
 	}
 
-	function bool NotifyBump( Actor Other, optional int Pill )
+	function bool NotifyBump(Actor Other, optional int Pill)
 	{
-		if( Other.bIsPawn )
+		if (Other.bIsPawn)
 			MoveToDestinationFailed();
 		return false;
 	}
@@ -10545,7 +10712,7 @@ state s_OpenDoor extends s_InteractWithObject
 	{
 		log("**** PROBLEM - MoveToDestinationFailed *************");
 		bInTransition = false;
-		if(Level.bMultiplayerMap)
+		if (Level.bMultiplayerMap)
 			Interaction.PostInteract(Self);
 		else
 			Interaction.bLock = false;
@@ -10568,7 +10735,7 @@ state s_OpenDoor extends s_InteractWithObject
 	}
 	function NotifyAction()
 	{
-		if( !bInterruptedInteraction )
+		if (!bInterruptedInteraction)
 			Super.NotifyAction();
 	}
 
@@ -10576,7 +10743,7 @@ state s_OpenDoor extends s_InteractWithObject
 	{
 		return !bInTransition;
 	}
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		// Allow only current open door interaction
 		return IntObj == Interaction;
@@ -10584,7 +10751,7 @@ state s_OpenDoor extends s_InteractWithObject
 
 	function HandleDown()
 	{
-		if( Interaction != None )
+		if (Interaction != None)
 			Interaction.KeyEvent("Handle", IST_Press, 1);
 	}
 	function HandleUp()
@@ -10611,7 +10778,7 @@ SlideClose:
 	Goto('DoDoor');
 BashLocked:
 	JumpLabelPrivate = 'JmpBashLocked';
-	if( JumpLabel == 'BackToFirstPerson' )
+	if (JumpLabel == 'BackToFirstPerson')
 	{
 		//bashing a door while in first person must always be done uncrouched
 		ePawn.UnCrouch(false);
@@ -10620,7 +10787,7 @@ BashLocked:
 	Goto('DoDoor');
 BashUnLocked:
 	JumpLabelPrivate = 'JmpBashUnLocked';
-	if( JumpLabel == 'BackToFirstPerson' )
+	if (JumpLabel == 'BackToFirstPerson')
 	{
 		//bashing a door while in first person must always be done uncrouched
 		ePawn.UnCrouch(false);
@@ -10636,20 +10803,20 @@ DoDoor:
 		epawn.SetAnimRate(epawn.ACTIONCHANNEL, 1.5f);
 		FinishAnim(epawn.ACTIONCHANNEL); //Sam is sheathing his gun, let him finish first
 	}
-	Interaction.SetInteractLocation( EPawn );
+	Interaction.SetInteractLocation(EPawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(300.0, true,ePawn.AWalkCrouch,,0.2);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(300.0, true, ePawn.AWalkCrouch, , 0.2);
 	else
-		MoveToDestination(300.0, true,ePawn.AWalk,,0.2);
+		MoveToDestination(300.0, true, ePawn.AWalk, , 0.2);
 	Goto(JumpLabelPrivate);
 
 JmpLocked:
 	PlayDoorAnim('OpenBegin', 0.1);
 	FinishAnim();
 	NotifyAction();
-	PlayDoorAnim('OpenBegin',, true);
+	PlayDoorAnim('OpenBegin', , true);
 	Goto('EndState');
 
 JmpUnLocked:
@@ -10663,14 +10830,14 @@ JmpSlideOpen:
 	PlayDoorAnim('SlideBegin', 0.1);
 	FinishAnim();
 	PlayDoorAnim('SlideEnd');
-	if(ePawn.bIsCrouched)
-        Goto('EndStateRootmotion');
+	if (ePawn.bIsCrouched)
+		Goto('EndStateRootmotion');
 	Goto('EndState');
 
 JmpSlideOpenLocked:
 	PlayDoorAnim('SlideBegin', 0.1);
 	FinishAnim();
-	PlayDoorAnim('SlideBegin',, true);
+	PlayDoorAnim('SlideBegin', , true);
 	Goto('EndState');
 
 JmpSlideClose:
@@ -10680,66 +10847,66 @@ JmpSlideClose:
 JmpBashLocked:
 //	log("bashlock");
 	bInTransition = true;
-	if( JumpLabel == 'BackToFirstPerson' )
+	if (JumpLabel == 'BackToFirstPerson')
 	{
 		//if pawn bash a door and was lefthandness with the gun, change the gun side before bashing it
 		AttachObject(ActiveGun, ActiveGun.AttachTag, -1, 0);
 	}
 	PlayDoorAnim('BashBegin', 0.1);
-		if( JumpLabel == 'BackToFirstPerson' )
+	if (JumpLabel == 'BackToFirstPerson')
 	{
 		//noise motion is there to untwist the spine since the firstperson anim turns it left
-		if( ePawn.bLeftSideDoor )
+		if (ePawn.bLeftSideDoor)
 		{
 			ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_OPENDOORMIRROR, epawn.BITOP_OREQUAL);
-			epawn.m_MirrorNoiseTarget=1.0f;
+			epawn.m_MirrorNoiseTarget = 1.0f;
 		}
-		ePawn.BlendAnimOverCurrent(epawn.AWait/*gun animation*/, 1, ePawn.UpperBodyBoneName,/*rate*/,/*tween*/,epawn.REFPOSECHANNEL/*channel*/,/*backward*/,/*blendtime*/,true/*loop*/);
+		ePawn.BlendAnimOverCurrent(epawn.AWait/*gun animation*/, 1, ePawn.UpperBodyBoneName, /*rate*/, /*tween*/, epawn.REFPOSECHANNEL/*channel*/, /*backward*/, /*blendtime*/, true/*loop*/);
 	}
 	FinishAnim();
 	NotifyAction();
-	PlayDoorAnim('BashBegin',, true);
+	PlayDoorAnim('BashBegin', , true);
 	Goto('EndState');
 
 JmpBashUnLocked:
 //	log("bashunlock");
 //rumble is handled by notify	RumbleShake(1.0, 1.0, -1.0);
 	bInTransition = true;
-	if( JumpLabel == 'BackToFirstPerson' )
+	if (JumpLabel == 'BackToFirstPerson')
 	{
 		//if pawn bash a door and was lefthandness with the gun, change the gun side before bashing it
 		AttachObject(ActiveGun, ActiveGun.AttachTag, -1, 0);
-		PlayDoorAnim('BashBegin', 0.1,,,true);
+		PlayDoorAnim('BashBegin', 0.1, , , true);
 	}
 	else
-	PlayDoorAnim('BashBegin', 0.1);
+		PlayDoorAnim('BashBegin', 0.1);
 	ePawn.SetPhysics(PHYS_RootMotion);
-		if( JumpLabel == 'BackToFirstPerson' )
+	if (JumpLabel == 'BackToFirstPerson')
 	{
 		//noise motion is there to untwist the spine since the firstperson anim turns it left
-		if( ePawn.bLeftSideDoor )
+		if (ePawn.bLeftSideDoor)
 		{
 			ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_OPENDOORMIRROR, epawn.BITOP_OREQUAL);
-			epawn.m_MirrorNoiseTarget=1.0f;
+			epawn.m_MirrorNoiseTarget = 1.0f;
 		}
-		ePawn.BlendAnimOverCurrent(epawn.AWait/*gun animation*/, 1, ePawn.UpperBodyBoneName,/*rate*/,/*tween*/,epawn.REFPOSECHANNEL/*channel*/,/*backward*/,/*blendtime*/,true/*loop*/);
+		ePawn.BlendAnimOverCurrent(epawn.AWait/*gun animation*/, 1, ePawn.UpperBodyBoneName, /*rate*/, /*tween*/, epawn.REFPOSECHANNEL/*channel*/, /*backward*/, /*blendtime*/, true/*loop*/);
 	}
 	FinishAnim();
-	epawn.m_MirrorNoiseTarget=0.0f;
-	ePawn.ForceWaitingPose(PHYS_Walking,false, -1, 0.2f);
-	Goto('GetOut'); 
+	epawn.m_MirrorNoiseTarget = 0.0f;
+	ePawn.ForceWaitingPose(PHYS_Walking, false, -1, 0.2f);
+	Goto('GetOut');
 
 Interrupted:
-	
+
 	if (ePawn.IsMirrorAnim())
 		ePawn.MirrorAnim(false);
-	ePawn.ForceWaitingPose(PHYS_Walking,false, -1, 0.2f);
+	ePawn.ForceWaitingPose(PHYS_Walking, false, -1, 0.2f);
 	Goto('GetOutNoAnim');
 
 GetOutNoAnim:
 	bInTransition = false;
 	// Check if coming from first person
-	if( JumpLabel == 'BackToFirstPerson' )
+	if (JumpLabel == 'BackToFirstPerson')
 	{
 		JumpLabel = '';
 		//if we bashed a door we already are in first person anim
@@ -10748,18 +10915,18 @@ GetOutNoAnim:
 			bInTransition = true;
 			ePawn.AnimBlendToAlpha(EPawn.REFPOSECHANNEL, 0, 0.2);
 			JumpLabelPrivate = '';
-			GotoState('s_FirstPersonTargeting','FromBash');
+			GotoState('s_FirstPersonTargeting', 'FromBash');
 		}
 		else
 		{
-		JumpLabelPrivate = '';
-		GotoState('s_FirstPersonTargeting');
-	}
+			JumpLabelPrivate = '';
+			GotoState('s_FirstPersonTargeting');
+		}
 	}
 	else
 	{
-	JumpLabelPrivate = '';
-	GotoState('s_PlayerWalking');
+		JumpLabelPrivate = '';
+		GotoState('s_PlayerWalking');
 	}
 	Stop;
 
@@ -10772,7 +10939,7 @@ EndState:
 GetOut:
 	bInTransition = false;
 	// Check if coming from first person
-	if( JumpLabel == 'BackToFirstPerson' )
+	if (JumpLabel == 'BackToFirstPerson')
 	{
 		JumpLabel = '';
 		//if we bashed a door we already are in first person anim
@@ -10781,13 +10948,13 @@ GetOut:
 			bInTransition = true;
 			ePawn.AnimBlendToAlpha(EPawn.REFPOSECHANNEL, 0, 0.2);
 			JumpLabelPrivate = '';
-			GotoState('s_FirstPersonTargeting','FromBash');
+			GotoState('s_FirstPersonTargeting', 'FromBash');
 		}
 		else
 		{
-		JumpLabelPrivate = '';
-		GotoState('s_FirstPersonTargeting');
-	}
+			JumpLabelPrivate = '';
+			GotoState('s_FirstPersonTargeting');
+		}
 	}
 	else
 	{
@@ -10795,10 +10962,10 @@ GetOut:
 		if (ePawn.IsMirrorAnim())
 		{
 			ePawn.MirrorAnim(false);
-			ePawn.ForceWaitingPose(PHYS_Walking,true, -1);
+			ePawn.ForceWaitingPose(PHYS_Walking, true, -1);
 		}
 		else
-			ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+			ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 		GotoState('s_PlayerWalking');
 	}
 }
@@ -10827,15 +10994,15 @@ state s_OpenDoorStealth extends s_OpenDoor
 		JumpLabel = '';
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_BREATH_NOARMS, epawn.BITOP_CLEAR);
 	}
-	function PlayerMove( float DeltaSeconds )
+	function PlayerMove(float DeltaSeconds)
 	{
 		Super.PlayerMove(DeltaSeconds);
-		if( !bInTransition )
+		if (!bInTransition)
 			ComputeDoorAnim(DeltaSeconds);
 	}
 	function ProcessScope()
 	{
-		if( !bInTransition )
+		if (!bInTransition)
 			OnGroundScope();
 	}
 	function HandleUp()
@@ -10844,25 +11011,25 @@ state s_OpenDoorStealth extends s_OpenDoor
 	}
 	function bool FinishDoorOpening(int o)
 	{
-		// Make sure to set bInTransition here. 
+		// Make sure to set bInTransition here.
 		// We don't want the ComputerDoorAnim to mess with it.
 		bInTransition = true;
-		if( o == 0 )
+		if (o == 0)
 		{
 			Interaction.KeyEvent("STEALTHClose", IST_Press, 1);
-			GotoState(,'Close');
+			GotoState(, 'Close');
 		}
 		else
 		{
 			Interaction.KeyEvent("STEALTHOpen", IST_Press, 1);
-			GotoState(,'Open');
+			GotoState(, 'Open');
 		}
 		return true;
 	}
 
-	function bool NotifyBump( Actor Other, optional int Pill )
+	function bool NotifyBump(Actor Other, optional int Pill)
 	{
-		if( Other.bIsPawn )
+		if (Other.bIsPawn)
 			EndEvent();
 
 		return false;
@@ -10873,13 +11040,13 @@ BeginStealth:
 		FinishAnim(epawn.ACTIONCHANNEL); //Sam is sheathing his gun, let him finish first
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 	{
 		m_camera.m_extraOffsetZ = 35.0;
-		MoveToDestination(300.0, true,ePawn.AWalkCrouch);
+		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	}
 	else
-		MoveToDestination(300.0, true,ePawn.AWalk);
+		MoveToDestination(300.0, true, ePawn.AWalk);
 
 	PlayDoorAnim('PeekBegin', 0.1);
 	FinishAnim();
@@ -10887,13 +11054,13 @@ BeginStealth:
 	PlayDoorAnim('PeekFreeze');
 	ePawn.SetPhysics(PHYS_RootMotion);
 
-	if( ePawn.bLeftSideDoor )
-	m_camera.SetMode(ECM_DoorPeekLeft);
+	if (ePawn.bLeftSideDoor)
+		m_camera.SetMode(ECM_DoorPeekLeft);
 	else
 		m_camera.SetMode(ECM_DoorPeekRight);
 
 	bInTransition = false;
-	if( JumpLabel == 'QuickOpen' )
+	if (JumpLabel == 'QuickOpen')
 		Goto('Open');
 	else
 		Stop;
@@ -10905,20 +11072,20 @@ BashStealth:
 	FinishAnim();
 	PlayDoorAnim('QuickBash', 0.3);
 	FinishAnim();
-	ePawn.ForceWaitingPose(PHYS_Walking,true,-1,0.1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, 0.1, -1);
 	epawn.ResetHumanIKVars(1);
 	Goto('End');
 
 Open:
 	bInTransition = true;
-	PlayDoorAnim('PeekEnd', 0.1,, true);
+	PlayDoorAnim('PeekEnd', 0.1, , true);
 	ePawn.SetPhysics(PHYS_RootMotion);
 	FinishAnim();
 
 	// Prevent root motion pop
-	ePawn.PlayWait(0,0.2);
+	ePawn.PlayWait(0, 0.2);
 	ePawn.SetPhysics(PHYS_Walking);
-	ePawn.ForceWaitingPose(PHYS_Walking,true,-1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 
 	// Make door go to OpenedRotation
 	Goto('End');
@@ -10937,7 +11104,7 @@ Close:
 End:
 	bInTransition = false;
 	// Check if coming from first person
-	if( JumpLabel == 'BackToFirstPerson' )
+	if (JumpLabel == 'BackToFirstPerson')
 	{
 		GotoState('s_FirstPersonTargeting');
 	}
@@ -10962,42 +11129,42 @@ state s_OpenWindow extends s_InteractWithObject
 	}
 
 High:
-	if(ePawn.bIsCrouched)
-		MoveToDestination(300.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(300.0, true,ePawn.AWalk);
+		MoveToDestination(300.0, true, ePawn.AWalk);
 	ePawn.bWantsToCrouch = false; // will not be crouched after animation
 	ePawn.UnCrouch(false); // will not be crouched after animation
-	ePawn.PlayAnimOnly('windstalup0',,0.2);
+	ePawn.PlayAnimOnly('windstalup0', , 0.2);
 	Goto('EndState');
 
 Low:
 	ePawn.bWantsToCrouch = true; // will be crouched after animation
-	if(ePawn.bIsCrouched)
-		MoveToDestination(300.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(300.0, true,ePawn.AWalk);
-	ePawn.PlayAnimOnly('windcralup0',,0.2);
+		MoveToDestination(300.0, true, ePawn.AWalk);
+	ePawn.PlayAnimOnly('windcralup0', , 0.2);
 	Goto('EndState');
 
 OpenTrap:
-	if(ePawn.bIsCrouched)
-		MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(200.0, true,ePawn.AWalk);
+		MoveToDestination(200.0, true, ePawn.AWalk);
 
 	// force crouch
 	ePawn.Crouch(false);
 	ePawn.bWantsToCrouch = true;
 
-	ePawn.PlayAnimOnly('trapcralup0', ,0.4);
+	ePawn.PlayAnimOnly('trapcralup0', , 0.4);
 	Goto('EndState');
 
 OpenTrapAsWindow:
-	if(ePawn.bIsCrouched)
-		MoveToDestination(200.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(200.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(200.0, true,ePawn.AWalk);
+		MoveToDestination(200.0, true, ePawn.AWalk);
 
 	// force crouch
 	ePawn.Crouch(false);
@@ -11008,7 +11175,7 @@ OpenTrapAsWindow:
 
 EndState:
 	FinishAnim();
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 	GotoState('s_PlayerWalking');
 }
 
@@ -11020,7 +11187,7 @@ state s_Valve extends s_InteractWithObject
 	function PlayValve()
 	{
 		local float fTween;
-		if( !ePawn.bIsCrouched )
+		if (!ePawn.bIsCrouched)
 			fTween = 0.3;
 		else
 			fTween = 0.6;
@@ -11029,16 +11196,16 @@ state s_Valve extends s_InteractWithObject
 		ePawn.UnCrouch(false);
 		ePawn.bWantsToCrouch = false;
 
-		ePawn.PlayAnimOnly('ValvStNmFd0',,fTween);
+		ePawn.PlayAnimOnly('ValvStNmFd0', , fTween);
 	}
 
 Begin:
 	bIntransition = true;
 	DiscardPickup();
-	Interaction.SetInteractLocation( EPawn );
+	Interaction.SetInteractLocation(EPawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	else
 		MoveToDestination(300.0, true, ePawn.AWalk);
@@ -11058,17 +11225,17 @@ state s_BlowCandle extends s_InteractWithObject
 Begin:
 	bInTransition = true;
 	//always do this crouched
-		ePawn.Crouch(false);
-		ePawn.bWantsToCrouch = true;
+	ePawn.Crouch(false);
+	ePawn.bWantsToCrouch = true;
 
-	Interaction.SetInteractLocation( EPawn );
-	ePawn.ForceWaitingPose(PHYS_Linear,true, -1,,0.2); //force Sam down
+	Interaction.SetInteractLocation(EPawn);
+	ePawn.ForceWaitingPose(PHYS_Linear, true, -1, , 0.2); //force Sam down
 	epawn.ResetRelax();
 	ePawn.PlayMoveTo(Rotation);
 
-	MoveToDestination(100.0, true,ePawn.AWalkCrouch);
+	MoveToDestination(100.0, true, ePawn.AWalkCrouch);
 
-	ePawn.PlayAnimOnly('CndlCrNm0',,0.2);
+	ePawn.PlayAnimOnly('CndlCrNm0', , 0.2);
 	FinishAnim();
 
 	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
@@ -11099,45 +11266,45 @@ state s_MedKit extends s_InteractWithObject
 	function NotifyHeal()
 	{
 		Interaction.KeyEvent("Heal", IST_Press, 1);
-		if(!Level.bMultiplayerMap)
-		ePawn.AddSoundRequest( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Medikit', SLOT_Barks, 0.5f );
+		if (!Level.bMultiplayerMap)
+			ePawn.AddSoundRequest(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Medikit', SLOT_Barks, 0.5f);
 		else
-			ePawn.AddSoundRequest( Sound'SCX_Barks_SamOrganic.Play_CO_Org_Hlt_1', SLOT_Barks, 0.5f );
+			ePawn.AddSoundRequest(Sound'SCX_Barks_SamOrganic.Play_CO_Org_Hlt_1', SLOT_Barks, 0.5f);
 	}
 
 Begin:
-		
+
 	bInTransition = true;
 	DiscardPickup();
 	epawn.BreathReset();	//clears the breathing to avoid the maingun pass through Sam's back
-	Interaction.SetInteractLocation( EPawn );
+	Interaction.SetInteractLocation(EPawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	ePawn.PlayMoveTo(Rotation);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(300.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(300.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(300.0, true,ePawn.AWalk);
+		MoveToDestination(300.0, true, ePawn.AWalk);
 	if (epawn.bIsCrouched)
 	{
 		ePawn.UnCrouch(false);
 		ePawn.bWantsToCrouch = false;
 	}
-	Interaction.KeyEvent("CheckDoor", IST_Press, 0,0);
+	Interaction.KeyEvent("CheckDoor", IST_Press, 0, 0);
 	Stop;
 
 OpenDoor:
-	ePawn.PlayAnimOnly('MedKStAlBg0',,0.5);
+	ePawn.PlayAnimOnly('MedKStAlBg0', , 0.5);
 	// Set tween to really low when coming from bg anim
 	m_Elongation = 0.1;
 	FinishAnim();
-	Interaction.KeyEvent("ChooseAnimation", IST_Press, 0,0);
+	Interaction.KeyEvent("ChooseAnimation", IST_Press, 0, 0);
 	Stop;
 
 PickMed:
-	ePawn.PlayAnimOnly('MedKStAlNt0',, m_Elongation);
+	ePawn.PlayAnimOnly('MedKStAlNt0', , m_Elongation);
 	Goto('CompleteAnim');
 PickSyr:
-	ePawn.PlayAnimOnly('MedKStAlNs0',, m_Elongation);
+	ePawn.PlayAnimOnly('MedKStAlNs0', , m_Elongation);
 	Goto('CompleteAnim');
 CompleteAnim:
 	// Reset to longer tween when looping anims
@@ -11147,7 +11314,7 @@ CompleteAnim:
 	Stop;
 CloseDoor:
 	Level.AddTotals(GST_numMedKit, 1);
-	ePawn.PlayAnimOnly('MedKStAlEd0',,0.1);
+	ePawn.PlayAnimOnly('MedKStAlEd0', , 0.1);
 	FinishAnim();
 	bIntransition = false;
 	GotoState('s_PlayerWalking');
@@ -11164,7 +11331,7 @@ state s_BreakObject
 	{
 		bGenericAttack = false;
 		m_SMInTrans = false;
-		if( m_targetObject == None )
+		if (m_targetObject == None)
 			GotoState('s_PlayerWalking');
 		KillPawnSpeed();
 		DiscardPickup();
@@ -11178,7 +11345,7 @@ state s_BreakObject
 		JumpLabelPrivate = '';
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		CheckForLookAtInterest();
 		PawnLookAt();
@@ -11206,10 +11373,10 @@ state s_ShortRangeAttack extends s_BreakObject
 		testExtent = ePawn.GetFullExtent();
 		testExtent.Z -= ZOffset;
 		testPos = m_AttackTarget.Location + (testOffset >> ePawn.m_orientationEnd);
-		if(m_AttackTarget.bIsCrouched)
+		if (m_AttackTarget.bIsCrouched)
 			testPos.Z += m_AttackTarget.StandHeight - m_AttackTarget.CrouchHeight;
 		testPos.Z += ZOffset;
-		if(	m_AttackTarget.FastPointCheck(testPos, testExtent, ETT_AsPlayer, true) &&
+		if (m_AttackTarget.FastPointCheck(testPos, testExtent, ETT_AsPlayer, true) &&
 			m_AttackTarget.FastPointCheck(testPos, testExtent, ETT_AsNPC, true))
 			m_AttackTarget.InertSleep = 0.0; // no collision so dont stop death anim before end
 	}
@@ -11244,16 +11411,16 @@ state s_ShortRangeAttack extends s_BreakObject
 
 		isKilling = (bFire != 0);
 
-		if(EchelonLevelInfo(Level).SamsAttacksNeverKill) // special global falgs that prevents killing NPCs
+		if (EchelonLevelInfo(Level).SamsAttacksNeverKill) // special global falgs that prevents killing NPCs
 			isKilling = false;
 
-		if(m_AttackTarget.bKnockKills) // always kill NPCs flaged bKnockKills=True
+		if (m_AttackTarget.bKnockKills) // always kill NPCs flaged bKnockKills=True
 			isKilling = true;
 
-		if(bStripped)	// for Sam naked
+		if (bStripped)	// for Sam naked
 			isKilling = false;
 
-		if( isKilling )
+		if (isKilling)
 		{
 			bDrawKnife = true;
 			dmt = DM_Knife;
@@ -11269,11 +11436,11 @@ state s_ShortRangeAttack extends s_BreakObject
 
 		// too much height difference so play simple anim
 //		log ("diff="$Abs((ePawn.Location.Z - ePawn.CollisionHeight) - (m_AttackTarget.Location.Z - m_AttackTarget.CollisionHeight)));
-		if(!canTargetPlayAnim || (Abs((ePawn.Location.Z - ePawn.CollisionHeight) - (m_AttackTarget.Location.Z - m_AttackTarget.CollisionHeight)) > 17.0))
+		if (!canTargetPlayAnim || (Abs((ePawn.Location.Z - ePawn.CollisionHeight) - (m_AttackTarget.Location.Z - m_AttackTarget.CollisionHeight)) > 17.0))
 		{
 			bGenericAttack = true;
 			m_AttackTarget.InertSleep = 0.4;
-			if(isKilling)
+			if (isKilling)
 			{
 				JumpLabel = 'AtakMdKnSd0';
 				m_GenericFrame = 0.25;
@@ -11283,7 +11450,7 @@ state s_ShortRangeAttack extends s_BreakObject
 				if (m_AttackTarget.bIsNPCPawn && (EAIController(m_AttackTarget.Controller).bSleeping))
 					JumpLabel = 'AtakCrKoFt0';
 				else
-				JumpLabel = 'AtakMdKoBk0';
+					JumpLabel = 'AtakMdKoBk0';
 				m_GenericFrame = 0.25;
 			}
 			ePawn.m_orientationEnd = Rotator(m_AttackTarget.Location - ePawn.Location);
@@ -11293,9 +11460,9 @@ state s_ShortRangeAttack extends s_BreakObject
 			m_AttackTarget.BodyFallType = BF_Medium;
 			impulseSide = 0.0;
 		}
-		else if(angleDot > 0.7 ) // from back small cone
+		else if (angleDot > 0.7) // from back small cone
 		{
-			if( isKilling )
+			if (isKilling)
 			{
 				JumpLabel = 'AtakMdKnBk4';
 				m_AttackTarget.AInertTrans = 'AtakStKnBk0';
@@ -11313,11 +11480,11 @@ state s_ShortRangeAttack extends s_BreakObject
 			m_AttackTarget.BodyFallType = BF_Medium;
 			impulseSide = RandRange(1000.0, 2000.0);
 		}
-		else if(angleDot < -0.5 ) // from front large cone
+		else if (angleDot < -0.5) // from front large cone
 		{
-			if( isKilling )
+			if (isKilling)
 			{
-				if(ePawn.bIsCrouched)
+				if (ePawn.bIsCrouched)
 				{
 					JumpLabel = 'AtakCrKnFt4';
 					m_AttackTarget.AInertTrans = 'AtakCrKnFt0';
@@ -11327,8 +11494,8 @@ state s_ShortRangeAttack extends s_BreakObject
 				else
 				{
 					r = Frand();
-					if( r < 0.5 )
-					JumpLabel = 'AtakStKnFt4';
+					if (r < 0.5)
+						JumpLabel = 'AtakStKnFt4';
 					else
 						JumpLabel = 'AtakStKnStab4';
 					m_AttackTarget.AInertTrans = 'AtakStKnFt0';
@@ -11337,7 +11504,7 @@ state s_ShortRangeAttack extends s_BreakObject
 			}
 			else
 			{
-				if(ePawn.bIsCrouched)
+				if (ePawn.bIsCrouched)
 				{
 					JumpLabel = 'AtakCrKoFt0';
 					m_AttackTarget.AInertTrans = 'AtakCrKoFt0';
@@ -11356,7 +11523,7 @@ state s_ShortRangeAttack extends s_BreakObject
 			impulseSide = RandRange(-1000.0, 1000.0);
 
 			// test collision
-			TestAttackCollision(20.0, vect(70,0,0));
+			TestAttackCollision(20.0, vect(70, 0, 0));
 		}
 		else // from side
 		{
@@ -11364,9 +11531,9 @@ state s_ShortRangeAttack extends s_BreakObject
 			ePawn.m_orientationEnd = Rotator(m_AttackTarget.Location - ePawn.Location);
 			m_AttackTarget.InertSleep = 0.8;
 
-			if(perpDir.Z < 0) // from left
+			if (perpDir.Z < 0) // from left
 			{
-				if( isKilling )
+				if (isKilling)
 				{
 					JumpLabel = 'AtakMdKnSd0';
 					m_AttackTarget.AInertTrans = 'AtakStKnSd0';
@@ -11383,7 +11550,7 @@ state s_ShortRangeAttack extends s_BreakObject
 			}
 			else // from right
 			{
-				if( isKilling )
+				if (isKilling)
 				{
 					JumpLabel = 'AtakMdKnSd0';
 					m_AttackTarget.AInertTrans = 'AtakStKnSd0';
@@ -11399,20 +11566,20 @@ state s_ShortRangeAttack extends s_BreakObject
 				impulseSide = -1000.0;
 			}
 			// test collision
-			TestAttackCollision(35.0, vect(35,0,0));
+			TestAttackCollision(35.0, vect(35, 0, 0));
 		}
-		if(isKilling)
+		if (isKilling)
 			DiscardPickup();
 
-		if(bGenericAttack)
+		if (bGenericAttack)
 			impulseSide = impulseSide * 0.1;
-		m_AttackTarget.ApplyDamageImpulse(DM_None, ePawn.P_LBody, m_AttackTarget.ToWorldDir(tmpVect(0,impulseSide,0)), vect(0,0,0));
-		if(dmt == DM_Knock)
+		m_AttackTarget.ApplyDamageImpulse(DM_None, ePawn.P_LBody, m_AttackTarget.ToWorldDir(tmpVect(0, impulseSide, 0)), vect(0, 0, 0));
+		if (dmt == DM_Knock)
 			m_AttackTarget.TakeDamage(m_AttackTarget.Health / 2, ePawn, m_AttackTarget.Location, -Vector(ePawn.Rotation), Vector(ePawn.Rotation), dmt, ePawn.P_Head);
 		else
 			m_AttackTarget.TakeDamage(20000, ePawn, m_AttackTarget.Location, -Vector(ePawn.Rotation), Vector(ePawn.Rotation), dmt);
-		m_AttackTarget.Velocity = vect(0,0,0);
-		m_AttackTarget.Acceleration = vect(0,0,0);
+		m_AttackTarget.Velocity = vect(0, 0, 0);
+		m_AttackTarget.Acceleration = vect(0, 0, 0);
 	}
 
 	function NotifyKnife()
@@ -11421,7 +11588,7 @@ state s_ShortRangeAttack extends s_BreakObject
 		wasDraw = bDrawKnife;
 		Global.NotifyKnife();
 
-		if(wasDraw && bFlipKnife && Knife != None)
+		if (wasDraw && bFlipKnife && Knife != None)
 		{
 			// flip knife and change position because knife not exported with pivot in center of handle :o(
 			Knife.SetRelativeRotation(rot(32768, 0, 0));
@@ -11431,44 +11598,44 @@ state s_ShortRangeAttack extends s_BreakObject
 		bDrawKnife = false;
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector offset, punchDir;
 		local vector SamChest, NPCChest;
 		local float targetDist;
 
-		if( m_AttackTarget == None )
+		if (m_AttackTarget == None)
 			return;
 
-		if(bGenericAttack)
+		if (bGenericAttack)
 		{
 			SamChest = ePawn.GetBoneLocation('B Neck');
 			NPCChest = m_AttackTarget.GetBoneLocation('B Neck');
 			punchDir = Normal(NPCChest - SamChest);
 			punchDir.Z = FClamp(punchDir.Z, -0.5, 0.5);
 			punchDir = Normal(punchDir);
-			if(VSize(punchDir) > 0.0)
+			if (VSize(punchDir) > 0.0)
 				ePawn.AimAt(AAVERT, punchDir, Vector(ePawn.Rotation), 0, 0, -90, 90);
 		}
 
-		if(m_AttackTarget.IsAnimating(0)) // only if NPC is still playing anim
+		if (m_AttackTarget.IsAnimating(0)) // only if NPC is still playing anim
 		{
 			ePawn.RotateTowardsRotator(ePawn.m_orientationEnd);
-			if(!bGenericAttack)
+			if (!bGenericAttack)
 				m_AttackTarget.RotateTowardsRotator(m_AttackTarget.m_orientationEnd);
-			m_AttackTarget.Velocity = vect(0,0,0);
-			ePawn.Velocity = vect(0,0,0);
+			m_AttackTarget.Velocity = vect(0, 0, 0);
+			ePawn.Velocity = vect(0, 0, 0);
 
 			// move Sam closer to NPC
 
 			targetDist = (m_AttackTarget.CollisionRadius + ePawn.CollisionRadius + 1.0);
 			offset = m_AttackTarget.Location - ePawn.Location;
 			offset.Z = 0;
-			if(VSize(offset) > (targetDist + 1.0))
+			if (VSize(offset) > (targetDist + 1.0))
 			{
 				// what about slopes? lets just pretend they dont exist for now...
 				ePawn.Move(Normal(offset) * 20 * DeltaTime);
-				if(!bGenericAttack)
+				if (!bGenericAttack)
 					m_AttackTarget.Move(Normal(offset) * -20 * DeltaTime);
 			}
 		}
@@ -11476,16 +11643,16 @@ state s_ShortRangeAttack extends s_BreakObject
 
 Begin:
 	ePawn.AnimBlendParams(ePawn.EXTRABASEMOVEMENTCHANNEL); // force to 0
-	epawn.ForceBackward(0,false);
+	epawn.ForceBackward(0, false);
 	ePawn.ForceFrame(0, 0.0);
 	ePawn.PlayAnimOnly(JumpLabel, , ePawn.INERTTWEEN, , true); // dont change this tween value, it is linked to the NPC's value
 
 	m_AttackTarget.ResetAllAnimChannels();
-	if(bGenericAttack)
+	if (bGenericAttack)
 	{
 		ePawn.SetTweenTarget(0, m_GenericFrame);
 		Sleep(0.5);
-		if(m_AttackTarget != None && m_AttackTarget.Health <= 0) // dont finish if dead
+		if (m_AttackTarget != None && m_AttackTarget.Health <= 0) // dont finish if dead
 			FinishAnim();
 		bGenericAttack = false;
 		m_GenericFrame = 0.0;
@@ -11494,7 +11661,7 @@ Begin:
 
 	Sleep(ePawn.GetAnimTime(JumpLabel) * 0.9); // dont let NPC anim play all the way so that he his not in ragdoll yet
 
-	if(m_SMInTrans && (bFire != 0 || bAltFire != 0))
+	if (m_SMInTrans && (bFire != 0 || bAltFire != 0))
 	{
 		m_AttackTarget.DropAllItems();
 		GoToState('s_Carry', 'FromAttack');
@@ -11523,7 +11690,7 @@ state s_CutSB
 
 	function EndState()
 	{
-		if( Interaction != None )
+		if (Interaction != None)
 			Interaction.PostInteract(self);
 		Interaction = None;
 		bDrawKnife = false;
@@ -11533,7 +11700,7 @@ state s_CutSB
 	event NotifyAction()
 	{
 		RumbleVibrate(1.0, 0.3, -0.5);
-		if( Interaction != None )
+		if (Interaction != None)
 			Interaction.Interact(self);
 	}
 
@@ -11549,14 +11716,14 @@ state s_CutSB
 	}
 
 Begin:
-	if(Interaction == None)
+	if (Interaction == None)
 		GotoState('s_PlayerWalking');
 
 	KillPawnSpeed();
 	ePawn.SetPhysics(PHYS_Linear);
 	Interaction.SetInteractLocation(ePawn);
-	ePawn.PlayAnimOnly('cutkStSkFd0', ,0.3);
-	if(ePawn.bIsCrouched)
+	ePawn.PlayAnimOnly('cutkStSkFd0', , 0.3);
+	if (ePawn.bIsCrouched)
 		MoveToDestination(100.0, true);
 	else
 		MoveToDestination(100.0, true);
@@ -11592,7 +11759,7 @@ state s_Rappelling
 	{
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_BREATH, epawn.BITOP_CLEAR);
 		RapelRopeType = 0;
-		if(m_camera.m_fixedTarget)
+		if (m_camera.m_fixedTarget)
 			m_camera.StopFixeTarget();
 		m_LookatDesiredState = ELOOK_Normal;
 	}
@@ -11602,7 +11769,7 @@ state s_Rappelling
 		turnMul = m_turnMul;
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector localSpeed;
 		local float targetSpeed, tweenTime;
@@ -11611,13 +11778,13 @@ state s_Rappelling
 		CheckForLookAtInterest();
 		PawnLookAt();
 
-		if( bIntransition || bInGunTransition )
+		if (bIntransition || bInGunTransition)
 			return;
 
 		ePawn.SetPhysics(PHYS_Linear);
 
 		// Do pulsed jump
-		if( bPressedJump && !HasRapelFloor())
+		if (bPressedJump && !HasRapelFloor())
 		{
 			GotoState('s_RappellingFall');
 			return;
@@ -11625,43 +11792,43 @@ state s_Rappelling
 
 		targetSpeed = 50.0;
 
-		if(aForward > eGame.m_forwardGentle)
+		if (aForward > eGame.m_forwardGentle)
 		{
 			// Check to see if under ledge
-			if(!IsUnderLedge() )
+			if (!IsUnderLedge())
 			{
 				// Play OverTheEdge anim
-				ePawn.Acceleration = Vect(0,0,0);
-				GotoState(,'OverEdge');
+				ePawn.Acceleration = Vect(0, 0, 0);
+				GotoState(, 'OverEdge');
 				return;
 			}
 			ePawn.Acceleration.Z = DampFloat(ePawn.Acceleration.Z, targetSpeed, (STWDAMPING * targetSpeed), Level.m_dT);
 		}
-		else if(aForward < eGame.m_backwardGentle)
+		else if (aForward < eGame.m_backwardGentle)
 			ePawn.Acceleration.Z = DampFloat(ePawn.Acceleration.Z, -targetSpeed, (STWDAMPING * targetSpeed), Level.m_dT);
 		else
 			ePawn.Acceleration = vect(0, 0, 0);
 
 		localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
 
-		if(Abs(localSpeed.Z) > 0.1 && (Abs(aForward) > eGame.m_forwardGentle))
+		if (Abs(localSpeed.Z) > 0.1 && (Abs(aForward) > eGame.m_forwardGentle))
 			m_SMTemp = DampFloat(m_SMTemp, 1.0, STWDAMPING * 2.0, Level.m_dT);
 		else
 			m_SMTemp = DampFloat(m_SMTemp, 0.0, STWDAMPING * 2.0, Level.m_dT);
 
-		if(m_SMTemp == 0.0)
+		if (m_SMTemp == 0.0)
 			ePawn.PauseAnim(0, true);
 		else
 			ePawn.PauseAnim(0, false);
 
 		playDown = !ePawn.IsAnimBackward();
 
-		if(ePawn.GetAnimName() != 'raplstaldn0')
+		if (ePawn.GetAnimName() != 'raplstaldn0')
 			tweenTime = 0.1;
 
-		if((localSpeed.Z < -0.01) && !playDown)
+		if ((localSpeed.Z < -0.01) && !playDown)
 			ePawn.LoopAnimOnly('raplstaldn0', , tweenTime, false, tweenTime == 0.0);
-		else if((localSpeed.Z > -0.01) && playDown)
+		else if ((localSpeed.Z > -0.01) && playDown)
 			ePawn.LoopAnimOnly('raplstaldn0', , tweenTime, true, tweenTime == 0.0);
 
 		if (ePawn.Acceleration.Z < 0.0f)
@@ -11684,7 +11851,7 @@ state s_Rappelling
 	function bool IsUnderLedge()
 	{
 		local vector CylinderHighPoint;
-		CylinderHighPoint = ePawn.ToWorld(ePawn.CollisionHeight*Vect(0,0,1));
+		CylinderHighPoint = ePawn.ToWorld(ePawn.CollisionHeight * Vect(0, 0, 1));
 		return CylinderHighPoint.z < m_RapelEdgeZ;
 	}
 
@@ -11695,15 +11862,15 @@ state s_Rappelling
 
 	event NotifyAction()
 	{
-		if( Interaction != None )
+		if (Interaction != None)
 			Interaction.Interact(self);
-		if(bInGunTransition)
+		if (bInGunTransition)
 			RapelRopeType = 1;
 	}
 
 	function ProcessScope()
 	{
-		if( ePawn.HandItem != None || bInTransition || bInGunTransition || ActiveGun == None )
+		if (ePawn.HandItem != None || bInTransition || bInGunTransition || ActiveGun == None)
 			return;
 		bInGunTransition = true;
 		GotoState('s_RappellingTargeting');
@@ -11725,14 +11892,14 @@ state s_Rappelling
 
 	function UsePalm(bool bUse)
 	{
-		if(bUse)
+		if (bUse)
 		{
 			bInTransition = true;
 			// Begin gogle notification to change mode
 			Goggle.SwitchMode(, eForce_In);
 			// set animation
-			ePawn.AnimBlendParams(EPawn.ACTIONCHANNEL, 1,,,ePawn.UpperBodyBoneName);
-			ePawn.LoopAnim('palmstalnt0',,0.8, EPawn.ACTIONCHANNEL);
+			ePawn.AnimBlendParams(EPawn.ACTIONCHANNEL, 1, , , ePawn.UpperBodyBoneName);
+			ePawn.LoopAnim('palmstalnt0', , 0.8, EPawn.ACTIONCHANNEL);
 		}
 		else
 		{
@@ -11749,14 +11916,14 @@ FromTop:
 	ePawn.SetPhysics(PHYS_Linear);
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.PlayMoveTo(Rotation);
-	MoveToDestination(ArrivalSpeedApprox(1.0),true);
+	MoveToDestination(ArrivalSpeedApprox(1.0), true);
 	bWalkingBehaviour = false;
 
-	ePawn.m_locationEnd = ePawn.ToWorld(Vect(-72.0, 0.0,-176.0));
+	ePawn.m_locationEnd = ePawn.ToWorld(Vect(-72.0, 0.0, -176.0));
 	m_camera.SetFixeTarget(ePawn.m_locationEnd, VSize(ePawn.m_locationEnd - ePawn.Location) / ePawn.GetAnimTime('raplstalbg0'));
 
 	ePawn.AddSoundRequest(Sound'FisherFoley.Play_RappelInstall', SLOT_SFX, 0.25f, 40.0f, false);
-	ePawn.MakeNoise( 200.0f, AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn );
+	ePawn.MakeNoise(200.0f, AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn);
 	ePawn.PlayAnimOnly('raplstalbg0', , 0.1);
 	Sleep(0.5);
 	RapelRopeType = 1;
@@ -11782,7 +11949,7 @@ OverEdge:
 	ePawn.ResetRootBone();
 
 	ePawn.AddSoundRequest(Sound'FisherFoley.Play_RappelInstall', SLOT_SFX, 2.5f, 40.0f, false);
-	ePawn.MakeNoise( 200.0f, AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn );
+	ePawn.MakeNoise(200.0f, AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn);
 	ePawn.PlayAnimOnly('raplstalbg0', , 0.1, true);
 	FinishAnim();
 
@@ -11795,7 +11962,7 @@ OverEdge:
 
 Begin:
 	// will not happen from Sniper mode
-	if( !bInTransition )
+	if (!bInTransition)
 	{
 		ePawn.AddSoundRequest(Sound'FisherFoley.Play_RappelSecure', SLOT_SFX, 0.25f);
 		FinishAnim(EPawn.ACTIONCHANNEL);
@@ -11817,7 +11984,7 @@ FromBottom:
 	Sleep(ePawn.GetAnimTime('raplstbtbg0') * 0.3);
 	RapelRopeType = 1;
 	FinishAnim();
-	if(Interaction != None)
+	if (Interaction != None)
 	{
 		Interaction.Interact(self);
 		Interaction.PostInteract(self);
@@ -11853,9 +12020,9 @@ state s_RappellingTargeting
 		m_useTarget = true;
 		ePawn.MovementRatio = 0;
 		ePawn.SoundWalkingRatio = 0;
-		ePawn.Acceleration = Vect(0,0,0);
+		ePawn.Acceleration = Vect(0, 0, 0);
 
-		if( !bInTransition )
+		if (!bInTransition)
 			DrawWeapon();
 	}
 
@@ -11866,24 +12033,24 @@ state s_RappellingTargeting
 
 		RestoreView(ePlayerView_Targeting);
 
-		if( !bInTransition )
+		if (!bInTransition)
 			SheathWeapon();
-		bInTransition=false;  //could happen when selecting a grenade in quick inventory while having the maingun in hand (or handgun)
+		bInTransition = false;  //could happen when selecting a grenade in quick inventory while having the maingun in hand (or handgun)
 	}
 
-	function NotifySwitchItem( EInventoryItem newItem )
+	function NotifySwitchItem(EInventoryItem newItem)
 	{
-		if( !newItem.IsA('EWeapon') )
+		if (!newItem.IsA('EWeapon'))
 			ProcessScope();
 		else
 		{
-			if( bLeftHandness )
+			if (bLeftHandness)
 				ProcessSwitchHandness();
 			bIgnoreSwitchAnims = true;
 			m_useTarget	= false;
 			bInTransition = true;
 			SheathWeapon();
-			GotoState(,'SwitchWeapon');
+			GotoState(, 'SwitchWeapon');
 		}
 	}
 
@@ -11900,13 +12067,13 @@ state s_RappellingTargeting
 
 	function ProcessScope()
 	{
-		if( !bInTransition && !bInGunTransition && !ePawn.PressingFire())
-			GoToState(,'PutGunBack');
+		if (!bInTransition && !bInGunTransition && !ePawn.PressingFire())
+			GoToState(, 'PutGunBack');
 	}
 
-	function ProcessHeadSet( float i )
+	function ProcessHeadSet(float i)
 	{
-		if( bInTransition ) 
+		if (bInTransition)
 			return;
 		Global.ProcessHeadSet(i);
 	}
@@ -11914,13 +12081,13 @@ state s_RappellingTargeting
 	function ProcessZoomToggle()
 	{
 		// Prevent going in sniping when in sticky camera view.
-		if( bInTransition )
+		if (bInTransition)
 			return;
-		if( ActiveGun == MainGun && !bInGunTransition )
+		if (ActiveGun == MainGun && !bInGunTransition)
 		{
 			bInTransition = true;
 			mouseWheelFactorModifiable = false;
-			GotoState(,'BeginSniping');
+			GotoState(, 'BeginSniping');
 		}
 	}
 
@@ -11929,7 +12096,7 @@ state s_RappellingTargeting
 		bInGunTransition = true;
 		eTransition = PAWNTRANS_Reloading;
 
-		if(ActiveGun == MainGun)
+		if (ActiveGun == MainGun)
 			ePawn.PlayReload(true, , 'RaplStSpFd2');
 		else
 			ePawn.PlayReload(true, , 'RaplStSpFd1');
@@ -11937,18 +12104,18 @@ state s_RappellingTargeting
 
 	function UsePalm(bool bUse)
 	{
-		if(bUse)
+		if (bUse)
 		{
 			// TODO: Make sure NotifyAltFiring bInGunTransition sets back bInGunTransition to false
-			if( !bInTransition /*&& !bInGunTransition*/ )
-				GotoState(,'BeginUsingPalm');
+			if (!bInTransition /*&& !bInGunTransition*/)
+				GotoState(, 'BeginUsingPalm');
 		}
 		else
 		{
 			Goggle.SynchGoggleStatus();
 			bInTransition = false;
 			DrawWeapon();
-			GotoState(,'Begin');
+			GotoState(, 'Begin');
 		}
 	}
 
@@ -11963,12 +12130,12 @@ state s_RappellingTargeting
 		m_camera.SetMode(ECM_RapelFP);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
-		if( bIntransition )
+		if (bIntransition)
 			return;
 
-		ePawn.LoopAnimOnly(StateWaitLoopingAnim(),,0.2);
+		ePawn.LoopAnimOnly(StateWaitLoopingAnim(), , 0.2);
 
 		// Make body follow targeting angle
 		ePawn.AimAt(AAFULL, Vector(Rotation), Vector(ePawn.Rotation), -90, 90, -90, 90);
@@ -11976,7 +12143,7 @@ state s_RappellingTargeting
 
 	function name GetWeaponAnimation()
 	{
-		if( ActiveGun.IsA('EOneHandedWeapon') )
+		if (ActiveGun.IsA('EOneHandedWeapon'))
 			return 'RaplStSpBg1';
 		else
 			return 'RaplStSpBg2';
@@ -11992,7 +12159,7 @@ state s_RappellingTargeting
 		return true;
 	}
 
-	function bool CanSwitchToHandItem( EInventoryItem Item )
+	function bool CanSwitchToHandItem(EInventoryItem Item)
 	{
 		return Item.IsA('ESecondaryAmmo');
 	}
@@ -12004,17 +12171,17 @@ state s_RappellingTargeting
 
 	function NotifyAltFiring()
 	{
-		if( ActiveGun != None )
+		if (ActiveGun != None)
 		{
 			RumbleVibrate(0.07, 0.75, 0.0);
-			ePawn.Recoil(vector(Rotation), ActiveGun.RecoilStrength * 3.0, ActiveGun.RecoilAngle * 5.0, 
+			ePawn.Recoil(vector(Rotation), ActiveGun.RecoilStrength * 3.0, ActiveGun.RecoilAngle * 5.0,
 				ActiveGun.RecoilStartAlpha, ActiveGun.RecoilFadeIn, ActiveGun.RecoilFadeOut);
 		}
 	}
 
 	function NotifyFiring()
 	{
-		if( ePawn.WeaponStance == 1 )
+		if (ePawn.WeaponStance == 1)
 		{
 			RumbleVibrate(0.07, 0.75, 0.0);
 			ePawn.BlendAnimOverCurrent('raplstspfr1', 1, ePawn.UpperBodyBoneName);
@@ -12023,12 +12190,12 @@ state s_RappellingTargeting
 			Global.NotifyFiring();
 	}
 
-    function ProcessOpsat()
-    {
-        if( !Goggle.IsInCamMode() )
-            Global.ProcessOpsat();
-    }
-   
+	function ProcessOpsat()
+	{
+		if (!Goggle.IsInCamMode())
+			Global.ProcessOpsat();
+	}
+
 
 BeginSniping:
 	Level.AddTotals(GST_numRappelSniping, 1);
@@ -12038,7 +12205,7 @@ PutGunBack:
 //	log("PutGunBack, RapelRopeType = 2");
 	RapelRopeType = 2;
 	ePawn.AddSoundRequest(Sound'FisherFoley.Play_RappelSecure', SLOT_SFX, 1.0f);
-	ePawn.LoopAnimOnly('raplstalnt0',,0.2);
+	ePawn.LoopAnimOnly('raplstalnt0', , 0.2);
 	GotoState('s_Rappelling', 'FromTargeting');
 
 BeginUsingPalm:
@@ -12050,8 +12217,8 @@ BeginUsingPalm:
 	// Begin gogle notification to change mode
 	Goggle.SwitchMode(, eForce_In);
 	// set animation
-	ePawn.AnimBlendParams(EPawn.ACTIONCHANNEL, 1,,,ePawn.UpperBodyBoneName);
-	ePawn.LoopAnim('palmstalnt0',,0.8, EPawn.ACTIONCHANNEL);
+	ePawn.AnimBlendParams(EPawn.ACTIONCHANNEL, 1, , , ePawn.UpperBodyBoneName);
+	ePawn.LoopAnim('palmstalnt0', , 0.8, EPawn.ACTIONCHANNEL);
 	Stop;
 
 SwitchWeapon:
@@ -12070,7 +12237,7 @@ SwitchWeapon:
 
 Begin:
 	// will not happen from Sniper mode
-	if( !bInTransition )
+	if (!bInTransition)
 	{
 		Level.AddTotals(GST_numRappelTargeting, 1);
 		RapelRopeType = 1;
@@ -12117,17 +12284,17 @@ state s_RappellingSniping extends s_PlayerSniping
 
 	function ProcessScope()
 	{
-		if( bInTransition || bInGunTransition || ePawn.PressingFire())
+		if (bInTransition || bInGunTransition || ePawn.PressingFire())
 			return;
 		JumpLabelPrivate = 'PutGunBack';
-		GotoState(,'BackToFirstPerson');
+		GotoState(, 'BackToFirstPerson');
 	}
 
 	function ReturnFromSniping()
 	{
 		// Scope wasn't just pushed
-		if( JumpLabelPrivate == '' )
-			GotoState(,'BackToFirstPerson');
+		if (JumpLabelPrivate == '')
+			GotoState(, 'BackToFirstPerson');
 	}
 
 	// Reload in Sniper mode stuff
@@ -12140,10 +12307,10 @@ state s_RappellingSniping extends s_PlayerSniping
 
 	function NotifyAltFiring()
 	{
-		if( ActiveGun != None )
+		if (ActiveGun != None)
 		{
 			RumbleVibrate(0.07, 0.75, 0.0);
-			ePawn.Recoil(vector(Rotation), ActiveGun.RecoilStrength * 3.0, ActiveGun.RecoilAngle * 5.0, 
+			ePawn.Recoil(vector(Rotation), ActiveGun.RecoilStrength * 3.0, ActiveGun.RecoilAngle * 5.0,
 				ActiveGun.RecoilStartAlpha, ActiveGun.RecoilFadeIn, ActiveGun.RecoilFadeOut);
 		}
 		EMainGun(ActiveGun).SetSniperMode(false);
@@ -12151,10 +12318,10 @@ state s_RappellingSniping extends s_PlayerSniping
 		bSniping = false;
 		RestoreView(ePlayerView_Sniper);
 		SwitchCameraMode();
-		GotoState(,'Sniped');
+		GotoState(, 'Sniped');
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		// Prevents glitch when coming back in targeting mode
 		// Make sure animation plays in case we see Sam
@@ -12194,34 +12361,34 @@ state s_RappellingFall
 		RapelRopeType = 0;
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
-		if( bInTransition )
+		if (bInTransition)
 			return;
 
-		if( m_LPStartTime != -1 && Level.TimeSeconds - m_LPStartTime > 0.2f )
+		if (m_LPStartTime != -1 && Level.TimeSeconds - m_LPStartTime > 0.2f)
 		{
 			GotoState(, 'End');
 			return;
 		}
 
 		// Jump almost horizontal if not holding down
-		if( AForward >= 0 )
+		if (AForward >= 0)
 			epawn.velocity.Z = 0;
 
 		// Kill speed while doing the jump cycle
-		if( (ePawn.Location.z < m_Elongation) || HasRapelFloor())
+		if ((ePawn.Location.z < m_Elongation) || HasRapelFloor())
 			KillPawnSpeed();
 	}
 
-	function AnimEnd( int Channel )
+	function AnimEnd(int Channel)
 	{
 		// If the ending anim is the jump air one
 		// If not pushing down to do a longer jump
-		if( Channel == 0 && !bInTransition )
+		if (Channel == 0 && !bInTransition)
 		{
 			// When cycle finishes, abort if height is limited or player not pushing down
-			if( AForward >= 0 || ( ePawn.Location.z < m_Elongation ) || HasRapelFloor())
+			if (AForward >= 0 || (ePawn.Location.z < m_Elongation) || HasRapelFloor())
 			{
 				GotoState(, 'End');
 				return;
@@ -12237,12 +12404,12 @@ state s_RappellingFall
 begin:
 	bInTransition = true;
 	ePawn.SetPhysics(PHYS_None);
-	ePawn.PlayAnimOnly('raplstaljb0',,0.2);
+	ePawn.PlayAnimOnly('raplstaljb0', , 0.2);
 	FinishAnim();
 
 	ePawn.PlaySound(Sound'FisherFoley.Play_RappelSlide', SLOT_SFX);
 
-	if( ePawn.Location.z > m_Elongation )
+	if (ePawn.Location.z > m_Elongation)
 		ePawn.SetPhysics(PHYS_Falling);
 	ePawn.PlayAnimOnly('raplstaljc0');
 	bInTransition = false;
@@ -12261,7 +12428,7 @@ End:
 
 function PlaySplit(name largeAnim, name narrowAnim, bool bLoop, optional float tweenTime)
 {
-	if(bLoop)
+	if (bLoop)
 		ePawn.LoopAnim(largeAnim, , tweenTime);
 	else
 		ePawn.PlayAnim(largeAnim, , tweenTime);
@@ -12272,15 +12439,15 @@ function bool GetOutOfSplit()
 {
 	local vector testExt, moveDir;
 
-	if(bDuckHold > 0 && !bInGunTransition)
+	if (bDuckHold > 0 && !bInGunTransition)
 	{
 		// test for problematic collision above
 		testExt.X = ePawn.CollisionRadius;
 		testExt.Y = ePawn.CollisionRadius;
 		testExt.Z = ePawn.StandHeight;
-		if(!ePawn.FastPointCheck(ePawn.Location, testExt, ETT_AsPlayer, true))
+		if (!ePawn.FastPointCheck(ePawn.Location, testExt, ETT_AsPlayer, true))
 		{
-			moveDir = vect(0,0,-1);
+			moveDir = vect(0, 0, -1);
 			moveDir *= ePawn.CollisionHeight;
 			ePawn.Move(moveDir);
 		}
@@ -12302,7 +12469,7 @@ state s_Split
 	{
 		ePawn.bIsStealth = true;
 		// Once we came back, remove flag
-		if( eEEVFrom != eEEVFrom_None )
+		if (eEEVFrom != eEEVFrom_None)
 		{
 			eEEVFrom = eEEVFrom_None;
 			return;
@@ -12320,10 +12487,10 @@ state s_Split
 	{
 		ePawn.bIsStealth = false;
 		// Do nothing if from EEV
-		if( eEEVFrom != eEEVFrom_None )
+		if (eEEVFrom != eEEVFrom_None)
 			return;
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_BREATH, epawn.BITOP_CLEAR);
-		if(!m_didSpecialTrans)
+		if (!m_didSpecialTrans)
 		{
 			// not going into aiming
 			ePawn.SetCollisionSize(ePawn.CollisionRadius, ePawn.StandHeight);
@@ -12342,9 +12509,9 @@ state s_Split
 		return true;
 	}
 
-	function ProcessHeadSet( float i )
+	function ProcessHeadSet(float i)
 	{
-		if( bInTransition ) 
+		if (bInTransition)
 			return;
 		Global.ProcessHeadSet(i);
 	}
@@ -12352,19 +12519,19 @@ state s_Split
 	{
 		// Wait for anim to be finish to go in camera.
 		// When in camera, can come back at any moment.
-		if( !Goggle.IsInCamMode() && bInTransition )
+		if (!Goggle.IsInCamMode() && bInTransition)
 			return;
 		Global.ProcessSwitchCam();
 	}
 	function ProcessOpsat()
 	{
-        if( !Goggle.IsInCamMode() )
-            Global.ProcessOpsat();
+		if (!Goggle.IsInCamMode())
+			Global.ProcessOpsat();
 	}
 
 	function ProcessScope()
 	{
-		if( ePawn.HandItem != None || bInTransition || bInGunTransition || ActiveGun == None )
+		if (ePawn.HandItem != None || bInTransition || bInGunTransition || ActiveGun == None)
 			return;
 		bInGunTransition = true;
 		m_SMInTrans = true;
@@ -12380,15 +12547,15 @@ state s_Split
 
 	function UsePalm(bool bUse)
 	{
-		if(bUse)
+		if (bUse)
 		{
 			bInTransition = true;
 			// Begin gogle notification to change mode
 			Goggle.SwitchMode(, eForce_In);
 			// set animation
-			ePawn.AnimBlendParams(EPawn.ACTIONCHANNEL, 0,,,ePawn.UpperBodyBoneName);
-			ePawn.LoopAnim('palmstalnt0',,0.2, EPawn.ACTIONCHANNEL);
-			ePawn.AnimBlendToAlpha(EPawn.ACTIONCHANNEL,1,0.3);
+			ePawn.AnimBlendParams(EPawn.ACTIONCHANNEL, 0, , , ePawn.UpperBodyBoneName);
+			ePawn.LoopAnim('palmstalnt0', , 0.2, EPawn.ACTIONCHANNEL);
+			ePawn.AnimBlendToAlpha(EPawn.ACTIONCHANNEL, 1, 0.3);
 		}
 		else
 		{
@@ -12402,13 +12569,13 @@ state s_Split
 	{
 		local vector testPos, moveDir, testExt;
 
-		if(bInTransition)
+		if (bInTransition)
 			return;
 
 		CheckForLookAtInterest();
 		PawnLookAt();
 
-		if(GetOutOfSplit())
+		if (GetOutOfSplit())
 			return;
 
 		PlaySplit(ePawn.ASplitWait, ePawn.ASplitWaitSm, true, 0.1);
@@ -12429,12 +12596,12 @@ Split:
 	ePawn.m_orientationEnd = ePawn.Rotation;
 	MoveToDestination(100.0, true);
 	ePawn.SetCollisionSize(ePawn.CollisionRadius, ePawn.StandHeight * 0.35);
-	if(m_CrStart)
+	if (m_CrStart)
 		m_SMTemp = 0.3;
 	else
 		m_SMTemp = 0.1;
 	ePawn.PlayAnimOnly('SpltStAlFd0', , m_SMTemp); // use this to reset everything...
-	if((Vector(ePawn.Rotation + rot(0, 16384, 0)) dot Vector(tmpRot(0, Rotation.Yaw, 0))) > 0.0)
+	if ((Vector(ePawn.Rotation + rot(0, 16384, 0)) dot Vector(tmpRot(0, Rotation.Yaw, 0))) > 0.0)
 		PlaySplit('SpltStAlFd0', 'SpltSmAlFd0', false, m_SMTemp);
 	else
 		PlaySplit('SpltStAlBk0', 'SpltSmAlBk0', false, m_SMTemp);
@@ -12472,13 +12639,13 @@ state s_SplitTargeting extends s_RappellingTargeting
 
 		RestoreView(ePlayerView_Targeting);
 
-		if( !bInTransition )
+		if (!bInTransition)
 		{
 			ePawn.AnimBlendToAlpha(ePawn.REFPOSECHANNEL, 0, 0.2);
 			m_camera.SetMode(ECM_SplitJump);
 			SheathWeapon();
 		}
-		bInTransition=false;  //could happen when selecting a grenade in quick inventory while having the maingun in hand (or handgun)
+		bInTransition = false;  //could happen when selecting a grenade in quick inventory while having the maingun in hand (or handgun)
 	}
 
 	function float GetSniperPosVar()
@@ -12493,42 +12660,42 @@ state s_SplitTargeting extends s_RappellingTargeting
 
 	function name GetWeaponAnimation()
 	{
-		if( ActiveGun.IsA('EOneHandedWeapon') )
+		if (ActiveGun.IsA('EOneHandedWeapon'))
 			return 'SpltStSpBg1';
 		else
 			return 'SpltStSpBg2';
 	}
 	function ProcessOpsat()
 	{
-        if( !Goggle.IsInCamMode() )
-            Global.ProcessOpsat();
+		if (!Goggle.IsInCamMode())
+			Global.ProcessOpsat();
 	}
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector aimDir;
-		if(!bIntransition || m_SMInTrans)
+		if (!bIntransition || m_SMInTrans)
 			PlaySplit(ePawn.ASplitWait, ePawn.ASplitWaitSm, true, 0.1);
 
 		// Make body follow targeting angle
 		// aim lower than normal to align "UpperBodyOnly" anims correctly.
-		if(!bInGunTransition)
+		if (!bInGunTransition)
 			m_LPStartTime = DampFloat(m_LPStartTime, 2000, 8000.0, Level.m_dT);
 		else
 			m_LPStartTime = DampFloat(m_LPStartTime, 0, 8000.0, Level.m_dT);
 
-		if( bIntransition )
+		if (bIntransition)
 			return;
 
-		if(GetOutOfSplit())
+		if (GetOutOfSplit())
 		{
 			bInTransition = false;
 			ePawn.SetCollisionSize(ePawn.CollisionRadius, ePawn.StandHeight);
 			return;
 		}
 
-		if(!bInGunTransition)
+		if (!bInGunTransition)
 		{
-			if(ActiveGun == HandGun)
+			if (ActiveGun == HandGun)
 				ePawn.SynchAnim('SpltStSpNt1', ePawn.REFPOSECHANNEL, true, 0.0, 1.0, ePawn.UpperBodyBoneName, 0, false, false, false, false);
 			else
 				ePawn.SynchAnim('SpltStSpNt2', ePawn.REFPOSECHANNEL, true, 0.0, 1.0, ePawn.UpperBodyBoneName, 0, false, false, false, false);
@@ -12541,7 +12708,7 @@ state s_SplitTargeting extends s_RappellingTargeting
 
 	function NotifyFiring()
 	{
-		if( ePawn.WeaponStance == 1 )
+		if (ePawn.WeaponStance == 1)
 		{
 			RumbleVibrate(0.07, 0.75, 0.0);
 			ePawn.BlendAnimOverCurrent('SpltStSpFr1', 1, ePawn.UpperBodyBoneName);
@@ -12573,7 +12740,7 @@ SwitchWeapon:
 	Stop;
 Begin:
 	// will not happen from Sniper mode
-	if( !bInTransition )
+	if (!bInTransition)
 	{
 		Level.AddTotals(GST_numSplitTargeting, 1);
 		FinishAnim(EPawn.ACTIONCHANNEL);
@@ -12620,7 +12787,7 @@ state s_SplitSniping extends s_RappellingSniping
 		bSniping = false;
 		RestoreView(ePlayerView_Sniper);
 		SwitchCameraMode();
-		GotoState(,'Sniped');
+		GotoState(, 'Sniped');
 	}
 
 	function PlayerMove(float deltaTime)
@@ -12631,8 +12798,8 @@ state s_SplitSniping extends s_RappellingSniping
 
 	function ProcessOpsat()
 	{
-        if( !Goggle.IsInCamMode() )
-            Global.ProcessOpsat();
+		if (!Goggle.IsInCamMode())
+			Global.ProcessOpsat();
 	}
 
 	function name GetRecoilAnim()
@@ -12670,7 +12837,7 @@ state s_Fence
 
 	function EndState()
 	{
-		if(bInTransition)
+		if (bInTransition)
 		{
 			bInTransition = false;
 			m_camera.StopFixeTarget();
@@ -12683,7 +12850,7 @@ state s_Fence
 	event bool NotifyLanded(vector HitNormal, Actor HitActor)
 	{
 		// We got a floor so get out of the fence
-		if(!bInTransition)
+		if (!bInTransition)
 			GoToState(, 'OutBottom');
 		return true;
 	}
@@ -12692,9 +12859,9 @@ state s_Fence
 	{
 		local vector front, extent, testPos1, testPos2, HitLocation, HitNormal;
 
-		if(!bInTransition && aForward > eGame.m_gentleForce)
+		if (!bInTransition && aForward > eGame.m_gentleForce)
 		{
-			if(m_didSpecialTrans)
+			if (m_didSpecialTrans)
 			{
 				m_GECanGoForward = false;
 				return false;
@@ -12708,12 +12875,12 @@ state s_Fence
 			extent.Y = 64.0;
 			extent.Z = 16.0;
 			testPos2 = ePawn.Location + (front * (ePawn.CollisionRadius * 2 + 4.0));
-			if(	ePawn.FastPointCheck(testPos1, extent, ETT_AsPlayer, false) && // check top
+			if (ePawn.FastPointCheck(testPos1, extent, ETT_AsPlayer, false) && // check top
 				ePawn.FastPointCheck(testPos2, ePawn.GetExtent(), ETT_AsPlayer, false)) // check other side
 			{
 				ePawn.m_locationStart = ePawn.Location;
 				ePawn.m_locationEnd = ePawn.Location;
-				if(ePawn.Trace(HitLocation, HitNormal, testPos1 - vect(0, 0, 20), testPos1, extent, , ETT_AsPlayer, true)!= None)
+				if (ePawn.Trace(HitLocation, HitNormal, testPos1 - vect(0, 0, 20), testPos1, extent, , ETT_AsPlayer, true) != None)
 				{
 					ePawn.m_locationEnd.Z -= (testPos1.Z - HitLocation.Z);
 				}
@@ -12736,11 +12903,11 @@ state s_Fence
 		local rotator sideRot;
 		local actor testWall;
 
-		if(!bInTransition && Abs(aStrafe) > eGame.m_gentleForce)
+		if (!bInTransition && Abs(aStrafe) > eGame.m_gentleForce)
 		{
 			front = Vector(ePawn.Rotation);
 			sideRot = ePawn.Rotation;
-			if(aStrafe > eGame.m_gentleForce)
+			if (aStrafe > eGame.m_gentleForce)
 			{
 				sideRot += rot(0, 16384, 0);
 				ePawn.m_currentHand = CHRIGHT;
@@ -12757,10 +12924,10 @@ state s_Fence
 			extent.Y = 32.0;
 			extent.Z = ePawn.CollisionHeight;
 			testPos2 = ePawn.Location + (front * (ePawn.CollisionRadius * 2 + 4.0));
-			if(	ePawn.FastPointCheck(testPos1, extent, ETT_AsPlayer, false) && // check side
+			if (ePawn.FastPointCheck(testPos1, extent, ETT_AsPlayer, false) && // check side
 				ePawn.FastPointCheck(ePawn.Location + (side * 4.0), ePawn.GetExtent(), ETT_AsPlayer, false))
 			{
-				if(ePawn.FastPointCheck(testPos2, ePawn.GetExtent(), ETT_AsPlayer, false)) // check opposite side
+				if (ePawn.FastPointCheck(testPos2, ePawn.GetExtent(), ETT_AsPlayer, false)) // check opposite side
 				{
 					ePawn.m_locationStart = ePawn.Location;
 					ePawn.m_locationEnd = ePawn.Location;
@@ -12775,7 +12942,7 @@ state s_Fence
 				{
 					// check for TurnOut
 					testPos2 = testPos1 + front * ePawn.CollisionRadius;
-					if(ePawn.FastPointCheck(testPos2, ePawn.GetExtent(), ETT_AsPlayer, false) &&
+					if (ePawn.FastPointCheck(testPos2, ePawn.GetExtent(), ETT_AsPlayer, false) &&
 						ePawn.CheckFence(HitNormal, testWall, testPos2, sideRot + rot(0, 32768, 0)))
 					{
 						ePawn.m_locationStart = ePawn.Location;
@@ -12788,7 +12955,7 @@ state s_Fence
 					}
 				}
 			}
-			else if(ePawn.CheckFence(HitNormal, testWall, ePawn.Location, sideRot)) // check for TurnIn
+			else if (ePawn.CheckFence(HitNormal, testWall, ePawn.Location, sideRot)) // check for TurnIn
 			{
 				ePawn.m_locationStart = ePawn.Location;
 				ePawn.m_locationEnd = ePawn.Location;
@@ -12806,7 +12973,7 @@ state s_Fence
 		local vector HitLocation, HitNormal;
 
 		// We have a ledge in the arms zone.
-		if(	!bInTransition &&
+		if (!bInTransition &&
 			ePawn.Trace(HitLocation, HitNormal, locationEnd, ePawn.Location, ePawn.GetExtent(), , ETT_AsPlayer, true) == None)
 		{
 			GoToState('s_GrabbingLedge', 'Above');
@@ -12818,33 +12985,33 @@ state s_Fence
 	function LetGoFence(vector X)
 	{
 		ePawn.Velocity = X * -200.0;
-		if(ePawn.Base != None)
+		if (ePawn.Base != None)
 		{
 			ePawn.PlaySound(Sound'FisherFoley.Play_Random_FisherFenceVib', SLOT_SFX);
 		}
-		ePawn.MakeNoise(500.0, AI_HEAR_HEAVY_FOOTSTEP,Location, ePawn);
+		ePawn.MakeNoise(500.0, AI_HEAR_HEAVY_FOOTSTEP, Location, ePawn);
 		DuckRelease();
 		ePawn.ResetRootBone();
 	}
 
 	function PlayerMove(float deltaTime)
 	{
-		local vector X,Y,Z, NewAccel;
+		local vector X, Y, Z, NewAccel;
 		local int sideCheckRes;
 		local int l_dir;
 
-		if(bInTransition)
+		if (bInTransition)
 		{
-			if(m_SMInTrans && IsPushingFull() && ((m_EnterDir dot GetPushingDir()) < -0.7))
+			if (m_SMInTrans && IsPushingFull() && ((m_EnterDir dot GetPushingDir()) < -0.7))
 			{
 				m_SMInTrans = false;
 				GotoState(, 'OutFast');
 			}
-			else if(bCrouchInteruptible)
+			else if (bCrouchInteruptible)
 			{
-				if(bDuckHold > 0)
+				if (bDuckHold > 0)
 					LetGoFence(Vector(ePawn.Rotation));
-				else if(ePawn.GetAnimName() == 'FencStAlCiR')
+				else if (ePawn.GetAnimName() == 'FencStAlCiR')
 				{
 					// duriong TurnIn, move torward side
 					ePawn.Move(Vector(ePawn.m_orientationEnd) * 0.5);
@@ -12853,7 +13020,7 @@ state s_Fence
 			return;
 		}
 
-		if(CheckFenceTop())
+		if (CheckFenceTop())
 		{
 			GoToState(, 'OverTop');
 			return;
@@ -12865,49 +13032,49 @@ state s_Fence
 		// 3 180 degrees turn
 
 		sideCheckRes = CheckFenceSide(m_NewFloor);
-		switch(sideCheckRes)
+		switch (sideCheckRes)
 		{
-		case 1:
-			m_HoistingAnim = 'FencStAlCiR';
-			break;
-		case 2:
-			m_HoistingAnim = 'FencStAlCcR';
-			break;
-		case 3:
-			m_HoistingAnim = 'FencStAlCsR';
-			break;
+			case 1:
+				m_HoistingAnim = 'FencStAlCiR';
+				break;
+			case 2:
+				m_HoistingAnim = 'FencStAlCcR';
+				break;
+			case 3:
+				m_HoistingAnim = 'FencStAlCsR';
+				break;
 		}
-		if(sideCheckRes > 0)
+		if (sideCheckRes > 0)
 		{
 			GoToState(, 'Turn');
 			return;
 		}
 
-		if(m_didSpecialTrans && aForward < eGame.m_gentleForce)
+		if (m_didSpecialTrans && aForward < eGame.m_gentleForce)
 		{
 			m_GECanGoForward = true;
 			m_didSpecialTrans = false;
 		}
 
-		GetAxes(ePawn.Rotation,X,Y,Z);
+		GetAxes(ePawn.Rotation, X, Y, Z);
 
-		if(m_GECanGoForward)
+		if (m_GECanGoForward)
 			NewAccel = aForward * Z;
 
-		if(aStrafe > eGame.m_forwardGentle)
+		if (aStrafe > eGame.m_forwardGentle)
 			NewAccel += Y;
-		else if(aStrafe < eGame.m_backwardGentle)
+		else if (aStrafe < eGame.m_backwardGentle)
 			NewAccel -= Y;
 
 		ePawn.Acceleration   = NewAccel;
 		ePawn.Acceleration *= eGame.m_onGroundAccel;
 
-		if(bDuckHold > 0 || !ePawn.m_validFence)
+		if (bDuckHold > 0 || !ePawn.m_validFence)
 		{
 			LetGoFence(X);
 			return;
 		}
-		else if(IsPushingGentle())
+		else if (IsPushingGentle())
 		{
 			ePawn.GroundSpeed = DampFloat(ePawn.GroundSpeed, m_speedFence, 150.0, Level.m_dT);
 		}
@@ -12915,9 +13082,9 @@ state s_Fence
 			ePawn.GroundSpeed = 0.0;
 
 		m_LookatDesiredState = ELOOK_Normal;
-		if(VSize(ePawn.Velocity) > 0)
+		if (VSize(ePawn.Velocity) > 0)
 		{
-			l_dir = ePawn.PlayFenceBlend(1.0,deltaTime);
+			l_dir = ePawn.PlayFenceBlend(1.0, deltaTime);
 			//returns
 			// 1 if going up
 			// 2 if going down
@@ -12962,7 +13129,7 @@ OutBottom:
 	//	SetupOutHalfTurn();
 	//	MoveToDestination(100.0, true);
 	bInTransition = false;
-	ePawn.ForceWaitingPose(PHYS_Walking,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, -1);
 	GoToState('s_PlayerWalking');
 	//	GoToState('s_Turn180','ForceTurn180');
 
@@ -12974,7 +13141,7 @@ FromGround:
 	FinishAnim();
 	m_SMInTrans = false;
 	bInTransition = false;
-	if( IsElectrocutingFence() )
+	if (IsElectrocutingFence())
 		Goto('Electrocuted');
 	Stop;
 
@@ -12985,7 +13152,7 @@ FromAir:
 	RumbleShake(1.0, 0.25, -0.7);
 	FinishAnim();
 	bInTransition = false;
-	if( IsElectrocutingFence() )
+	if (IsElectrocutingFence())
 		Goto('Electrocuted');
 	Stop;
 
@@ -12998,7 +13165,7 @@ OverTop:
 	ePawn.m_locationEnd.Z = 0.0;
 	ePawn.m_locationEnd = ePawn.ToWorld(ePawn.m_locationEnd);
 	RumbleVibrate(10.0, 0.30, -0.15);
-	if(ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
+	if (ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
 	{
 		m_camera.SetFixeTarget(ePawn.m_locationEnd, VSize(ePawn.m_locationEnd - ePawn.Location) / ePawn.GetAnimTime('fencstalco0'));
 		ePawn.PlayAnimOnly('fencstalco0');
@@ -13037,11 +13204,11 @@ Electrocuted:
 
 	// Push Pawn away from fence
 	//ePawn.AddAmbientDamage(EElectrifiedFence(ePawn.Base).Damage);
-	ePawn.PlayAnimOnly('FencStAlXx0',,0.1);
+	ePawn.PlayAnimOnly('FencStAlXx0', , 0.1);
 	FinishAnim();
 	//ePawn.AddAmbientDamage(-EElectrifiedFence(ePawn.Base).Damage);
 
-	ePawn.Velocity += ePawn.ToWorldDir(Vect(-250,0,25));
+	ePawn.Velocity += ePawn.ToWorldDir(Vect(-250, 0, 25));
 	bInTransition = false;
 	GoToState('s_PlayerJumping');
 }
@@ -13085,7 +13252,7 @@ state s_NarrowGap
 	function EndState()
 	{
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_BREATH, epawn.BITOP_CLEAR);
-		if(ePawn.bIsCrouched)
+		if (ePawn.bIsCrouched)
 		{
 			ePawn.SetCollisionSize(ePawn.CrouchRadius, ePawn.CrouchHeight);
 		}
@@ -13106,7 +13273,7 @@ state s_NarrowGap
 	}
 
 	// Can only move forward/backward
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector X, Y, Z, localSpeed;
 		local bool pushFront, pushBack, playBackward;
@@ -13115,17 +13282,17 @@ state s_NarrowGap
 		CheckForLookAtInterest();
 		PawnLookAt();
 
-		if(bInTransition)
+		if (bInTransition)
 			return;
 
 		pushFront = IsPushingTowardFront(m_towardAngle);
 		pushBack = IsPushingTowardBack(m_towardAngle);
-		GetAxes(ePawn.Rotation,X,Y,Z);
+		GetAxes(ePawn.Rotation, X, Y, Z);
 
-		if(pushFront || pushBack)
+		if (pushFront || pushBack)
 		{
 			ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_BREATH, epawn.BITOP_CLEAR);
-			if(CheckNarrowGapExit())
+			if (CheckNarrowGapExit())
 			{
 				KillPawnSpeed();
 				GotoState(, 'Out');
@@ -13138,12 +13305,12 @@ state s_NarrowGap
 
 		targetSpeed = 100.0;
 
-		if(pushFront)
+		if (pushFront)
 		{
 			ePawn.GroundSpeed = DampFloat(ePawn.GroundSpeed, targetSpeed, (STWDAMPING * targetSpeed), Level.m_dT);
 			ePawn.Acceleration = X * (STWDAMPING * targetSpeed);
 		}
-		else if(pushBack)
+		else if (pushBack)
 		{
 			ePawn.GroundSpeed = DampFloat(ePawn.GroundSpeed, targetSpeed, (STWDAMPING * targetSpeed), Level.m_dT);
 			ePawn.Acceleration = -X * (STWDAMPING * targetSpeed);
@@ -13156,27 +13323,27 @@ state s_NarrowGap
 
 		localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
 
-		if(Abs(localSpeed.X) > 0.1 && (pushFront || pushBack))
+		if (Abs(localSpeed.X) > 0.1 && (pushFront || pushBack))
 			m_SMTemp = DampFloat(m_SMTemp, 1.0, STWDAMPING, Level.m_dT);
 		else
 			m_SMTemp = DampFloat(m_SMTemp, 0.0, STWDAMPING, Level.m_dT);
 
-		if(m_SMTemp == 0.0)
+		if (m_SMTemp == 0.0)
 			ePawn.PauseAnim(0, true);
 		else
 			ePawn.PauseAnim(0, false);
 
 		playBackward = ePawn.IsAnimBackward();
-		if((localSpeed.X < -0.01) && !playBackward)
+		if ((localSpeed.X < -0.01) && !playBackward)
 		{
-			if(ePawn.bIsCrouched)
+			if (ePawn.bIsCrouched)
 				ePawn.LoopAnimOnly('NaroCrAlFd0', , , true, true);
 			else
 				ePawn.LoopAnimOnly('NaroStAlFd0', , , true, true);
 		}
-		else if((localSpeed.X > -0.01) && playBackward)
+		else if ((localSpeed.X > -0.01) && playBackward)
 		{
-			if(ePawn.bIsCrouched)
+			if (ePawn.bIsCrouched)
 				ePawn.LoopAnimOnly('NaroCrAlFd0', , , false, true);
 			else
 				ePawn.LoopAnimOnly('NaroStAlFd0', , , false, true);
@@ -13191,18 +13358,18 @@ Out:
 	ePawn.SetPhysics(PHYS_Linear, true);
 	RumbleVibrate(10.0, 0.30, -0.8);
 	ePawn.MirrorAnim(false);
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 		ePawn.PlayAnimOnly('WalkCrNmFd0', , 0.3, ePawn.IsAnimBackward(0), , , true);
 	else
 		ePawn.PlayAnimOnly('WalkStSlFd0', , 0.3, ePawn.IsAnimBackward(0), , , true);
 	m_SMTemp = Level.TimeSeconds;
 	MoveToDestination(100.0);
-	if((Level.TimeSeconds - m_SMTemp) < 0.3)
+	if ((Level.TimeSeconds - m_SMTemp) < 0.3)
 		Sleep((m_SMTemp + 0.3) - Level.TimeSeconds);
 	bInTransition = false;
 	ePawn.ForceWaitingPose(PHYS_Walking, true, -1, -1, 0.3);
 	Sleep(0);
-	if(CheckNGCrouchExit())
+	if (CheckNGCrouchExit())
 		ePawn.bWantsToCrouch = true;
 	GoToState('s_PlayerWalking');
 
@@ -13211,7 +13378,7 @@ FromGround:
 	KillPawnSpeed();
 	RumbleVibrate(10.0, 0.30, -0.8);
 	ePawn.SetPhysics(PHYS_Linear, true);
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 	{
 		ePawn.PlayAnimOnly('NaroCrAlFd0', 0.01, 0.3, , , , true);
 		ePawn.SetCollisionSize(ePawn.StandRadius * 0.65, ePawn.CollisionHeight);
@@ -13223,10 +13390,10 @@ FromGround:
 	}
 	m_SMTemp = Level.TimeSeconds;
 	MoveToDestination(100.0);
-	if((Level.TimeSeconds - m_SMTemp) < 0.3)
+	if ((Level.TimeSeconds - m_SMTemp) < 0.3)
 		Sleep((m_SMTemp + 0.3) - Level.TimeSeconds);
 	m_SMTemp = 0.0;
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 		ePawn.LoopAnimOnly('NaroCrAlFd0');
 	else
 		ePawn.LoopAnimOnly('NaroStAlFd0');
@@ -13241,7 +13408,7 @@ FromGround:
 
 function CheckTranJump()
 {
-	if(bCrouchInteruptible && bDuckHold > 0)
+	if (bCrouchInteruptible && bDuckHold > 0)
 	{
 		ePawn.PlayInAir();
 		ePawn.SetPhysics(PHYS_Falling);
@@ -13322,10 +13489,10 @@ function bool TestOverRailingWall()
 // ----------------------------------------------------------------------
 function RelocateOnLedge(vector deltaMove, vector locationEnd, rotator orientationEnd)
 {
-	if(VSize(deltaMove) > 0.1)
+	if (VSize(deltaMove) > 0.1)
 	{
 		ePawn.Move(deltaMove);
-		if(VSize(ePawn.Location - locationEnd) > 1.0)
+		if (VSize(ePawn.Location - locationEnd) > 1.0)
 			GoToState('s_PlayerWalking');
 		ePawn.SetRotation(orientationEnd);
 	}
@@ -13336,7 +13503,7 @@ state s_Ledge
 	ignores Fire, ProcessSwitchCam;
 
 	function BeginState()
-	{	
+	{
 		ePawn.bIsStealth = true;
 		Level.AddTotals(GST_numLedge, 1);
 		bCrouchInteruptible = false;
@@ -13344,7 +13511,7 @@ state s_Ledge
 		bInProMove = false;
 		m_camera.SetMode(ECM_HSphere);
 		ePawn.SetLedgeGrabZones();
-		
+
 		mouseWheelFactorEnabled = false;
 	}
 
@@ -13362,18 +13529,18 @@ state s_Ledge
 		ElapsedActionTime = 0.0f;
 		if (bIsPlaying)
 		{
-			if(!Level.bMultiplayerMap)
+			if (!Level.bMultiplayerMap)
 			{
-			ePawn.PlaySound( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks );
-			ePawn.PlaySound( Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX );
+				ePawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks);
+				ePawn.PlaySound(Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX);
 			}
 			else
 			{
-				ePawn.PlaySound( Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX );
+				ePawn.PlaySound(Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX);
 			}
 			bIsPlaying = false;
 		}
-		
+
 		mouseWheelFactorEnabled = true;
 	}
 
@@ -13409,7 +13576,7 @@ state s_Ledge
 		local vector checkLocation, extent, deltaMove;
 		local bool pushingSide;
 
-		if(bInTransition)
+		if (bInTransition)
 			return false;
 
 		m_LedgeTurnRight = (LType & 16) != 0;
@@ -13422,11 +13589,11 @@ state s_Ledge
 
 		//ScreenLog(m_GECanGoLeft@m_GECanGoRight@LType@pushingSide);
 
-		if(!m_GECanGoLeft  && !m_GECanGoRight)
+		if (!m_GECanGoLeft  && !m_GECanGoRight)
 			GoToState('s_PlayerJumping');
-		else if((LType & 4) != 0)
+		else if ((LType & 4) != 0)
 		{
-			if(pushingSide)
+			if (pushingSide)
 			{
 				m_HoistingAnim = 'LedgStAlTiR';
 				GoToState(, 'TurnIn');
@@ -13435,17 +13602,17 @@ state s_Ledge
 			else
 				RelocateOnLedge(deltaMove, locationEnd, orientationEnd);
 		}
-		else if((LType & 8) != 0)
+		else if ((LType & 8) != 0)
 		{
-			if(pushingSide)
+			if (pushingSide)
 			{
 				extent = ePawn.GetExtent();
-				if(m_LedgeTurnRight)
+				if (m_LedgeTurnRight)
 					checkLocation = ePawn.ToWorldDir(vect(72.0,  72.0, 0.0));
 				else
 					checkLocation = ePawn.ToWorldDir(vect(72.0, -72.0, 0.0));
 				checkLocation += locationEnd;
-				if(ePawn.FastPointCheck(checkLocation, extent, ETT_AsPlayer, false))
+				if (ePawn.FastPointCheck(checkLocation, extent, ETT_AsPlayer, false))
 				{
 					m_HoistingAnim = 'LedgStAlToR';
 					GoToState(, 'TurnOut');
@@ -13453,22 +13620,22 @@ state s_Ledge
 				}
 			}
 		}
-		else if(VSize(deltaMove) > 0.1 && (LType & 8) == 0)
+		else if (VSize(deltaMove) > 0.1 && (LType & 8) == 0)
 		{
 			RelocateOnLedge(deltaMove, locationEnd, orientationEnd);
 		}
 		return false;
 	}
 
-	function PlayerTick( float deltaTime )
-	{		
+	function PlayerTick(float deltaTime)
+	{
 		Super.PlayerTick(DeltaTime);
 
 		HandleBreathSounds(deltaTime);
 	}
 
 	// Can only move sideway
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector X, Y, Z, localSpeed, moveDir;
 		local vector extent, checkLocationUp, checkLocationDown;
@@ -13476,17 +13643,17 @@ state s_Ledge
 
 		CheckTranJump();
 
-		if(bInTransition)
+		if (bInTransition)
 		{
-			if(bInProMove && m_AttackTarget != None)
+			if (bInProMove && m_AttackTarget != None)
 			{
-				if(m_AttackTarget.AInertTrans == 'GrabStAlRail')
+				if (m_AttackTarget.AInertTrans == 'GrabStAlRail')
 					m_AttackTarget.RotateTowardsRotator(ePawn.Rotation + rot(0, 32768, 0), 40000.0, 0.5);
 				else
 					m_AttackTarget.RotateTowardsRotator(ePawn.Rotation, 40000.0, 0.5);
 				moveDir = ePawn.ToWorld(tmpVect(ePawn.CollisionRadius * 2.0 + 12.0, 0, ePawn.CollisionHeight + 2.0 + m_AttackTarget.CollisionHeight)) - m_AttackTarget.Location;
 				moveDir.Z = 0; // flat move
-				if((VSize(moveDir) > 1.0) && (VSize(moveDir) > VSize(Normal(moveDir) * 30.0 * DeltaTime)))
+				if ((VSize(moveDir) > 1.0) && (VSize(moveDir) > VSize(Normal(moveDir) * 30.0 * DeltaTime)))
 				{
 					m_AttackTarget.Move(Normal(moveDir) * 60.0 * DeltaTime);
 				}
@@ -13495,7 +13662,7 @@ state s_Ledge
 		}
 
 		// check for PipeV near
-		if(m_PipeInFeet)
+		if (m_PipeInFeet)
 		{
 			GotoState('s_GrabbingPipe', 'FromLedge');
 			return;
@@ -13506,22 +13673,22 @@ state s_Ledge
 
 		GetAxes(ePawn.Rotation, X, Y, Z);
 
-		if(bDuckHold > 0 || aForward < eGame.m_backwardFull) //PC modif dgenest
+		if (bDuckHold > 0 || aForward < eGame.m_backwardFull) //PC modif dgenest
 		{
 			ePawn.SetPhysics(PHYS_Falling);
 			GoToState('s_PlayerJumping');
 			return;
 		}
 
-		if(((aForward > eGame.m_forwardFull) || bPressedJump || (bJumpHold > 0)) && m_GECanHoist)
+		if (((aForward > eGame.m_forwardFull) || bPressedJump || (bJumpHold > 0)) && m_GECanHoist)
 		{
 			extent = ePawn.GetExtent();
 			// try normal hoist
 			// No more Standing hoist... so always use crouch
-			if(TryHoisting(ePawn.Location, ePawn.Rotation, ePawn.m_HoistCrOffset, 'ledgcralup0'))
+			if (TryHoisting(ePawn.Location, ePawn.Rotation, ePawn.m_HoistCrOffset, 'ledgcralup0'))
 			{
 				hoistTargetRot = ePawn.Rotation;
-				if(CheckPreHoist()) // check for Poutre GEO
+				if (CheckPreHoist()) // check for Poutre GEO
 				{
 					GoToState('s_Poutre', 'FromLedge');
 					bInTransition = true;
@@ -13533,7 +13700,7 @@ state s_Ledge
 					return;
 				}
 			}
-			else if(ePawn.FastPointCheck(ePawn.Location + vect(0.0, 0.0, 150.0), extent, ETT_AsPlayer, true) && // enough space up
+			else if (ePawn.FastPointCheck(ePawn.Location + vect(0.0, 0.0, 150.0), extent, ETT_AsPlayer, true) && // enough space up
 					!ePawn.FastPointCheck(ePawn.ToWorld(ePawn.m_LedgeGrabArmsZone + vect(2.0, 0.0, 50.0)), vect(10.0, 10.0, 10.0), ETT_AsPlayer, true) && // wall in front
 					ePawn.FastPointCheck(ePawn.ToWorld(ePawn.m_LedgeGrabArmsZone + vect(2.0, 0.0, 120.0)), vect(10.0, 10.0, 10.0), ETT_AsPlayer, true)) // space on top front
 			{
@@ -13543,9 +13710,9 @@ state s_Ledge
 				ePawn.m_locationStart = ePawn.ToWorld(vect(0.0, 0.0, 207.0));
 				checkLocationUp = ePawn.m_locationEnd;
 				checkLocationDown = checkLocationUp - vect(0.0, 0.0, 20.0);
-				if(ePawn.FastPointCheck(checkLocationUp, extent, ETT_AsPlayer, false)) // enough space...
+				if (ePawn.FastPointCheck(checkLocationUp, extent, ETT_AsPlayer, false)) // enough space...
 				{
-					if(ePawn.Trace(HitLocation, HitNormal, checkLocationDown, checkLocationUp, extent, , ETT_AsPlayer, false) != None) // with a floor under...
+					if (ePawn.Trace(HitLocation, HitNormal, checkLocationDown, checkLocationUp, extent, , ETT_AsPlayer, false) != None) // with a floor under...
 					{
 						GotoState(, 'OverRailing');
 						return;
@@ -13554,25 +13721,25 @@ state s_Ledge
 			}
 		}
 
-		if(aStrafe < eGame.m_leftGentle && m_GECanGoLeft)
+		if (aStrafe < eGame.m_leftGentle && m_GECanGoLeft)
 			ePawn.Acceleration = Y * (-eGame.m_LGShimmySpeed);
-		else if(aStrafe > eGame.m_rightGentle && m_GECanGoRight)
+		else if (aStrafe > eGame.m_rightGentle && m_GECanGoRight)
 			ePawn.Acceleration = Y * eGame.m_LGShimmySpeed;
 		else
 			ePawn.Acceleration = vect(0, 0, 0);
 
 		localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
 
-		if(localSpeed.Y < -eGame.m_LGSpeedThreshold)
+		if (localSpeed.Y < -eGame.m_LGSpeedThreshold)
 		{
-			if((ePawn.GetAnimName() == 'ledgstalrt0') || ((ePawn.GetAnimName() == 'ledgstalnt0') && ePawn.IsTweening(0)))
+			if ((ePawn.GetAnimName() == 'ledgstalrt0') || ((ePawn.GetAnimName() == 'ledgstalnt0') && ePawn.IsTweening(0)))
 				ePawn.LoopAnimOnly('ledgstallt0', , 0.1);
 			else
 				ePawn.LoopAnimOnly('ledgstallt0');
 		}
-		else if(localSpeed.Y > eGame.m_LGSpeedThreshold)
+		else if (localSpeed.Y > eGame.m_LGSpeedThreshold)
 		{
-			if((ePawn.GetAnimName() == 'ledgstallt0') || ((ePawn.GetAnimName() == 'ledgstalnt0') && ePawn.IsTweening(0)))
+			if ((ePawn.GetAnimName() == 'ledgstallt0') || ((ePawn.GetAnimName() == 'ledgstalnt0') && ePawn.IsTweening(0)))
 				ePawn.LoopAnimOnly('ledgstalrt0', , 0.1);
 			else
 				ePawn.LoopAnimOnly('ledgstalrt0');
@@ -13587,14 +13754,14 @@ state s_Ledge
 		}
 	}
 
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		return (IntObj.class.name == 'EWindowGrabInteraction');
 	}
 
 	function bool CanInteract()
 	{
-		return ((bInProMove==false) && (bInTransition==false));
+		return ((bInProMove == false) && (bInTransition == false));
 	}
 
 TurnOut:
@@ -13619,8 +13786,8 @@ HollyWow01:
 	Level.AddTotals(GST_numLedgeAttack, 1);
 	bInTransition = true;
 	bInProMove = true;
-	m_AttackTarget.Velocity = vect(0,0,0);
-	m_AttackTarget.Acceleration = vect(0,0,0);
+	m_AttackTarget.Velocity = vect(0, 0, 0);
+	m_AttackTarget.Acceleration = vect(0, 0, 0);
 	m_camera.m_extraOffsetZ = 100.0;
 	ePawn.PlayAnimOnly('LedgStGbRail', 1.0, 0.05);
 	Interaction.SetInteractLocation(ePawn);
@@ -13640,7 +13807,7 @@ OverRailing:
 	m_camera.SetMode(ECM_Walking);
 
 	ePawn.MirrorAnim(!ePawn.FastPointCheck(ePawn.ToWorld(vect(0, 60, 52.5)), vect(35, 35, 35), ETT_AsPlayer, true));
-	if(TestOverRailingWall())
+	if (TestOverRailingWall())
 		JumpLabel = 'LedgCrWaUp0';
 	else
 		JumpLabel = 'LedgCrNwUp0';
@@ -13675,7 +13842,7 @@ state s_HoistingAboveLedge
 		m_HoistDeltaTime = ePawn.GetAnimTime(m_HoistingAnim);
 		m_HoistingDelta = (ePawn.m_locationEnd.Z - ePawn.Location.Z) - m_HoistAnimOffset.Z;
 		camTarget = ePawn.m_locationEnd;
-		if(ePawn.bWantsToCrouch)
+		if (ePawn.bWantsToCrouch)
 			camTarget.Z -= (ePawn.CollisionHeight - ePawn.CrouchHeight);
 		camTarget2 = ePawn.Location;
 		camTarget2.Z += 30.0;
@@ -13693,7 +13860,7 @@ state s_HoistingAboveLedge
 		ePawn.bCanCrouch = true;
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector delta;
 		delta.Z = (DeltaTime / m_HoistDeltaTime) * m_HoistingDelta;
@@ -13706,20 +13873,20 @@ begin:
 NoPlay:
 	FinishAnim();
 	ePawn.SetRotation(hoistTargetRot);
-	if(ePawn.bWantsToCrouch)
+	if (ePawn.bWantsToCrouch)
 		ePawn.Crouch(false);
-	if(ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, true))
+	if (ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, true))
 		ePawn.SetLocation(ePawn.m_locationEnd);
 	else
 	{
-		ePawn.SetLocation(ePawn.m_locationEnd + vect(0,0,15));
-		ePawn.Move(vect(0,0,-15));
+		ePawn.SetLocation(ePawn.m_locationEnd + vect(0, 0, 15));
+		ePawn.Move(vect(0, 0, -15));
 	}
 
 	//	ePawn.Move(ePawn.ToworldDir(vect(3.0, 0, 0)));
 
 	epawn.ResetRootBone();
-	ePawn.ForceWaitingPose(PHYS_Linear, true,-1,,-1);
+	ePawn.ForceWaitingPose(PHYS_Linear, true, -1, , -1);
 	GoToState('s_PlayerWalking');
 }
 
@@ -13747,7 +13914,7 @@ state s_GrabbingHandOverHand extends s_GrabbingGE
 	function EndState()
 	{
 		m_LastHOHTime = Level.TimeSeconds;
-		if(bInTransition)
+		if (bInTransition)
 		{
 			m_camera.StopFixeTarget();
 			bInTransition = false;
@@ -13759,7 +13926,7 @@ state s_GrabbingHandOverHand extends s_GrabbingGE
 		local float prevDelta;
 		local vector localSpeed;
 
-		if(m_SMInTrans && m_SMTemp != 0.0)
+		if (m_SMInTrans && m_SMTemp != 0.0)
 		{
 			prevDelta = m_SMTemp;
 			m_SMTemp = DampFloat(m_SMTemp, 0, 30.0, Level.m_dT);
@@ -13772,7 +13939,7 @@ state s_GrabbingHandOverHand extends s_GrabbingGE
 FromPipe:
 	bInTransition = true;
 	m_camera.SetFixeTarget(ePawn.ToWorld(vect(0.0, 0.0, -22.0)), 22.0 / ePawn.GetAnimTime('Pipvstalbhr'));
-	if(ePawn.m_currentHand == CHRIGHT)
+	if (ePawn.m_currentHand == CHRIGHT)
 	{
 		ePawn.MirrorAnim(false);
 		ePawn.PlayAnimOnly('Pipvstalbhr');
@@ -13840,14 +14007,14 @@ state s_HandOverHand
 		ElapsedActionTime = 0.0f;
 		if (bIsPlaying)
 		{
-			if(!Level.bMultiplayerMap)
+			if (!Level.bMultiplayerMap)
 			{
-			ePawn.PlaySound( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks );
-			ePawn.PlaySound( Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX );
+				ePawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks);
+				ePawn.PlaySound(Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX);
 			}
 			else
 			{
-				ePawn.PlaySound( Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX );
+				ePawn.PlaySound(Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX);
 			}
 			bIsPlaying = false;
 		}
@@ -13856,14 +14023,14 @@ state s_HandOverHand
 
 	event bool NotifyHitWall(vector HitNormal, actor Wall)
 	{
-		if(m_PipeInFeet)
+		if (m_PipeInFeet)
 		{
 			GoToState('s_GrabbingPipe', 'FromHOH');
 		}
 		// else if(aForward > eGame.m_forwardGentle) // for absolute controls
-		else if(IsPushingTowardFront(0.2)) // for camera relative controls
+		else if (IsPushingTowardFront(0.2)) // for camera relative controls
 		{
-			if(!ePawn.FastPointCheck(ePawn.Location + (Vector(ePawn.Rotation) * 2.0), ePawn.GetExtent(), ETT_AsPlayer, true))
+			if (!ePawn.FastPointCheck(ePawn.Location + (Vector(ePawn.Rotation) * 2.0), ePawn.GetExtent(), ETT_AsPlayer, true))
 				bPressedJump = true;
 		}
 		return true;
@@ -13882,9 +14049,9 @@ state s_HandOverHand
 
 	event bool HandOverHand(vector locationEnd, rotator orientationEnd)
 	{
-		if(!bInTransition)
+		if (!bInTransition)
 		{
-			if(VSize(locationEnd - ePawn.Location) > 0.01)
+			if (VSize(locationEnd - ePawn.Location) > 0.01)
 				ePawn.SetLocation(locationEnd);
 			ePawn.RotateTowardsRotator(orientationEnd, 60000.0, 0.5);
 		}
@@ -13905,12 +14072,12 @@ state s_HandOverHand
 	{
 		local vector checkPos, extent;
 
-		if( bInTransition || HandGun == None )
+		if (bInTransition || HandGun == None)
 			return;
 
 		checkPos = ePawn.ToWorld(vect(60.0, 10.0, 40.0));
 		extent = vect(8.0, 8.0, 8.0);
-		if(ePawn.FastPointCheck(checkPos, extent, ETT_AsPlayer, false))
+		if (ePawn.FastPointCheck(checkPos, extent, ETT_AsPlayer, false))
 		{
 			m_HOHAimUpsideDown = false;
 			GotoState('s_HOHTargeting', 'TakeGunOut');
@@ -13922,19 +14089,19 @@ state s_HandOverHand
 		return false;
 	}
 
-	function PlayerTick( float deltaTime )
-	{		
+	function PlayerTick(float deltaTime)
+	{
 		Super.PlayerTick(DeltaTime);
 
 		HandleBreathSounds(deltaTime);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector X, Y, Z;
 		local vector localSpeed, hohDir, gap, testOffset;
 
-		if(bInTransition)
+		if (bInTransition)
 			return;
 
 		CheckForLookAtInterest();
@@ -13942,17 +14109,17 @@ state s_HandOverHand
 
 		GetAxes(ePawn.Rotation, X, Y, Z);
 
-		if(bDuck > 0 || (bDuckHold > 0)) // if pressed or is holding
+		if (bDuck > 0 || (bDuckHold > 0)) // if pressed or is holding
 		{
 			bDuck = 0;
 			bInTransition = true;
-			GoToState(,'FallDown');
+			GoToState(, 'FallDown');
 		}
-		else if(bPressedJump || (bJumpHold > 0)) // if pressed or is holding
+		else if (bPressedJump || (bJumpHold > 0)) // if pressed or is holding
 		{
 			bPressedJump = false;
 			hohDir = Normal(ePawn.m_geoTopPoint - ePawn.m_geoBottomPoint);
-			if((hohDir dot X)  > 0.0)
+			if ((hohDir dot X)  > 0.0)
 			{
 				// looking torward m_geoTopPoint
 				gap = ePawn.m_geoTopPoint - ePawn.Location;
@@ -13964,14 +14131,14 @@ state s_HandOverHand
 			}
 			gap.Z = 0.0;
 			testOffset.X = eGame.m_HOHFeetUpColHoriOffset;
-			if(	(VSize(gap) > eGame.m_HOHFeetUpGap))
+			if ((VSize(gap) > eGame.m_HOHFeetUpGap))
 			{
 				GoToState('s_HandOverHandFeetUp', 'FeetUp');
 			}
 		}
 		else
 		{
-			if(
+			if (
 				// (aForward > eGame.m_forwardGentle)  // for absolute controls
 				IsPushingTowardFront(0.2) // for camera relative controls
 				&& m_GECanGoForward)
@@ -13979,7 +14146,7 @@ state s_HandOverHand
 			else
 			{
 				ePawn.Acceleration = vect(0, 0, 0);
-				if(
+				if (
 					// (aForward < eGame.m_backwardGentle) // for absolute controls
 					IsPushingTowardBack(0.2) // for camera relative controls
 					)
@@ -13990,9 +14157,9 @@ state s_HandOverHand
 
 			localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
 
-			if(localSpeed.X > 0)
+			if (localSpeed.X > 0)
 			{
-				if(m_LedgeElongated)
+				if (m_LedgeElongated)
 					ePawn.LoopAnimOnly('PipHStAlSl0', 1.0, 0.2, , true); // continue at frame
 				else
 					ePawn.LoopAnimOnly('piphstalfd0', 1.0, 0.2, , true); // continue at frame
@@ -14031,7 +14198,7 @@ state s_HandOverHandFeetUp
 		m_camera.SetMode(ECM_HOHFU);
 		ePawn.SetHandOverHandZones();
 
-		if(ePawn.CollisionHeight == eGame.m_HOHFeetUpColHeight) // already small, so need to adjust hands height
+		if (ePawn.CollisionHeight == eGame.m_HOHFeetUpColHeight) // already small, so need to adjust hands height
 			ePawn.m_CurrentArmsZone.Z -= eGame.m_HOHFeetUpColVertOffset;
 
 		m_AttackTarget = None;
@@ -14043,12 +14210,12 @@ state s_HandOverHandFeetUp
 
 	function EndState()
 	{
-		if( bInProMove && (ePawn.Health <= 0) || ePawn.bWantsElec )
+		if (bInProMove && (ePawn.Health <= 0) || ePawn.bWantsElec)
 		{
-			if(bProKill)
-				m_AttackTarget.TakeDamage(2000, ePawn, vect(0,0,0), vect(0,0,0), vect(0,0,-100), DM_Crush);
+			if (bProKill)
+				m_AttackTarget.TakeDamage(2000, ePawn, vect(0, 0, 0), vect(0, 0, 0), vect(0, 0, -100), DM_Crush);
 			else
-				m_AttackTarget.TakeDamage(m_AttackTarget.Health / 2, ePawn, vect(0,0,0), vect(0,0,0), vect(0,0,-100), DM_Knock, m_AttackTarget.P_Head);
+				m_AttackTarget.TakeDamage(m_AttackTarget.Health / 2, ePawn, vect(0, 0, 0), vect(0, 0, 0), vect(0, 0, -100), DM_Knock, m_AttackTarget.P_Head);
 		}
 
 		m_camera.m_extraOffsetZ = 0.0;
@@ -14058,10 +14225,10 @@ state s_HandOverHandFeetUp
 		ePawn.iNoiseMotion = epawn.BitOp(ePawn.iNoiseMotion, ePawn.NOISEMOTION_BREATH, epawn.BITOP_CLEAR);
 		m_SMInTrans = false;
 		m_LastHOHTime = Level.TimeSeconds;
-		if(m_AttackTarget != None && ProInteract != None)
+		if (m_AttackTarget != None && ProInteract != None)
 			ProInteract.UnTouch(ePawn);
 		m_AttackTarget = None;
-		if(!m_HOHAimUpsideDown)
+		if (!m_HOHAimUpsideDown)
 		{
 			ePawn.SetCollisionSize(ePawn.StandRadius, ePawn.StandHeight);
 			ePawn.ResetZones();
@@ -14070,14 +14237,14 @@ state s_HandOverHandFeetUp
 		ElapsedActionTime = 0.0f;
 		if (bIsPlaying)
 		{
-			if(!Level.bMultiplayerMap)
+			if (!Level.bMultiplayerMap)
 			{
-			ePawn.PlaySound( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks );
-			ePawn.PlaySound( Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX );
+				ePawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks);
+				ePawn.PlaySound(Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX);
 			}
 			else
 			{
-				ePawn.PlaySound( Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX );
+				ePawn.PlaySound(Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX);
 			}
 			bIsPlaying = false;
 		}
@@ -14132,7 +14299,7 @@ state s_HandOverHandFeetUp
 		flags = flags | INTEREST_FLAGS_USEMAXRADIUS;			//will not detect for npc outside this radius
 		flags = flags | INTEREST_FLAGS_DETECTWALLS;				//will not return npc if there is a wall between Sam and NPC
 		//		flags = flags | INTEREST_FLAGS_INFRONT;					//will not return npc if he's behind sam
-		l_actor = CheckNearestNPCDist(l_distanceToNPC, flags, m_CTE_MaxDistToLookAt, 90);   
+		l_actor = CheckNearestNPCDist(l_distanceToNPC, flags, m_CTE_MaxDistToLookAt, 90);
 		//TODO should check for nearest thing to look at ! instead of only pawns
 		if (l_actor != None)
 			m_LookInterestObject = l_actor;
@@ -14149,7 +14316,7 @@ state s_HandOverHandFeetUp
 	{
 		local vector checkPos, extent;
 
-		if( bInTransition || HandGun == None )
+		if (bInTransition || HandGun == None)
 			return;
 
 		checkPos.X = ePawn.CollisionRadius * 1.5;
@@ -14157,7 +14324,7 @@ state s_HandOverHandFeetUp
 		checkPos = ePawn.ToWorld(checkPos);
 		extent = ePawn.GetFullExtent();
 		extent.Z = 30.0;
-		if(ePawn.FastPointCheck(checkPos, extent, ETT_AsPlayer, false))
+		if (ePawn.FastPointCheck(checkPos, extent, ETT_AsPlayer, false))
 		{
 			m_HOHAimUpsideDown = true;
 			KillPawnSpeed();
@@ -14167,7 +14334,7 @@ state s_HandOverHandFeetUp
 
 	event bool HandOverHand(vector locationEnd, rotator orientationEnd)
 	{
-		if(!bInTransition && VSize(locationEnd - ePawn.Location) > 0.01)
+		if (!bInTransition && VSize(locationEnd - ePawn.Location) > 0.01)
 		{
 			ePawn.SetLocation(locationEnd);
 			ePawn.SetRotation(orientationEnd);
@@ -14175,14 +14342,14 @@ state s_HandOverHandFeetUp
 		return false;
 	}
 
-	function PlayerTick( float deltaTime )
-	{		
+	function PlayerTick(float deltaTime)
+	{
 		Super.PlayerTick(DeltaTime);
 
 		HandleBreathSounds(deltaTime);
 	}
 
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		return (IntObj.class.name == 'EProMoveInteraction');
 	}
@@ -14200,17 +14367,17 @@ state s_HandOverHandFeetUp
 		Start = ePawn.ToWorld(vect(35, 5, 0));
 		End = Start - vect(0, 0, 100);
 		NearEPawn = EPawn(ePawn.Trace(HitLocation, HitNormal, End, Start, vect(2.0, 2.0, 1.0), , ETT_AsPlayer));
-		if(	NearEPawn != None &&
+		if (NearEPawn != None &&
 			NearEPawn.bIsNPCPawn)
 		{
 			m_AttackTarget = NearEPawn;
-			if(ProInteract != None)
+			if (ProInteract != None)
 				ProInteract.Touch(ePawn);
 			return true;
 		}
 		else
 		{
-			if(ProInteract != None)
+			if (ProInteract != None)
 				ProInteract.UnTouch(ePawn);
 			m_AttackTarget = None;
 			return false;
@@ -14219,38 +14386,38 @@ state s_HandOverHandFeetUp
 
 	function ProcessFire()
 	{
-		if(!bNoProMove && !bInTransition && (m_AttackTarget != None))
+		if (!bNoProMove && !bInTransition && (m_AttackTarget != None))
 		{
 			bProKill = true;
 
 			// global level override
-			if(EchelonLevelInfo(Level).SamsAttacksNeverKill)
+			if (EchelonLevelInfo(Level).SamsAttacksNeverKill)
 				bProKill = false;
 
 			// Per NPC override
-			if(m_AttackTarget.bKnockKills)
+			if (m_AttackTarget.bKnockKills)
 				bProKill = true;
 
 			bInTransition = true;
-		
-		
+
+
 			GotoState(, 'Kill_Knock');
 		}
 	}
 
 	function ProcessAltFire()
 	{
-		if(!bNoProMove && !bInTransition && (m_AttackTarget != None))
+		if (!bNoProMove && !bInTransition && (m_AttackTarget != None))
 		{
 			bProKill = false;
 
 			// Per NPC override
-			if(m_AttackTarget.bKnockKills)
+			if (m_AttackTarget.bKnockKills)
 				bProKill = true;
 
 			bInTransition = true;
-			
-		
+
+
 			GotoState(, 'Kill_Knock');
 
 		}
@@ -14258,10 +14425,10 @@ state s_HandOverHandFeetUp
 
 	function PawnLookAt()
 	{
-			ManagePawnLookAt(LOOKAT_HandOverHandFeetUp);
+		ManagePawnLookAt(LOOKAT_HandOverHandFeetUp);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector localSpeed, X, Y, Z, testPos, testExtent, HitLocation, HitNormal, Start, End;
 		local vector deltaMove, l_pos;
@@ -14270,14 +14437,14 @@ state s_HandOverHandFeetUp
 		local vector checkPos, extent;
 		local float deltaDist;
 
-		if(	m_SMInTrans &&
+		if (m_SMInTrans &&
 			(m_AttackTarget != None))
 		{
 			testPos = ePawn.ToWorld(vect(40, 5, -162));
 			deltaMove = testPos - m_AttackTarget.Location;
-			if(VSize(deltaMove) > 0.1)
+			if (VSize(deltaMove) > 0.1)
 			{
-				if((75.0 * DeltaTime) < VSize(deltaMove))
+				if ((75.0 * DeltaTime) < VSize(deltaMove))
 					deltaDist = (75.0 * DeltaTime);
 				else
 					deltaDist = VSize(deltaMove);
@@ -14288,17 +14455,17 @@ state s_HandOverHandFeetUp
 
 		}
 
-		if(bInTransition)
+		if (bInTransition)
 			return;
 
-		GetAxes(ePawn.Rotation,X,Y,Z);
+		GetAxes(ePawn.Rotation, X, Y, Z);
 
 		CheckForLookAtInterest();
 		PawnLookAt();
 
-			CheckUnder();
+		CheckUnder();
 
-		if(bDuck > 0 || (bDuckHold > 0)) // if pressed or is holding
+		if (bDuck > 0 || (bDuckHold > 0)) // if pressed or is holding
 		{
 			// try going feet down
 			bDuck = 0;
@@ -14307,18 +14474,18 @@ state s_HandOverHandFeetUp
 			testExtent.X = ePawn.CollisionRadius;
 			testExtent.Y = ePawn.CollisionRadius;
 			testExtent.Z = ePawn.StandHeight;
-			if(ePawn.FastPointCheck(testPos, testExtent, ETT_AsPlayer, false))
+			if (ePawn.FastPointCheck(testPos, testExtent, ETT_AsPlayer, false))
 				GoToState(, 'FeetDown');
 		}
 		else
 		{
-			if(	IsPushingTowardBack(0.2) /*(aForward < eGame.m_backwardGentle)*/ &&
+			if (IsPushingTowardBack(0.2) /*(aForward < eGame.m_backwardGentle)*/ &&
 				m_GECanGoBackward &&
 				ePawn.FastPointCheck(ePawn.Location + (X * -3.0), ePawn.GetExtent(), ETT_AsPlayer, false))
 			{
 				ePawn.Acceleration = DampVec(ePawn.Acceleration, X * (-eGame.m_HOHFeetUpMoveSpeed), 100.0, Level.m_dT);
 			}
-			else if(IsPushingTowardFront(0.2) /*(aForward > eGame.m_forwardGentle)*/ &&
+			else if (IsPushingTowardFront(0.2) /*(aForward > eGame.m_forwardGentle)*/ &&
 				m_GECanGoForward &&
 				ePawn.FastPointCheck(ePawn.Location + (X * eGame.m_HOHFeetUpColHoriOffset), ePawn.GetExtent(), ETT_AsPlayer, false))
 			{
@@ -14331,19 +14498,19 @@ state s_HandOverHandFeetUp
 
 			localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
 
-			if(localSpeed.X > 0)
+			if (localSpeed.X > 0)
 			{
 				ePawn.LoopAnimOnly('piphpralfd0', 1.0, 0.2, true);
 				m_LookatDesiredState = ELOOK_HOHFULookAtPipe;  //look to where we're going for a while
 			}
-			else if(localSpeed.X < 0)
+			else if (localSpeed.X < 0)
 			{
 				ePawn.LoopAnimOnly('piphpralfd0', 1.0, 0.2);
 				m_LookatDesiredState = ELOOK_HOHFULookAtPipe; //look to where we're going for a while
 			}
 			else
 			{
-				if(m_AttackTarget != None)
+				if (m_AttackTarget != None)
 				{
 					m_LookatDesiredState = ELOOK_Anim; //disable the look at
 					ePawn.LoopAnimOnly('piphprcent0', , 0.2);
@@ -14358,7 +14525,7 @@ Kill_Knock:
 	// get close
 	bInTransition = true;
 	bInProMove = true;
-	if(ProInteract != None)
+	if (ProInteract != None)
 		ProInteract.UnTouch(ePawn);
 	ProInteract.Interact(self);
 	ProInteract.PostInteract(self);
@@ -14382,17 +14549,17 @@ Kill_Knock:
 
 	// pickup
 	m_GEgoingUp = ((Vector(m_AttackTarget.Rotation) dot Vector(ePawn.Rotation)) < 0.0); // facing?
-	if(m_GEgoingUp)
+	if (m_GEgoingUp)
 	{
 		m_AttackTarget.SetRotation(m_AttackTarget.Rotation + rot(0, 32768, 0));
 		m_AttackTarget.ResetRootBone();
 	}
 
-	if(bProKill)
+	if (bProKill)
 	{
 		RumbleVibrate(0.7, 0.3, 0.0);
 		TagAnimHandOverHandFeetUp(true);
-		if(m_GEgoingUp)
+		if (m_GEgoingUp)
 		{
 			ePawn.PlayAnimOnly('ProMStFdKl0');
 			m_AttackTarget.PlayAnimOnly('ProMNpFdKl0', , ePawn.INERTTWEEN); // yes! need to playanimonly AND set AInertTrans
@@ -14404,7 +14571,7 @@ Kill_Knock:
 			m_AttackTarget.PlayAnimOnly('ProMNpBkKl0'); // yes! need to playanimonly AND set AInertTrans
 			m_AttackTarget.AInertTrans = 'ProMNpBkKl0'; //
 		}
-		m_AttackTarget.TakeDamage(2000, ePawn, vect(0,0,0), vect(0,0,0), vect(0,0,-100), DM_Crush);
+		m_AttackTarget.TakeDamage(2000, ePawn, vect(0, 0, 0), vect(0, 0, 0), vect(0, 0, -100), DM_Crush);
 
 		m_SMInTrans = true;
 		Sleep(0.25);
@@ -14419,7 +14586,7 @@ Kill_Knock:
 		RumbleVibrate(3.5, 0.3, 0.0);
 		TagAnimHandOverHandFeetUp(true);
 //		AttachObject(MainGun, '', 0, 0);
-		if(m_GEgoingUp)
+		if (m_GEgoingUp)
 		{
 			ePawn.PlayAnimOnly('ProMStGrFr0', 1.2);
 			m_AttackTarget.PlayAnimOnly('ProMNpGrFr0', 1.2);
@@ -14443,7 +14610,7 @@ Kill_Knock:
 		RumbleShake(0.2, 0.8, 0.0);
 		FinishAnim();
 		m_AttackTarget.BodyFallType = BF_Speed;
-		m_AttackTarget.TakeDamage(m_AttackTarget.Health / 2, ePawn, vect(0,0,0), vect(0,0,0), vect(0,0,-100), DM_Knock, m_AttackTarget.P_Head);
+		m_AttackTarget.TakeDamage(m_AttackTarget.Health / 2, ePawn, vect(0, 0, 0), vect(0, 0, 0), vect(0, 0, -100), DM_Knock, m_AttackTarget.P_Head);
 	}
 
 	// go back up
@@ -14481,7 +14648,7 @@ FeetDown:
 	ePawn.Move(vect(0.0, 0.0, -1.0) * eGame.m_HOHFeetUpColVertOffset);
 	ePawn.SetCollisionSize(ePawn.CollisionRadius, ePawn.StandHeight);
 	ePawn.m_CurrentArmsZone.Z += eGame.m_HOHFeetUpColVertOffset;
-	ePawn.PlaySound( Sound'SCX_FisherFoleyFinal.Play_Fol_CaryStAlBg0_Rev', SLOT_SFX);
+	ePawn.PlaySound(Sound'SCX_FisherFoleyFinal.Play_Fol_CaryStAlBg0_Rev', SLOT_SFX);
 	ePawn.PlayAnimOnly('piphpraled0', 1.0);
 	FinishAnim();
 	bInTransition = false;
@@ -14507,7 +14674,7 @@ MktPromove: //marketing promove one shot deal
 	bInProMove = false;
 	bInTransition = false;
 	Stop;
-	
+
 
 FallDown:
 	bInTransition = true;
@@ -14516,7 +14683,7 @@ FallDown:
 	ePawn.bWantsToCrouch = true;
 	KillPawnSpeed();
 	m_camera.SetMode(ECM_HOH);
-	ePawn.PlaySound( Sound'SCX_FisherFoleyFinal.Play_Fol_CaryStAlBg0_Rev', SLOT_SFX);
+	ePawn.PlaySound(Sound'SCX_FisherFoleyFinal.Play_Fol_CaryStAlBg0_Rev', SLOT_SFX);
 	ePawn.PlayAnimOnly('piphpralfl0', 1.0);
 	Sleep(ePawn.GetAnimTime('piphpralfl0') * 0.27);
 	ePawn.Move(vect(0.0, 0.0, -1.0) * eGame.m_HOHFeetUpColVertOffset);
@@ -14573,69 +14740,69 @@ state s_HOHTargeting extends s_FirstPersonTargeting
 
 	function ProcessScope()
 	{
-		if( !bInTransition && !bInGunTransition)
+		if (!bInTransition && !bInGunTransition)
 		{
-			if(m_HOHAimUpsideDown)
-				GoToState( ,'PutGunBackUpsideDown');
+			if (m_HOHAimUpsideDown)
+				GoToState(, 'PutGunBackUpsideDown');
 			else
-				GoToState( ,'PutGunBack');
+				GoToState(, 'PutGunBack');
 		}
 	}
 
 	function SwitchCameraMode()
 	{
-		if(m_HOHAimUpsideDown)
+		if (m_HOHAimUpsideDown)
 			m_camera.SetMode(ECM_HOHFUFP);
 		else
 			m_camera.SetMode(ECM_HOHFP);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector testPos;
 
-		if(m_HOHAimUpsideDown)
+		if (m_HOHAimUpsideDown)
 			ePawn.LoopAnim('PipHpRSpNt1', , 0.2);
 		else
 			ePawn.LoopAnim('PipHStSpNt1', , 0.2);
 
-		if(bInTransition)
+		if (bInTransition)
 			return;
 
-		if(m_HOHAimUpsideDown)
+		if (m_HOHAimUpsideDown)
 		{
-			if(!bInGunTransition)
+			if (!bInGunTransition)
 				ePawn.AimAt(AAHOH, -Vector(Rotation), Vector(ePawn.Rotation), -90, 90, -90, 90);
 		}
 		else
 			ePawn.AimAt(AAHOH, Vector(Rotation), Vector(ePawn.Rotation), -90, 90, -90, 90);
 
-		if( (bDuckHold > 0) && !bInGunTransition)
+		if ((bDuckHold > 0) && !bInGunTransition)
 		{
-			if(m_HOHAimUpsideDown)
+			if (m_HOHAimUpsideDown)
 			{
 				testPos = ePawn.Location;
 				testPos.Z -= eGame.m_HOHFeetUpColVertOffset;
-				if(ePawn.FastPointCheck(testPos, ePawn.GetFullExtent(), ETT_AsPlayer, false))
+				if (ePawn.FastPointCheck(testPos, ePawn.GetFullExtent(), ETT_AsPlayer, false))
 				{
-			JumpLabelPrivate = 'FallDown';
+					JumpLabelPrivate = 'FallDown';
 					bInTransition = true;
-				GoToState( ,'PutGunBackUpsideDown');
+					GoToState(, 'PutGunBackUpsideDown');
 				}
 			}
 			else
 			{
 				JumpLabelPrivate = 'FallDown';
 				bInTransition = true;
-				GoToState( ,'PutGunBack');
+				GoToState(, 'PutGunBack');
+			}
 		}
-	}
 	}
 
 	function NotifyFiring()
 	{
 		RumbleVibrate(0.07, 0.75, 0.0);
-		if(m_HOHAimUpsideDown)
+		if (m_HOHAimUpsideDown)
 			ePawn.BlendAnimOverCurrent('piphprspfr1', 1, ePawn.RClavicleBoneName);
 		else
 			ePawn.BlendAnimOverCurrent('piphstspfr1', 1, ePawn.RClavicleBoneName);
@@ -14645,7 +14812,7 @@ PutGunBack:
 	bInTransition = true;
 	m_camera.SetMode(ECM_HOH);
 	RestoreView(ePlayerView_Targeting);
-	SheathWeapon('PipHStSpBg1',,true);
+	SheathWeapon('PipHStSpBg1', , true);
 	FinishAnim(EPawn.ACTIONCHANNEL);
 	ePawn.LoopAnimOnly('piphstalnt0');
 	bInTransition = false;
@@ -14655,7 +14822,7 @@ PutGunBackUpsideDown:
 	bInTransition = true;
 	m_camera.SetMode(ECM_HOHFU);
 	RestoreView(ePlayerView_Targeting);
-	SheathWeapon('PipHPrSpBg1',,true);
+	SheathWeapon('PipHPrSpBg1', , true);
 	FinishAnim(EPawn.ACTIONCHANNEL);
 	ePawn.LoopAnimOnly('piphpralnt0');
 	bInTransition = false;
@@ -14663,9 +14830,9 @@ PutGunBackUpsideDown:
 
 TakeGunOut:
 	JumpLabelPrivate = '';
-	if(m_HOHAimUpsideDown)
+	if (m_HOHAimUpsideDown)
 	{
-			DrawWeapon('PipHPrSpBg1', true, true);
+		DrawWeapon('PipHPrSpBg1', true, true);
 	}
 	else
 		DrawWeapon('PipHStSpBg1', true, true);
@@ -14692,7 +14859,7 @@ state s_SBRopeClimb
 	function EndState()
 	{
 		ePawn.bCollides = true; // anti-bug
-		if(touchedSB != None)
+		if (touchedSB != None)
 		{
 			touchedSB.UnStiffen();
 			touchedSB.AttachPawn(ePawn, false);
@@ -14705,25 +14872,25 @@ state s_SBRopeClimb
 		ePawn.bCollideSB = true;
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local float ratioMove;
 
 		CheckForLookAtInterest();
 		PawnLookAt();
 
-		if(ePawn.CollisionHeight != ePawn.StandHeight)
+		if (ePawn.CollisionHeight != ePawn.StandHeight)
 		{
 			ePawn.bWantsToCrouch = false;
 			ePawn.UnCrouch(false);
 		}
 
-		if(m_didSpecialTrans)
+		if (m_didSpecialTrans)
 		{
 			ePawn.Move(vect(0, 0, -60) * DeltaTime);
 		}
 
-		if(m_SMInTrans)
+		if (m_SMInTrans)
 		{
 			EPawn.wasRolled = true;
 			m_SMTemp += DeltaTime;
@@ -14734,22 +14901,22 @@ state s_SBRopeClimb
 			return;
 		}
 
-		if(bDuckHold > 0 && m_GECanGetOut)
+		if (bDuckHold > 0 && m_GECanGetOut)
 		{
 			GoToState('s_PlayerJumping');
 			return;
 		}
 
-		if( bInTransition )
+		if (bInTransition)
 			return;
 
-		if(aForward > eGame.m_forwardGentle)
+		if (aForward > eGame.m_forwardGentle)
 		{
 			m_GEgoingUp = true;
 			JumpLabel = 'RopeStNrUp0';
 			GoToState(, 'Move');
 		}
-		else if(aForward < eGame.m_backwardGentle)
+		else if (aForward < eGame.m_backwardGentle)
 		{
 			m_GEgoingUp = false;
 			JumpLabel = 'RopeStNrDn0';
@@ -14764,7 +14931,7 @@ state s_SBRopeClimb
 Move:
 	bInTransition = true;
 	RumbleVibrate(10.0, 0.3, -0.2);
-	if(!touchedSB.StepClimb(m_GEgoingUp))
+	if (!touchedSB.StepClimb(m_GEgoingUp))
 		GotoState(, 'Out');
 	ePawn.PlayAnimOnly(JumpLabel);
 	FinishAnim();
@@ -14776,7 +14943,7 @@ Out:
 	m_GECanGetOut = false;
 	touchedSB.AttachPawn(ePawn, false);
 	ePawn.bCollideSB = false;
-	if(m_GEgoingUp)
+	if (m_GEgoingUp)
 	{
 		ePawn.bCollides = false;
 		EPawn.wasRolled = true;
@@ -14821,7 +14988,7 @@ In:
 	ePawn.PlayAnimOnly(JumpLabel, , 0.1);
 	ePawn.SetPhysics(PHYS_RootMotion);
 	FinishAnim();
-	if(m_GECanGoBackward)
+	if (m_GECanGoBackward)
 		RumbleVibrate(10.0, 0.3, -0.15);
 	touchedSB.UnStiffen();
 	touchedSB.AttachPawn(ePawn, true, m_GECanGoBackward);
@@ -14850,7 +15017,7 @@ state s_GrabbingNarrowLadder extends s_GrabbingGE
 
 	function EndState()
 	{
-		if(bInTransition)
+		if (bInTransition)
 		{
 			m_camera.StopFixeTarget();
 			bInTransition = false;
@@ -14860,7 +15027,7 @@ state s_GrabbingNarrowLadder extends s_GrabbingGE
 
 	function PlayerMove(float deltaTime)
 	{
-		if(m_SMInTrans && IsPushingFull() && ((m_EnterDir dot GetPushingDir()) < -0.7))
+		if (m_SMInTrans && IsPushingFull() && ((m_EnterDir dot GetPushingDir()) < -0.7))
 		{
 			bIntransition = false;
 			m_SMInTrans = false;
@@ -14872,7 +15039,7 @@ state s_GrabbingNarrowLadder extends s_GrabbingGE
 OutFast:
 	ePawn.PlayAnimOnly('LaddStAlIOR', , , true, true);
 	FinishAnim();
-	ePawn.ForceWaitingPose(PHYS_NONE, true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_NONE, true, -1, -1, -1);
 	bIntransition = false;
 	GoToState('s_PlayerWalking');
 
@@ -14882,13 +15049,13 @@ FromUnder:
 	ePawn.m_currentHand = CHLEFT;
 	MoveToDestination(ArrivalSpeedApprox(1.0));
 	RumbleShake(1.0, 0.25, -0.7);
-	m_camera.SetFixeTarget(ePawn.Location + vect(0.0,0.0,193.0), 193.0 / ePawn.GetAnimTime('LaddStAlUp0'));
+	m_camera.SetFixeTarget(ePawn.Location + vect(0.0, 0.0, 193.0), 193.0 / ePawn.GetAnimTime('LaddStAlUp0'));
 	ePawn.PlayAnimOnly('LaddStAlUp0', , 0.2);
 	FinishAnim();
 	m_camera.StopFixeTarget();
 	ePawn.PlayNarrowLadderWait(0.0);
-	ePawn.Move(ePawn.ToWorldDir(vect(0.0,0.0,193.0)));
-	if(CalculateLadderDestination())
+	ePawn.Move(ePawn.ToWorldDir(vect(0.0, 0.0, 193.0)));
+	if (CalculateLadderDestination())
 		ePawn.m_topClimbing = true;
 	MoveToDestination(ArrivalSpeedApprox(1.0));
 	bInTransition = false;
@@ -14896,17 +15063,17 @@ FromUnder:
 
 FromTop:
 	bInTransition = true;
-	if(ePawn.bIsCrouched)
-		MoveToDestination(ArrivalSpeedApprox(1.0), true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(ArrivalSpeedApprox(1.0), true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(ArrivalSpeedApprox(1.0), true,ePawn.AWalk);
+		MoveToDestination(ArrivalSpeedApprox(1.0), true, ePawn.AWalk);
 	ePawn.m_locationEnd = ePawn.m_geoTopPoint;
 	ePawn.m_locationEnd += (ePawn.m_geoNormal * (ePawn.CollisionRadius + 2.0));
 	ePawn.m_locationEnd.Z -= (2.0 + ePawn.m_NarrowLadderArmsZone.Z);
 	m_camera.SetFixeTarget(ePawn.m_locationEnd, VSize(ePawn.m_locationEnd - ePawn.Location) / ePawn.GetAnimTime(ePawn.ANLInTop), , ePawn.StandHeight);
 	ePawn.PlayNarrowLadderInTop();
 	FinishAnim();
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 		ePawn.m_locationEnd.Z -= (ePawn.StandHeight - ePawn.CrouchHeight);
 	ePawn.SetLocation(ePawn.m_locationEnd);
 	ePawn.SetRotation(ePawn.Rotation + rot(0, 32768, 0));
@@ -14930,7 +15097,7 @@ FromAir:
 	MoveToDestination(ArrivalSpeedApprox(1.35));
 	RumbleShake(1.0, 0.25, -0.7);
 	FinishAnim();
-	if(CalculateLadderDestination())
+	if (CalculateLadderDestination())
 	{
 		ePawn.m_topClimbing = true;
 		ePawn.m_topHanging = true;
@@ -14944,12 +15111,12 @@ FromGround:
 	ePawn.bWantsToCrouch = false;
 	ePawn.m_currentHand = CHLEFT;
 	MoveToDestination(ArrivalSpeedApprox(1.0));
-	ePawn.PlayAnimOnly('LaddStAlIOR', , 0.1,/*bwd*/,/*cont*/,/*noreset*/,true);
+	ePawn.PlayAnimOnly('LaddStAlIOR', , 0.1, /*bwd*/, /*cont*/, /*noreset*/, true);
 	m_SMInTrans = true;
 	FinishAnim();
 	m_SMInTrans = false;
 	ePawn.PlayNarrowLadderWait(0.0);
-	if(CalculateLadderDestination())
+	if (CalculateLadderDestination())
 		ePawn.m_topClimbing = true;
 	MoveToDestination(ArrivalSpeedApprox(1.0));
 	bInTransition = false;
@@ -14989,13 +15156,13 @@ state s_NarrowLadder
 		ePawn.SetNarrowLadderZones();
 		m_SMInTrans = false;
 		m_camera.SetMode(ECM_HSphere);
-		
+
 		//mouseWheelFactorEnabled = false;
 	}
 
 	function EndState()
 	{
-		if(m_camera.m_fixedTarget)
+		if (m_camera.m_fixedTarget)
 			m_camera.StopFixeTarget();
 		m_SMInTrans = false;
 		bInTransition = false;
@@ -15005,13 +15172,13 @@ state s_NarrowLadder
 		ePawn.MirrorAnim(false);
 		m_camera.StopFixeRotation();
 		m_LookatDesiredState = ELOOK_Normal;
-		
+
 		//mouseWheelFactorEnabled = true;
 	}
 
 	event NoGE()
 	{
-		if(m_SMInTrans)
+		if (m_SMInTrans)
 			return;
 		GoToState('s_PlayerJumping');
 		ResetClimbFlags();
@@ -15019,7 +15186,7 @@ state s_NarrowLadder
 
 	event bool NotifyLanded(vector HitNormal, Actor HitActor)
 	{
-		if(!m_SMInTrans)
+		if (!m_SMInTrans)
 		{
 			GoToState(, 'OutBottom');
 			ResetClimbFlags();
@@ -15029,9 +15196,9 @@ state s_NarrowLadder
 
 	function MakeGoDown()
 	{
-		if(ePawn.FastPointCheck(ePawn.Location + vect(0,0,-10.0), ePawn.GetExtent(), ETT_AsPlayer, false))
+		if (ePawn.FastPointCheck(ePawn.Location + vect(0, 0, -10.0), ePawn.GetExtent(), ETT_AsPlayer, false))
 		{
-			if(	aForward < eGame.m_backwardFull && // wants to slide
+			if (aForward < eGame.m_backwardFull && // wants to slide
 				!ePawn.m_topHanging &&
 				!ePawn.m_topClimbing &&
 				m_GECanSlide)
@@ -15070,31 +15237,31 @@ state s_NarrowLadder
 		GoToState(, 'GoUp');
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector localSpeed, locationEnd;
 		local vector HitLocation, HitNormal;
 
 		// Possible that Interaction is a pick lock in ladder
 		// So process input to Interaction
-		if( Interaction != None )
+		if (Interaction != None)
 			Interaction.ProcessAxis(self, aForward, aStrafe, aTurn, aLookUp);
 
-		if(m_SMInTrans)
+		if (m_SMInTrans)
 			return;
 
-		if(!bInTransition && m_PType > 0 && ePawn.m_topHanging && ePawn.m_topClimbing)
+		if (!bInTransition && m_PType > 0 && ePawn.m_topHanging && ePawn.m_topClimbing)
 		{
-			if(m_PType == 1)
+			if (m_PType == 1)
 			{
-				if((aStrafe > eGame.m_rightGentle) && CheckLedgeTrans(true))
+				if ((aStrafe > eGame.m_rightGentle) && CheckLedgeTrans(true))
 				{
 					ePawn.m_currentHand = CHRIGHT;
 					JumpLabel = 'LaddStLgEuR';
 					ResetClimbFlags();
 					GoToState('s_GrabbingLedge', 'FromLadder');
 				}
-				else if((aStrafe < eGame.m_leftGentle) && CheckLedgeTrans(false))
+				else if ((aStrafe < eGame.m_leftGentle) && CheckLedgeTrans(false))
 				{
 					ePawn.m_currentHand = CHLEFT;
 					JumpLabel = 'LaddStLgEuR';
@@ -15102,9 +15269,9 @@ state s_NarrowLadder
 					GoToState('s_GrabbingLedge', 'FromLadder');
 				}
 			}
-			else if(m_PType == 2)
+			else if (m_PType == 2)
 			{
-				if(aForward > eGame.m_forwardFull)
+				if (aForward > eGame.m_forwardFull)
 				{
 					ePawn.MirrorAnim(false);
 					ResetClimbFlags();
@@ -15118,23 +15285,23 @@ state s_NarrowLadder
 		PawnLookAt();
 
 		// Prevent anything in transition - pick lock
-		if( bInTransition )
+		if (bInTransition)
 			return;
 
-		if((bDuckHold > 0) && ((OpticCable == None) || (OpticCable.GetStateName() != 's_Sneaking')))
+		if ((bDuckHold > 0) && ((OpticCable == None) || (OpticCable.GetStateName() != 's_Sneaking')))
 		{
 			DuckRelease();
 		}
-		else if(aForward > eGame.m_forwardGentle)
+		else if (aForward > eGame.m_forwardGentle)
 		{
-			if(Level.bMultiplayerMap)
+			if (Level.bMultiplayerMap)
 			{
 				// make sure your teammate is not there
-				if(EPawn(ePawn.Trace(HitLocation, HitNormal, EPawn.ToWorld(vect(0,0,148)), 
-								EPawn.ToWorld(Vect(0,0,88)), , , ETT_AsPlayer, false)) == None)
+				if (EPawn(ePawn.Trace(HitLocation, HitNormal, EPawn.ToWorld(vect(0, 0, 148)),
+								EPawn.ToWorld(Vect(0, 0, 88)), , , ETT_AsPlayer, false)) == None)
 				{
-			MakeGoUp();
-		}
+					MakeGoUp();
+				}
 				else
 				{
 					ePawn.PlayNarrowLadderWait(0.2);
@@ -15144,18 +15311,18 @@ state s_NarrowLadder
 			else
 				MakeGoUp();
 		}
-		else if(aForward < eGame.m_backwardGentle && m_GECanGoBackward)
+		else if (aForward < eGame.m_backwardGentle && m_GECanGoBackward)
 		{
-			if(Level.bMultiplayerMap)
+			if (Level.bMultiplayerMap)
 			{
 				// make sure your teammate is not there
-				if(EPawn(ePawn.Trace(HitLocation, HitNormal, EPawn.ToWorld(tmpVect(0,0,-148)), 
-								EPawn.ToWorld(tmpVect(0,0,-88)), , , ETT_AsPlayer, false)) == None)
+				if (EPawn(ePawn.Trace(HitLocation, HitNormal, EPawn.ToWorld(tmpVect(0, 0, -148)),
+								EPawn.ToWorld(tmpVect(0, 0, -88)), , , ETT_AsPlayer, false)) == None)
 				{
-			MakeGoDown();
-		}
-		else
-		{
+					MakeGoDown();
+				}
+				else
+				{
 					ePawn.PlayNarrowLadderWait(0.2);
 					ePawn.Acceleration = vect(0, 0, 0);
 				}
@@ -15177,14 +15344,14 @@ state s_NarrowLadder
 	function ProcessOpsat()
 	{
 		// No opsat in trap interaction
-		if( Interaction == None )
+		if (Interaction == None)
 			Global.ProcessOpsat();
 	}
 	function bool CanInteract()
 	{
 		return true;
 	}
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		return (IntObj.class.name == 'ETrapInteraction' && ePawn.m_topHanging && ePawn.m_topClimbing && !bInTransition);
 	}
@@ -15192,12 +15359,12 @@ state s_NarrowLadder
 	{
 		bInTransition = false;
 	}
-	event bool KeyEvent( string Key, EInputAction Action, FLOAT Delta, optional int iKey)
+	event bool KeyEvent(string Key, EInputAction Action, FLOAT Delta, optional int iKey)
 	{
 		returnValue = Super.KeyEvent(Key, Action, Delta, iKey);
 
-		// Prevent 
-		if( Interaction != None && Level.Pauser == None )
+		// Prevent
+		if (Interaction != None && Level.Pauser == None)
 			returnValue = Interaction.KeyEvent(Key, Action, Delta, iKey);
 
 		return returnValue;
@@ -15225,7 +15392,7 @@ PickTrap:
 OpticTrap:
 	bInTransition = true;
 	m_LookatDesiredState = ELOOK_Normal;
-	if( OpticCable == None )
+	if (OpticCable == None)
 		OpticCable = EPawn.FullInventory.GetItemByClass('EOpticCable');
 	OpticCable.GotoState('s_Sneaking');
 	Stop;
@@ -15233,10 +15400,10 @@ OpticTrap:
 GoUp:
 	bInTransition = true;
 	m_LookatDesiredState = ELOOK_Normal;
-	if(ePawn.m_topHanging)
+	if (ePawn.m_topHanging)
 	{
 		ePawn.m_locationEnd = ePawn.ToWorld(ePawn.m_NLOutTopAnimOffset);
-		if(CanGetOutTopLadder())
+		if (CanGetOutTopLadder())
 		{
 			// Already at most top, get out
 			ResetClimbFlags();
@@ -15249,7 +15416,7 @@ GoUp:
 	}
 	else
 	{
-		if(ePawn.m_topClimbing)
+		if (ePawn.m_topClimbing)
 		{
 			// At the top with one hand, get both hands at top
 			KillPawnSpeed();
@@ -15258,7 +15425,7 @@ GoUp:
 
 			// Find justified position and move there
 			CalculateLadderDestination();
-			if(ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
+			if (ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
 				MoveToDestination(ArrivalSpeedApprox(1.0));
 			ePawn.m_topHanging = true;
 		}
@@ -15271,12 +15438,12 @@ GoUp:
 			FinishAnim();
 
 			// Find justified position and move there
-			if(CalculateLadderDestination())
+			if (CalculateLadderDestination())
 				ePawn.m_topClimbing = true;
-			if(ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
+			if (ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
 			{
 				ePawn.SetLocation(ePawn.m_locationEnd);
-				if(aForward > eGame.m_forwardGentle)
+				if (aForward > eGame.m_forwardGentle)
 					MakeGoUp();
 				else
 					KillPawnSpeed();
@@ -15289,12 +15456,12 @@ GoUp:
 GoDown:
 	bInTransition = true;
 	m_LookatDesiredState = ELOOK_Normal;
-	if(!ePawn.FastPointCheck(ePawn.Location + vect(0,0,-10.0), ePawn.GetExtent(), ETT_AsPlayer, false))
+	if (!ePawn.FastPointCheck(ePawn.Location + vect(0, 0, -10.0), ePawn.GetExtent(), ETT_AsPlayer, false))
 	{
 		bInTransition = false;
 		GoToState(, 'OutBottom');
 	}
-	if(ePawn.m_topHanging)
+	if (ePawn.m_topHanging)
 	{
 		ePawn.m_topHanging = false;
 		KillPawnSpeed();
@@ -15306,7 +15473,7 @@ GoDown:
 	{
 		m_LookatDesiredState = ELOOK_LookDir;
 		m_LookAtSubState = LOOKAT_LookDown;
-		if(ePawn.PlayNarrowLadderDown(Abs(ePawn.Acceleration.Z / eGame.m_NLDownwardSpeed)))
+		if (ePawn.PlayNarrowLadderDown(Abs(ePawn.Acceleration.Z / eGame.m_NLDownwardSpeed)))
 			KillPawnSpeed();
 		ePawn.m_topClimbing = false;
 	}
@@ -15314,10 +15481,10 @@ GoDown:
 
 	// Find justified position and move there
 	CalculateLadderDestination();
-	if(ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
+	if (ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
 	{
 		ePawn.SetLocation(ePawn.m_locationEnd);
-		if(aForward < eGame.m_backwardGentle && m_GECanGoBackward)
+		if (aForward < eGame.m_backwardGentle && m_GECanGoBackward)
 			MakeGoDown();
 		else
 			KillPawnSpeed();
@@ -15336,7 +15503,7 @@ OutBottom:
 	//	MoveToDestination(100.0, true);
 	m_SMInTrans = false;
 	//	GoToState('s_Turn180','ForceTurn180');
-	ePawn.ForceWaitingPose(PHYS_None,true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_None, true, -1, -1, -1);
 	ResetClimbFlags();
 	GoToState('s_PlayerWalking');
 
@@ -15345,11 +15512,11 @@ Adjust:
 	m_LookatDesiredState = ELOOK_Normal;
 	CalculateLadderDestination();
 	KillPawnSpeed();
-	if(ePawn.m_locationEnd.Z > ePawn.Location.Z && m_GECanGoBackward)
+	if (ePawn.m_locationEnd.Z > ePawn.Location.Z && m_GECanGoBackward)
 		ePawn.m_locationEnd.Z -= eGame.m_NLStepSize * 2.0;
-	if(ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
+	if (ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
 	{
-		if(m_GECanGoBackward)
+		if (m_GECanGoBackward)
 			MoveToDestination(ArrivalSpeedApprox(1.0));
 		else
 			MoveToDestination(100.0);
@@ -15372,15 +15539,15 @@ OutTop:
 	FinishAnim();
 	ePawn.Crouch(false);
 	ePawn.bWantsToCrouch = true;
-	if(ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetCrouchExtent(), ETT_AsPlayer, false))
+	if (ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetCrouchExtent(), ETT_AsPlayer, false))
 		ePawn.SetLocation(ePawn.m_locationEnd);
 	else
 	{
-		ePawn.SetLocation(ePawn.m_locationEnd + vect(0,0,15));
-		ePawn.Move(vect(0,0,-15));
+		ePawn.SetLocation(ePawn.m_locationEnd + vect(0, 0, 15));
+		ePawn.Move(vect(0, 0, -15));
 	}
 	epawn.ResetRootBone();
-	ePawn.ForceWaitingPose(PHYS_Linear, true, -1,-1,-1);
+	ePawn.ForceWaitingPose(PHYS_Linear, true, -1, -1, -1);
 	m_camera.StopFixeTarget();
 	m_SMInTrans = false;
 	GoToState('s_PlayerWalking');
@@ -15407,7 +15574,7 @@ state s_SlideDownBase
 
 	event NoGE()
 	{
-		if(bInTransition)
+		if (bInTransition)
 			return;
 		GoToState('s_PlayerJumping');
 	}
@@ -15420,7 +15587,7 @@ state s_SlideDownBase
 
 landed:
 	bInTransition = true;
-	if(ePawn.PlayNLPLand(bDuck > 0, m_SMTemp))
+	if (ePawn.PlayNLPLand(bDuck > 0, m_SMTemp))
 		FinishAnim();
 	else
 		Sleep(0.15);
@@ -15436,8 +15603,8 @@ state s_NarrowLadderSlideDown extends s_SlideDownBase
 		Super.BeginState();
 		ePawn.SetNarrowLadderZones();
 		ePawn.PlaySound(Sound'FisherFoley.Play_FisherSlideLadder', SLOT_SFX, 0.0f, FADE_LINEAR, 30.0f, false);
-		ePawn.MakeNoise( GetSoundRad(30.0f), AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn );
-		
+		ePawn.MakeNoise(GetSoundRad(30.0f), AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn);
+
 		//mouseWheelFactorEnabled = false;
 	}
 
@@ -15446,7 +15613,7 @@ state s_NarrowLadderSlideDown extends s_SlideDownBase
 		Super.EndState();
 		ePawn.StopSound(Sound'FisherFoley.Play_FisherSlideLadder');
 		m_LookatDesiredState = ELOOK_Normal;
-		
+
 		//mouseWheelFactorEnabled = true;
 	}
 
@@ -15454,7 +15621,7 @@ state s_NarrowLadderSlideDown extends s_SlideDownBase
 	{
 		ePawn.SetLocation(locationEnd);
 		ePawn.SetRotation(orientationEnd);
-		if(!bInTransition && !m_GECanGoBackward)
+		if (!bInTransition && !m_GECanGoBackward)
 		{
 			KillPawnSpeed();
 			bInTransition = true;
@@ -15463,29 +15630,29 @@ state s_NarrowLadderSlideDown extends s_SlideDownBase
 		return false;
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector X, Y, Z, localSpeed;
 		local vector HitLocation, HitNormal;
 
-		GetAxes(ePawn.Rotation,X,Y,Z);
+		GetAxes(ePawn.Rotation, X, Y, Z);
 		CheckForLookAtInterest();
 		PawnLookAt();
 
 		m_SMTemp = ePawn.Acceleration.Z;
 
-		if(bInTransition)
+		if (bInTransition)
 		{
 			return;
 		}
-		else if(bDuckHold > 0)
+		else if (bDuckHold > 0)
 		{
 			DuckRelease();
 		}
-		else if(aForward < eGame.m_backwardFull)
+		else if (aForward < eGame.m_backwardFull)
 		{
 			// Acceleration
-			ePawn.Velocity.Z = FMax(	ePawn.Velocity.Z - (eGame.m_NLSlideDownInertia * DeltaTime),
+			ePawn.Velocity.Z = FMax(ePawn.Velocity.Z - (eGame.m_NLSlideDownInertia * DeltaTime),
 				-eGame.m_NLSlideDownMaxSpeed);
 			ePawn.Acceleration = Z * ePawn.Velocity.Z;
 		}
@@ -15495,15 +15662,15 @@ state s_NarrowLadderSlideDown extends s_SlideDownBase
 			ePawn.Velocity.Z += (eGame.m_NLSlideDownInertia * DeltaTime);
 			ePawn.Acceleration = Z * ePawn.Velocity.Z;
 
-			if(ePawn.Velocity.Z > -eGame.m_NLSlideDownMinSpeed)
+			if (ePawn.Velocity.Z > -eGame.m_NLSlideDownMinSpeed)
 				GoToState(, 'GoBack');
 		}
 
-		if(Level.bMultiplayerMap)
+		if (Level.bMultiplayerMap)
 		{
 			// make sure your teammate is not there
-			if(EPawn(ePawn.Trace(HitLocation, HitNormal, EPawn.ToWorld(vect(0,0,-148)), 
-							EPawn.ToWorld(Vect(0,0,-88)), , , ETT_AsPlayer, false)) != None)
+			if (EPawn(ePawn.Trace(HitLocation, HitNormal, EPawn.ToWorld(vect(0, 0, -148)),
+							EPawn.ToWorld(Vect(0, 0, -88)), , , ETT_AsPlayer, false)) != None)
 			{
 				GoToState(, 'GoBack');
 			}
@@ -15544,7 +15711,7 @@ state s_GrabbingPipe extends s_GrabbingGE
 
 	function EndState()
 	{
-		if(m_camera.m_fixedTarget)
+		if (m_camera.m_fixedTarget)
 			m_camera.StopFixeTarget();
 		bInTransition = false;
 		m_didSpecialTrans = false;
@@ -15553,7 +15720,7 @@ state s_GrabbingPipe extends s_GrabbingGE
 
 	function PlayerMove(float deltaTime)
 	{
-		if(m_SMInTrans && IsPushingFull() && ((m_EnterDir dot GetPushingDir()) < -0.7))
+		if (m_SMInTrans && IsPushingFull() && ((m_EnterDir dot GetPushingDir()) < -0.7))
 		{
 			bIntransition = false;
 			m_SMInTrans = false;
@@ -15610,7 +15777,7 @@ FromHOH:
 	ePawn.PlayAnimOnly('PipHStAlBV0', , 0.1);
 	FinishAnim(0);
 	m_camera.StopFixeTarget();
-	ePawn.Move(vect(0,0,22.0));
+	ePawn.Move(vect(0, 0, 22.0));
 	ePawn.PlayPipe('pipvstalntr', 1.0, , , true);
 	GoToState('s_Pipe');
 
@@ -15653,13 +15820,13 @@ state s_Pipe
 		m_SMInTrans = false;
 		ePawn.SetPipeZones();
 		m_camera.SetMode(ECM_HSphere);
-		
+
 		//mouseWheelFactorEnabled = false;
 	}
 
 	function EndState()
 	{
-		if(m_camera.m_fixedTarget)
+		if (m_camera.m_fixedTarget)
 			m_camera.StopFixeTarget();
 		bInTransition = false;
 		m_SMInTrans = false;
@@ -15668,20 +15835,20 @@ state s_Pipe
 		m_LastNLPipeTime = Level.TimeSeconds;
 		ElapsedActionTime = 0.0f;
 		ePawn.MirrorAnim(false);
-		if(bIsPlaying)
+		if (bIsPlaying)
 		{
-			if(!Level.bMultiplayerMap)
+			if (!Level.bMultiplayerMap)
 			{
-			ePawn.PlaySound( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks );
-			ePawn.PlaySound( Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX );
+				ePawn.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Tired', SLOT_Barks);
+				ePawn.PlaySound(Sound'FisherVoice.Stop_Sq_FisherBreathLong', SLOT_SFX);
 			}
 			else
 			{
-				ePawn.PlaySound( Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX );
+				ePawn.PlaySound(Sound'FisherVoice.Stop_CO_LongBreath', SLOT_SFX);
 			}
 			bIsPlaying = false;
 		}
-		
+
 		//mouseWheelFactorEnabled = true;
 	}
 
@@ -15693,7 +15860,7 @@ state s_Pipe
 
 	event NoGE()
 	{
-		if(bInTransition)
+		if (bInTransition)
 			return;
 
 		GoToState('s_PlayerJumping');
@@ -15701,7 +15868,7 @@ state s_Pipe
 
 	event bool Pipe(vector locationEnd, rotator orientationEnd)
 	{
-		if(!m_SMInTrans && VSize(locationEnd - ePawn.Location) > 0.01)
+		if (!m_SMInTrans && VSize(locationEnd - ePawn.Location) > 0.01)
 		{
 			ePawn.SetLocation(locationEnd);
 			ePawn.SetRotation(orientationEnd);
@@ -15711,7 +15878,7 @@ state s_Pipe
 
 	event bool NotifyLanded(vector HitNormal, Actor HitActor)
 	{
-		if(!m_SMInTrans)
+		if (!m_SMInTrans)
 		{
 			GoToState(, 'OutBottom');
 			ResetClimbFlags();
@@ -15719,31 +15886,31 @@ state s_Pipe
 		return true;
 	}
 
-	function PlayerTick( float deltaTime )
-	{		
+	function PlayerTick(float deltaTime)
+	{
 		Super.PlayerTick(DeltaTime);
 
 		HandleBreathSounds(deltaTime);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector X, Y, Z, localSpeed, preferedCheckLocation, otherCheckLocation, revOffset, HitLocation, HitNormal;
 		local bool canGoUp;
 		local int outTopResult;
 
-		if(m_SMInTrans)
+		if (m_SMInTrans)
 			return;
 
-		if(m_PType == 3 && VSize(ePawn.m_geoTopPoint - ePawn.ToWorld(ePawn.m_CurrentArmsZone)) < 1.0)
+		if (m_PType == 3 && VSize(ePawn.m_geoTopPoint - ePawn.ToWorld(ePawn.m_CurrentArmsZone)) < 1.0)
 		{
-			if((aStrafe > eGame.m_rightGentle) && CheckLedgeTrans(true))
+			if ((aStrafe > eGame.m_rightGentle) && CheckLedgeTrans(true))
 			{
 				ePawn.m_currentHand = CHRIGHT;
 				JumpLabel = 'PipVStLgEur';
 				GoToState('s_GrabbingLedge', 'FromPipe');
 			}
-			else if((aStrafe < eGame.m_leftGentle) && CheckLedgeTrans(false))
+			else if ((aStrafe < eGame.m_leftGentle) && CheckLedgeTrans(false))
 			{
 				ePawn.m_currentHand = CHLEFT;
 				JumpLabel = 'PipVStLgEur';
@@ -15753,15 +15920,15 @@ state s_Pipe
 
 		canGoUp = true;
 
-		GetAxes(ePawn.Rotation,X,Y,Z);
+		GetAxes(ePawn.Rotation, X, Y, Z);
 		CheckForLookAtInterest();
 		PawnLookAt();
 
-		if(CalculatePipeDestination() && aForward > eGame.m_forwardGentle)
+		if (CalculatePipeDestination() && aForward > eGame.m_forwardGentle)
 		{
 			revOffset = ePawn.m_POutTopAnimOffset;
 			revOffset.Y = -revOffset.Y;
-			if(ePawn.m_currentHand == CHRIGHT)
+			if (ePawn.m_currentHand == CHRIGHT)
 			{
 				preferedCheckLocation = ePawn.ToWorld(ePawn.m_POutTopAnimOffset);
 				otherCheckLocation = ePawn.ToWorld(revOffset);
@@ -15773,23 +15940,23 @@ state s_Pipe
 			}
 
 			outTopResult = CanGetOutTopPipe(preferedCheckLocation, otherCheckLocation);
-			if(outTopResult == 1)
+			if (outTopResult == 1)
 			{
 				GoToState(, 'OutTopNormal');
 				return;
 			}
-			else if(outTopResult == 2)
+			else if (outTopResult == 2)
 			{
 				GoToState(, 'OutTopReverse');
 				return;
 			}
 			else
 			{
-				if(m_PType > 0)
+				if (m_PType > 0)
 				{
-					if(m_PType == 1)
+					if (m_PType == 1)
 						GoToState('s_GrabbingHandOverHand', 'FromPipe');
-					else if(m_PType == 2)
+					else if (m_PType == 2)
 					{
 						JumpLabel = 'PipVStZpEuR';
 						GoToState('s_GrabbingZipLine', 'FromPipe');
@@ -15801,23 +15968,23 @@ state s_Pipe
 			ePawn.Acceleration = vect(0, 0, 0);
 		}
 
-		if(bDuckHold > 0)
+		if (bDuckHold > 0)
 		{
 			DuckRelease();
 		}
-		else if( bInTransition )
+		else if (bInTransition)
 		{
-			if(!m_GECanGoBackward && ePawn.Acceleration.Z < 0.0)
+			if (!m_GECanGoBackward && ePawn.Acceleration.Z < 0.0)
 				KillPawnSpeed();
 			return;
 		}
-		else if(aForward > eGame.m_forwardGentle && canGoUp)
+		else if (aForward > eGame.m_forwardGentle && canGoUp)
 		{
 			// make sure the other player is not in the way
-			if(Level.bMultiplayerMap)
+			if (Level.bMultiplayerMap)
 			{
-				if(EPawn(ePawn.Trace(HitLocation, HitNormal, EPawn.ToWorld(vect(0,0,148)), 
-								EPawn.ToWorld(Vect(0,0,88)), , , ETT_AsPlayer, false)) != None)
+				if (EPawn(ePawn.Trace(HitLocation, HitNormal, EPawn.ToWorld(vect(0, 0, 148)),
+								EPawn.ToWorld(Vect(0, 0, 88)), , , ETT_AsPlayer, false)) != None)
 				{
 					ePawn.PlayPipe('pipvstalntr', 1.0, , , true);
 					ePawn.Acceleration = vect(0, 0, 0);
@@ -15832,25 +15999,25 @@ state s_Pipe
 			bInTransition = true;
 		}
 
-		else if((aForward < eGame.m_backwardFull) &&
+		else if ((aForward < eGame.m_backwardFull) &&
 			m_GECanSlide &&
 			m_GECanGoBackward &&
-			ePawn.FastPointCheck(ePawn.Location - vect(0,0,20.0), ePawn.GetExtent(), ETT_AsPlayer, false))
+			ePawn.FastPointCheck(ePawn.Location - vect(0, 0, 20.0), ePawn.GetExtent(), ETT_AsPlayer, false))
 		{
 			// We are not at the top and pulling hard, let's slide...
 			ePawn.Acceleration = Z * eGame.m_PDownwardSpeed;
 			GoToState('s_PipeSlideDown');
-		}	
-		else if(aForward < eGame.m_backwardGentle &&
+		}
+		else if (aForward < eGame.m_backwardGentle &&
 			m_GECanGoBackward)
 		{
-			if(ePawn.FastPointCheck(ePawn.Location + vect(0,0,-10.0), ePawn.GetExtent(), ETT_AsPlayer, false))
+			if (ePawn.FastPointCheck(ePawn.Location + vect(0, 0, -10.0), ePawn.GetExtent(), ETT_AsPlayer, false))
 			{
 				// make sure the other player is not in the way
-				if(Level.bMultiplayerMap)
+				if (Level.bMultiplayerMap)
 				{
-					if(EPawn(ePawn.Trace(HitLocation, HitNormal, EPawn.ToWorld(vect(0,0,-148)), 
-									EPawn.ToWorld(Vect(0,0,-88)), , , ETT_AsPlayer, false)) != None)
+					if (EPawn(ePawn.Trace(HitLocation, HitNormal, EPawn.ToWorld(vect(0, 0, -148)),
+									EPawn.ToWorld(Vect(0, 0, -88)), , , ETT_AsPlayer, false)) != None)
 					{
 						ePawn.PlayPipe('pipvstalntr', 1.0, , , true);
 						ePawn.Acceleration = vect(0, 0, 0);
@@ -15890,13 +16057,13 @@ OutBottom:
 	bInTransition = false;
 	m_SMInTrans = false;
 	//	GoToState('s_Turn180','ForceTurn180');
-	ePawn.ForceWaitingPose(PHYS_Walking,false, -1,0.15,-1);
+	ePawn.ForceWaitingPose(PHYS_Walking, false, -1, 0.15, -1);
 //	epawn.ResetToIdlePose(/*0.41f*/, 0.15f);
 	GoToState('s_PlayerWalking');
 
 Move:
 	FinishAnim();
-	if(CalculatePipeDestination() && ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
+	if (CalculatePipeDestination() && ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
 		MoveToDestination(ArrivalSpeedApprox(1.0));
 	KillPawnSpeed();
 	bInTransition = false;
@@ -15905,7 +16072,7 @@ Move:
 Adjust:
 	bInTransition = true;
 	CalculatePipeDestination();
-	if(ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, true))
+	if (ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, true))
 		MoveToDestination(ArrivalSpeedApprox(1.0));
 	bInTransition = false;
 	Stop;
@@ -15924,9 +16091,9 @@ OutTopNormal:
 	ePawn.m_locationStart = ePawn.Location;
 	ePawn.m_orientationStart = ePawn.Rotation;
 	ePawn.m_orientationEnd = ePawn.Rotation;
-	if(ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
+	if (ePawn.FastPointCheck(ePawn.m_locationEnd, ePawn.GetExtent(), ETT_AsPlayer, false))
 		MoveToDestination(ArrivalSpeedApprox(1.0));
-	if(ePawn.m_currentHand == CHRIGHT)
+	if (ePawn.m_currentHand == CHRIGHT)
 		ePawn.m_locationEnd = ePawn.ToWorld(ePawn.m_POutTopAnimOffset);
 	else
 	{
@@ -15956,8 +16123,8 @@ state s_PipeSlideDown extends s_SlideDownBase
 		Super.BeginState();
 		ePawn.SetPipeZones();
 		ePawn.PlaySound(Sound'FisherFoley.Play_FisherSlideTube', SLOT_SFX, 0.0f, FADE_LINEAR, 30.0f, false);
-		ePawn.MakeNoise( GetSoundRad(30.0f), AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn );
-		
+		ePawn.MakeNoise(GetSoundRad(30.0f), AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn);
+
 		//mouseWheelFactorEnabled = false;
 	}
 
@@ -15977,7 +16144,7 @@ state s_PipeSlideDown extends s_SlideDownBase
 
 	event bool Pipe(vector locationEnd, rotator orientationEnd)
 	{
-		if(VSize(locationEnd - ePawn.Location) > 0.01)
+		if (VSize(locationEnd - ePawn.Location) > 0.01)
 		{
 			ePawn.SetLocation(locationEnd);
 			ePawn.SetRotation(orientationEnd);
@@ -15985,33 +16152,33 @@ state s_PipeSlideDown extends s_SlideDownBase
 		return false;
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector X, Y, Z, localSpeed;
 
-		GetAxes(ePawn.Rotation,X,Y,Z);
+		GetAxes(ePawn.Rotation, X, Y, Z);
 		CheckForLookAtInterest();
 		PawnLookAt();
 
 		m_SMTemp = ePawn.Acceleration.Z;
 
-		if(bInTransition)
+		if (bInTransition)
 		{
 			return;
 		}
-		else if(bDuckHold > 0)
+		else if (bDuckHold > 0)
 		{
 			DuckRelease();
 		}
-		else if(!m_GECanGoBackward)
+		else if (!m_GECanGoBackward)
 		{
 			KillPawnSpeed();
 			GoToState(, 'GoBack');
 		}
-		else if(aForward < eGame.m_backwardFull)
+		else if (aForward < eGame.m_backwardFull)
 		{
 			// Acceleration
-			ePawn.Velocity.Z = FMax(	ePawn.Velocity.Z - (eGame.m_PSlideDownInertia * DeltaTime),
+			ePawn.Velocity.Z = FMax(ePawn.Velocity.Z - (eGame.m_PSlideDownInertia * DeltaTime),
 				-eGame.m_PSlideDownMaxSpeed);
 			ePawn.Acceleration = Z * ePawn.Velocity.Z;
 		}
@@ -16021,7 +16188,7 @@ state s_PipeSlideDown extends s_SlideDownBase
 			ePawn.Velocity.Z = FMin(ePawn.Velocity.Z + (eGame.m_PSlideDownInertia * DeltaTime), 0.0);
 			ePawn.Acceleration = Z * ePawn.Velocity.Z;
 
-			if(ePawn.Velocity.Z > -eGame.m_PSlideDownMinSpeed)
+			if (ePawn.Velocity.Z > -eGame.m_PSlideDownMinSpeed)
 				GoToState(, 'GoBack');
 		}
 	}
@@ -16056,7 +16223,7 @@ state s_GrabbingZipLine extends s_GrabbingGE
 	function EndState()
 	{
 		m_LastZipLineTime = Level.TimeSeconds;
-		if(bInTransition)
+		if (bInTransition)
 		{
 			m_camera.StopFixeTarget();
 			bInTransition = false;
@@ -16064,11 +16231,11 @@ state s_GrabbingZipLine extends s_GrabbingGE
 		m_SMInTrans = false;
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector flatDir;
 
-		if(m_SMInTrans)
+		if (m_SMInTrans)
 		{
 			flatDir = ePawn.m_geoNormal;
 			flatDir.Z = 0;
@@ -16112,23 +16279,23 @@ state s_ZipLine
 		m_camera.SetMode(ECM_FSphere);
 	}
 
-	function PlayerTick( float deltaTime )
-	{	
+	function PlayerTick(float deltaTime)
+	{
 		local float Speed;
 		Super.PlayerTick(DeltaTime);
 
 		Speed = VSize(ePawn.Velocity);
 		Speed = ((Speed - ePawn.eGame.m_ZLSlideDownMinSpeed) / (ePawn.eGame.m_ZLSlideDownMaxSpeed - ePawn.eGame.m_ZLSlideDownMinSpeed)) * 100;
 
-		if ( Speed > 66.0 ) //If over 2/3 of Max Speed, produce some AI Noise
+		if (Speed > 66.0) //If over 2/3 of Max Speed, produce some AI Noise
 		{
-			ePawn.Add_dBInfo_ToSound( 30.0f, Sound'FisherFoley.Play_MLayer_FisherZipLine', false );
-			ePawn.MakeNoise( GetSoundRad(30.0f), AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn );
+			ePawn.Add_dBInfo_ToSound(30.0f, Sound'FisherFoley.Play_MLayer_FisherZipLine', false);
+			ePawn.MakeNoise(GetSoundRad(30.0f), AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn);
 		}
 		else
 		{
-			ePawn.Add_dBInfo_ToSound( 10.0f, Sound'FisherFoley.Play_MLayer_FisherZipLine', false );
-			ePawn.MakeNoise( GetSoundRad(10.0f), AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn );
+			ePawn.Add_dBInfo_ToSound(10.0f, Sound'FisherFoley.Play_MLayer_FisherZipLine', false);
+			ePawn.MakeNoise(GetSoundRad(10.0f), AI_HEAR_QUIET_FOOTSTEP, ePawn.Location, ePawn);
 		}
 	}
 
@@ -16148,7 +16315,7 @@ state s_ZipLine
 
 	event bool NotifyHitWall(vector HitNormal, actor Wall)
 	{
-		if(!Wall.IsA('EBreakableGlass'))
+		if (!Wall.IsA('EBreakableGlass'))
 		{
 			GoToState('s_PlayerJumping');
 		}
@@ -16166,13 +16333,13 @@ state s_ZipLine
 
 	event bool ZipLine(vector locationEnd, rotator orientationEnd, int ZLType)
 	{
-		if(ZLType == 1)
+		if (ZLType == 1)
 		{
 			GoToState('s_PlayerJumping');
 		}
 		else
 		{
-			if(VSize(locationEnd - ePawn.Location) > 0.01)
+			if (VSize(locationEnd - ePawn.Location) > 0.01)
 			{
 				ePawn.SetLocation(locationEnd);
 				ePawn.SetRotation(orientationEnd);
@@ -16182,7 +16349,7 @@ state s_ZipLine
 		return false;
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector localSpeed;
 		local float speed, minSpeed, maxSpeed;
@@ -16190,19 +16357,19 @@ state s_ZipLine
 
 		CheckForLookAtInterest();
 		PawnLookAt();
-		if(!ePawn.bWantsToCrouch && (bDuckHold > 0) && m_GECanGetOut && !ePawn.ZipInTrans())
+		if (!ePawn.bWantsToCrouch && (bDuckHold > 0) && m_GECanGetOut && !ePawn.ZipInTrans())
 		{
 			ePawn.SetPhysics(PHYS_Falling);
 			GoToState('s_PlayerJumping');
 			return;
 		}
-		else if(ePawn.bWantsToCrouch && (bDuckHold > 0) && !ePawn.ZipInTrans())
+		else if (ePawn.bWantsToCrouch && (bDuckHold > 0) && !ePawn.ZipInTrans())
 		{
 			ePawn.bWantsToCrouch = false;
 			ePawn.PlayZipLineTransition(ePawn.bWantsToCrouch);
 			return;
 		}
-		else if(!ePawn.bWantsToCrouch && (bJumpHold > 0) && !ePawn.ZipInTrans())
+		else if (!ePawn.bWantsToCrouch && (bJumpHold > 0) && !ePawn.ZipInTrans())
 		{
 			ePawn.bWantsToCrouch = true;
 			ePawn.PlayZipLineTransition(ePawn.bWantsToCrouch);
@@ -16213,7 +16380,7 @@ state s_ZipLine
 		maxSpeed = eGame.m_ZLSlideDownMaxSpeed;
 		minSpeed = eGame.m_ZLSlideDownMinSpeed;
 
-		if(ePawn.bWantsToCrouch)
+		if (ePawn.bWantsToCrouch)
 			speed = DampFloat(speed, maxSpeed, eGame.m_ZLSlideDownInertia, Level.m_dT);
 		else
 			speed = DampFloat(speed, minSpeed, eGame.m_ZLSlideDownInertia, Level.m_dT);
@@ -16255,25 +16422,25 @@ state s_Poutre
 		bInTransition = true;
 		m_didSpecialTrans = true;
 		KillPawnSpeed();
-		if(PType == 4)
+		if (PType == 4)
 			ePawn.MirrorAnim(true);
 
 		ePawn.GetAnimParams(0, CurrentAnimSeq, CurrentFrame, CurrentRate, NumFrames);
 
-		animStart = (	((CurrentAnimSeq == 'BeamStWsFr0') && (CurrentFrame > 0.5)) ||
-			((CurrentAnimSeq == 'BeamStWsFl0') && (CurrentFrame < 0.5)) );
+		animStart = (((CurrentAnimSeq == 'BeamStWsFr0') && (CurrentFrame > 0.5)) ||
+			((CurrentAnimSeq == 'BeamStWsFl0') && (CurrentFrame < 0.5)));
 
-		if(	( m_GECanGoForward && (PType == 3)) ||
+		if ((m_GECanGoForward && (PType == 3)) ||
 			(!m_GECanGoForward && (PType == 4)))
 		{
-			if(animStart)
+			if (animStart)
 				JumpLabel = 'BeamStAlTL0';
 			else
 				JumpLabel = 'BeamStAlTR0';
 		}
 		else
 		{
-			if(!animStart)
+			if (!animStart)
 				JumpLabel = 'BeamStAlTL0';
 			else
 				JumpLabel = 'BeamStAlTR0';
@@ -16285,11 +16452,11 @@ state s_Poutre
 
 	event bool Poutre(vector locationEnd, rotator orientationEnd, int PType)
 	{
-		if(!m_didSpecialTrans)
+		if (!m_didSpecialTrans)
 		{
-			if(PType >= 3) // turn corner
+			if (PType >= 3) // turn corner
 			{
-				if(!m_GECanGoForward)
+				if (!m_GECanGoForward)
 				{
 					m_SMInTrans = false;
 					KillPawnSpeed();
@@ -16300,17 +16467,17 @@ state s_Poutre
 				PoutreCornerTurn(PType);
 				return true;
 			}
-			else if(PType == 2)
+			else if (PType == 2)
 			{
 				// past the end of the Poutre GEO
 				GotoState('s_PlayerWalking');
 				return false;
 			}
 
-			if(VSize(locationEnd - ePawn.Location) > 0.01)
+			if (VSize(locationEnd - ePawn.Location) > 0.01)
 				ePawn.SetLocation((locationEnd + ePawn.Location) * 0.5);
 
-			if((Vector(orientationEnd) dot Vector(ePawn.Rotation)) > 0.0)
+			if ((Vector(orientationEnd) dot Vector(ePawn.Rotation)) > 0.0)
 				ePawn.SetRotation(orientationEnd);
 			else
 				ePawn.SetRotation(orientationEnd + rot(0, 32768, 0));
@@ -16325,16 +16492,16 @@ state s_Poutre
 
 		ePawn.GetAnimParams(0, CurrentAnimSeq, CurrentFrame, CurrentRate, NumFrames);
 
-		if(ePawn.IsMirrorAnim())
+		if (ePawn.IsMirrorAnim())
 		{
-			if(CurrentAnimSeq == 'BeamStAlTL0')
+			if (CurrentAnimSeq == 'BeamStAlTL0')
 				ePawn.m_currentHand = CHRIGHT;
 			else
 				ePawn.m_currentHand = CHLEFT;
 		}
 		else
 		{
-			if(CurrentAnimSeq == 'BeamStAlTL0')
+			if (CurrentAnimSeq == 'BeamStAlTL0')
 				ePawn.m_currentHand = CHLEFT;
 			else
 				ePawn.m_currentHand = CHRIGHT;
@@ -16347,14 +16514,14 @@ state s_Poutre
 		rightDir = ePawn.ToWorldDir(vect(0, 1, 0));
 		leftDir = -rightDir;
 
-		if(IsPushingToward(rightDir, 0.8))
+		if (IsPushingToward(rightDir, 0.8))
 		{
-			if(ePawn.FastPointCheck(ePawn.ToWorld(tmpVect(0.0, 12.0 + ePawn.CollisionRadius, -50.0)), ePawn.GetExtent(), ETT_AsPlayer, true))
+			if (ePawn.FastPointCheck(ePawn.ToWorld(tmpVect(0.0, 12.0 + ePawn.CollisionRadius, -50.0)), ePawn.GetExtent(), ETT_AsPlayer, true))
 			{
 				bInTransition = true;
 				m_didSpecialTrans = true;
 				m_SMInTrans = false;
-				if(ePawn.m_currentHand == CHRIGHT)
+				if (ePawn.m_currentHand == CHRIGHT)
 					ePawn.PlayAnimOnly('BeamStDpR0', , 0.1);
 				else
 					ePawn.PlayAnimOnly('BeamStDpl0', , 0.1);
@@ -16363,15 +16530,15 @@ state s_Poutre
 				return true;
 			}
 		}
-		else if(IsPushingToward(leftDir, 0.8))
+		else if (IsPushingToward(leftDir, 0.8))
 		{
-			if(ePawn.FastPointCheck(ePawn.ToWorld(tmpVect(0.0, -12.0 - ePawn.CollisionRadius, -50.0)), ePawn.GetExtent(), ETT_AsPlayer, true))
+			if (ePawn.FastPointCheck(ePawn.ToWorld(tmpVect(0.0, -12.0 - ePawn.CollisionRadius, -50.0)), ePawn.GetExtent(), ETT_AsPlayer, true))
 			{
 				bInTransition = true;
 				m_didSpecialTrans = true;
 				m_SMInTrans = false;
 				ePawn.MirrorAnim(true);
-				if(ePawn.m_currentHand == CHLEFT)
+				if (ePawn.m_currentHand == CHLEFT)
 					ePawn.PlayAnimOnly('BeamStDpR0', , 0.1);
 				else
 					ePawn.PlayAnimOnly('BeamStDpl0', , 0.1);
@@ -16387,16 +16554,16 @@ state s_Poutre
 	{
 		local vector localSpeed;
 		localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
-		if(CheckPoutreJumpOut())
+		if (CheckPoutreJumpOut())
 			return false;
 
-		if(IsPushingTowardFront(m_towardAngle))
+		if (IsPushingTowardFront(m_towardAngle))
 		{
 			m_GECanGoForward = true;
 			GotoState(, 'OneStep');
 			return true;
 		}
-		else if(IsPushingTowardBack(m_towardAngle) && (localSpeed.X < POUTREMAXMIDSPEED))
+		else if (IsPushingTowardBack(m_towardAngle) && (localSpeed.X < POUTREMAXMIDSPEED))
 		{
 			m_GECanGoForward = false;
 			GotoState(, 'OneStep');
@@ -16410,21 +16577,21 @@ state s_Poutre
 		return (FMax(Abs(localSpeed.X), POUTREMINSPEED) - POUTREMINSPEED) / (POUTREMAXSPEED - POUTREMINSPEED);
 	}
 
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector localSpeed;
-		if(bInTransition)
+		if (bInTransition)
 		{
-			if(m_SMInTrans) // during OneStep
+			if (m_SMInTrans) // during OneStep
 			{
-				if(CheckPoutreJumpOut())
+				if (CheckPoutreJumpOut())
 					return;
 
 				localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
 				localSpeed.Y = 0;
 				localSpeed.Z = 0;
 
-				if(	IsPushingTowardBack(m_towardAngle) &&
+				if (IsPushingTowardBack(m_towardAngle) &&
 					IsPushingFull() &&
 					(localSpeed.X < POUTREMAXMIDSPEED))
 				{
@@ -16434,16 +16601,16 @@ state s_Poutre
 				else
 				{
 					// adjust speed and blend
-					if(m_GECanGoForward)
+					if (m_GECanGoForward)
 					{
-						if(IsPushingTowardFront(m_towardAngle))
+						if (IsPushingTowardFront(m_towardAngle))
 							localSpeed.X = DampFloat(localSpeed.X, POUTREMINSPEED + ((POUTREMAXSPEED - POUTREMINSPEED) * GetPushingForce()), 100.0, Level.m_dT);
 						else
 							localSpeed.X = FMax(DampFloat(localSpeed.X, 0.0, 150.0, Level.m_dT), POUTREMINSPEED);
 					}
 					else
 					{
-						if(IsPushingTowardBack(m_towardAngle))
+						if (IsPushingTowardBack(m_towardAngle))
 							localSpeed.X = DampFloat(localSpeed.X, -POUTREMINSPEED + ((POUTREMAXSPEED - POUTREMINSPEED) * -GetPushingForce()), 100.0, Level.m_dT);
 						else
 							localSpeed.X = FMin(DampFloat(localSpeed.X, 0.0, 150.0, Level.m_dT), -POUTREMINSPEED);
@@ -16467,7 +16634,7 @@ state s_Poutre
 
 		blendRate = (1.0 - runRatio) + ((ePawn.GetAnimTime('BeamStWsFr0') / ePawn.GetAnimTime('BeamStWfFr0')) * runRatio);
 
-		if(	(m_GECanGoForward && ePawn.m_currentHand == CHRIGHT) ||
+		if ((m_GECanGoForward && ePawn.m_currentHand == CHRIGHT) ||
 			(!m_GECanGoForward && ePawn.m_currentHand == CHLEFT))
 		{
 			ePawn.PlayAnim('BeamStWsFr0', blendRate, tweenTime, , !m_GECanGoForward, !startPlaying);
@@ -16487,7 +16654,7 @@ state s_Poutre
 		localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
 		bInTransition = true;
 		m_SMInTrans = true;
-		if(m_GECanGoForward)
+		if (m_GECanGoForward)
 			localSpeed.X = FMax(localSpeed.X, POUTREMINSPEED);
 		else
 			localSpeed.X = FMin(localSpeed.X, -POUTREMINSPEED);
@@ -16498,7 +16665,7 @@ state s_Poutre
 
 	function PlayPoutreWait(float tweenTime)
 	{
-		if(ePawn.m_currentHand == CHRIGHT)
+		if (ePawn.m_currentHand == CHRIGHT)
 			ePawn.PlayAnimOnly('BeamStWaitR0', , tweenTime);
 		else
 			ePawn.PlayAnimOnly('BeamStWaitL0', , tweenTime);
@@ -16510,7 +16677,7 @@ state s_Poutre
 		m_SMInTrans = false;
 		bInTransition = false;
 
-		if(CheckPoutreInput())
+		if (CheckPoutreInput())
 			return; // continue to walk
 
 		// returning to wait
@@ -16525,15 +16692,15 @@ state s_Poutre
 
 		ePawn.GetAnimParams(0, CurrentAnimSeq, CurrentFrame, CurrentRate, NumFrames);
 
-		if(m_GECanGoForward)
+		if (m_GECanGoForward)
 		{
-			if(	((CurrentAnimSeq == 'BeamStWsFr0') && (CurrentFrame < 0.5)) ||
+			if (((CurrentAnimSeq == 'BeamStWsFr0') && (CurrentFrame < 0.5)) ||
 				((CurrentAnimSeq == 'BeamStWsFl0') && (CurrentFrame > 0.5)))
 				return true;
 		}
 		else
 		{
-			if(	((CurrentAnimSeq == 'BeamStWsFr0') && (CurrentFrame > 0.5)) ||
+			if (((CurrentAnimSeq == 'BeamStWsFr0') && (CurrentFrame > 0.5)) ||
 				((CurrentAnimSeq == 'BeamStWsFl0') && (CurrentFrame < 0.5)))
 				return true;
 		}
@@ -16551,7 +16718,7 @@ TurnAround:
 	bInTransition = true;
 	m_didSpecialTrans = true;
 	KillPawnSpeed();
-	if(PoutreSideTurn())
+	if (PoutreSideTurn())
 	{
 		ePawn.MirrorAnim(true);
 		ePawn.m_currentHand = CHRIGHT;
@@ -16572,11 +16739,11 @@ TurnAround:
 
 TurnCorner:
 	m_SMTemp = Level.TimeSeconds;
-	if(ePawn.bIsCrouched)
-		MoveToDestination(50.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(50.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(50.0, true,ePawn.AWalk);
-	if((Level.TimeSeconds - m_SMTemp) < 0.2)
+		MoveToDestination(50.0, true, ePawn.AWalk);
+	if ((Level.TimeSeconds - m_SMTemp) < 0.2)
 		Sleep((m_SMTemp + 0.2) - Level.TimeSeconds);
 	ePawn.PlayAnimOnly(JumpLabel, 1.75);
 	ePawn.SetPhysics(PHYS_RootMotion);
@@ -16599,11 +16766,11 @@ FromWalking:
 	ePawn.PlayAnimOnly('BeamStWaitL0', , 0.3);
 	m_SMTemp = Level.TimeSeconds;
 	ePawn.m_locationEnd += Vector(ePawn.m_orientationEnd);
-	if(ePawn.bIsCrouched)
-		MoveToDestination(50.0, true,ePawn.AWalkCrouch);
+	if (ePawn.bIsCrouched)
+		MoveToDestination(50.0, true, ePawn.AWalkCrouch);
 	else
-		MoveToDestination(50.0, true,ePawn.AWalk);
-	if((Level.TimeSeconds - m_SMTemp) < 0.3)
+		MoveToDestination(50.0, true, ePawn.AWalk);
+	if ((Level.TimeSeconds - m_SMTemp) < 0.3)
 		Sleep((m_SMTemp + 0.3) - Level.TimeSeconds);
 	ePawn.SetPhysics(PHYS_Linear, true);
 	m_didSpecialTrans = false;
@@ -16626,12 +16793,12 @@ FromLedge:
 	KillPawnSpeed();
 	ePawn.Move(ePawn.ToWorldDir(vect(-2.0, 0, 0.5)));
 
-	if((Vector(ePawn.Rotation) cross Vector(Rotation)).Z > 0.0)
+	if ((Vector(ePawn.Rotation) cross Vector(Rotation)).Z > 0.0)
 		ePawn.m_currentHand = CHLEFT;
 	else
 		ePawn.m_currentHand = CHRIGHT;
 
-	if(ePawn.m_currentHand == CHLEFT)
+	if (ePawn.m_currentHand == CHLEFT)
 		ePawn.MirrorAnim(true);
 
 	ePawn.PlayAnimOnly('BeamStLeUP0', , 0.2);
@@ -16687,7 +16854,7 @@ state s_SideToWall
 	{
 		local bool wasMirror;
 
-		if(epawn.HandItem != None || bInTransition)
+		if (epawn.HandItem != None || bInTransition)
 			return;
 
 		if (bPeeking)
@@ -16696,7 +16863,7 @@ state s_SideToWall
 			wasMirror = ePawn.IsMirrorAnim();
 			OnGroundScope();
 			bPeeking = true;
-			if(wasMirror)
+			if (wasMirror)
 			{
 				ePawn.MirrorAnim(true);
 				bLeftHandness = true;
@@ -16720,7 +16887,7 @@ state s_SideToWall
 		flags = flags | INTEREST_FLAGS_DETECTWALLS;				//will not return npc if there is a wall between Sam and NPC
 		flags = flags | INTEREST_FLAGS_INFRONT;					//will not return npc if he's behind sam
 
-		l_actor = CheckNearestNPCDist(l_distanceToNPC, flags, m_CTE_MaxDistToLookAt, 90);   
+		l_actor = CheckNearestNPCDist(l_distanceToNPC, flags, m_CTE_MaxDistToLookAt, 90);
 		//TODO should check for nearest thing to look at ! instead of only pawns
 		if (l_actor != None)
 			m_LookInterestObject = l_actor;
@@ -16746,19 +16913,19 @@ state s_SideToWall
 		position = ePawn.Location;
 		position.Z = ePawn.OldZ;
 
-		if(	!Wall.bNoSideToWall &&
+		if (!Wall.bNoSideToWall &&
 			!bInTransition &&
 			IsPushingTowardFront(0.1) &&
 			!ePawn.FastPointCheck(ePawn.ToWorld(tmpVect(ePawn.CollisionRadius + 1.0, 0, (ePawn.OldZ - ePawn.Location.Z))), vect(1.5, 1.5, 1.5), ETT_AsPlayer))
 		{
 			HitNormal.Z = 0.0;
 			targetRot = Rotator(HitNormal);
-			if(ePawn.m_currentHand == CHRIGHT)
+			if (ePawn.m_currentHand == CHRIGHT)
 				targetRot.Yaw += 16384;
 			else
 				targetRot.Yaw -= 16384;
 
-			if(ValidateSTW(position, targetRot, ePawn.m_currentHand))
+			if (ValidateSTW(position, targetRot, ePawn.m_currentHand))
 			{
 				ePawn.m_orientationStart = ePawn.Rotation;
 				ePawn.m_orientationEnd = targetRot;
@@ -16778,7 +16945,7 @@ state s_SideToWall
 
 	function ProcessFire()
 	{
-		if( !CheckAttack() )
+		if (!CheckAttack())
 			Global.ProcessFire();
 	}
 
@@ -16787,7 +16954,7 @@ state s_SideToWall
 		return !bInTransition && !bInGunTransition;
 	}
 
-	function bool CanAddInteract( EInteractObject IntObj )
+	function bool CanAddInteract(EInteractObject IntObj)
 	{
 		return true;
 	}
@@ -16813,35 +16980,35 @@ state s_SideToWall
 	}
 
 	// Can only move forward or turn around
-	function PlayerMove( float DeltaTime )
+	function PlayerMove(float DeltaTime)
 	{
 		local vector X, Y, Z, localSpeed, moveDir;
 		local name currentAnim;
 		local float targetSpeed;
 
-		if( bPressedJump )
+		if (bPressedJump)
 		{
 			TryJump();
 			bPressedJump = false;
 			return;
 		}
 
-		if(bInTransition)
+		if (bInTransition)
 			return;
 
-		if(!ValidateSTW(ePawn.Location, ePawn.Rotation, ePawn.m_currentHand))
+		if (!ValidateSTW(ePawn.Location, ePawn.Rotation, ePawn.m_currentHand))
 		{
 			GotoState(, 'Out');
 			bInTransition = true;
 			return;
 		}
-		if(bPeeking)
+		if (bPeeking)
 		{
-			if(	!IsPushingTowardFront(0.1) ||
+			if (!IsPushingTowardFront(0.1) ||
 				IsPushingTowardBack(0.707) ||
 				!ValidateSTWPeek(ePawn.Location, ePawn.Rotation, ePawn.m_currentHand))
 			{
-				// get out 
+				// get out
 				bPeeking = false;
 				m_camera.SetMode(ECM_Walking);
 				ePawn.PlaySTWAnim('BkWlStNrFd0', 'BkWlCrNrFd0', 0.001, 0.3, false, false);
@@ -16851,7 +17018,7 @@ state s_SideToWall
 				// normal PlayerMove while peeking
 				CheckForCrouch();
 				currentAnim = ePawn.GetAnimName();
-				if( ((currentAnim == 'BkWlStStPl0') && ePawn.bIsCrouched) ||
+				if (((currentAnim == 'BkWlStStPl0') && ePawn.bIsCrouched) ||
 					((currentAnim == 'BkWlCrStPl0') && !ePawn.bIsCrouched))
 				{
 					// change stance
@@ -16860,7 +17027,7 @@ state s_SideToWall
 			}
 			return;
 		}
-		else if(IsPushingTowardFront(0.1) &&
+		else if (IsPushingTowardFront(0.1) &&
 			ValidateSTWPeek(ePawn.Location, ePawn.Rotation, ePawn.m_currentHand))
 		{
 			bPeeking = true;
@@ -16872,7 +17039,7 @@ state s_SideToWall
 		}
 
 		// suck on wall...
-		if(ePawn.m_currentHand == CHRIGHT)
+		if (ePawn.m_currentHand == CHRIGHT)
 			moveDir.Y = 1.0;
 		else
 			moveDir.Y = -1.0;
@@ -16880,8 +17047,8 @@ state s_SideToWall
 		ePawn.Move(ePawn.ToWorldDir(moveDir) * -2.0); // away from wall
 		ePawn.Move(ePawn.ToWorldDir(moveDir) * 4.0); // suck to wall
 
-		if(VSize(ePawn.Velocity) > 0.1)
-		ePawn.RotateTowardsRotator(ePawn.m_orientationEnd, 20000 / 0.5, 0.5);
+		if (VSize(ePawn.Velocity) > 0.1)
+			ePawn.RotateTowardsRotator(ePawn.m_orientationEnd, 20000 / 0.5, 0.5);
 
 		CheckForCrouch();
 
@@ -16891,19 +17058,19 @@ state s_SideToWall
 			PawnLookAt();
 		}
 
-		if(ePawn.bIsCrouched)
+		if (ePawn.bIsCrouched)
 			targetSpeed = STWSPEEDCR;
 		else
 			targetSpeed = STWSPEEDST;
 
-		GetAxes(ePawn.Rotation,X,Y,Z);
+		GetAxes(ePawn.Rotation, X, Y, Z);
 
-		if(IsPushingTowardFront(0.1)) // vaguely toward front
+		if (IsPushingTowardFront(0.1)) // vaguely toward front
 		{
 			ePawn.GroundSpeed = DampFloat(ePawn.GroundSpeed, targetSpeed, (STWDAMPING * targetSpeed), Level.m_dT);
 			ePawn.Acceleration = X * (STWDAMPING * targetSpeed);
 		}
-		else if(IsPushingTowardBack(m_towardAngle)) // really toward back
+		else if (IsPushingTowardBack(m_towardAngle)) // really toward back
 		{
 			GotoState(, 'TurnAround');
 			bInTransition = true;
@@ -16917,12 +17084,12 @@ state s_SideToWall
 
 		localSpeed = ePawn.ToLocalDir(ePawn.Velocity);
 
-		if(localSpeed.X > 0.1 && IsPushingTowardFront(0.1))
+		if (localSpeed.X > 0.1 && IsPushingTowardFront(0.1))
 			m_SMTemp = DampFloat(m_SMTemp, 1.0, STWDAMPING, Level.m_dT);
 		else
 			m_SMTemp = DampFloat(m_SMTemp, 0.0, STWDAMPING, Level.m_dT);
 
-		if(m_SMTemp == 0.0)
+		if (m_SMTemp == 0.0)
 		{
 			ePawn.PauseAnim(0, true);
 			epawn.ValidateFeetIK(false);
@@ -16934,7 +17101,7 @@ state s_SideToWall
 		}
 
 		currentAnim = ePawn.GetAnimName();
-		if( ((currentAnim == 'BkWlStNrFd0') && ePawn.bIsCrouched) ||
+		if (((currentAnim == 'BkWlStNrFd0') && ePawn.bIsCrouched) ||
 			((currentAnim == 'BkWlCrNrFd0') && !ePawn.bIsCrouched))
 		{
 			// change stance
@@ -16956,7 +17123,7 @@ FromGround:
 	ePawn.SetPhysics(PHYS_Linear);
 	m_SMTemp = Level.TimeSeconds;
 	MoveToDestination(200.0, true);
-	if((Level.TimeSeconds - m_SMTemp) < 0.3)
+	if ((Level.TimeSeconds - m_SMTemp) < 0.3)
 		Sleep((m_SMTemp + 0.3) - Level.TimeSeconds);
 	m_SMTemp = 0.001;
 	ePawn.SetPhysics(PHYS_Walking);
@@ -16967,7 +17134,7 @@ TurnAround:
 	ePawn.GroundSpeed = 0.0;
 	KillPawnSpeed();
 	ePawn.PauseAnim(0, false);
-	if(ePawn.bIsCrouched)
+	if (ePawn.bIsCrouched)
 		ePawn.PlayAnimOnly('BkWlCrStTr0', 1.0, 0.2);
 	else
 		ePawn.PlayAnimOnly('BkWlStStTr0', 1.0, 0.2);
@@ -16998,7 +17165,7 @@ state s_Inert
 
 	function BeginState()
 	{
-        NotifyMenu(eMenuEvent_Opsat, 0, 1); //reset
+		NotifyMenu(eMenuEvent_Opsat, 0, 1); //reset
 
 		// Remove Sam's vision
 		Goggle.ForceGoggleUp();
@@ -17008,8 +17175,8 @@ state s_Inert
 		ChangeView(ePlayerView_Normal);
 
 		//Make sure gun sound is stopped
-		if ( ActiveGun != None )
-			if( Pawn.IsPlaying(ActiveGun.FireAutomaticSound) )
+		if (ActiveGun != None)
+			if (Pawn.IsPlaying(ActiveGun.FireAutomaticSound))
 				Pawn.PlaySound(ActiveGun.FireAutomaticEndSound, SLOT_SFXNoOcc);
 
 		//DiscardPickup(); //put this in the begin state, we don't want to discard in some derived states
@@ -17026,9 +17193,9 @@ state s_Unconscious extends s_Inert
 	function BeginState()
 	{
 		Super.BeginState();
-        // Dont block input when player already a end mission
-        if(MISSION.m_eMissionStatus == eMissionStatus_none)
-		    bBlockInput = true;
+		// Dont block input when player already a end mission
+		if (MISSION.m_eMissionStatus == eMissionStatus_none)
+			bBlockInput = true;
 	}
 }
 
@@ -17045,19 +17212,19 @@ state s_Dead extends s_Inert
 		iGameOverMsg = 0;
 
 
-	    
-        if(MISSION.m_eMissionStatus != eMissionStatus_none)
-             EndMission(false, 0);
-        else
-            SetTimer(4, false);
-           
+
+		if (MISSION.m_eMissionStatus != eMissionStatus_none)
+			EndMission(false, 0);
+		else
+			SetTimer(4, false);
+
 		ePawn.ColflagNPC = ECF_None;
 	}
 
 	function EndState()
 	{
 		ePawn.ColflagNPC = ECF_Block;
-		SetTimer(0.f,false);    // reset timer for this state
+		SetTimer(0.f, false);    // reset timer for this state
 	}
 
 	function Timer()
@@ -17079,7 +17246,7 @@ begin:
 	//		AttachObject(MainGun, MainGun.AttachAwayTag, -1, 0);
 	//	if (HandGun!=None)
 	//		AttachObject(HandGun, HandGun.AttachAwayTag, -1, 0);
-		if (Knife!=None)
+		if (Knife != None)
 			AttachObject(Knife, 'tagKnifeAway', -1, 0);
 	}
 	Stop;
@@ -17087,7 +17254,7 @@ begin:
 
 defaultproperties
 {
-    bDebugNavPoints=true
+    bDebugNavPoints=True
     BeepComm=Sound'Interface.Play_SatelitteCom'
     m_Start180_AnimRate=2.0000000
     m_Start180_PawnRotationSpeed=163840.0000000
@@ -17108,9 +17275,9 @@ defaultproperties
     m_CTE_DistToICTE=250.0000000
     m_CTE_DistToTCTE=110.0000000
     lookatcounter=255
-    VentHeights[0]=28.0000000
-    VentHeights[1]=146.0000000
-    VentHeights[2]=250.0000000
+    VentHeights(0)=28.0000000
+    VentHeights(1)=146.0000000
+    VentHeights(2)=250.0000000
     BarkTriggerAlarm=Sound'SCX_Barks_Sam.Play_random_Sam_Man_AlarmSetOff'
     BarkMissShot=Sound'SCX_Barks_Sam.Play_random_Sam_Man_ShootMiss'
     Texture=none

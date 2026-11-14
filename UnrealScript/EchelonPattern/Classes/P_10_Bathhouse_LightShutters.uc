@@ -18,11 +18,11 @@ var int Pattern_412;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -56,24 +56,24 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDisplaceBodyguard1')
+        if (P.name == 'EDisplaceBodyguard1')
             Members[1] = P.controller;
-        if(P.name == 'EJapaneseServant0')
+        if (P.name == 'EJapaneseServant0')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    Pattern_12=0;
-    Pattern_123=0;
-    Pattern_1234=0;
-    Pattern_23=0;
-    Pattern_234=0;
-    Pattern_34=0;
-    Pattern_341=0;
-    Pattern_41=0;
-    Pattern_412=0;
+		bInit = true;
+    Pattern_12 = 0;
+    Pattern_123 = 0;
+    Pattern_1234 = 0;
+    Pattern_23 = 0;
+    Pattern_234 = 0;
+    Pattern_34 = 0;
+    Pattern_341 = 0;
+    Pattern_41 = 0;
+    Pattern_412 = 0;
     }
 
 }
@@ -89,33 +89,33 @@ StartLightShuttersPattern:
     Log("This patterns handles the shutters in the restaurant. The sequence is randomized and time based.");
 ResetShutters:
     Log("Closes all the shutters.");
-    CheckNPCState(1,'StopLightShuttersPattern',NPCState_Dead);
-    CheckNPCState(1,'StopLightShuttersPattern',NPCState_Unconscious);
-    CheckVariables(V10_Bathhouse(Level.VarObject).UpdateLightShuttersPattern,PEDOT_Equal,0,'StopLightShuttersPattern');
-    SendUnrealEvent('X10_Shutters01','Deactivate');
-    SendUnrealEvent('X10_Shutters02','Deactivate');
-    SendUnrealEvent('X10_Shutters03','Deactivate');
-    SendUnrealEvent('X10_Shutters04','Deactivate');
-    SendUnrealEvent('StaticMeshActor_Restaurant_Shutters12','UnHide');
-    SendUnrealEvent('StaticMeshActor_Restaurant_Shutters34','UnHide');
+    CheckNPCState(1, 'StopLightShuttersPattern', NPCState_Dead);
+    CheckNPCState(1, 'StopLightShuttersPattern', NPCState_Unconscious);
+    CheckVariables(V10_Bathhouse(Level.VarObject).UpdateLightShuttersPattern, PEDOT_Equal, 0, 'StopLightShuttersPattern');
+    SendUnrealEvent('X10_Shutters01', 'Deactivate');
+    SendUnrealEvent('X10_Shutters02', 'Deactivate');
+    SendUnrealEvent('X10_Shutters03', 'Deactivate');
+    SendUnrealEvent('X10_Shutters04', 'Deactivate');
+    SendUnrealEvent('StaticMeshActor_Restaurant_Shutters12', 'UnHide');
+    SendUnrealEvent('StaticMeshActor_Restaurant_Shutters34', 'UnHide');
 SelectShuttersPattern:
     Log("Random pick shutters state.");
-    JumpRandom('SetShuttersPatternsTo_12', 0.50, 'SetShuttersPatternsTo_34', 1.00, , , , , , ); 
+    JumpRandom('SetShuttersPatternsTo_12', 0.50, 'SetShuttersPatternsTo_34', 1.00, , , , , ,);
 SetShuttersPatternsTo_12:
-    ChangeVariableValue(V10_Bathhouse(Level.VarObject).LightShuttersPatternNumber,12,PEDVMT_SetTo);
+    ChangeVariableValue(V10_Bathhouse(Level.VarObject).LightShuttersPatternNumber, 12, PEDVMT_SetTo);
     Log("SHUTTERS 12!!!!!!!!!!");
     TriggerDynamicEvent('Restaurant_Lad_12');
-    Teleport(2, 'EInfoPoint_Restaurant_Ladder_12_LookUp', false, false, );
-    ChangeVariableValue(V10_Bathhouse(Level.VarObject).LightShuttersPatternNumber,12,PEDVMT_SetTo);
-    SendPatternEvent('P_10_Bathhouse_LightShutters_Repair','StartLightShuttersRepairPattern');
+    Teleport(2, 'EInfoPoint_Restaurant_Ladder_12_LookUp', false, false,);
+    ChangeVariableValue(V10_Bathhouse(Level.VarObject).LightShuttersPatternNumber, 12, PEDVMT_SetTo);
+    SendPatternEvent('P_10_Bathhouse_LightShutters_Repair', 'StartLightShuttersRepairPattern');
     End();
 SetShuttersPatternsTo_34:
-    ChangeVariableValue(V10_Bathhouse(Level.VarObject).LightShuttersPatternNumber,34,PEDVMT_SetTo);
+    ChangeVariableValue(V10_Bathhouse(Level.VarObject).LightShuttersPatternNumber, 34, PEDVMT_SetTo);
     Log("SHUTTERS 34!!!!!!!!!!");
     TriggerDynamicEvent('Restaurant_Lad_23');
-    Teleport(2, 'EInfoPoint_Restaurant_Ladder_34_LookUp', false, false, );
-    ChangeVariableValue(V10_Bathhouse(Level.VarObject).LightShuttersPatternNumber,34,PEDVMT_SetTo);
-    SendPatternEvent('P_10_Bathhouse_LightShutters_Repair','StartLightShuttersRepairPattern');
+    Teleport(2, 'EInfoPoint_Restaurant_Ladder_34_LookUp', false, false,);
+    ChangeVariableValue(V10_Bathhouse(Level.VarObject).LightShuttersPatternNumber, 34, PEDVMT_SetTo);
+    SendPatternEvent('P_10_Bathhouse_LightShutters_Repair', 'StartLightShuttersRepairPattern');
 StopLightShuttersPattern:
     End();
 PEDEnd:

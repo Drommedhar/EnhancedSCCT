@@ -12,15 +12,15 @@ var transient native Int	PatchSizeY;
 var transient native Int	PatchWidth;
 var transient native Int	PatchHeight;
 var Int						lTurbulanceFactor;
-var Float					fCurrentDeltaT;	
-var Float					fTurbulanceAmplitude;	
-var Float					fRadius;	
-var Float					fRadiusCut;	
-var Float					fDamping;	
-var Float					fDampingOutsideRadius;	
-var Float					fPerturbanceAmplitudeModifier;	
-var Float					fPropagationSpeed;	
-var() Float					fCellSize;	
+var Float					fCurrentDeltaT;
+var Float					fTurbulanceAmplitude;
+var Float					fRadius;
+var Float					fRadiusCut;
+var Float					fDamping;
+var Float					fDampingOutsideRadius;
+var Float					fPerturbanceAmplitudeModifier;
+var Float					fPropagationSpeed;
+var() Float					fCellSize;
 var() Byte					WaveHeight;
 var() Float					WaterWidth;
 var() Float					WaterHeight;
@@ -32,8 +32,8 @@ var SCX_water_material							WaterMaterial;
 
 cpptext
 {
-    AEInteractiveWaterInfo(); 
-    
+    AEInteractiveWaterInfo();
+
 	void PostEditChange();
 	virtual void Serialize(FArchive& Ar);
 	void PostLoad();
@@ -41,7 +41,7 @@ cpptext
 
 	UBOOL Tick(FLOAT DeltaTime, enum ELevelTick);
 
-	UPrimitive* GetPrimitive( UBOOL StaticMeshCylinder = false ); 
+	UPrimitive* GetPrimitive( UBOOL StaticMeshCylinder = false );
 	void Render(FLevelSceneNode* SceneNode, FRenderInterface* RI, class FVisibilityInterface* VI, TList<FDynamicLight*>* DynamicLights );
 	UBOOL LineCheck( FCheckResult &Result, FVector End, FVector Start, FVector Extent);
 
@@ -58,7 +58,7 @@ cpptext
 
 defaultproperties
 {
-    bHidden=false
-    bUnlit=true
+    bHidden=False
+    bUnlit=True
     Texture=Texture'Engine.S_WaterInfo'
 }

@@ -15,23 +15,23 @@ var() array<EGameplayObject>	LinkedObjects;		// List of object added manually an
 var() eListenerMomentumSource	UseMomentumFrom;	// Source for the momentum
 var() float						MomentumThreshold;	// Minimum threshold to propagate momentum
 
-native(1270) final function PropagateDamage( vector HitLocation, vector HitNormal, vector Momentum );
+native(1270) final function PropagateDamage(vector HitLocation, vector HitNormal, vector Momentum);
 
 function PostBeginPlay()
 {
 	local EGameplayObject GO;
-	
-	if( LinkedObjectsTag == '' )
+
+	if (LinkedObjectsTag == '')
 		return;
 
-	foreach DynamicActors( class'EGameplayObject', GO, LinkedObjectsTag )
+	foreach DynamicActors(class'EGameplayObject', GO, LinkedObjectsTag)
 	{
-		LinkedObjects[LinkedObjects.Length+1] = GO;
+		LinkedObjects[LinkedObjects.Length + 1] = GO;
 	}
 }
 
 defaultproperties
 {
-    bHidden=true
+    bHidden=True
     Texture=Texture'Echelon.S_GOListener'
 }

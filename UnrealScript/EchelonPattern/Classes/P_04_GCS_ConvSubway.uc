@@ -11,11 +11,11 @@ class P_04_GCS_ConvSubway extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,15 +40,15 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanSoldier14')
+        if (P.name == 'ENorthKoreanSoldier14')
             Members[1] = P.controller;
-        if(P.name == 'ENorthKoreanSoldier15')
+        if (P.name == 'ENorthKoreanSoldier15')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -62,7 +62,7 @@ auto state Pattern
 PEDBegin:
 SubwayConversation:
     Log("2 Npc talk in the subway station.");
-    BeginConversation( TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_54GSC.Play_CNV_54_030_01Jin', 1, , , 0, false);
     Talk(Sound'SCX_Voice_54GSC.Play_CNV_54_030_02Jun', 1, , , 0, false);
     Talk(Sound'SCX_Voice_54GSC.Play_CNV_54_030_03Jin', 1, , , 0, false);

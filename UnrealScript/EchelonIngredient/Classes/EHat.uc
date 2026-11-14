@@ -11,14 +11,14 @@ function PostBeginPlay()
 	BounceSet = false;
 }
 
-function Tick( float Delta )
+function Tick(float Delta)
 {
-	Super.Tick( Delta );
+	Super.Tick(Delta);
 
-	if ( StaticMesh.name == 'g_o' || BounceSet )
+	if (StaticMesh.name == 'g_o' || BounceSet)
 		return;
 
-	if( StaticMesh.name == 'USMarine_Helmet_Soldier' || StaticMesh.name == 'Helmet_Bank_Elite' 
+	if (StaticMesh.name == 'USMarine_Helmet_Soldier' || StaticMesh.name == 'Helmet_Bank_Elite'
 		|| StaticMesh.name == 'Helmet_Bank_Soldier'
 		|| StaticMesh.name == 'NG_Soldier_A_Helmet'
 		|| StaticMesh.name == 'Helmet_Disp_Soldier'
@@ -26,31 +26,31 @@ function Tick( float Delta )
 		|| StaticMesh.name == 'Helmet_NKSoldier'
 		|| StaticMesh.name == 'Helmet_SKSoldier'
 		|| StaticMesh.name == 'USpilot_Helmet'
-		|| StaticMesh.name == 'NK_EliteA_Helmet' 
+		|| StaticMesh.name == 'NK_EliteA_Helmet'
 		|| StaticMesh.name == 'Jap_Elite_A_Mask'
-		|| StaticMesh.name == 'Jap_SDF_Helmet' 
-		|| StaticMesh.name == 'PV_Helmet' )
+		|| StaticMesh.name == 'Jap_SDF_Helmet'
+		|| StaticMesh.name == 'PV_Helmet')
 	{
-		BounceSound=Sound'SCX_ThrowObject.Play_random_Sfx_MotoHelmet_Imp';
+		BounceSound = Sound'SCX_ThrowObject.Play_random_Sfx_MotoHelmet_Imp';
 	}
 	else
 	{
-		BounceSound=None;
+		BounceSound = None;
 	}
 
 	BounceSet = true;
 }
 
-function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
 	// Play sound
-	if( DamageType == DM_None && BounceSound != None )
+	if (DamageType == DM_None && BounceSound != None)
 	{
-		PlaySound( Sound'SCx_GunCommon.Play_Sfx_Bul_Hit_Helmet', SLOT_SFX );
+		PlaySound(Sound'SCx_GunCommon.Play_Sfx_Bul_Hit_Helmet', SLOT_SFX);
 	}
 
 	// if snipped, transfer damage to wearer
-	if(	Base != None &&
+	if (Base != None &&
 		Base.bIsNPCPawn &&
 		Damage > 1000 &&
 		DamageType == DM_None)

@@ -33,58 +33,58 @@ var	StaticMesh				ChainMesh;
 
 var() bool					bSimulateAlain;
 
-function Trigger( Actor Other, Pawn PawnInstigator, optional name EventID )
+function Trigger(Actor Other, Pawn PawnInstigator, optional name EventID)
 {
 	Super.Trigger(Other, PawnInstigator, EventID);
-	if( Other == DetectionVolume && !bAutoPositionning )
+	if (Other == DetectionVolume && !bAutoPositionning)
 		bAutoPositionning = true;
 }
 
-event PlayRail( bool bPlay )
+event PlayRail(bool bPlay)
 {
-	if( bPlay )
+	if (bPlay)
 	{
-		if( !CraneBeam.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMvBig') )
+		if (!CraneBeam.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMvBig'))
 		{
 			CraneBeam.PlaySound(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMvBig_St', SLOT_SFX);
 			CraneBeam.PlaySound(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMvBig', SLOT_SFX);
 		}
 	}
-	else if( CraneBeam.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMvBig') )
+	else if (CraneBeam.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMvBig'))
 		CraneBeam.PlaySound(Sound'Coop_ChemB_Sfx.SNG_Sfx_C03_Crn_HrzMvBig', SLOT_SFX);
 }
 
-event PlayLilRail( bool bPlay )
+event PlayLilRail(bool bPlay)
 {
-	if( bPlay )
+	if (bPlay)
 	{
-		if( !CraneArm.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMv') )
+		if (!CraneArm.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMv'))
 		{
 			CraneArm.PlaySound(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMv_St', SLOT_SFX);
 			CraneArm.PlaySound(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMv', SLOT_SFX);
 		}
 	}
-	else if( CraneArm.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMv') )
+	else if (CraneArm.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMv'))
 		CraneArm.PlaySound(Sound'Coop_ChemB_Sfx.SNG_Sfx_C03_Crn_HrzMv', SLOT_SFX);
 }
 
-event PlayClaw( bool bPlay )
+event PlayClaw(bool bPlay)
 {
-	if( bPlay )
+	if (bPlay)
 	{
-		if( !CraneClaw.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_VrtMv') )
+		if (!CraneClaw.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_VrtMv'))
 		{
 			CraneClaw.PlaySound(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_HrzMvBig_St', SLOT_SFX);
 			CraneClaw.PlaySound(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_VrtMv', SLOT_SFX);
 		}
 	}
-	else if( CraneClaw.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_VrtMv') )
+	else if (CraneClaw.IsPlaying(Sound'Coop_ChemB_Sfx.Play_Sfx_C03_Crn_VrtMv'))
 		CraneClaw.PlaySound(Sound'Coop_ChemB_Sfx.SNG_Sfx_C03_Crn_VrtMv', SLOT_SFX);
 }
 
 event SetDefaults()
 {
-	if(ChainMesh == None)
+	if (ChainMesh == None)
 		ChainMesh = StaticMesh(DynamicLoadObject("03_ChemBunker_obj.Structure_INT.Crane_Chain_CHB", class'StaticMesh'));
 }
 

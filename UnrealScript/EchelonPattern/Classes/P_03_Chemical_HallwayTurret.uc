@@ -11,11 +11,11 @@ var int TurretSystemActive;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,11 +44,11 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    DoorsOpened=0;
-    TurretSystemActive=1;
+		bInit = true;
+    DoorsOpened = 0;
+    TurretSystemActive = 1;
     }
 
 }
@@ -64,24 +64,24 @@ StartHallwayTurretPattern:
     Log("This pattern control the open and close states of the turret.");
 OpenTurretDoors:
     Log("");
-    CheckVariables(DoorsOpened,PEDOT_Equal,1,'StopHallwayTurretPattern');
-    ChangeVariableValue(DoorsOpened,1,PEDVMT_SetTo);
+    CheckVariables(DoorsOpened, PEDOT_Equal, 1, 'StopHallwayTurretPattern');
+    ChangeVariableValue(DoorsOpened, 1, PEDVMT_SetTo);
     SendUnrealEvent('Mover_TurretCorridor_TurretDoors');
     End();
 ToggleTurretActivation:
     Log("Toggle Turret Activation");
-    CheckVariables(TurretSystemActive,PEDOT_Equal,1,'DectivateTurret');
-    CheckVariables(TurretSystemActive,PEDOT_Equal,0,'ActivateTurret');
+    CheckVariables(TurretSystemActive, PEDOT_Equal, 1, 'DectivateTurret');
+    CheckVariables(TurretSystemActive, PEDOT_Equal, 0, 'ActivateTurret');
 ActivateTurret:
     Log("Activate Turret");
-    ChangeVariableValue(TurretSystemActive,1,PEDVMT_SetTo);
-    SendUnrealEvent('EIRSensor_Turret','Activate');
+    ChangeVariableValue(TurretSystemActive, 1, PEDVMT_SetTo);
+    SendUnrealEvent('EIRSensor_Turret', 'Activate');
     SendUnrealEvent('Mover_TurretCorridor_TurretDoors');
     End();
 DectivateTurret:
     Log("Deactivate Turret");
-    ChangeVariableValue(TurretSystemActive,0,PEDVMT_SetTo);
-    SendUnrealEvent('EIRSensor_Turret','Deactivate');
+    ChangeVariableValue(TurretSystemActive, 0, PEDVMT_SetTo);
+    SendUnrealEvent('EIRSensor_Turret', 'Deactivate');
     SendUnrealEvent('Mover_TurretCorridor_TurretDoors');
     End();
 StopHallwayTurretPattern:

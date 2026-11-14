@@ -16,8 +16,8 @@ cpptext
 defaultproperties
 {
     SndBullet=Sound'SCX_Special.Play_BulletHit'
-    bHidden=true
-    bIgnoreStasis=true
+    bHidden=True
+    bIgnoreStasis=True
     LifeSpan=0.1000000
     Texture=none
 }

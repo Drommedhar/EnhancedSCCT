@@ -11,7 +11,7 @@ function PostBeginPlay()
 
 	ELevel = EchelonLevelInfo(Level);
 
-	ELevel.Mirrors[ELevel.Mirrors.Length]=self;	
+	ELevel.Mirrors[ELevel.Mirrors.Length] = self;
 
 	Super.PostBeginPlay();
 }

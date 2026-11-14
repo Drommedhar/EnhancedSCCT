@@ -1,6 +1,6 @@
 //=============================================================================
-// LevelInfo contains information about the current level. There should 
-// be one per level and it should be actor 0. UnrealEd creates each level's 
+// LevelInfo contains information about the current level. There should
+// be one per level and it should be actor 0. UnrealEd creates each level's
 // LevelInfo automatically so you should never have to place one
 // manually.
 //
@@ -8,7 +8,7 @@
 // the properties of all zones which don't themselves have ZoneInfo.
 //=============================================================================
 class LevelInfo extends ZoneInfo
-    hideCategories(DL,Weather,Wind)
+	hideCategories(DL, Weather, Wind)
 	native;
 
 // Textures.
@@ -62,18 +62,18 @@ var transient int   Millisecond;   // Millisecond.
 
 enum EMISSIONDIFFICULTY
 {
-    EMISSIONDIFFICULTY_NONE,         
-    EMISSIONDIFFICULTY_EASY,            
-    EMISSIONDIFFICULTY_NORMAL,         
-    EMISSIONDIFFICULTY_HARD,        
-    EMISSIONDIFFICULTY_ELITE,       // Joshua - Solo Elite, Expert with a reduced loadout and no ammo
+	EMISSIONDIFFICULTY_NONE,
+	EMISSIONDIFFICULTY_EASY,
+	EMISSIONDIFFICULTY_NORMAL,
+	EMISSIONDIFFICULTY_HARD,
+	EMISSIONDIFFICULTY_ELITE,       // Joshua - Solo Elite, Expert with a reduced loadout and no ammo
 };
 enum EMISSIONMODE
 {
-    EMISSIONMODE_NONE,         
-    EMISSIONMODE_STORY,            // Story game
-    EMISSIONMODE_MISSION,          // Mission (free)
-    EMISSIONMODE_SILENT,           // Silent assassin
+	EMISSIONMODE_NONE,
+	EMISSIONMODE_STORY,            // Story game
+	EMISSIONMODE_MISSION,          // Mission (free)
+	EMISSIONMODE_SILENT,           // Silent assassin
 };
 
 var EMISSIONDIFFICULTY	m_eMissionDifficulty;
@@ -118,7 +118,7 @@ var(CamRock) float	strengthRoll;
 var int				PlayCinematicNumber; //which cinematic we want to play //UBI MODIF adesjardins (31 juillet 2003)
 
 //-----------------------------------------------------------------------------
-// DL 
+// DL
 var(LevelDL) editinline  Streamer streamer;
 
 //-----------------------------------------------------------------------------
@@ -144,7 +144,7 @@ struct native sSurfaceDecalInfo
 };
 struct native DecalTemplate
 {
-	var DecalTextureCollection	decalTextures;		
+	var DecalTextureCollection	decalTextures;
 	var float		TextureUScale;
 	var float		TextureVScale;
 };
@@ -188,7 +188,7 @@ var bool			 bForceZoneStreaming;
 
 var GameInfo Game;
 
-var const PlayerStart PlayerStartList; 
+var const PlayerStart PlayerStartList;
 var const GlobalInteractionManager GIM;
 
 //-----------------------------------------------------------------------------
@@ -394,8 +394,8 @@ native(1382) final function AddTotals(EGameStatType Type, float delta);
 
 // AI
 native(1383) final function NotifyNPCofNavMeshChanges(ENavMesh aNavMesh);
-native(1541) final function SendPatternEvent( name PatternID, name JumpLabel , optional Controller PlayerControllerInstigator );
-native(1384) final function TriggerDynamicEvent(name DynamicEventName,optional bool bOnDestroy);
+native(1541) final function SendPatternEvent(name PatternID, name JumpLabel , optional Controller PlayerControllerInstigator);
+native(1384) final function TriggerDynamicEvent(name DynamicEventName, optional bool bOnDestroy);
 native(1385) final function RumbleShake(float duration, float Strenth, float Buildup);
 native(1386) final function RumbleVibrate(float duration, float Strenth, float Buildup);
 native(1387) final function RemoveFromAllUsersAcknowledgeList(actor exChangedActor);
@@ -428,18 +428,18 @@ function ThisIsNeverExecuted()
 
 
 //----------------------------------------[David Kalina - 3 Jul 2001]-----
-// 
+//
 // Description
 //		Adds a changed actor to the ChangedActorsList.
 //		Simple interface so any actor can add itself.
 //		TODO:  Check for duplication?
-// 
+//
 // Input
-//		changedActor : 
-//		type : 
+//		changedActor :
+//		type :
 //
 //------------------------------------------------------------------------
-function AddChange( Actor changedActor, AIEventType Type )
+function AddChange(Actor changedActor, AIEventType Type)
 {
 	changedActor.ChangeType = Type;
 	changedActor.AddChangedActor();
@@ -447,53 +447,53 @@ function AddChange( Actor changedActor, AIEventType Type )
 
 
 //---------------------------------------[David Kalina - 10 Oct 2001]-----
-// 
+//
 // Description
 //		Remove an actor specified from the Changed Actors list.
-// 
+//
 //------------------------------------------------------------------------
 function AddInfoPoint(EInfoPoint Info)
 {
-	InfoPoints[InfoPoints.Length]= Info;
+	InfoPoints[InfoPoints.Length] = Info;
 }
 
 function RemoveFromObstacleList(Actor A)
 {
 	local int i;
 
-	for(i=0 ; i < NavObstacles.Length; i++)
+	for (i = 0 ; i < NavObstacles.Length; i++)
 	{
-		if(NavObstacles[i] == A)
+		if (NavObstacles[i] == A)
 		{
-			NavObstacles.Remove(i,1);
+			NavObstacles.Remove(i, 1);
 		}
 	}
 }
 
 //---------------------------------------------------[Frederic Blais]-----
-// 
-// 
+//
+//
 //------------------------------------------------------------------------
 event PostBeginPlay()
 {
-	local string			ClassName,temp;
+	local string			ClassName, temp;
 	local class<EVariable>	VarObjectClassName;
 	local class<ELevelInfo>	ELevInfClassName;
 	local int i;
 	local PhysicsVolume PV;
-    
+
 	Super.PostBeginPlay();
 
 
 	//check the level name
-    temp = GetCurrentMapName();
+	temp = GetCurrentMapName();
 
 
-    if( InStr(temp, ".") > 0)
-    {
-        temp = Left(temp, InStr(temp, "."));
-    }
-       
+	if (InStr(temp, ".") > 0)
+	{
+		temp = Left(temp, InStr(temp, "."));
+	}
+
 	if (UseDefaultSoundMap)
 		SoundMapName = temp;
 
@@ -506,24 +506,24 @@ event PostBeginPlay()
 	if (VarObjectClassName == None)
 		VarObjectClassName = class<EVariable>(DynamicLoadObject("EchelonPattern_" $ temp $ ".V" $ temp, class'Class'));
 
-    //log("Variable ClassName : "$ClassName);
+	//log("Variable ClassName : "$ClassName);
 
 	//spawn variable class
-	if(VarObjectClassName != None)
-		VarObject = spawn(VarObjectClassName,self);
+	if (VarObjectClassName != None)
+		VarObject = spawn(VarObjectClassName, self);
 //	else
 //		Log(self$" Variable class for the level could not be spawned");
 
 	// keep a list of all watervolumes
 	foreach AllActors(class'PhysicsVolume', PV)
-		if(PV.bWaterVolume)
+		if (PV.bWaterVolume)
 			waterVolumes[waterVolumes.Length] = PV;
 }
 
 event AISetPlayerAsEnemy(PlayerController enemyController);
 
-event PlayOneShot( Sound sound, Actor Act );
-function PlayOnFourSpeakers( Sound S1, Sound S2, Sound S3, Sound S4 );
+event PlayOneShot(Sound sound, Actor Act);
+function PlayOnFourSpeakers(Sound S1, Sound S2, Sound S3, Sound S4);
 
 function ZeroStats();
 

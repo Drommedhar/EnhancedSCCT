@@ -9,11 +9,11 @@ class P_04_Penthouse_DGuard_LF1 extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -38,13 +38,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDisplaceSoldier0')
+        if (P.name == 'EDisplaceSoldier0')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -59,7 +59,7 @@ PEDBegin:
     Log("This label deals with the special events sent to the displace guard on the balcony of the area in work.");
 Teleport:
     Log("***************** Displace guard teleported *********************");
-    Teleport(1, 'EInfoPoint_teleport', false, false, );
+    Teleport(1, 'EInfoPoint_teleport', false, false,);
     End();
 PEDEnd:
     End();

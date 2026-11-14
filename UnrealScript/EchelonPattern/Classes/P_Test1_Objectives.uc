@@ -5,12 +5,12 @@ class P_Test1_Objectives extends EPattern;
 
 function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-	if(!bDisableMessages)
+	if (!bDisableMessages)
 	{
-		switch(Event.EventType)
+		switch (Event.EventType)
 		{
 			case AI_DEAD:
-				if(TriggerActor == Members[1])
+				if (TriggerActor == Members[1])
 				{
 					EventJump('GiordanoKilled');
 				}
@@ -34,12 +34,12 @@ function InitPattern()
 	super.InitPattern();
 	foreach DynamicActors(Class'Engine.Pawn', P)
 	{
-		if(P.Name == 'EDisplaceElite0')
+		if (P.Name == 'EDisplaceElite0')
 		{
 			Members[1] = P.Controller;
 		}
 	}
-	if(!bInit)
+	if (!bInit)
 	{
 		bInit = true;
 	}

@@ -3,7 +3,7 @@
 // This is a built-in Unreal class and it shouldn't be modified.
 //=============================================================================
 class Brush extends Actor
-	hideCategories(Display,EchelonHeat,Havok,Interaction,Surface,Wind)
+	hideCategories(Display, EchelonHeat, Havok, Interaction, Surface, Wind)
 	native;
 
 //-----------------------------------------------------------------------------

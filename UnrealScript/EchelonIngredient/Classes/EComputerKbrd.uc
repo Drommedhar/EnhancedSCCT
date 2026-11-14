@@ -1,10 +1,10 @@
 class EComputerKbrd extends EGameplayObject
 	native;
 
-function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
-	if( Owner != None )
+	if (Owner != None)
 		Owner.Trigger(Other, EventInstigator, EventID);
 }
 

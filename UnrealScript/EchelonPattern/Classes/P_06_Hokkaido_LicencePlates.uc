@@ -9,11 +9,11 @@ class P_06_Hokkaido_LicencePlates extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         case AI_DEAD:
             EventJump('OUT');
@@ -44,13 +44,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDisplaceSoldier2')
+        if (P.name == 'EDisplaceSoldier2')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -65,13 +65,13 @@ PEDBegin:
     Log("This pattern deals with the licence plate that must be hidden when the guard is leaning against the truck");
 IN:
     Log("");
-    CheckNPCState(1,'OUT',NPCState_Dead);
-    CheckNPCState(1,'OUT',NPCState_Unconscious);
-    SendUnrealEvent('EAIVolumelicenceBlok','Activate');
+    CheckNPCState(1, 'OUT', NPCState_Dead);
+    CheckNPCState(1, 'OUT', NPCState_Unconscious);
+    SendUnrealEvent('EAIVolumelicenceBlok', 'Activate');
     Sleep(2);
 OUT:
     Log("");
-    SendUnrealEvent('EAIVolumelicenceBlok','DeActivate');
+    SendUnrealEvent('EAIVolumelicenceBlok', 'DeActivate');
     End();
 PEDEnd:
     End();

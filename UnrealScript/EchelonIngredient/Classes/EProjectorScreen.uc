@@ -1,28 +1,28 @@
 class EProjectorScreen extends EGameplayObject
-    native;
+	native;
 
 var() array<Material>	Screens;
 var() int				SkinIdx;
 var   int				ScreenIdx;
 
-function Trigger( actor other, Pawn eventInstigator, optional name eventID )
+function Trigger(actor other, Pawn eventInstigator, optional name eventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'Toggle':
-		NextSlide();
-		break;
-	case 'Deactivate':
-		StopSlide();
-		break;
+		case 'Toggle':
+			NextSlide();
+			break;
+		case 'Deactivate':
+			StopSlide();
+			break;
 	}
 }
 
 function NextSlide()
 {
 	ScreenIdx++;
-	if( ScreenIdx >= Screens.Length )
+	if (ScreenIdx >= Screens.Length)
 		ScreenIdx = 0;
 	Skins[SkinIdx] = Screens[ScreenIdx];
 }
@@ -41,5 +41,5 @@ cpptext
 defaultproperties
 {
     ScreenIdx=-1
-    bDynSkinOverwrite=true
+    bDynSkinOverwrite=True
 }

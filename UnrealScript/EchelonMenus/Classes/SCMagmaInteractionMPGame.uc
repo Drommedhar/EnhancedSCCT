@@ -16,7 +16,7 @@ public:
 	virtual UBOOL Load(UEngine* pEngine);
 	virtual UBOOL UnLoad();
     virtual UBOOL Save();
-	virtual UBOOL Reload();	
+	virtual UBOOL Reload();
 	virtual void Serialize(FArchive& Ar);
     virtual UBOOL IsPendingOperation(APlayerController* pDestController);
     virtual UBOOL CanPause();

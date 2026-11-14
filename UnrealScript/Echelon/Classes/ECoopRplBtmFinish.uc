@@ -1,22 +1,22 @@
 class ECoopRplBtmFinish extends ECoopInteractObject
 	native;
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
-	local vector X,Y,Z;
+	local vector X, Y, Z;
 	local EPawn InteractEPawn;
 
 	InteractEPawn = EPawn(InteractPawn);
-	if( InteractEPawn == None )
+	if (InteractEPawn == None)
 		return;
 
 	// common stuff
-	GetAxes(Self.Rotation, X,Y,Z);
+	GetAxes(Self.Rotation, X, Y, Z);
 
 	InteractEPawn.m_orientationStart	= InteractPawn.Rotation;
 	InteractEPawn.m_locationStart		= InteractPawn.Location;
 	InteractEPawn.m_orientationEnd		= Rotator(X);
-	InteractEPawn.m_locationEnd			= Self.Location - X*3.0;
+	InteractEPawn.m_locationEnd			= Self.Location - X * 3.0;
 }
 
 cpptext
@@ -33,6 +33,6 @@ defaultproperties
 {
     JumpState="s_CoopRplBtmFinish"
     iPriority=4000
-    bExclusive=false
-    bDirectional=true
+    bExclusive=False
+    bDirectional=True
 }

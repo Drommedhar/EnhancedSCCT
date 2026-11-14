@@ -12,11 +12,11 @@ var int InterrogationPlayed;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterrogationPlayed=0;
+		bInit = true;
+    InterrogationPlayed = 0;
     }
 
 }
@@ -61,9 +61,9 @@ auto state Pattern
 PEDBegin:
 StartInterrogateTechnician:
     Log("This pattern handles the interrogation of the Displace technician in the back alley.");
-    CheckVariables(InterrogationPlayed,PEDOT_Equal,1,'InterrogateTechnicianLoops');
-    ChangeVariableValue(InterrogationPlayed,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterrogationPlayed, PEDOT_Equal, 1, 'InterrogateTechnicianLoops');
+    ChangeVariableValue(InterrogationPlayed, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_000_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_000_02Lut', 1, , , 0, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_000_03Fis', 0, , , 0, false);
@@ -74,7 +74,7 @@ StartInterrogateTechnician:
     End();
 InterrogateTechnicianLoops:
     Log("");
-    JumpRandom('InterrogateTechnicianLoopA', 0.50, 'InterrogateTechnicianLoopB', 1.00, , , , , , ); 
+    JumpRandom('InterrogateTechnicianLoopA', 0.50, 'InterrogateTechnicianLoopB', 1.00, , , , , ,);
 InterrogateTechnicianLoopA:
     Log("");
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_000_07Lut', 1, , , 0, false);

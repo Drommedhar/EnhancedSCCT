@@ -12,11 +12,11 @@ var int InterrogationPlayed;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterrogationPlayed=0;
+		bInit = true;
+    InterrogationPlayed = 0;
     }
 
 }
@@ -61,9 +61,9 @@ auto state Pattern
 PEDBegin:
 StartInterrogateCivilian02:
     Log("This pattern handles the interrogation of the civilian in the second private bath.");
-    CheckVariables(InterrogationPlayed,PEDOT_Equal,1,'InterrogateCivilian02Loops');
-    ChangeVariableValue(InterrogationPlayed,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterrogationPlayed, PEDOT_Equal, 1, 'InterrogateCivilian02Loops');
+    ChangeVariableValue(InterrogationPlayed, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_140_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_140_02Har', 1, , , 0, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_140_03Fis', 0, , , 0, false);
@@ -78,7 +78,7 @@ StartInterrogateCivilian02:
     End();
 InterrogateCivilian02Loops:
     Log("");
-    JumpRandom('InterrogateCivilian02LoopA', 0.50, 'InterrogateCivilian02LoopB', 1.00, , , , , , ); 
+    JumpRandom('InterrogateCivilian02LoopA', 0.50, 'InterrogateCivilian02LoopB', 1.00, , , , , ,);
 InterrogateCivilian02LoopA:
     Log("");
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_140_11Har', 1, , , 0, false);

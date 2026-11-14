@@ -14,24 +14,24 @@ function bool IsAvailable()
 	local vector HitLocation, HitNormal;
 	local actor HitActor;
 
-    if((Rope == None) || (InteractionPlayerController == None))
+	if ((Rope == None) || (InteractionPlayerController == None))
 		return false;
 
-	if(Rope.IsRolled())
+	if (Rope.IsRolled())
 	{
 		// lower Interaction is not available when rolled
-		if(Location.Z < Rope.Location.Z)
+		if (Location.Z < Rope.Location.Z)
 			return false;
 
 		// check if trap door opened...
-		if(TrapDoor != None && TrapDoor.IsClosed())
+		if (TrapDoor != None && TrapDoor.IsClosed())
 			return false;
 	}
 
 	// from "almost" bottom of interact to pawn location
 	HitActor = InteractionPlayerController.Pawn.Trace(HitLocation, HitNormal, InteractionPlayerController.Pawn.Location, ToWorld(tmpVect(10.0, 0.0, -(CollisionHeight - 20.0f))), , , ETT_AsProj);
 
-	if(HitActor == None || HitActor.bIsPlayerPawn)
+	if (HitActor == None || HitActor.bIsPlayerPawn)
 		traceOK = true;
 
 	return traceOK && (Abs((InteractionPlayerController.Pawn.Location.Z - InteractionPlayerController.Pawn.CollisionHeight) - (Location.Z - CollisionHeight)) < 3.0); // must be at same height
@@ -42,7 +42,7 @@ function string	GetDescription()
 	return Localize("Interaction", "GrabontoRope", "Localization\\HUD");
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	local EPlayerController EPC;
 	EPC = EPlayerController(Instigator);
@@ -54,7 +54,7 @@ function InitInteract( Controller Instigator )
 
 	EPC.m_GECanGoBackward = (Rope.Location.Z < Instigator.Pawn.Location.Z);
 
-	if(EPC.m_GECanGoBackward)
+	if (EPC.m_GECanGoBackward)
 		EPC.JumpLabel = 'RopeStNrIn0';
 	else
 		EPC.JumpLabel = 'RopeStNrOn0';
@@ -68,7 +68,7 @@ function InitInteract( Controller Instigator )
 	EPC.Pawn.m_orientationEnd = Rotation;
 }
 
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	// reset interaction
 	Super.PostInteract(Instigator);
@@ -79,7 +79,7 @@ function PostInteract( Controller Instigator )
 defaultproperties
 {
     iPriority=1000
-    bDirectional=true
+    bDirectional=True
     CollisionRadius=15.0000000
     CollisionHeight=87.5000000
 }

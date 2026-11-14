@@ -1,26 +1,26 @@
 class WindEmitter extends Actor
 		native
 		placeable;
-		
+
 
 enum EWindEvent
 {
-    Wind_Start,
-    Wind_End,
-    Wind_Tick
+	Wind_Start,
+	Wind_End,
+	Wind_Tick
 };
 
 // weather based properties
 struct native WindWeatherProp
 {
-    var() name              windWeatherName;
-    var() float             accel;
-    var() float             decel;
-    var() float             duration;
-    var() float             interval;
-    var() float             speed;
-    var() float             dirTurbulence;
-    var() Sound             oneShotSound;
+	var() name              windWeatherName;
+	var() float             accel;
+	var() float             decel;
+	var() float             duration;
+	var() float             interval;
+	var() float             speed;
+	var() float             dirTurbulence;
+	var() Sound             oneShotSound;
 };
 
 // common
@@ -47,9 +47,9 @@ var vector    noisedVelocity;
 var vector    noisedDirection;
 var float     noiseSeed;
 
-function SwitchIt( bool bOn )
+function SwitchIt(bool bOn)
 {
-	if( bOn )
+	if (bOn)
 	{
 		weatherPropArray[0].duration = 1;
 		weatherPropArray[0].interval = 0;
@@ -61,29 +61,29 @@ function SwitchIt( bool bOn )
 	}
 }
 
-function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'Activate':
-		SwitchIt(true);
-		break;
-	case 'Deactivate':
-		SwitchIt(false);
-		break;
-	case 'Toggle':
-	default:
-		SwitchIt(weatherPropArray[0].duration!=1);
-		break;
+		case 'Activate':
+			SwitchIt(true);
+			break;
+		case 'Deactivate':
+			SwitchIt(false);
+			break;
+		case 'Toggle':
+		default:
+			SwitchIt(weatherPropArray[0].duration != 1);
+			break;
 	}
 }
 
-event PlayOneShot( Actor Act )
+event PlayOneShot(Actor Act)
 {
-    if ( weatherPropArray.Length > currentPropIdx )
-       if ( weatherPropArray[currentPropIdx].oneShotSound != None )
-          Level.PlayOneShot( weatherPropArray[currentPropIdx].oneShotSound, Act );
+	if (weatherPropArray.Length > currentPropIdx)
+		if (weatherPropArray[currentPropIdx].oneShotSound != None)
+			Level.PlayOneShot(weatherPropArray[currentPropIdx].oneShotSound, Act);
 }
 
 defaultproperties

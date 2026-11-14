@@ -12,11 +12,11 @@ var int SecurityTalkedOnce;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    SecurityTalkedOnce=0;
+		bInit = true;
+    SecurityTalkedOnce = 0;
     }
 
 }
@@ -62,9 +62,9 @@ PEDBegin:
     Log("This pattern handles the interrogation of one of the guards in the security booth near the stairs.");
 MilestoneInterroSecurity:
     Log("Start of the interrogation pattern in the security booth A.");
-    CheckVariables(SecurityTalkedOnce,PEDOT_Equal,1,'RandomBarksInterroSecurity');
-    ChangeVariableValue(SecurityTalkedOnce,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(SecurityTalkedOnce, PEDOT_Equal, 1, 'RandomBarksInterroSecurity');
+    ChangeVariableValue(SecurityTalkedOnce, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_010_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_010_02Est', 1, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_010_03Fis', 0, , , 0, false);
@@ -74,11 +74,11 @@ MilestoneInterroSecurity:
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_010_07Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_010_08Est', 1, , , 0, false);
     EndConversation(false);
-    AddNote( "Localization\\P_03_Bank", "P_03_Bank_InterroSecurity", "Note_0026L");
+    AddNote("Localization\\P_03_Bank", "P_03_Bank_InterroSecurity", "Note_0026L");
     End();
 RandomBarksInterroSecurity:
     Log("Where patterns are sent to give random barks if interro done.");
-    JumpRandom('RandomAInterroSecurity', 0.50, 'RandomBInterroSecurity', 1.00, , , , , , ); 
+    JumpRandom('RandomAInterroSecurity', 0.50, 'RandomBInterroSecurity', 1.00, , , , , ,);
     End();
 RandomAInterroSecurity:
     Log("First random bark for interro security guard.");

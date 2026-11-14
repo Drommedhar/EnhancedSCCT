@@ -6,7 +6,7 @@ var() array<Actor>		TriggeredObjects;
 var	  array<EBaseDoor>	LinkedActors;
 
 
-native(2020) final function TriggerLinkedActors( Pawn PawnInstigator );
+native(2020) final function TriggerLinkedActors(Pawn PawnInstigator);
 
 cpptext
 {
@@ -25,5 +25,5 @@ cpptext
 
 defaultproperties
 {
-    bDamageable=false
+    bDamageable=False
 }

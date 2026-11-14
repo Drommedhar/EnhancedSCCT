@@ -29,7 +29,7 @@ enum eSprinklerState
 var eSprinklerState			eState;							// Current state
 var ESprinkler				caller;							// Sprinkler starting the activation
 var EScalingActor			WaterSmall, WaterBig;			// Water mesh effect
-var() StaticMesh			WaterMeshSmall,WaterMeshBig;
+var() StaticMesh			WaterMeshSmall, WaterMeshBig;
 var Emitter					WaterSfx;						// Water particle effect
 var() class<Emitter>		WaterSfxClass;
 VAR() vector				sfxLocalOffset;
@@ -40,35 +40,35 @@ var Sound					StartWater,
 var float					AlarmTimer;
 var(Sound) SoundData bool   PlayAlarm;
 
-native(1072) final function Activate( optional ESprinkler master );
+native(1072) final function Activate(optional ESprinkler master);
 native(1073) final function Deactivate();
-native(1074) final function CheckTouching( bool bAdding, Actor other );
+native(1074) final function CheckTouching(bool bAdding, Actor other);
 
-function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
-	log(self@"TakeDamage"@damage@damagetype);
+	log(self @ "TakeDamage" @ damage @ damagetype);
 	Super.TakeDamage(Damage, EventInstigator, HitLocation, HitNormal, Momentum, DamageType, PillTag);
-	switch( DamageType )
+	switch (DamageType)
 	{
-	case DM_None:
-	case DM_Fire:
-	case DM_Gas:
-	case DM_GasStickyCam:
-	case DM_Crush:
-		Activate();
-		break;
+		case DM_None:
+		case DM_Fire:
+		case DM_Gas:
+		case DM_GasStickyCam:
+		case DM_Crush:
+			Activate();
+			break;
 	}
 }
 
-function Trigger( actor Other, Pawn EventInstigator, optional name EventID )
+function Trigger(actor Other, Pawn EventInstigator, optional name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
 	//log(self@"Trigger"@EventID@"from"@other);
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'SwitchOn':
-	case 'Activate':
-		Activate();
+		case 'SwitchOn':
+		case 'Activate':
+			Activate();
 	}
 }
 
@@ -76,41 +76,41 @@ state s_Destructed
 {
 	function Timer()
 	{
-		Log(self@"Timer"@LinkedSprinkler);
-		if( LinkedSprinkler != None )
+		Log(self @ "Timer" @ LinkedSprinkler);
+		if (LinkedSprinkler != None)
 			LinkedSprinkler.Activate(caller);
 	}
-	function Touch( Actor other )
+	function Touch(Actor other)
 	{
 		Super.Touch(other);
 		CheckTouching(true, other);
 	}
-	function UnTouch( Actor other )
+	function UnTouch(Actor other)
 	{
 		Super.UnTouch(other);
 		CheckTouching(false, other);
 	}
-	function Trigger( actor Other, Pawn EventInstigator, optional name EventID )
+	function Trigger(actor Other, Pawn EventInstigator, optional name EventID)
 	{
-		log(self@"destructed.Trigger"@EventID@"from"@other );
+		log(self @ "destructed.Trigger" @ EventID @ "from" @ other);
 		Super.Trigger(Other, EventInstigator, EventID);
-	  
-        DeActivate();
-	    WaterSfx.Kill();
-	    WaterSfx = None;
-        
-        // so it can be destructable again
-        eState=SPRST_Dormant;
-        HitPoints=100; 
-        GotoState('');
+
+		DeActivate();
+		WaterSfx.Kill();
+		WaterSfx = None;
+
+		// so it can be destructable again
+		eState = SPRST_Dormant;
+		HitPoints = 100;
+		GotoState('');
 	}
 
 
 Begin:
-	log(self@"Begin:");
+	log(self @ "Begin:");
 	// Timer to activate linked sprinkler
 	SetTimer(ActivateLinkedDelay, false);
-	
+
 	// Sleep life time
 	Sleep(TotalDuration);
 	Deactivate();
@@ -141,7 +141,7 @@ cpptext
     void CheckTouching( UBOOL bAdding, AActor *other );
     void Activate( AESprinkler *linker );
     void Deactivate();
-    virtual EValidToActorReturn ValidToActor(AActor* actor, INT currentStep, 
+    virtual EValidToActorReturn ValidToActor(AActor* actor, INT currentStep,
                                              UBOOL bCheckLuminosity, INT* NextStep );
 	virtual void LinkedChangedActor(TArray<AActor*> &LinkedChangedActor, UBOOL bRemovingFromList=false);
     virtual void ProcessDamage(INT Damage, const EDamageType &DamageType, const FVector &HitLocation, const FVector &HitNormal);
@@ -150,7 +150,7 @@ cpptext
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Gameobjects_Obj.Sprinkler.Sprinkler_Mesh_01", class'StaticMesh')));
 }
 

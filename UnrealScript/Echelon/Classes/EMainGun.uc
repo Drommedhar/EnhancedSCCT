@@ -43,8 +43,8 @@ var ESniperAttach		Sniper;
 var EShotgunAttach		ShotGun;
 
 native(1060) final function SwitchAttachment();
-native(1061) final function bool SwitchPart( EPlayerController.eSwitchAttachPart part );
-native(1062) final function StepSwitch( int step );
+native(1061) final function bool SwitchPart(EPlayerController.eSwitchAttachPart part);
+native(1062) final function StepSwitch(int step);
 native(1063) final function SetAccuracy();
 
 function PostBeginPlay()
@@ -55,16 +55,16 @@ function PostBeginPlay()
 	Grip = spawn(class'EMainGunGrip', self);
 	Stock = spawn(class'EMainGunStock', self);
 
-    bAffectedByRain=true;
-    Scope.bAffectedByRain=true;
-    Grip.bAffectedByRain=true;
-    Stock.bAffectedByRain=true;
+	bAffectedByRain = true;
+	Scope.bAffectedByRain = true;
+	Grip.bAffectedByRain = true;
+	Stock.bAffectedByRain = true;
 
-	if( Controller != None && Controller.bRemote )
+	if (Controller != None && Controller.bRemote)
 	{
 		FireSingleShotSound = Sound'FisherEquipement.Play_FN2000SingleShot_mn';
-		FireAutomaticSound=Sound'FisherEquipement.Play_FN2000InfiniteShot_mn';
-		FireAutomaticEndSound=Sound'FisherEquipement.StopGo_FN2000ShotEnd_mn';
+		FireAutomaticSound = Sound'FisherEquipement.Play_FN2000InfiniteShot_mn';
+		FireAutomaticEndSound = Sound'FisherEquipement.StopGo_FN2000ShotEnd_mn';
 	}
 }
 
@@ -73,8 +73,8 @@ function PostBeginPlay()
 // ----------------------------------------------------------------------
 function bool CanSwitchAttach()
 {
-	return ActiveAttach != None && 
-		   SecondaryAttach != None && 
+	return ActiveAttach != None &&
+		   SecondaryAttach != None &&
 		   ActiveAttach != SecondaryAttach;
 }
 
@@ -85,7 +85,7 @@ function bool IsSniperActive()
 
 event EScopeAttachment GetScope()
 {
-	if( ActiveAttach != None && ActiveAttach == Sniper )
+	if (ActiveAttach != None && ActiveAttach == Sniper)
 		return Sniper;
 	else
 		return DefaultScope;
@@ -117,7 +117,7 @@ event float GetCurrentZoomLevel()
 	return GetScope().GetZoomLevel();
 }
 
-function SetSniperMode( bool bIsSniping )
+function SetSniperMode(bool bIsSniping)
 {
 	local EPlayerController Epc;
 	local EScopeAttachment Scope;
@@ -130,11 +130,11 @@ function SetSniperMode( bool bIsSniping )
 	SetAccuracy();
 
 	// if in sniper mode, allow only single fire
-	if( bIsSniping )
+	if (bIsSniping)
 	{
-		if(Controller(owner).pawn.IsPlaying(FireAutomaticSound))
+		if (Controller(owner).pawn.IsPlaying(FireAutomaticSound))
 			Controller(owner).pawn.PlaySound(FireAutomaticEndSound, SLOT_SFXNoOcc);
-		else if ( IsPlaying(FireAutomaticSound) )
+		else if (IsPlaying(FireAutomaticSound))
 			PlaySound(FireAutomaticEndSound, SLOT_SFXNoOcc);
 
 		GotoState('s_Selected');
@@ -155,7 +155,7 @@ function SetSniperMode( bool bIsSniping )
 	}
 
 }
-event bool IsInScopeMode( out rotator ViewRotation )
+event bool IsInScopeMode(out rotator ViewRotation)
 {
 	return GetScope().GetViewDir(ViewRotation) != eUseViewDir_None;
 }
@@ -163,21 +163,21 @@ event bool IsInScopeMode( out rotator ViewRotation )
 // ----------------------------------------------------------------------
 // Launcher specific
 // ----------------------------------------------------------------------
-function Link( ESecondaryAmmo Ammo )
+function Link(ESecondaryAmmo Ammo)
 {
 	//log("Linking to:"@Launcher@"OldAmmo:"@Launcher.SecondaryAmmo@"NewAmmo:"@Ammo);
-	if( Launcher == None )
+	if (Launcher == None)
 		log("EMainGun::Link ERROR, can't assign a secondary ammo if launcher is not active");
 
-	if( Launcher.SecondaryAmmo == Ammo )
+	if (Launcher.SecondaryAmmo == Ammo)
 		return;
-	
+
 	// Will need a reload if new Ammo != old one. If new is None, won't reload in MayReload()
-	if( EPlayerController(Controller).m_useTarget && Ammo != None && Launcher.SecondaryAmmo.class != Ammo.class )
+	if (EPlayerController(Controller).m_useTarget && Ammo != None && Launcher.SecondaryAmmo.class != Ammo.class)
 		Launcher.bReady = false;
 	Launcher.SecondaryAmmo = Ammo;
-	
-	if( Ammo == None )
+
+	if (Ammo == None)
 		return;
 	Ammo.OwnerGun = self;
 	ReloadAttach();
@@ -192,30 +192,30 @@ function bool SwitchROF()
 	//if( IsSniperActive() )
 	//	return false;
 
-	switch( eROFMode )
+	switch (eROFMode)
 	{
-	case ROF_Single : eROFMode = ROF_Auto; break;
-	case ROF_Auto :	eROFMode = ROF_Single; break;
+		case ROF_Single : eROFMode = ROF_Auto; break;
+		case ROF_Auto :	eROFMode = ROF_Single; break;
 	}
 
 	return true;
 }
-function bool IsROFModeAvailable( eRateOfFireMode rof )
+function bool IsROFModeAvailable(eRateOfFireMode rof)
 {
-    switch( rof )
+	switch (rof)
 	{
-        case ROF_Single:
-        case ROF_Auto:
-            return true;
-        default:
-            return false;
-    }
+		case ROF_Single:
+		case ROF_Auto:
+			return true;
+		default:
+			return false;
+	}
 }
 
 // ----------------------------------------------------------------------
 // Inventory specific
 // ----------------------------------------------------------------------
-function Select( EInventory Inv )
+function Select(EInventory Inv)
 {
 	Super.Select(Inv);
 
@@ -223,32 +223,32 @@ function Select( EInventory Inv )
 
 	// Get secondary Ammo
 	// if there's already one selected
-	if( Inv.BackPackSecSelectedItem != None )
+	if (Inv.BackPackSecSelectedItem != None)
 		Link(ESecondaryAmmo(Inv.BackPackSecSelectedItem));
 }
 
 function AddedToInventory()
 {
 	EPlayerController(Controller).MainGun = self;
-	
+
 	Super.AddedToInventory();
 }
 
-function bool NotifyPickup( Controller Instigator )
+function bool NotifyPickup(Controller Instigator)
 {
 	local EPlayerController EPC;
-	
+
 	Super.NotifyPickup(Instigator);
 
 	// Set as Player HandGun
 	EPC = EPlayerController(Controller);
 	EPC.ePawn.FullInventory.SetSelectedItem(self);
 	EPC.SheathWeapon();
-	
+
 	return false;
 }
 
-function bool CanAddThisItem( EInventoryItem ItemToAdd )
+function bool CanAddThisItem(EInventoryItem ItemToAdd)
 {
 	return ItemToAdd == self;
 }
@@ -259,15 +259,15 @@ function bool Reload()
 	// Try to reload gun first, if no need to reload or can't reload, try to reload attachment
 	SuperReload = Super.Reload();
 
-	if( !SuperReload )
+	if (!SuperReload)
 		return ReloadAttach();
 }
 
 function bool ReloadAttach()
 {
 	//log("Reload Attach"@Controller@Controller.MayReload()@ActiveAttach@ActiveAttach.MayReload());
-	if( Controller != None && Controller.MayReload() &&
-		ActiveAttach != None && ActiveAttach.MayReload() )
+	if (Controller != None && Controller.MayReload() &&
+		ActiveAttach != None && ActiveAttach.MayReload())
 	{
 		GotoState('s_ReloadingSecondary');
 		return true;
@@ -282,7 +282,7 @@ state s_Firing
 		eROFMode = ROF_Single;
 	}
 
-	function FireOneBullet( bool bFirstBullet )
+	function FireOneBullet(bool bFirstBullet)
 	{
 		Super.FireOneBullet(bFirstBullet);
 		// Recoil
@@ -296,7 +296,7 @@ state s_Selected
 	function Fire()
 	{
 		// In Scope mode, Fire becomes AltFire
-		if( IsSniperActive() && Sniper.bScopeMode )
+		if (IsSniperActive() && Sniper.bScopeMode)
 			Super.AltFire();
 		else
 			Super.Fire();
@@ -305,7 +305,7 @@ state s_Selected
 	function AltFire()
 	{
 		// No AltFire with sniper mode
-		if( !GetScope().bScopeMode )
+		if (!GetScope().bScopeMode)
 			Super.AltFire();
 	}
 }
@@ -317,7 +317,7 @@ state s_Reloading
 		Super.EndState();
 		// If Reload animation just finished, check to continue into
 		// Attach reloading too
-		if( EPlayerController(Controller).bInteraction > 0 )
+		if (EPlayerController(Controller).bInteraction > 0)
 			ReloadAttach();
 	}
 }
@@ -332,16 +332,16 @@ state s_ReloadingSecondary
 		//log("Reload start");
 		ActiveAttach.StepReload(RS_Init);
 	}
-	function StepReload( int step )
+	function StepReload(int step)
 	{
 		//log("MainGun StepReload"@Step);
-		if( step == 1 )
+		if (step == 1)
 			ActiveAttach.StepReload(RS_Ammo);
 	}
-	function AnimEnd( int Channel )
+	function AnimEnd(int Channel)
 	{
 		//Log("MainGun AnimEnd");
-		if( Channel == 69 )
+		if (Channel == 69)
 			ActiveAttach.StepReload(RS_End);
 	}
 }
@@ -353,7 +353,7 @@ state s_Inventory
 		Super.BeginState();
 		// Must keep this gun always Visible
 		bHidden	= false;
-		if( Magazine != None )
+		if (Magazine != None)
 			Magazine.bHidden = bHidden;
 	}
 }

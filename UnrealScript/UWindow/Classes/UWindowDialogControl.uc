@@ -21,20 +21,20 @@ var UWindowDialogControl	TabPrev;
 
 function Created()
 {
-	if(!bNoKeyboard)
+	if (!bNoKeyboard)
 		SetAcceptsFocus();
 }
 
 function KeyFocusEnter()
 {
 	Super.KeyFocusEnter();
-	bHasKeyboardFocus = True;
+	bHasKeyboardFocus = true;
 }
 
 function KeyFocusExit()
 {
 	Super.KeyFocusExit();
-	bHasKeyboardFocus = False;
+	bHasKeyboardFocus = false;
 }
 
 function SetHelpText(string NewHelpText)
@@ -73,7 +73,7 @@ function Register(UWindowDialogClientWindow	W)
 
 function Notify(byte E)
 {
-	if(NotifyWindow != None)
+	if (NotifyWindow != None)
 	{
 		NotifyWindow.Notify(Self, E);
 	}
@@ -81,7 +81,7 @@ function Notify(byte E)
 
 function bool ExternalDragOver(UWindowDialogControl ExternalControl, float X, float Y)
 {
-	return False;
+	return false;
 }
 
 function UWindowDialogControl CheckExternalDrag(float X, float Y)
@@ -95,10 +95,10 @@ function UWindowDialogControl CheckExternalDrag(float X, float Y)
 	W = Root.FindWindowUnder(RootX, RootY);
 	C = UWindowDialogControl(W);
 
-	if(W != Self && C != None && C.bAcceptExternalDragDrop)
+	if (W != Self && C != None && C.bAcceptExternalDragDrop)
 	{
 		W.GlobalToWindow(RootX, RootY, ExtX, ExtY);
-		if(C.ExternalDragOver(Self, ExtX, ExtY))
+		if (C.ExternalDragOver(Self, ExtX, ExtY))
 			return C;
 	}
 
@@ -114,20 +114,20 @@ function KeyDown(int Key, float X, float Y)
 
 	switch (Key)
 	{
-	case P.Player.Console.EInputKey.IK_Tab:
-		
-		if(TabNext != None)
-		{
-			N = TabNext;
-			while(N != Self && !N.bWindowVisible)
-				N = N.TabNext;
+		case P.Player.Console.EInputKey.IK_Tab:
 
-			N.ActivateWindow(0, False);
-		}
-		break;
-	default:
-		Super.KeyDown(Key, X, Y);
-		break;
+			if (TabNext != None)
+			{
+				N = TabNext;
+				while (N != Self && !N.bWindowVisible)
+					N = N.TabNext;
+
+				N.ActivateWindow(0, false);
+			}
+			break;
+		default:
+			Super.KeyDown(Key, X, Y);
+			break;
 	}
 
 }

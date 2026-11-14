@@ -4,33 +4,33 @@ class EPowerBox extends EGameplayObject
 var() array<EGameplayObject>	PoweredObjects;
 var() bool						bPowered;
 
-native(2070) final function SwitchPower( bool bOn, Pawn pawnInstigator );
+native(2070) final function SwitchPower(bool bOn, Pawn pawnInstigator);
 
-function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
 	Super.TakeDamage(Damage, EventInstigator, HitLocation, HitNormal, Momentum, DamageType, PillTag);
 
-	if( DamageType == DM_Electrostatic )
+	if (DamageType == DM_Electrostatic)
 		Trigger(EventInstigator, EventInstigator, 'Toggle');
 }
 
-function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'Activate':
-	case 'SwitchOn':
-		SwitchPower(true, EventInstigator);
-		break;
-	case 'Deactivate':
-	case 'SwitchOff':
-		SwitchPower(false, EventInstigator);
-		break;
-	case 'Toggle':
-	default:
-		SwitchPower(!bPowered, EventInstigator);
-		break;
+		case 'Activate':
+		case 'SwitchOn':
+			SwitchPower(true, EventInstigator);
+			break;
+		case 'Deactivate':
+		case 'SwitchOff':
+			SwitchPower(false, EventInstigator);
+			break;
+		case 'Toggle':
+		default:
+			SwitchPower(!bPowered, EventInstigator);
+			break;
 	}
 }
 
@@ -46,6 +46,6 @@ cpptext
 
 defaultproperties
 {
-    bPowered=true
-    bDamageable=false
+    bPowered=True
+    bDamageable=False
 }

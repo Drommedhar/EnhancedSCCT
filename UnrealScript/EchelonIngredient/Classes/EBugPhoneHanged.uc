@@ -11,9 +11,9 @@ function bool IsAvailable()
 
 	distanceFromPhone = abs(InteractionPlayerController.Pawn.Location.Z - Owner.Location.Z);
 
-	if( (InteractionPlayerController.GetStateName() == 's_CoopHackRopePrimary') )
+	if ((InteractionPlayerController.GetStateName() == 's_CoopHackRopePrimary'))
 	{
-		if( (distanceFromPhone > 85) && (distanceFromPhone < 100) )
+		if ((distanceFromPhone > 85) && (distanceFromPhone < 100))
 			return true;
 		else
 			return false;
@@ -29,10 +29,10 @@ function string	GetDescription()
 
 function InitInteract(Controller Instigator)
 {
-	if( (InteractionPlayerController.GetStateName() == 's_CoopHackRopePrimary') )
+	if ((InteractionPlayerController.GetStateName() == 's_CoopHackRopePrimary'))
 	{
 		ECoopPlayerController(Instigator).SecondInteraction = Self;
-		Instigator.GotoState(,'bugPhone');
+		Instigator.GotoState(, 'bugPhone');
 	}
 	else
 	{
@@ -42,34 +42,34 @@ function InitInteract(Controller Instigator)
 	Owner.Trigger(self, Instigator.pawn);
 }
 
-function Interact( Controller Instigator )
+function Interact(Controller Instigator)
 {
 	SetCollision(false);
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
-	local vector MovePos, X,Y,Z;
+	local vector MovePos, X, Y, Z;
 	local EPawn InteractEPawn;
 	local vector Direction;
 
-	if( (InteractionPlayerController.GetStateName() == 's_bugPhone') )
+	if ((InteractionPlayerController.GetStateName() == 's_bugPhone'))
 	{
 		InteractEPawn = EPawn(InteractPawn);
-		if( InteractEPawn == None )
+		if (InteractEPawn == None)
 			return;
 
 		Direction = Owner.Location - InteractEPawn.Location;
 
 		// common stuff
-		GetAxes(Rotator(Direction), X,Y,Z);
+		GetAxes(Rotator(Direction), X, Y, Z);
 
 		MovePos		= Owner.Location;
 		InteractEPawn.m_orientationStart	= InteractPawn.Rotation;
 		InteractEPawn.m_locationStart		= InteractPawn.Location;
 		InteractEPawn.m_orientationEnd		= Rotator(Direction);
 
-		MovePos    -= (X * InteractPawn.CollisionRadius * 1.5); 
+		MovePos    -= (X * InteractPawn.CollisionRadius * 1.5);
 		InteractEPawn.m_locationEnd			= MovePos;
 	}
 }

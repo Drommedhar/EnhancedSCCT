@@ -9,14 +9,14 @@ class P_01_Panama_Lounge extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         case AI_CHANGED_MALFUNCTIONING:
-            if( TriggerActor == Members[1] )
+            if (TriggerActor == Members[1])
                 EventJump('BodyGuardInterrogation');
         default:
             break;
@@ -41,17 +41,17 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EPanamianSoldier11')
+        if (P.name == 'EPanamianSoldier11')
             Members[1] = P.controller;
-        if(P.name == 'EPanamianSoldier8')
+        if (P.name == 'EPanamianSoldier8')
             Members[2] = P.controller;
-        if(P.name == 'EPanamianSoldier9')
+        if (P.name == 'EPanamianSoldier9')
             Members[3] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }

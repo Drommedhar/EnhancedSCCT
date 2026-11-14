@@ -11,7 +11,7 @@ class Canvas extends Object
 	noexport;
 
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // * fschelling (23 mar 2002)
 // ***********************************************************************************************
 #exec Font IMPORT NAME=ETextFont        FILE="..\Data\Textures\Font\txt_integration.pcx" NORETAIL
@@ -25,7 +25,7 @@ class Canvas extends Object
 var Font ETextFont, ETitleFont;
 var bool bDrawTile;
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // * fschelling (23 mar 2002)
 // ***********************************************************************************************
 
@@ -61,32 +61,32 @@ var int     m_bLoopAtLastFrame;
 var int		m_pVideoFunctor;
 
 // native functions.
-native(464) final function StrLen( coerce string String, out float XL, out float YL );
-native(465) final function DrawText( coerce string Text, optional bool CR);
-native(466) final function DrawTile( material Mat, float XL, float YL, float U, float V, float UL, float VL );
-native(467) final function DrawActor( Actor A, bool WireFrame, optional bool ClearZ, optional float DisplayFOV );
-native(468) final function DrawTileClipped( Material Mat, float XL, float YL, float U, float V, float UL, float VL );
-native(469) final function DrawTextClipped( coerce string Text, optional bool bCheckHotKey );
-native(470) final function TextSize( coerce string String, out float XL, out float YL );
-native(480) final function DrawPortal( int X, int Y, int Width, int Height, actor CamActor, vector CamLocation, rotator CamRotation, optional int FOV, optional bool ClearZ );
+native(464) final function StrLen(coerce string String, out float XL, out float YL);
+native(465) final function DrawText(coerce string Text, optional bool CR);
+native(466) final function DrawTile(material Mat, float XL, float YL, float U, float V, float UL, float VL);
+native(467) final function DrawActor(Actor A, bool WireFrame, optional bool ClearZ, optional float DisplayFOV);
+native(468) final function DrawTileClipped(Material Mat, float XL, float YL, float U, float V, float UL, float VL);
+native(469) final function DrawTextClipped(coerce string Text, optional bool bCheckHotKey);
+native(470) final function TextSize(coerce string String, out float XL, out float YL);
+native(480) final function DrawPortal(int X, int Y, int Width, int Height, actor CamActor, vector CamLocation, rotator CamRotation, optional int FOV, optional bool ClearZ);
 
 // get the good native functions ID
-native(481) final function VideoOpen(string Name, INT bDisplayDoubleSize, bool StopSound, optional bool bSurround );
+native(481) final function VideoOpen(string Name, INT bDisplayDoubleSize, bool StopSound, optional bool bSurround);
 native(482) final function VideoClose();
 native(483) final function VideoPlay(INT iPosX, INT iPosY, INT bCentered);
 native(484) final function VideoStop();
-native(485) final function VideoGotoFrame( int iFrame );
+native(485) final function VideoGotoFrame(int iFrame);
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // * fschelling (19 mar 2002)
-// * Purpose : 
+// * Purpose :
 // ***********************************************************************************************
-native(1312) final function SetPos( float X, float Y );
-native(1313) final function SetOrigin( float X, float Y );
-native(1314) final function SetClip( float X, float Y );
+native(1312) final function SetPos(float X, float Y);
+native(1313) final function SetOrigin(float X, float Y);
+native(1314) final function SetClip(float X, float Y);
 native(1315) final function SetDrawColor(byte R, byte G, byte B, optional byte A);
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // * fschelling (19 mar 2002)
 // ***********************************************************************************************
 
@@ -108,28 +108,28 @@ event Reset()
 	Z           = 1.0;
 }
 
-final function DrawPattern( texture Tex, float XL, float YL, float Scale )
+final function DrawPattern(texture Tex, float XL, float YL, float Scale)
 {
-	DrawTile( Tex, XL, YL, (CurX-OrgX)*Scale, (CurY-OrgY)*Scale, XL*Scale, YL*Scale );
+	DrawTile(Tex, XL, YL, (CurX - OrgX) * Scale, (CurY - OrgY) * Scale, XL * Scale, YL * Scale);
 }
-final function DrawIcon( texture Tex, float Scale )
+final function DrawIcon(texture Tex, float Scale)
 {
-	if ( Tex != None )
-		DrawTile( Tex, Tex.USize*Scale, Tex.VSize*Scale, 0, 0, Tex.USize, Tex.VSize );
+	if (Tex != None)
+		DrawTile(Tex, Tex.USize * Scale, Tex.VSize * Scale, 0, 0, Tex.USize, Tex.VSize);
 }
-final function DrawRect( texture Tex, float RectX, float RectY )
+final function DrawRect(texture Tex, float RectX, float RectY)
 {
-	DrawTile( Tex, RectX, RectY, 0, 0, Tex.USize, Tex.VSize );
+	DrawTile(Tex, RectX, RectY, 0, 0, Tex.USize, Tex.VSize);
 }
 
 static final function Color MakeColor(byte R, byte G, byte B, optional byte A)
 {
 	local Color C;
-	
+
 	C.R = R;
 	C.G = G;
 	C.B = B;
-	if ( A == 0 )
+	if (A == 0)
 		A = 255;
 	C.A = A;
 	return C;
@@ -139,7 +139,7 @@ defaultproperties
 {
     ETextFont=Font'Engine.ETextFont'
     ETitleFont=Font'Engine.ETitleFont'
-    bDrawTile=true
+    bDrawTile=True
     Z=1.0000000
     Style=1
     DrawColor=(R=127,G=127,B=127,A=255)

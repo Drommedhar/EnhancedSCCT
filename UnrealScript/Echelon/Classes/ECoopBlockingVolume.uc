@@ -9,33 +9,33 @@ function PostBeginPlay()
 	Priority = 1;
 }
 
-function PawnEnteredVolume( Pawn P )
+function PawnEnteredVolume(Pawn P)
 {
 	local ECoopPlayerController EPC;
 
-	if(!P.bIsPlayerPawn)
+	if (!P.bIsPlayerPawn)
 		return;
 
 	EPC = ECoopPlayerController(P.Controller);
 
-	if(EPC != None)
+	if (EPC != None)
 	{
-		Log(self$"Pawn entering ECoopBlockingVolume: "$P);
+		Log(self $ "Pawn entering ECoopBlockingVolume: " $ P);
 	}
 }
 
-function PawnLeavingVolume( Pawn P )
+function PawnLeavingVolume(Pawn P)
 {
 	local ECoopPlayerController EPC;
 
-	if(!P.bIsPlayerPawn)
+	if (!P.bIsPlayerPawn)
 		return;
 
 	EPC = ECoopPlayerController(P.Controller);
 
-	if(EPC != None)
+	if (EPC != None)
 	{
-		Log(self$"Pawn leaving ECoopBlockingVolume: "$P);
+		Log(self $ "Pawn leaving ECoopBlockingVolume: " $ P);
 	}
 }
 

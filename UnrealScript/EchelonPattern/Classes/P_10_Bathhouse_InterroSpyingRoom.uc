@@ -12,11 +12,11 @@ var int InterrogationPlayed;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterrogationPlayed=0;
+		bInit = true;
+    InterrogationPlayed = 0;
     }
 
 }
@@ -61,10 +61,10 @@ auto state Pattern
 PEDBegin:
 StartInterrogateGuard:
     Log("This pattern handles the interrogation of one of the ISDF soldier located in the spying room.");
-    CheckVariables(InterrogationPlayed,PEDOT_Equal,1,'InterrogateISDFLoops');
-    ChangeVariableValue(InterrogationPlayed,1,PEDVMT_SetTo);
-    SendPatternEvent('P_10_Bathhouse_Objectives','SecondaryObjectiveCompleted');
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterrogationPlayed, PEDOT_Equal, 1, 'InterrogateISDFLoops');
+    ChangeVariableValue(InterrogationPlayed, 1, PEDVMT_SetTo);
+    SendPatternEvent('P_10_Bathhouse_Objectives', 'SecondaryObjectiveCompleted');
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_060_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_060_02Hir', 1, , , 0, false);
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_060_03Fis', 0, , , 0, false);
@@ -76,7 +76,7 @@ StartInterrogateGuard:
     End();
 InterrogateISDFLoops:
     Log("");
-    JumpRandom('InterrogateISDFLoopA', 0.50, 'InterrogateISDFLoopB', 1.00, , , , , , ); 
+    JumpRandom('InterrogateISDFLoopA', 0.50, 'InterrogateISDFLoopB', 1.00, , , , , ,);
 InterrogateISDFLoopA:
     Log("");
     Talk(Sound'SCX_Voice_10Bathhouse.Play_INT_10_060_08Hir', 1, , , 0, false);

@@ -4,7 +4,9 @@ class TexTransform extends Object
 	abstract
 	native;
 
-struct time{};
+struct time
+{
+};
 
 struct native TexFlipParams
 {

@@ -12,11 +12,11 @@ var int Label_alreadyCalled;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -43,20 +43,20 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EUSNationalGuardTechnician0')
+        if (P.name == 'EUSNationalGuardTechnician0')
             Members[1] = P.controller;
     }
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'EHelicopter0')
+        if (A.name == 'EHelicopter0')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    Label_alreadyCalled=0;
+		bInit = true;
+    Label_alreadyCalled = 0;
     }
 
 }
@@ -71,11 +71,11 @@ PEDBegin:
     Log("This pattern deals with the only National Guard on the roof before the helicopter landing");
 Alert_Helico:
     Log("This label is sent in pre attack behavior");
-    CheckVariables(Label_alreadyCalled,PEDOT_Equal,1,'End');
-    SendUnrealEvent('ELC04_MemorableChopper','Toggle');
+    CheckVariables(Label_alreadyCalled, PEDOT_Equal, 1, 'End');
+    SendUnrealEvent('ELC04_MemorableChopper', 'Toggle');
 helico_took_Damage:
-    ChangeVariableValue(V04_Penthouse(Level.VarObject).Helico_alert,1,PEDVMT_SetTo);
-    ChangeVariableValue(Label_alreadyCalled,1,PEDVMT_SetTo);
+    ChangeVariableValue(V04_Penthouse(Level.VarObject).Helico_alert, 1, PEDVMT_SetTo);
+    ChangeVariableValue(Label_alreadyCalled, 1, PEDVMT_SetTo);
 End:
     End();
     Log("");
@@ -85,9 +85,9 @@ End:
     Log("This label deals with the Sound of the helico");
 Stop_Helico:
     Log("********************* Arret du son de l'helico *******************");
-    CheckVariables(V04_Penthouse(Level.VarObject).helico_has_landed,PEDOT_Equal,0,'End');
+    CheckVariables(V04_Penthouse(Level.VarObject).helico_has_landed, PEDOT_Equal, 0, 'End');
 	SoundActors[0].PlaySound(Sound'SCX_Vehicules.StopAll_04Helico', SLOT_SFX);
-    ChangeVariableValue(V04_Penthouse(Level.VarObject).Helico_sound_Stopped,1,PEDVMT_SetTo);
+    ChangeVariableValue(V04_Penthouse(Level.VarObject).Helico_sound_Stopped, 1, PEDVMT_SetTo);
     End();
 PEDEnd:
     End();

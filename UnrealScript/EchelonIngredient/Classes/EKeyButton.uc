@@ -15,27 +15,27 @@ function PostBeginPlay()
 	SetBase(Owner);
 }
 
-function Tick( float DeltaTime )
+function Tick(float DeltaTime)
 {
-	if( !bFading ) 
+	if (!bFading)
 		return;
 
 	HeatIntensity -= DeltaTime / 5;
 
-	if( HeatIntensity > 0 ) 
+	if (HeatIntensity > 0)
 		return;
 
 	HeatIntensity = 0;
 	bFading = false;
 }
 
-event SetRelativeOffset( Vector Offset )
+event SetRelativeOffset(Vector Offset)
 {
 	RelativeOffset = Offset;
 	SetRelativeLocation(RelativeOffset);
 }
 
-event Push( bool bShouldFade )
+event Push(bool bShouldFade)
 {
 	HeatIntensity = 1;
 	bFading = bShouldFade;
@@ -55,7 +55,7 @@ state Pushed
 {
 	function BeginState()
 	{
-		SetRelativeLocation(RelativeOffset+Vect(-0.22,0,0));
+		SetRelativeLocation(RelativeOffset + Vect(-0.22, 0, 0));
 		SetTimer(0.2, false);
 	}
 
@@ -67,9 +67,9 @@ state Pushed
 
 defaultproperties
 {
-    bCheckSum=false
-    bDamageable=false
-    bUseCollision=false
-    bDynSkinOverwrite=true
-    bSideFadeEffect=false
+    bCheckSum=False
+    bDamageable=False
+    bUseCollision=False
+    bDynSkinOverwrite=True
+    bSideFadeEffect=False
 }

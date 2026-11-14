@@ -58,14 +58,14 @@ var		int							PreviousFloor;			// Numberings
 var		int							InterpolatingFloor;		// Current floor displayed while interpolating
 var		float						OriginalMoveTime;		// Keep track of original movement
 
-native(2060) final function RequestElevator( EElevatorButton button );
-native(2061) final function SendElevator( int SentFloor, optional bool bAutomatic, optional bool fromOutside );
+native(2060) final function RequestElevator(EElevatorButton button);
+native(2061) final function SendElevator(int SentFloor, optional bool bAutomatic, optional bool fromOutside);
 native(2062) final function DoorClosed();
 native(2063) final function KeyPushed();
 native(2064) final function GlowSelected();
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		When the elevator/doors finishes it's move
 //------------------------------------------------------------------------
 function EndEvent()
@@ -74,7 +74,7 @@ function EndEvent()
 }
 
 // Support to go from Basement 9 to Floor 9
-event UpdateDisplays( int FloorNumber )
+event UpdateDisplays(int FloorNumber)
 {
 	local StaticMesh NewDigit0, NewDigit1;
 	local int i;
@@ -114,10 +114,10 @@ auto state s_Idle
 	{
 		//log(self@"s_Idle"@Interaction@LinkedHighRes);
 		// No special display if not player
-		if( LinkedHighRes == None &&
-			Interaction != None && 
-			EElevatorInteraction(Interaction).InteractionController != None && 
-			EElevatorInteraction(Interaction).InteractionController.bIsPlayer )
+		if (LinkedHighRes == None &&
+			Interaction != None &&
+			EElevatorInteraction(Interaction).InteractionController != None &&
+			EElevatorInteraction(Interaction).InteractionController.bIsPlayer)
 		{
 			bRenderAtEndOfFrame = false;
 			bSpecialLit = false;
@@ -134,10 +134,10 @@ state s_Use
 	{
 		//log(self@"s_Use"@Interaction@LinkedHighRes);
 		// No special display if not player
-		if( LinkedHighRes == None &&
+		if (LinkedHighRes == None &&
 			Interaction != None &&
 			EElevatorInteraction(Interaction).InteractionController != None &&
-			EElevatorInteraction(Interaction).InteractionController.bIsPlayer )
+			EElevatorInteraction(Interaction).InteractionController.bIsPlayer)
 		{
 			bRenderAtEndOfFrame = true;
 			bSpecialLit = true;
@@ -150,34 +150,34 @@ state s_Use
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 	{
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElev", class'StaticMesh')));
 
-		LowResButtonMeshes[0]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_ExUp", class'StaticMesh'));
-		LowResButtonMeshes[1]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Up", class'StaticMesh'));
-		LowResButtonMeshes[2]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Open", class'StaticMesh'));
-		LowResButtonMeshes[3]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Down", class'StaticMesh'));
-		LowResButtonMeshes[4]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_ExDown", class'StaticMesh'));
+		LowResButtonMeshes[0] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_ExUp", class'StaticMesh'));
+		LowResButtonMeshes[1] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Up", class'StaticMesh'));
+		LowResButtonMeshes[2] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Open", class'StaticMesh'));
+		LowResButtonMeshes[3] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Down", class'StaticMesh'));
+		LowResButtonMeshes[4] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_ExDown", class'StaticMesh'));
 		// High res
-		HighResMesh=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElev_B", class'StaticMesh'));
-		HighResButtonMeshes[0]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_ExUp_B", class'StaticMesh'));
-		HighResButtonMeshes[1]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Up_B", class'StaticMesh'));
-		HighResButtonMeshes[2]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Open_B", class'StaticMesh'));
-		HighResButtonMeshes[3]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Down_B", class'StaticMesh'));
-		HighResButtonMeshes[4]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_ExDown_B", class'StaticMesh'));
+		HighResMesh = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElev_B", class'StaticMesh'));
+		HighResButtonMeshes[0] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_ExUp_B", class'StaticMesh'));
+		HighResButtonMeshes[1] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Up_B", class'StaticMesh'));
+		HighResButtonMeshes[2] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Open_B", class'StaticMesh'));
+		HighResButtonMeshes[3] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_Down_B", class'StaticMesh'));
+		HighResButtonMeshes[4] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElevPad_ExDown_B", class'StaticMesh'));
 	}
-	if( HighResButtonSelMeshes.Length == 0 )
+	if (HighResButtonSelMeshes.Length == 0)
 	{
 		// Selection
-		HighResButtonSelMeshes[0]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyliftSelect_ExUp_B", class'StaticMesh'));
-		HighResButtonSelMeshes[1]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyliftSelect_Up_B", class'StaticMesh'));
-		HighResButtonSelMeshes[2]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyliftSelect_Open_B", class'StaticMesh'));
-		HighResButtonSelMeshes[3]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyliftSelect_Down_B", class'StaticMesh'));
-		HighResButtonSelMeshes[4]=StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyliftSelect_ExDown_B", class'StaticMesh'));
+		HighResButtonSelMeshes[0] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyliftSelect_ExUp_B", class'StaticMesh'));
+		HighResButtonSelMeshes[1] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyliftSelect_Up_B", class'StaticMesh'));
+		HighResButtonSelMeshes[2] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyliftSelect_Open_B", class'StaticMesh'));
+		HighResButtonSelMeshes[3] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyliftSelect_Down_B", class'StaticMesh'));
+		HighResButtonSelMeshes[4] = StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyliftSelect_ExDown_B", class'StaticMesh'));
 	}
-	if( selMaterial == None )
-		selMaterial=Material(DynamicLoadObject("Ingredients_Tex.KeyLift.SCX_KeyLift_Select", class'Material'));
+	if (selMaterial == None)
+		selMaterial = Material(DynamicLoadObject("Ingredients_Tex.KeyLift.SCX_KeyLift_Select", class'Material'));
 }
 
 cpptext
@@ -186,7 +186,7 @@ cpptext
 	virtual void PostScriptDestroyed();
 	virtual UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );
 	virtual void CheckForErrors();
-	
+
 	void InitAll();
 	void CreateKey( const BYTE &val );
 	void CreateTextMesh();
@@ -206,7 +206,7 @@ cpptext
 
 defaultproperties
 {
-    bDamageable=false
+    bDamageable=False
     HeatIntensity=0.8000000
     InteractionClass=Class'EchelonIngredient.EElevatorInteraction'
 }

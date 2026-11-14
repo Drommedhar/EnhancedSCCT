@@ -9,11 +9,11 @@ class P_05_Displace01_LobbyCameras extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -57,8 +57,8 @@ PEDBegin:
     Log("This pattern will deactivate the security cameras in the lobby");
 ShutdownCam:
     Log("Shuts down cameras");
-    SendUnrealEvent('ECameraLobby','Deactivate');
-    SendUnrealEvent('ECameraMezz','Deactivate');
+    SendUnrealEvent('ECameraLobby', 'Deactivate');
+    SendUnrealEvent('ECameraMezz', 'Deactivate');
     End();
 PEDEnd:
     End();

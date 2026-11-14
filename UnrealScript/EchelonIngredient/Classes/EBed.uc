@@ -12,6 +12,6 @@ cpptext
 
 defaultproperties
 {
-    bEnterRight=true
-    bEnterLeft=true
+    bEnterRight=True
+    bEnterLeft=True
 }

@@ -8,9 +8,9 @@ class P_05_NuclearPlant_StopFun extends EPattern;
 
 function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-	if(!bDisableMessages)
+	if (!bDisableMessages)
 	{
-		switch(Event.EventType)
+		switch (Event.EventType)
 		{
 			default:
 				break;
@@ -36,16 +36,16 @@ function InitPattern()
 	}
 	foreach AllActors(Class'Engine.Actor', A)
 	{
-		if(A.Name == 'EShaftFan3')
+		if (A.Name == 'EShaftFan3')
 		{
 			SoundActors[0] = A;
 		}
-		if(A.Name == 'EShaftFan0')
+		if (A.Name == 'EShaftFan0')
 		{
 			SoundActors[1] = A;
 		}
 	}
-	if(!bInit)
+	if (!bInit)
 	{
 		bInit = true;
 	}

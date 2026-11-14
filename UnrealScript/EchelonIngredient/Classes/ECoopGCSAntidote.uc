@@ -1,5 +1,5 @@
 class ECoopGCSAntidote extends EInteractObject
-	placeable; 
+	placeable;
 
 function string	GetDescription()
 {
@@ -18,42 +18,42 @@ function InitInteract(Controller Instigator)
 	Instigator.GotoState('s_GCSAntidote');
 }
 
-function Interact( Controller Instigator )
+function Interact(Controller Instigator)
 {
 	Owner.Trigger(self, Instigator.pawn);
 }
 
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	Owner.Destroy();
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
-	local vector MovePos, X,Y,Z;
+	local vector MovePos, X, Y, Z;
 	local EPawn InteractEPawn;
 	local vector Direction;
 
 	InteractEPawn = EPawn(InteractPawn);
-	if( InteractEPawn == None )
+	if (InteractEPawn == None)
 		return;
 
 	Direction = Owner.Location - InteractEPawn.Location;
 
 	// common stuff
-	GetAxes(Rotator(Direction), X,Y,Z);
+	GetAxes(Rotator(Direction), X, Y, Z);
 
 	MovePos		= Owner.Location;
 	InteractEPawn.m_orientationStart	= InteractPawn.Rotation;
 	InteractEPawn.m_locationStart		= InteractPawn.Location;
 	InteractEPawn.m_orientationEnd		= Rotator(Direction);
 
-	MovePos    -= (X * InteractPawn.CollisionRadius); 
+	MovePos    -= (X * InteractPawn.CollisionRadius);
 	InteractEPawn.m_locationEnd			= MovePos;
 }
 
 defaultproperties
 {
     iPriority=4000
-    bDirectional=true
+    bDirectional=True
 }

@@ -8,7 +8,7 @@ function string	GetDescription()
 	return Localize("Interaction", "Abort", "Localization\\HUD");
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	//log("ECoopExitInteraction.InitInteract()");
 

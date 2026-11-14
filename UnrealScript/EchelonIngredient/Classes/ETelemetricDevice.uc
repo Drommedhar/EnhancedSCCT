@@ -17,8 +17,8 @@ PlaceOnWall:
 defaultproperties
 {
     FemaleTelemetricMesh=StaticMesh'Ingredients_obj.LockPick.SCX_DualLockpickLR_F'
-    bElectricObject=true
-    bDamageable=false
+    bElectricObject=True
+    bDamageable=False
     StaticMesh=StaticMesh'Ingredients_obj.LockPick.SCX_DualLockpickLR_M'
     HeatIntensity=0.7000000
 }

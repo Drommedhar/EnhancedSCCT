@@ -1,6 +1,6 @@
 class EFlashGrenade extends EInventoryItem
 	config(SplinterCell3Settings)
-    native;
+	native;
 
 #exec OBJ LOAD FILE=..\Sounds\FisherEquipement.uax
 
@@ -28,11 +28,11 @@ state s_Flying
 		DestroyObject();
 
 		//Special case for Flash Grenade - Cuz it's masking but it should make noise when exploding.
-		MakeNoise( 1000.0f, AI_HEAR_EXPLOSION, Location, self );
+		MakeNoise(1000.0f, AI_HEAR_EXPLOSION, Location, self);
 	}
 }
 
-function Select( EInventory Inv )
+function Select(EInventory Inv)
 {
 	Super.Select(Inv);
 	EPlayerController(Controller).ePawn.PlaySound(Sound'Interface.Play_FisherEquipFragGrenade', SLOT_Interface);
@@ -47,9 +47,9 @@ defaultproperties
 {
     ItemName="FlashGrenade"
     PackQuantity=2
-    bShareable=true
+    bShareable=True
     BounceNoiseAttenuation=0.6000000
-    bDamageable=true
+    bDamageable=True
     Begin Object Class=ExplosionComponent Name=ExplosionComponent10
         explosionClass=Class'EchelonEffect.XExplosionFlash'
         DamageType=DM_Stun
@@ -65,7 +65,7 @@ defaultproperties
     ExplosionComponent=ExplosionComponent'EchelonIngredient.ExplosionComponent10'
     BounceSound=Sound'SCX_ThrowObject.Play_random_Sfx_GazGrenade_Imp'
     HitNoiseRadius=750.0000000
-    bIsProjectile=true
+    bIsProjectile=True
     StaticMesh=StaticMesh'Ingredients_obj.Equipment_SAM.GrenadeFlashbang_SAM'
     SoundRadiusSaturation=600.0000000
     SoundRadiusInaudible=1200.0000000

@@ -1,5 +1,5 @@
 class EBarkManager extends Object
-    native;
+	native;
 
 const BARK_INTERVAL = 10;
 const INVALID_BINGO = -1;
@@ -12,17 +12,17 @@ struct native MemberBark
 
 struct native BarkRequest
 {
-    var EPawn           Members[2];
-    var AIEventType     EventID;
-    var int             CurrentStep;
-    var float           TimeStamp;
-    var int             GenericType; //0:NO 1:AUDIO 2:VISUAL	
-    var EBarkChoice     BarkChoice;
-    var int             Bingo;
-    var bool            bLocalized;
-    var bool            bRepetition;
-    var bool            bNotifyEnding;
-    var bool            bMultipleSteps;
+	var EPawn           Members[2];
+	var AIEventType     EventID;
+	var int             CurrentStep;
+	var float           TimeStamp;
+	var int             GenericType; //0:NO 1:AUDIO 2:VISUAL
+	var EBarkChoice     BarkChoice;
+	var int             Bingo;
+	var bool            bLocalized;
+	var bool            bRepetition;
+	var bool            bNotifyEnding;
+	var bool            bMultipleSteps;
 	var	int				StressStep;
 	var int				Variation;
 	var MemberBark		Barks[2];
@@ -57,11 +57,11 @@ var FLOAT					CurrentRequestTimer;
 
 var	LevelInfo               Level;
 
-native(1575) final function SendBarkRequest(EPawn  Instigator, 
-                                            AIEventType EventID, 
-                                            optional bool bNotifyEnding, 
-                                            optional EPawn Partner, 
-                                            optional EBarkChoice eBarkChoice,
+native(1575) final function SendBarkRequest(EPawn  Instigator,
+											AIEventType EventID,
+											optional bool bNotifyEnding,
+											optional EPawn Partner,
+											optional EBarkChoice eBarkChoice,
 											optional int StressStep);
 
 native(3505) final function ClearBarkRequestLists();
@@ -71,11 +71,11 @@ cpptext
 #define IS_ATTACK_BARK(x) ((x > AI_BARK_ATT_START) && (x < AI_BARK_ATT_END))
 
 public:
-            void	    SendBarkRequest(AEPawn* poPawn, 
-                                        AIEventType EventID, 
-                                        UBOOL bNotifyEnding = false, 
-                                        UBOOL bAddToMemory = false, 
-                                        AEPawn* poPartner = NULL, 
+            void	    SendBarkRequest(AEPawn* poPawn,
+                                        AIEventType EventID,
+                                        UBOOL bNotifyEnding = false,
+                                        UBOOL bAddToMemory = false,
+                                        AEPawn* poPartner = NULL,
                                         EBarkChoice BarkType = BaC_NONE,
 										INT StressStep=0);
 
@@ -89,8 +89,8 @@ public:
 			UBOOL	BarkIsInLists(AEPawn* P, AIEventType _EventID);
 
 private:
-    UBOOL               FillBarkRequest(FBarkRequest *poRequest, AEPawn* poPawn, 
-                                        AIEventType EventID, UBOOL bNotifyEnding, 
+    UBOOL               FillBarkRequest(FBarkRequest *poRequest, AEPawn* poPawn,
+                                        AIEventType EventID, UBOOL bNotifyEnding,
                                         AEPawn* poPartner, EBarkChoice eBarkChoice, int StressStep) const;
     UBOOL               CheckBarkValidity(FBarkRequest *poRequest);
     UBOOL               CheckAndAddToPendingRequests(FBarkRequest *poRequest);
@@ -100,7 +100,7 @@ private:
     UBOOL               TransferToCurrentRequests(FBarkRequest *poRequest, INT& iIndex);
     void			    AssignBarkSet(FBarkRequest *poRequest, FBarkEvent*	poEvent);
 	void				AssignBarks(FBarkRequest *poRequest, FBarkEvent* poEvent);
-    UBOOL               SelectBark(FBarkRequest *poRequest,FLOAT& fIntervalTime); 
+    UBOOL               SelectBark(FBarkRequest *poRequest,FLOAT& fIntervalTime);
     UBOOL               ProcessLocalisedAndRepetition(FBarkRequest *poRequest, INT& CurrentMember, AEchelonLevelInfo* LInfo);
     UBOOL               HandleSingleStep(FBarkRequest* poRequest, FBarkEvent* poEvent, INT& iCurrentIndex);
     UBOOL               HandleMultiStep(FBarkRequest* poRequest, FBarkEvent* poEvent, INT& iCurrentIndex,

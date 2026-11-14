@@ -1,7 +1,7 @@
 //=============================================================================
-//  ESoundVolume.uc : This class allow to have sound when the player enter 
+//  ESoundVolume.uc : This class allow to have sound when the player enter
 //					   and leave a Volume.  All other volume should derive this
-//                     class in order to allow sound designer to reuse other 
+//                     class in order to allow sound designer to reuse other
 //                     volume already placed by a level designer
 //
 //  Copyright 2001 Ubi Soft, Inc. All Rights Reserved.
@@ -77,12 +77,12 @@ function PostBeginPlay()
 {
 	Super.PostBeginPlay();
 
-	if ( VolumetricObject )
+	if (VolumetricObject)
 	{
 		SetCollision(false);
 		Priority = -1000000;
 
-		if ( RandomFXEvent == None )
+		if (RandomFXEvent == None)
 		{
 			NeedUpdate = true;
 			RandomFXNbPolyphony = 0;
@@ -92,33 +92,33 @@ function PostBeginPlay()
 
 event PawnEnteredVolume(Pawn Other)
 {
-    local INT iSoundIndex;
+	local INT iSoundIndex;
 	Super.PawnEnteredVolume(Other);
 
-    if( !VolumetricObject && (Other.IsHumanControlled() || NPCTrigger) )
-	{        
-        for (iSoundIndex = 0; iSoundIndex < m_EntrySound.Length; iSoundIndex++)
-        {
-            PlaySound(m_EntrySound[iSoundIndex], m_eSoundSlot);
-        }
+	if (!VolumetricObject && (Other.IsHumanControlled() || NPCTrigger))
+	{
+		for (iSoundIndex = 0; iSoundIndex < m_EntrySound.Length; iSoundIndex++)
+		{
+			PlaySound(m_EntrySound[iSoundIndex], m_eSoundSlot);
+		}
 	}
 }
 
 event PawnLeavingVolume(Pawn Other)
 {
-    local INT iSoundIndex;
+	local INT iSoundIndex;
 	Super.PawnLeavingVolume(Other);
-    
-    if( !VolumetricObject && (Other.IsHumanControlled() || NPCTrigger) )
+
+	if (!VolumetricObject && (Other.IsHumanControlled() || NPCTrigger))
 	{
 		for (iSoundIndex = 0; iSoundIndex < m_ExitSound.Length; iSoundIndex++)
-        {
-            PlaySound(m_ExitSound[iSoundIndex], m_eSoundSlot);
-        }
+		{
+			PlaySound(m_ExitSound[iSoundIndex], m_eSoundSlot);
+		}
 	}
 }
 
-function SetDynamicParams(int Poly, float Launch, float FSpeed )
+function SetDynamicParams(int Poly, float Launch, float FSpeed)
 {
 	RandomFXNbPolyphony = Poly;
 	RandomFXLaunchFreq = Launch;

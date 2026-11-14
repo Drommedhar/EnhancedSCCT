@@ -2,7 +2,7 @@ class XEM_HitFire extends Emitter;
 
 function PostBeginPlay()
 {
-    super.PostBeginPlay();
+	super.PostBeginPlay();
 	spawn(class'XEM_HitFire_A', self);
 }
 

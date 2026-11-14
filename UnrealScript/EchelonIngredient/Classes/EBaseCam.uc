@@ -23,17 +23,17 @@ function PostBeginPlay()
 {
 	Super.PostBeginPlay();
 
-	if ( EchelonLevelInfo(Level).Country == MC_LatinAmerica )
+	if (EchelonLevelInfo(Level).Country == MC_LatinAmerica)
 	{
 		SamDetected = Sound'SCX_Barks_CameraSpanish.Play_random_EXS_Cam_See_Int';
 		BodyDetected = Sound'SCX_Barks_CameraSpanish.Play_random_EXS_Cam_See_Bod';
 	}
-	else if ( EchelonLevelInfo(Level).Country == MC_Korea )
+	else if (EchelonLevelInfo(Level).Country == MC_Korea)
 	{
 		SamDetected = Sound'SCX_Barks_CameraKorean.Play_random_EXK_Cam_See_Int';
 		BodyDetected = Sound'SCX_Barks_CameraKorean.Play_random_EXK_Cam_See_Bod';
 	}
-	else if ( EchelonLevelInfo(Level).Country == MC_USA )
+	else if (EchelonLevelInfo(Level).Country == MC_USA)
 	{
 		SamDetected = Sound'SCX_Barks_CameraUsa.Play_random_EXU_Cam_See_Int';
 		BodyDetected = Sound'SCX_Barks_CameraUsa.Play_random_EXU_Cam_See_Bod';
@@ -49,7 +49,7 @@ function PostBeginPlay()
 }
 
 function Jammed()
-{   //Lil Hitpoint hack to stop the ambient sound of the cam when jammed. 
+{   //Lil Hitpoint hack to stop the ambient sound of the cam when jammed.
 	//Actors with 0 Hitpoints don't get checked for ambient sound triggering.
 	StopAllSoundsActor(false);
 	bInAmbientRange = false;
@@ -70,7 +70,7 @@ state s_Jammed
 		// change camera look to reflect jamming
 		Style = STY_Translucent;
 
-		SetTimer(1,true);
+		SetTimer(1, true);
 	}
 
 	function EndState()
@@ -80,7 +80,7 @@ state s_Jammed
 
 	function Timer()
 	{
-		Spawn(class'XImpactGeneric', self,,location+(FRand()*Vect(10,8,5)));
+		Spawn(class'XImpactGeneric', self, , location + (FRand() * Vect(10, 8, 5)));
 	}
 }
 
@@ -92,32 +92,32 @@ state s_Alert
 		PlayedSound = None;
 	}
 
-	function Tick( float DeltaSec )
+	function Tick(float DeltaSec)
 	{
-		Super.Tick( DeltaSec );
-		
-		if( fDetectionElapsedTime >= ( AlarmDetectionDelay * 0.9f ) )
+		Super.Tick(DeltaSec);
+
+		if (fDetectionElapsedTime >= (AlarmDetectionDelay * 0.9f))
 		{
-			if ( Level.TimeSeconds - SoundTimer >= 15.0f && PlayedSound == None )
+			if (Level.TimeSeconds - SoundTimer >= 15.0f && PlayedSound == None)
 			{
-				if ( Target.bIsPlayerPawn )
+				if (Target.bIsPlayerPawn)
 				{
 					//Sam was detected
-					PlaySound( SamDetected, SLOT_SFX );
+					PlaySound(SamDetected, SLOT_SFX);
 					PlayedSound = SamDetected;
 				}
-				else if ( Target.bIsPawn )
+				else if (Target.bIsPawn)
 				{
 					//A body was found
-					PlaySound( BodyDetected, SLOT_SFX );
+					PlaySound(BodyDetected, SLOT_SFX);
 					PlayedSound = BodyDetected;
 				}
 			}
 		}
 
-		if ( PlayedSound != None && !IsPlaying(PlayedSound) )
+		if (PlayedSound != None && !IsPlaying(PlayedSound))
 		{
-			PlaySound( LocationSound, SLOT_SFX );
+			PlaySound(LocationSound, SLOT_SFX);
 			SoundTimer = Level.TimeSeconds;
 			PlayedSound = None;
 		}
@@ -139,7 +139,7 @@ state s_Destructed
 event SetDefaults()
 {
 	Super.SetDefaults();
-	if(IRConeMesh == None)
+	if (IRConeMesh == None)
 		IRConeMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.ConeFadeOut.SCX_ConeFadeOut", class'StaticMesh'));
 }
 

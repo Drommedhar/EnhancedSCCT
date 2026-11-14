@@ -1,9 +1,9 @@
 //=============================================================================
 // Actor: The base class of all actors.
-// Actor is the base class of all gameplay objects.  
+// Actor is the base class of all gameplay objects.
 // A large number of properties, behaviors and interfaces are implemented in Actor, including:
 //
-// -	Display 
+// -	Display
 // -	Animation
 // -	Physics and world interaction
 // -	Making sounds
@@ -44,7 +44,7 @@ var notextexport const bool bEnabledForStreaming;
 var					bool	bRemote;
 var					bool	bIsAffectedActor;
 var bool							IsMasking;			// Actor is currently producing masking sounds
-var bool							PlayMasking;		
+var bool							PlayMasking;
 var bool							bInAmbientRange;	// Are we within the radius?
 var bool					bUseVertexLighting;
 var bool	 bIsInRain;
@@ -54,7 +54,7 @@ var notextexport bool bHasGlowRenderPass;
 var				bool			bAttachViaSkel;
 var			  bool		bHurtEntry;				// keep HurtRadius from being reentrant
 var			  bool		bTravel;				// Actor is capable of travelling among servers.
-var			  bool		bPendingDelete;			// set when actor is about to be deleted (since endstate and other functions called 
+var			  bool		bPendingDelete;			// set when actor is about to be deleted (since endstate and other functions called
 var	bool	bNoCollidePawn;
 var	bool	bNoCollideMover;
 var bool		bLightCachingValid;				// Are the previous arrays valid ?
@@ -91,7 +91,7 @@ var	bool				  bScriptInitialized; // set to prevent re-initializing of actors sp
 var bool		          bRenderAtEndOfFrame;
 var bool				  bRenderViewport; // for splitscreen
 var transient bool bLightChanged;	// Recalculate this light's lighting now.
-var bool bForceDynamicVertexLights;	// Used to force dynamic lighting 
+var bool bForceDynamicVertexLights;	// Used to force dynamic lighting
 var(Advanced) bool		bCollideWhenPlacing;	// This actor collides with the world when placing.
 var(Advanced) bool		bMovable;				// Actor can be moved.
 												// during deletion process before bDeleteMe is set).
@@ -194,7 +194,7 @@ var(Display) const enum EDrawType
 	DT_SpriteAnimOnce,
 	DT_StaticMesh,
 	DT_DrawType,
-	DT_Particle, 
+	DT_Particle,
 	DT_AntiPortal,
 	DT_Rain,
 } DrawType;
@@ -258,7 +258,7 @@ const SBD_ROT   = 0x0001;
 const SBD_TRANS = 0x0002;
 const SBD_BOTH  = 0x0003;//(SBD_ROT | SBD_TRANS)
 const SBD_LOCK  = 0x0004;
-const SBD_TOANIM= 0x0008;
+const SBD_TOANIM = 0x0008;
 
 //-----------------------------------------------------------------------------
 // Structures.
@@ -338,15 +338,15 @@ var(Display) const float	DrawScale;			// Scaling factor, 1.0=normal size.
 var(Display) const vector	DrawScale3D;		// Scaling vector, (1.0,1.0,1.0)=normal size.
 var			 vector			PrePivot;			// Offset from box center for drawing.
 var(Display) array<Material> Skins;				// Multiple skin support - not replicated.
-var(Display) array<Material> SkinsFallback;     // 
+var(Display) array<Material> SkinsFallback;     //
 var(Display) ConvexVolume	AntiPortal;
 // Actor's own material state (to work with local weather like sprinklers or rainvolumes)
 var notextexport LinInterpol    materStateInterpol;
 var int      nInRainCount;
 struct native MaterTransit
 {
-    var EMaterialState  materStateTarget;
-    var float           time;
+	var EMaterialState  materStateTarget;
+	var float           time;
 };
 var array<MaterTransit> pendingMaterTransits;
 
@@ -359,7 +359,7 @@ var(Display) enum ERenderStyle
 	STY_Normal,
 	STY_Masked,
 	STY_Translucent,
-	STY_Modulated, 
+	STY_Modulated,
 	STY_Alpha,
 	STY_Particle
 } Style;
@@ -392,7 +392,7 @@ var vector	LastNoisePos;
 
 var const native int ReflectionActorTag, ReflectionLightingTag;
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 enum EQuickLoadType
@@ -401,7 +401,7 @@ enum EQuickLoadType
 	EQLoad_Slot1,
 	EQLoad_Slot2,
 	EQLoad_Slot3,
-	EQLoad_MapStart 
+	EQLoad_MapStart
 };
 
 // Sound slots for actors.
@@ -506,14 +506,14 @@ var(EchelonHeat) float
 var(Wind) notextexport editinline WindMaker Wind;
 
 ////////////////////////////////////////////////////////////
-/// Other Echelon specific vars 
+/// Other Echelon specific vars
 ////////////////////////////////////////////////////////////
 
 enum EValidToActorReturn
 {
-    EVAR_True,
-    EVAR_False,
-    EVAR_Pending  
+	EVAR_True,
+	EVAR_False,
+	EVAR_Pending
 };
 
 enum eFurnitureKind
@@ -725,7 +725,7 @@ enum eLookAtType
 	LANORMAL,
 	LAHOH,
 	LAMULT,
-    LAHOHPM
+	LAHOHPM
 };
 
 enum eAimAtType
@@ -793,7 +793,7 @@ enum eRateOfFireMode
 
 // Visibility flags
 enum VisibilityRating
-{	
+{
 	VIS_Invisible,
 	VIS_Barely,
 	VIS_Partially,
@@ -833,7 +833,7 @@ struct native EAIEvent
 	var Vector			EventLocation;
 	var Vector			EventLocationB;
 	var Vector			EventNormal;
-    var Vector          EventGenericUsage;
+	var Vector          EventGenericUsage;
 	var Actor			EventTarget;
 	var Actor			EventActor;
 	var Actor			EventActorB;
@@ -846,7 +846,7 @@ struct native EAIEvent
 	var bool			bValueB;
 	var int				iValue;
 	var	int				iValueB;
-    var AIEventType     eValue;
+	var AIEventType     eValue;
 	var bool			bLocationFound;
 	var bool			bShouldNotMakeReaction;
 	var float			fValue;
@@ -929,7 +929,7 @@ var(Interaction) class<EInteractObject> InteractionClass;
 var EInteractObject Interaction;
 
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 
@@ -1013,7 +1013,7 @@ const ACTIONCHANNEL					= 7;
 const FLASHLIGHTCHANNEL				= 8;
 const RELAXCHANNEL					= 9;
 const TRANSITIONCHANNEL				= 10;
-const FACIALPERMCHANNEL				= 11;	
+const FACIALPERMCHANNEL				= 11;
 const FADEFACIALPERMCHANNEL			= 12;
 const FACIALMOMENTCHANNEL			= 13;
 const FADEFACIALMOMENTCHANNEL		= 14;
@@ -1027,8 +1027,8 @@ const OBJECT_OVERRIDE_CHANNEL		= 18;
 // natives.
 
 // Execute a console command in the context of the current level and game engine.
-native function string ConsoleCommand( string Command );
-native(1180) final function ScreenLog( coerce string S );
+native function string ConsoleCommand(string Command);
+native(1180) final function ScreenLog(coerce string S);
 native(1190) final function ApplyDamageImpulse(EDamageType DamageType, int PillTag, vector Impulse, vector Center, optional bool HighImpact);
 native(1193) final function RemoveDamageImpulse();
 
@@ -1036,13 +1036,13 @@ native(1193) final function RemoveDamageImpulse();
 // Actor error handling.
 
 // Handle an error and kill this one actor.
-native(233) final function Error( coerce string S );
+native(233) final function Error(coerce string S);
 
 //=============================================================================
 // General functions.
 
 // Latent functions.
-native(256) final latent function Sleep( float Seconds );
+native(256) final latent function Sleep(float Seconds);
 native(1371) final latent function FinishSequence();
 
 //function to help debugging
@@ -1050,38 +1050,38 @@ native(2228) final function BreakPoint(int BreakNumber);
 
 // Collision.
 native(262) final function SetCollision(bool NewUseCollision);
-native(283) final function bool SetCollisionSize( float NewRadius, float NewHeight );
+native(283) final function bool SetCollisionSize(float NewRadius, float NewHeight);
 native final function SetDrawScale(float NewScale);
 native final function SetDrawScale3D(vector NewScale3D);
 native final function SetDrawType(EDrawType NewDrawType);
 
 // Movement.
-native(266) final function bool Move( vector Delta );
-native(267) final function bool SetLocation( vector NewLocation, optional bool NoCheck );
-native(299) final function bool SetRotation( rotator NewRotation );
+native(266) final function bool Move(vector Delta);
+native(267) final function bool SetLocation(vector NewLocation, optional bool NoCheck);
+native(299) final function bool SetRotation(rotator NewRotation);
 
 // SetRelativeRotation() sets the rotation relative to the actor's base
-native final function bool SetRelativeRotation( rotator NewRotation );
-native final function bool SetRelativeLocation( vector NewLocation );
+native final function bool SetRelativeRotation(rotator NewRotation);
+native final function bool SetRelativeLocation(vector NewLocation);
 
-native(3969) final function bool MoveSmooth( vector Delta );
+native(3969) final function bool MoveSmooth(vector Delta);
 native(3971) final function AutonomousPhysics(float DeltaSeconds);
 
 // Relations.
-native(298) final function SetBase( actor NewBase, optional vector NewFloor );
+native(298) final function SetBase(actor NewBase, optional vector NewFloor);
 native(1144) final function FindBase();
-native(272) final function SetOwner( actor NewOwner );
+native(272) final function SetOwner(actor NewOwner);
 
 //=============================================================================
 // Animation.
 
 // Animation functions.
-native(259) final function PlayAnim( name Sequence, optional float Rate, optional float TweenTime, optional int Channel, optional bool bBackward, optional bool bContinueAtFrame );
-native(260) final function LoopAnim( name Sequence, optional float Rate, optional float TweenTime, optional int Channel, optional bool bBackward, optional bool bContinueAtFrame );
-native(294) final function TweenAnim( name Sequence, float Time, optional int Channel );
+native(259) final function PlayAnim(name Sequence, optional float Rate, optional float TweenTime, optional int Channel, optional bool bBackward, optional bool bContinueAtFrame);
+native(260) final function LoopAnim(name Sequence, optional float Rate, optional float TweenTime, optional int Channel, optional bool bBackward, optional bool bContinueAtFrame);
+native(294) final function TweenAnim(name Sequence, float Time, optional int Channel);
 native(282) final function bool IsAnimating(optional int Channel);
 native(261) final latent function FinishAnim(optional int Channel);
-native(263) final function bool HasAnim( name Sequence );
+native(263) final function bool HasAnim(name Sequence);
 native final function StopAnimating();
 native final function bool IsTweening(int Channel);
 native(1260) final function bool IsAnimBackward(optional int Channel);
@@ -1094,45 +1094,45 @@ native(1160) final function SetAnimRate(int Channel, float AnimRate);
 native(1540) final function bool IsSequenceInCurrentAnim(name AnimSequence);
 
 // Animation notifications.
-event AnimEnd( int Channel );
-native final function EnableChannelNotify ( int Channel, int Switch );
+event AnimEnd(int Channel);
+native final function EnableChannelNotify (int Channel, int Switch);
 native final function int GetNotifyChannel();
 native(2514) final function int BitOp(int inflag, int inwidth, int inop);
 
 // Skeletal animation.
-native final function SetMesh( mesh NewMesh, optional bool bKeepAnim );
-native final function LinkSkelAnim( MeshAnimation Anim );
-native final function AnimBlendParams( int Stage, optional float BlendAlpha, optional float InTime, optional float OutTime, optional name BoneName );
-native final function AnimBlendToAlpha( int Stage, float TargetAlpha, float TimeInterval );
+native final function SetMesh(mesh NewMesh, optional bool bKeepAnim);
+native final function LinkSkelAnim(MeshAnimation Anim);
+native final function AnimBlendParams(int Stage, optional float BlendAlpha, optional float InTime, optional float OutTime, optional name BoneName);
+native final function AnimBlendToAlpha(int Stage, float TargetAlpha, float TimeInterval);
 
-native final function coords  GetBoneCoords(   name BoneName, optional bool ForceRefresh );
+native final function coords  GetBoneCoords(name BoneName, optional bool ForceRefresh);
 native final function		  SetIKFade(float FadeIn, float FadeOut);
-native final function rotator GetBoneRotation( name BoneName, optional int Space );
+native final function rotator GetBoneRotation(name BoneName, optional int Space);
 
 native(3972) final function ClearDummyAttach(actor Attachment);
-native final function bool  AttachToBone( actor Attachment, name BoneName, optional int in_dummyattachindex, optional int in_channel,optional name in_DASource /*source of dummy attach, if any*/,optional name in_DATarget /*target of dummy attach, if any*/,optional name in_DATransition /*target of dummy attach, if any*/, optional Vector in_DATransitionRelPos , optional Rotator in_DATransitionRelRot);
+native final function bool  AttachToBone(actor Attachment, name BoneName, optional int in_dummyattachindex, optional int in_channel, optional name in_DASource /*source of dummy attach, if any*/, optional name in_DATarget /*target of dummy attach, if any*/, optional name in_DATransition /*target of dummy attach, if any*/, optional Vector in_DATransitionRelPos , optional Rotator in_DATransitionRelRot);
 native(1199) final function bool BackupAttachBone();
-native final function bool  DetachFromBone( actor Attachment );
+native final function bool  DetachFromBone(actor Attachment);
 
-native final function LockRootTrack( int Lock );
-native final function SetBoneScale( int Slot, optional float BoneScale, optional name BoneName );
+native final function LockRootTrack(int Lock);
+native final function SetBoneScale(int Slot, optional float BoneScale, optional name BoneName);
 
-native final function SetBoneDirection( name BoneName, rotator BoneTurn, optional vector BoneTrans, optional float Alpha, optional int Flag );
+native final function SetBoneDirection(name BoneName, rotator BoneTurn, optional vector BoneTrans, optional float Alpha, optional int Flag);
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // * dchabot (9 oct. 2001)
-// * Purpose : 
+// * Purpose :
 // ***********************************************************************************************
-native final function SetBoneLocation( name BoneName, optional vector BoneTrans, optional float FadeIn, optional float FadeOut, optional float Alpha );
-native final function SetBoneRotation( name BoneName, optional rotator BoneTurn, optional int Space, optional float FadeIn, optional float FadeOut, optional float Alpha );
-native(1705) final function LockBone(name BoneName,  optional int Space, optional float FadeIn, optional float FadeOut, optional float Alpha );
+native final function SetBoneLocation(name BoneName, optional vector BoneTrans, optional float FadeIn, optional float FadeOut, optional float Alpha);
+native final function SetBoneRotation(name BoneName, optional rotator BoneTurn, optional int Space, optional float FadeIn, optional float FadeOut, optional float Alpha);
+native(1705) final function LockBone(name BoneName,  optional int Space, optional float FadeIn, optional float FadeOut, optional float Alpha);
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // * dchabot (9 oct. 2001)
 // ***********************************************************************************************
-native final function GetAnimParams( int Channel, out name OutSeqName, out float OutAnimFrame, out float OutAnimRate, out float NumFrame );
-native(1555) final function float GetAnimCurFrame( int Channel);
-native final function bool AnimIsInGroup( int Channel, name GroupName );  
+native final function GetAnimParams(int Channel, out name OutSeqName, out float OutAnimFrame, out float OutAnimRate, out float NumFrame);
+native(1555) final function float GetAnimCurFrame(int Channel);
+native final function bool AnimIsInGroup(int Channel, name GroupName);
 
 
 //=========================================================================
@@ -1140,7 +1140,7 @@ native final function bool AnimIsInGroup( int Channel, name GroupName );
 
 // Physics control.
 native(301) final latent function FinishInterpolation();
-native(3970) final function SetPhysics( EPhysics newPhysics, optional bool SimulateWalking );
+native(3970) final function SetPhysics(EPhysics newPhysics, optional bool SimulateWalking);
 
 //=========================================================================
 // Engine notification functions.
@@ -1149,7 +1149,7 @@ native(3970) final function SetPhysics( EPhysics newPhysics, optional bool Simul
 // Major notifications.
 //
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // ***********************************************************************************************
 event Destroyed()
 {
@@ -1160,27 +1160,27 @@ event Destroyed()
 	RemoveChangedActor();
 }
 
-native(1419) final function string GetCurrentMapName( optional bool bStripUnr );
+native(1419) final function string GetCurrentMapName(optional bool bStripUnr);
 
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
-event GainedChild( Actor Other );
-event LostChild( Actor Other );
-event Tick( float DeltaTime );
+event GainedChild(Actor Other);
+event LostChild(Actor Other);
+event Tick(float DeltaTime);
 
 
 //
 // Triggers.
 //
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // ***********************************************************************************************
-event Trigger( Actor Other, Pawn EventInstigator , optional Name EventID);
-event UnTrigger( Actor Other, Pawn EventInstigator );
+event Trigger(Actor Other, Pawn EventInstigator , optional Name EventID);
+event UnTrigger(Actor Other, Pawn EventInstigator);
 event HitFakeBackDrop();
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 event BeginEvent();
 event EndEvent();
@@ -1189,32 +1189,32 @@ event EndEvent();
 // Physics & world interaction.
 //
 event Timer();
-event HitWall( vector HitNormal, actor HitWall );
+event HitWall(vector HitNormal, actor HitWall);
 event Falling();
-event Landed( vector HitNormal );
-event ZoneChange( ZoneInfo NewZone );
-event PhysicsVolumeChange( PhysicsVolume NewVolume );
-event Touch( Actor Other );
-event UnTouch( Actor Other );
-event Bump( Actor Other, optional int Pill );
+event Landed(vector HitNormal);
+event ZoneChange(ZoneInfo NewZone);
+event PhysicsVolumeChange(PhysicsVolume NewVolume);
+event Touch(Actor Other);
+event UnTouch(Actor Other);
+event Bump(Actor Other, optional int Pill);
 event BaseChange();
-event Attach( Actor Other );
-event Detach( Actor Other );
-event bool EncroachingOn( actor Other );
-event EncroachedBy( actor Other );
+event Attach(Actor Other);
+event Detach(Actor Other);
+event bool EncroachingOn(actor Other);
+event EncroachedBy(actor Other);
 event EndedRotation();			// called when rotation completes
 
 event FellOutOfWorld()
 {
 	SetPhysics(PHYS_None);
 	Destroy();
-}	
+}
 
 //
 // Damage and kills.
 //
 
-event TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag);
+event TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag);
 
 //
 // Trace a line and see what it collides with first.
@@ -1236,7 +1236,7 @@ native(277) final function Actor Trace
 
 // returns true if did not hit world geometry
 native(548) final function bool FastTrace(vector TraceEnd, vector TraceStart, ETraceType TraceType, optional bool bNoPawn);
-native(1229) final function rotator FindSlopeRotation( vector FloorNormal, rotator NewRotation );
+native(1229) final function rotator FindSlopeRotation(vector FloorNormal, rotator NewRotation);
 
 //
 // Spawn an actor. Returns an actor of the specified class, not
@@ -1264,7 +1264,7 @@ native(279) final function bool Destroy();
 // Timing.
 
 // Causes Timer() events every NewTimerRate seconds.
-native(280) final function SetTimer( float NewTimerRate, bool bLoop );
+native(280) final function SetTimer(float NewTimerRate, bool bLoop);
 
 //=============================================================================
 // Sound functions.
@@ -1287,7 +1287,7 @@ native(264) final function bool PlaySound
 );
 
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 /* Get a sound duration.
@@ -1295,34 +1295,34 @@ native(264) final function bool PlaySound
 // ***********************************************************************************************
 // * BEGIN UBI MODIF dchabot (15 janv. 2002)
 // ***********************************************************************************************
-native(1600) final function float GetSoundDuration( sound Sound );
-native(1604) final function float GetSoundPosition( sound Sound );
-native(1605) final function SetVolumeLineValue( int Slot, float value );
-native(1606) final function float GetVolumeLineValue( int Slot );
-native(1601) final function bool IsPlaying( sound Sound );
-native(1603) final function bool IsPlayingAnyActor( sound Sound );
-native(1607) final function bool StopAllVoicesActor( optional bool KillBarks );
-native(1614) final function StopAllSoundsActor( bool bExceptAmbient, optional float Fade, optional ESoundFadeType FadeType );
+native(1600) final function float GetSoundDuration(sound Sound);
+native(1604) final function float GetSoundPosition(sound Sound);
+native(1605) final function SetVolumeLineValue(int Slot, float value);
+native(1606) final function float GetVolumeLineValue(int Slot);
+native(1601) final function bool IsPlaying(sound Sound);
+native(1603) final function bool IsPlayingAnyActor(sound Sound);
+native(1607) final function bool StopAllVoicesActor(optional bool KillBarks);
+native(1614) final function StopAllSoundsActor(bool bExceptAmbient, optional float Fade, optional ESoundFadeType FadeType);
 native(1608) final function StopAllSounds();
 native(1688) final function StopAllSoundsType(ESoundSlot Slot);
-native(1609) final function AddSoundRequest( sound Sound, ESoundSlot Slot, float Fade, optional float dBValue, optional bool bMask );
+native(1609) final function AddSoundRequest(sound Sound, ESoundSlot Slot, float Fade, optional float dBValue, optional bool bMask);
 native(1611) final function VerifyOcclusion();
-native(1610) final function SetReverbEffect( EReverbType Effect );
-native(1602) final function StopSound( sound Sound, optional float Fade, optional ESoundFadeType FadeType );
+native(1610) final function SetReverbEffect(EReverbType Effect);
+native(1602) final function StopSound(sound Sound, optional float Fade, optional ESoundFadeType FadeType);
 native(1130) final function vector ToWorld(vector pos);
 native(1131) final function vector ToWorldDir(vector pos);
 native(1132) final function vector ToLocal(vector pos);
 native(1133) final function vector ToLocalDir(vector pos);
-native(2120) final function SetDASkinGlowIntensity( byte  _a, byte _r, byte _g, byte _b );
-native(1616) final function float DistancePointToLine( vector Point, vector Start, vector End);
+native(2120) final function SetDASkinGlowIntensity(byte  _a, byte _r, byte _g, byte _b);
+native(1616) final function float DistancePointToLine(vector Point, vector Start, vector End);
 native(1618) final function PauseSound(optional bool bAllSounds);
 native(1619) final function ResumeSound(optional bool bAllSounds);
 native(1622) final function SetLaserMicSession(bool bSession);
 native(1624) final function FlushRequests();
-native(1625) final function StartFadeOut( float Time );
+native(1625) final function StartFadeOut(float Time);
 native(1626) final function bool IsGameOver();
-native(1627) final function ChangeSoundVolume( float NewVol, optional float Fade, optional ESoundFadeType FadeType );
-native(1629) final function Add_dBInfo_ToSound( float dBValue, sound Sound, bool bMasking );
+native(1627) final function ChangeSoundVolume(float NewVol, optional float Fade, optional ESoundFadeType FadeType);
+native(1629) final function Add_dBInfo_ToSound(float dBValue, sound Sound, bool bMasking);
 native(1632) final function float GetdBValueFromIntensity(ESoundMaskingIntensity MI);
 native(1690) final function NotifyAudioEndConversation();
 native(1691) final function bool IsAConversationPlaying();
@@ -1332,7 +1332,7 @@ native(1658) final function bool IsOffline();
 native(1668) final function CheckForConversationInterruption(bool bStress);
 native(1975) final function CheckForConversationContinuation();
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 //=============================================================================
@@ -1343,8 +1343,8 @@ or client) has a line of sight to actor's location.
 */
 native(532) final function bool PlayerCanSeeMe();
 
-native(3082) final function BYTE IsRainingOnLocation( Vector _Location );
-native(3083) final function BYTE IsRainingOnActor( actor a );
+native(3082) final function BYTE IsRainingOnLocation(Vector _Location);
+native(3083) final function BYTE IsRainingOnActor(actor a);
 
 
 //=============================================================================
@@ -1360,52 +1360,52 @@ event BeginPlay();
 
 /* AllActors() - avoid using AllActors() too often as it iterates through the whole actor list and is therefore slow
 */
-native(304) final iterator function AllActors     ( class<actor> BaseClass, out actor Actor, optional name MatchTag );
+native(304) final iterator function AllActors     (class<actor> BaseClass, out actor Actor, optional name MatchTag);
 
 /* DynamicActors() only iterates through the non-static actors on the list (still relatively slow, bu
- much better than AllActors).  This should be used in most cases and replaces AllActors in most of 
- Epic's game code. 
+ much better than AllActors).  This should be used in most cases and replaces AllActors in most of
+ Epic's game code.
 */
-native(313) final iterator function DynamicActors     ( class<actor> BaseClass, out actor Actor, optional name MatchTag );
+native(313) final iterator function DynamicActors     (class<actor> BaseClass, out actor Actor, optional name MatchTag);
 
 /* ChildActors() returns all actors owned by this actor.  Slow like AllActors()
 */
-native(305) final iterator function ChildActors   ( class<actor> BaseClass, out actor Actor );
+native(305) final iterator function ChildActors   (class<actor> BaseClass, out actor Actor);
 
 /* BasedActors() returns all actors based on the current actor (slow, like AllActors)
 */
-native(306) final iterator function BasedActors   ( class<actor> BaseClass, out actor Actor );
+native(306) final iterator function BasedActors   (class<actor> BaseClass, out actor Actor);
 
 /* TouchingActors() returns all actors touching the current actor (fast)
 */
-native(307) final iterator function TouchingActors( class<actor> BaseClass, out actor Actor );
+native(307) final iterator function TouchingActors(class<actor> BaseClass, out actor Actor);
 
 /* RadiusActors() returns all actors within a give radius.  Slow like AllActors().  Use CollidingActors() or VisibleCollidingActors() instead if desired actor types are visible
 (not bHidden) and in the collision hash (bUseCollision is true)
 */
-native(310) final iterator function RadiusActors  ( class<actor> BaseClass, out actor Actor, float Radius, optional vector Loc );
+native(310) final iterator function RadiusActors  (class<actor> BaseClass, out actor Actor, float Radius, optional vector Loc);
 
-/* VisibleActors() returns all visible actors within a radius.  Slow like AllActors().  Use VisibleCollidingActors() instead if desired actor types are 
+/* VisibleActors() returns all visible actors within a radius.  Slow like AllActors().  Use VisibleCollidingActors() instead if desired actor types are
 in the collision hash (bUseCollision is true)
 */
-native(311) final iterator function VisibleActors ( class<actor> BaseClass, out actor Actor, optional float Radius, optional vector Loc );
+native(311) final iterator function VisibleActors (class<actor> BaseClass, out actor Actor, optional float Radius, optional vector Loc);
 
 /* VisibleCollidingActors() returns visible (not bHidden) colliding (bUseCollision==true) actors within a certain radius.
 Much faster than AllActors() since it uses the collision hash
 */
-native(312) final iterator function VisibleCollidingActors ( class<actor> BaseClass, out actor Actor, float Radius, optional vector Loc, optional bool bIgnoreHidden, optional bool bUseProjTrace );
+native(312) final iterator function VisibleCollidingActors (class<actor> BaseClass, out actor Actor, float Radius, optional vector Loc, optional bool bIgnoreHidden, optional bool bUseProjTrace);
 
 /* CollidingActors() returns colliding (bUseCollision==true) actors within a certain radius.
 Much faster than AllActors() for reasonably small radii since it uses the collision hash
 */
-native(321) final iterator function CollidingActors ( class<actor> BaseClass, out actor Actor, float Radius, optional vector Loc );
+native(321) final iterator function CollidingActors (class<actor> BaseClass, out actor Actor, float Radius, optional vector Loc);
 
 //=============================================================================
 // Color functions
-native(549) static final operator(20) color -     ( color A, color B );
-native(550) static final operator(16) color *     ( float A, color B );
-native(551) static final operator(20) color +     ( color A, color B );
-native(552) static final operator(16) color *     ( color A, float B );
+native(549) static final operator(20) color -     (color A, color B);
+native(550) static final operator(16) color *     (float A, color B);
+native(551) static final operator(20) color +     (color A, color B);
+native(552) static final operator(16) color *     (color A, float B);
 
 //=============================================================================
 // Scripted Actor functions.
@@ -1423,8 +1423,8 @@ event PreBeginPlay();
 //
 event PostBeginPlay()
 {
-	if(InteractionClass != None)
-		Interaction = Spawn(InteractionClass,self);
+	if (InteractionClass != None)
+		Interaction = Spawn(InteractionClass, self);
 
 	IsMasking = bStaticMasking;
 }
@@ -1434,10 +1434,10 @@ event PostBeginPlay()
 event SetInitialState()
 {
 	bScriptInitialized = true;
-	if( InitialState!='' )
-		GotoState( InitialState );
+	if (InitialState != '')
+		GotoState(InitialState);
 	else
-		GotoState( 'Auto' );
+		GotoState('Auto');
 }
 
 // Called when spawned in the editor
@@ -1446,34 +1446,34 @@ event SetDefaults();
 /* HurtRadius()
  Hurt locally authoritative actors within the radius.
 */
-final function HurtRadius( float DamageAmount, float DamageRadius, EDamageType DamageType, float Momentum, vector HitLocation )
+final function HurtRadius(float DamageAmount, float DamageRadius, EDamageType DamageType, float Momentum, vector HitLocation)
 {
 	local actor Victims;
 	local float damageScale, dist;
 	local vector dir;
-	
-	if( bHurtEntry )
+
+	if (bHurtEntry)
 		return;
 
 	bHurtEntry = true;
-	foreach VisibleCollidingActors( class 'Actor', Victims, DamageRadius, HitLocation )
+	foreach VisibleCollidingActors(class 'Actor', Victims, DamageRadius, HitLocation)
 	{
-		if( Victims != self )
+		if (Victims != self)
 		{
 			dir = Victims.Location - HitLocation;
-			dist = FMax(1,VSize(dir));
-			dir = dir/dist; 
-			damageScale = 1 - FMax(0,(dist - Victims.CollisionRadius)/DamageRadius);
+			dist = FMax(1, VSize(dir));
+			dir = dir / dist;
+			damageScale = 1 - FMax(0, (dist - Victims.CollisionRadius) / DamageRadius);
 			Victims.TakeDamage
 			(
 				damageScale * DamageAmount,
-				Instigator, 
+				Instigator,
 				Victims.Location - 0.5 * (Victims.CollisionHeight + Victims.CollisionRadius) * dir,
 				dir,
 				(damageScale * Momentum * dir),
 				DamageType
 			);
-		} 
+		}
 	}
 	bHurtEntry = false;
 }
@@ -1485,12 +1485,12 @@ final function HurtRadius( float DamageAmount, float DamageRadius, EDamageType D
 // Returns the string representation of the name of an object without the package
 // prefixes.
 //
-function String GetItemName( string FullName )
+function String GetItemName(string FullName)
 {
 	local int pos;
 
 	pos = InStr(FullName, ".");
-	While ( pos != -1 )
+	While (pos != -1)
 	{
 		FullName = Right(FullName, Len(FullName) - pos - 1);
 		pos = InStr(FullName, ".");
@@ -1511,14 +1511,14 @@ final function ReplaceText(out string Text, string Replace, string With)
 {
 	local int i;
 	local string Input;
-		
+
 	Input = Text;
 	Text = "";
 	i = InStr(Input, Replace);
-	while(i != -1)
-	{	
+	while (i != -1)
+	{
 		Text = Text $ Left(Input, i) $ With;
-		Input = Mid(Input, i + Len(Replace));	
+		Input = Mid(Input, i + Len(Replace));
 		i = InStr(Input, Replace);
 	}
 	Text = Text $ Input;
@@ -1541,136 +1541,136 @@ function DisplayDebug(Canvas Canvas, out float YL, out float YPos)
 	local int i;
 	local Actor A;
 	local name anim;
-	local float frame,rate,numframe;
+	local float frame, rate, numframe;
 
 	Canvas.Style = ERenderStyle.STY_Normal;
 	Canvas.StrLen("TEST", XL, YL);
 	YPos = YPos + YL;
-	Canvas.SetPos(4,YPos);
-	Canvas.SetDrawColor(255,0,0);
+	Canvas.SetPos(4, YPos);
+	Canvas.SetDrawColor(255, 0, 0);
 	T = GetItemName(string(self));
-	if ( bDeleteMe )
-		T = T$" DELETED (bDeleteMe == true)";
+	if (bDeleteMe)
+		T = T $ " DELETED (bDeleteMe == true)";
 
 	Canvas.DrawText(T, false);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
-	Canvas.SetDrawColor(255,255,255);
+	Canvas.SetPos(4, YPos);
+	Canvas.SetDrawColor(255, 255, 255);
 
 	T = "Physics" @ GetEnum(enum'EPhysics', Physics);
-	T = T$" in physicsvolume "$GetItemName(string(PhysicsVolume))$" on base "$GetItemName(string(Base));
-	if ( bBounce )
-		T = T$" - will bounce";
+	T = T $ " in physicsvolume " $ GetItemName(string(PhysicsVolume)) $ " on base " $ GetItemName(string(Base));
+	if (bBounce)
+		T = T $ " - will bounce";
 	Canvas.DrawText(T, false);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 
-	Canvas.DrawText("Location: "$Location, false);
+	Canvas.DrawText("Location: " $ Location, false);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
-	Canvas.DrawText("Rotation: "$Rotation, false);
+	Canvas.SetPos(4, YPos);
+	Canvas.DrawText("Rotation: " $ Rotation, false);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
-	Canvas.DrawText("Velocity: "$Velocity$" Speed "$VSize(Velocity), false);
+	Canvas.SetPos(4, YPos);
+	Canvas.DrawText("Velocity: " $ Velocity $ " Speed " $ VSize(Velocity), false);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
-	Canvas.DrawText("Acceleration: "$Acceleration, false);
+	Canvas.SetPos(4, YPos);
+	Canvas.DrawText("Acceleration: " $ Acceleration, false);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
-	
+	Canvas.SetPos(4, YPos);
+
 	Canvas.DrawColor.B = 0;
-	Canvas.DrawText("Collision Radius "$CollisionRadius$" Height "$CollisionHeight);
+	Canvas.DrawText("Collision Radius " $ CollisionRadius $ " Height " $ CollisionHeight);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 
-	Canvas.DrawText("Collides with Actors "$bUseCollision$", world "$bCollides);
+	Canvas.DrawText("Collides with Actors " $ bUseCollision $ ", world " $ bCollides);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 
 	T = "Touching ";
 	ForEach TouchingActors(class'Actor', A)
-		T = T$GetItemName(string(A))$" ";
-	if ( T == "Touching ")
+		T = T $ GetItemName(string(A)) $ " ";
+	if (T == "Touching ")
 		T = "Touching nothing";
 	Canvas.DrawText(T, false);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 
 	Canvas.DrawColor.R = 0;
 	T = "Rendered: ";
-	Switch(Style)
+	Switch (Style)
 	{
-		case STY_None: T=T; break;
-		case STY_Normal: T=T$"Normal"; break;
-		case STY_Masked: T=T$"Masked"; break;
-		case STY_Translucent: T=T$"Translucent"; break;
-		case STY_Modulated: T=T$"Modulated"; break;
-		case STY_Alpha: T=T$"Alpha"; break;
-	}		
-
-	Switch(DrawType)
-	{
-		case DT_None: T=T$" None"; break;
-		case DT_Sprite: T=T$" Sprite "; break;
-		case DT_Mesh: T=T$" Mesh "; break;
-		case DT_Brush: T=T$" Brush "; break;
-		case DT_RopeSprite: T=T$" RopeSprite "; break;
-		case DT_VerticalSprite: T=T$" VerticalSprite "; break;
-		case DT_Terraform: T=T$" Terraform "; break;
-		case DT_SpriteAnimOnce: T=T$" SpriteAnimOnce "; break;
-		case DT_StaticMesh: T=T$" StaticMesh "; break;
+		case STY_None: T = T; break;
+		case STY_Normal: T = T $ "Normal"; break;
+		case STY_Masked: T = T $ "Masked"; break;
+		case STY_Translucent: T = T $ "Translucent"; break;
+		case STY_Modulated: T = T $ "Modulated"; break;
+		case STY_Alpha: T = T $ "Alpha"; break;
 	}
 
-	if ( DrawType == DT_Mesh )
+	Switch (DrawType)
 	{
-		T = T$Mesh;
-		if ( Skins.length > 0 )
+		case DT_None: T = T $ " None"; break;
+		case DT_Sprite: T = T $ " Sprite "; break;
+		case DT_Mesh: T = T $ " Mesh "; break;
+		case DT_Brush: T = T $ " Brush "; break;
+		case DT_RopeSprite: T = T $ " RopeSprite "; break;
+		case DT_VerticalSprite: T = T $ " VerticalSprite "; break;
+		case DT_Terraform: T = T $ " Terraform "; break;
+		case DT_SpriteAnimOnce: T = T $ " SpriteAnimOnce "; break;
+		case DT_StaticMesh: T = T $ " StaticMesh "; break;
+	}
+
+	if (DrawType == DT_Mesh)
+	{
+		T = T $ Mesh;
+		if (Skins.length > 0)
 		{
-			T = T$" skins: ";
-			for ( i=0; i<Skins.length; i++ )
+			T = T $ " skins: ";
+			for (i = 0; i < Skins.length; i++)
 			{
-				if ( skins[i] == None )
+				if (skins[i] == None)
 					break;
 				else
-					T =T$skins[i]$", ";
+					T = T $ skins[i] $ ", ";
 			}
 		}
 
 		Canvas.DrawText(T, false);
 		YPos += YL;
-		Canvas.SetPos(4,YPos);
-		
+		Canvas.SetPos(4, YPos);
+
 		// mesh animation
-		GetAnimParams(0,Anim,frame,rate,numframe);
-		T = "AnimSequence "$Anim$" Frame "$frame$" Rate "$rate$" NumFrames "$numframe;
+		GetAnimParams(0, Anim, frame, rate, numframe);
+		T = "AnimSequence " $ Anim $ " Frame " $ frame $ " Rate " $ rate $ " NumFrames " $ numframe;
 	}
-	else if ( (DrawType == DT_Sprite) || (DrawType == DT_SpriteAnimOnce) )
-		T = T$Texture;
-	else if ( DrawType == DT_Brush )
-		T = T$Brush;
-		
+	else if ((DrawType == DT_Sprite) || (DrawType == DT_SpriteAnimOnce))
+		T = T $ Texture;
+	else if (DrawType == DT_Brush)
+		T = T $ Brush;
+
 	Canvas.DrawText(T, false);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
-	
-	Canvas.DrawColor.B = 255;	
-	Canvas.DrawText("Tag: "$Tag$" Event: "$Event$" STATE: "$GetStateName(), false);
-	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 
-	Canvas.DrawText("Instigator "$GetItemName(string(Instigator))$" Owner "$GetItemName(string(Owner)));
+	Canvas.DrawColor.B = 255;
+	Canvas.DrawText("Tag: " $ Tag $ " Event: " $ Event $ " STATE: " $ GetStateName(), false);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 
-	Canvas.DrawText("Timer: "$TimerCounter$" LifeSpan "$LifeSpan);
+	Canvas.DrawText("Instigator " $ GetItemName(string(Instigator)) $ " Owner " $ GetItemName(string(Owner)));
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 
-	Canvas.DrawText("AmbientSound "$AmbientPlaySound);
+	Canvas.DrawText("Timer: " $ TimerCounter $ " LifeSpan " $ LifeSpan);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
+
+	Canvas.DrawText("AmbientSound " $ AmbientPlaySound);
+	YPos += YL;
+	Canvas.SetPos(4, YPos);
 }
 
 // NearSpot() returns true is spot is within collision cylinder
@@ -1681,12 +1681,12 @@ final function bool NearSpot(vector Spot)
 	local vector Dir;
 
 	Dir = Location - Spot;
-	
-	if ( abs(Dir.Z) > CollisionHeight )
+
+	if (abs(Dir.Z) > CollisionHeight)
 		return false;
 
 	Dir.Z = 0;
-	return ( VSize(Dir) <= CollisionRadius );
+	return (VSize(Dir) <= CollisionRadius);
 }
 
 final function bool TouchingActor(Actor A)
@@ -1694,12 +1694,12 @@ final function bool TouchingActor(Actor A)
 	local vector Dir;
 
 	Dir = Location - A.Location;
-	
-	if ( abs(Dir.Z) > CollisionHeight + A.CollisionHeight )
+
+	if (abs(Dir.Z) > CollisionHeight + A.CollisionHeight)
 		return false;
 
 	Dir.Z = 0;
-	return ( VSize(Dir) <= CollisionRadius + A.CollisionRadius );
+	return (VSize(Dir) <= CollisionRadius + A.CollisionRadius);
 }
 
 
@@ -1710,126 +1710,126 @@ function bool PlusDir(int A, int B)
 	A = A & 65535;
 	B = B & 65535;
 
-	if ( Abs(A - B) > 32768 )
-		return ( A - B < 0 );
-	return ( A - B > 0 );
+	if (Abs(A - B) > 32768)
+		return (A - B < 0);
+	return (A - B > 0);
 }
 
 /* StartInterpolation()
 when this function is called, the actor will start moving along an interpolation path
 beginning at Dest
-*/	
+*/
 function StartInterpolation()
 {
 	GotoState('');
-	SetCollision(True);
-	bCollides = False;
+	SetCollision(true);
+	bCollides = false;
 	bInterpolating = true;
 	SetPhysics(PHYS_None);
 }
 
-/* 
+/*
 Trigger an event
 */
-event TriggerEvent( Name EventName, Actor Other, Pawn EventInstigator, optional Name EventID )
+event TriggerEvent(Name EventName, Actor Other, Pawn EventInstigator, optional Name EventID)
 {
 	local Actor A;
 
-	if ( (EventName == '') || (EventName == 'None') )
+	if ((EventName == '') || (EventName == 'None'))
 		return;
 
 	//General stuff for all actors
-	if( EventID == 'Hide' )
+	if (EventID == 'Hide')
 	{
 		A = GetMatchingActor(EventName);
-		if( A == none )
+		if (A == none)
 			return;
 		A.bHidden = true;
 		A.SetCollision(false);
 	}
-	else if( EventID == 'UnHide' )
+	else if (EventID == 'UnHide')
 	{
 		A = GetMatchingActor(EventName);
-		if( A == none )
+		if (A == none)
 			return;
 		A.bHidden = false;
 		A.SetCollision(true);
 	}
-	else if( EventID == 'UnCol' )
+	else if (EventID == 'UnCol')
 	{
 		A = GetMatchingActor(EventName);
-		if( A == none )
+		if (A == none)
 			return;
 		A.SetCollision(false);
 	}
-	else if( EventID == 'Col' )
+	else if (EventID == 'Col')
 	{
 		A = GetMatchingActor(EventName);
-		if( A == none )
+		if (A == none)
 			return;
 		A.SetCollision(true);
 	}
 	else
 	{
-		ForEach DynamicActors( class 'Actor', A, EventName )
-			A.Trigger(Other, EventInstigator,EventID);
+		ForEach DynamicActors(class 'Actor', A, EventName)
+			A.Trigger(Other, EventInstigator, EventID);
 	}
 }
 
 /*
 Untrigger an event
 */
-function UntriggerEvent( Name EventName, Actor Other, Pawn EventInstigator )
+function UntriggerEvent(Name EventName, Actor Other, Pawn EventInstigator)
 {
 	local Actor A;
 
-	if ( (EventName == '') || (EventName == 'None') )
+	if ((EventName == '') || (EventName == 'None'))
 		return;
 
-	ForEach DynamicActors( class 'Actor', A, EventName )
+	ForEach DynamicActors(class 'Actor', A, EventName)
 		A.Untrigger(Other, EventInstigator);
 }
 
 function bool IsInVolume(Volume aVolume)
 {
 	local Volume V;
-	
-	ForEach TouchingActors(class'Volume',V)
-		if ( V == aVolume )
+
+	ForEach TouchingActors(class'Volume', V)
+		if (V == aVolume)
 			return true;
 	return false;
 }
-	 
+
 function bool IsInPain()
 {
 	local PhysicsVolume V;
 
-	ForEach TouchingActors(class'PhysicsVolume',V)
-		if ( V.bPainCausing && (V.DamagePerSec > 0) )
+	ForEach TouchingActors(class'PhysicsVolume', V)
+		if (V.bPainCausing && (V.DamagePerSec > 0))
 			return true;
 	return false;
 }
 
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // * Purpose : Echelon specifics Events and Functions
 // ***********************************************************************************************
 
 native(1501) final function int InterpolateRotatorValue(float Rate, int Source, int Target);
 native(1125) final function rotator InterpolateRotator(float Alpha, rotator Source, rotator Target);
 
-native(1231) final function SetStaticMesh( StaticMesh NewStaticMesh );
-native(1232) final function SetCollisionPrim( StaticMesh NewCollPrim );
-native(1233) final function vector GetVectorFrom( Rotator RotationDir, int ConeAngle );
-native(1234) final function vector GetBoneLocation( name in_BoneName );
+native(1231) final function SetStaticMesh(StaticMesh NewStaticMesh);
+native(1232) final function SetCollisionPrim(StaticMesh NewCollPrim);
+native(1233) final function vector GetVectorFrom(Rotator RotationDir, int ConeAngle);
+native(1234) final function vector GetBoneLocation(name in_BoneName);
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Temp while we do something else
 //------------------------------------------------------------------------
-event VisibilityRating VisibilityTableLookup( float BaseVisibility )
+event VisibilityRating VisibilityTableLookup(float BaseVisibility)
 {
-	if		(BaseVisibility >= Level.Game.VisFullyThreshold)		return VIS_Fully;
+	if (BaseVisibility >= Level.Game.VisFullyThreshold)		return VIS_Fully;
 	else if (BaseVisibility > Level.Game.VisMostlyThreshold)		return VIS_Mostly;
 	else if (BaseVisibility > Level.Game.VisPartiallyThreshold)		return VIS_Partially;
 	else if (BaseVisibility > Level.Game.VisBarelyThreshold)		return VIS_Barely;
@@ -1838,18 +1838,18 @@ event VisibilityRating VisibilityTableLookup( float BaseVisibility )
 
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Called from skeletal attachement moving
 //------------------------------------------------------------------------
 event AttachedMoved();
 
 //---------------------------------------[David Kalina - 18 Dec 2000]-----
-// 
+//
 // Description
 //		TODO:  Move to Native??
-//      Performs a linear interpolation (Lerp) on each float member of 
+//      Performs a linear interpolation (Lerp) on each float member of
 //      the source vector, given a target vector and an alpha value.
-// 
+//
 // Input
 //          _InterpolationResult : Return - interpolated vector
 //          _InterpolationSource : Source Vector
@@ -1859,39 +1859,39 @@ event AttachedMoved();
 //------------------------------------------------------------------------
 function Interpolate(out vector _vInterpolationResult, vector _vInterpolationSource, vector _vInterpolationTarget, float _rAlpha)
 {
-    _vInterpolationResult.X = Lerp(_rAlpha, _vInterpolationSource.X, _vInterpolationTarget.X);
-    _vInterpolationResult.Y = Lerp(_rAlpha, _vInterpolationSource.Y, _vInterpolationTarget.Y);
-    _vInterpolationResult.Z = Lerp(_rAlpha, _vInterpolationSource.Z, _vInterpolationTarget.Z);
-} 
+	_vInterpolationResult.X = Lerp(_rAlpha, _vInterpolationSource.X, _vInterpolationTarget.X);
+	_vInterpolationResult.Y = Lerp(_rAlpha, _vInterpolationSource.Y, _vInterpolationTarget.Y);
+	_vInterpolationResult.Z = Lerp(_rAlpha, _vInterpolationSource.Z, _vInterpolationTarget.Z);
+}
 
-function Actor GetMatchingActor( Name matchTag )
+function Actor GetMatchingActor(Name matchTag)
 {
 	local Actor A;
-	
-	if ( matchTag != '' )
+
+	if (matchTag != '')
 		foreach AllActors(class'Actor', A)
 			if (A.Tag == matchTag)
 				return A;
-		
+
 	return none;
 }
 
 // Get any actor BB
-native(1405) final function int GetBoundingBox(	out vector Min ,out vector Max, optional bool bGetCollPrim );
+native(1405) final function int GetBoundingBox(out vector Min , out vector Max, optional bool bGetCollPrim);
 
 // Force end to sleep
 native(1406) final function StopSleep();
 
 // Adding native function for getting animation time (seconds) = frame rate * total frames
-native(1507) final function float GetAnimTime( name Sequence );
+native(1507) final function float GetAnimTime(name Sequence);
 
-native(3456) final function float GetAnimNumFrame( name Sequence );
+native(3456) final function float GetAnimNumFrame(name Sequence);
 
 //	Blending synchronization
-native(1513) final function SynchAnim( name Sequence, int Channel, bool bLoop, optional float TweenTime, optional float BlendAlpha, optional name BoneName, optional int TargetChannel, optional bool bBackward, optional bool bContinueAtFrame, optional bool bForceMatchFrame, optional bool bBlendFollowsTween);
+native(1513) final function SynchAnim(name Sequence, int Channel, bool bLoop, optional float TweenTime, optional float BlendAlpha, optional name BoneName, optional int TargetChannel, optional bool bBackward, optional bool bContinueAtFrame, optional bool bForceMatchFrame, optional bool bBlendFollowsTween);
 
 // Quick bsp trace like old Epic FastTrace
-native(1240) final function bool FastTraceBsp( vector TraceEnd, optional vector TraceStart );
+native(1240) final function bool FastTraceBsp(vector TraceEnd, optional vector TraceStart);
 
 // Trace with pill tag retreival
 native(1107) final function Actor TraceBone
@@ -1916,7 +1916,7 @@ native(1105) final function bool FastPointCheck
 function ResetInteraction()
 {
 	//Reset owner interaction reference
-	if( Interaction != None )
+	if (Interaction != None)
 		Interaction.Destroy();
 	Interaction = None;
 }
@@ -1927,34 +1927,34 @@ native(1515) final function RemoveChangedActor();
 native(1516) final function FadeAnim(INT Channel, INT TargetChannel, FLOAT BlendAlpha, FLOAT FadeOutTime, BOOL ReplaceIfSame);
 
 //----------------------------------- ---[Frederic Blais - 21 Jul 2003]---
-// 
+//
 // Description
 //		Replaced old MakeNoise with Echelon-specific version
-// 
+//
 //------------------------------------------------------------------------
-native(512) final function MakeNoise( float Radius, AIEventType nType, Vector NoiseLoc, optional Actor NoiseMaker, optional Vector Direction,optional Actor NoiseSource );
+native(512) final function MakeNoise(float Radius, AIEventType nType, Vector NoiseLoc, optional Actor NoiseMaker, optional Vector Direction, optional Actor NoiseSource);
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Log wrapper that includes Name and StateName.
 //		Only visible if LPATTERN is on.
 //------------------------------------------------------------------------
 function plog(coerce string S)
 {
-	log(Name $ " -- STATE:  " $ GetStateName() $ " -- " $ S,,LPATTERN);
+	log(Name $ " -- STATE:  " $ GetStateName() $ " -- " $ S, , LPATTERN);
 }
 
-function float GetSoundRad( float dBValue )
+function float GetSoundRad(float dBValue)
 {
-	if ( dbValue <= 40.0f )
+	if (dbValue <= 40.0f)
 		return dbValue * 5.0f;
-	else if ( dbValue <= 80.0f )
+	else if (dbValue <= 80.0f)
 		return dbValue * 10.0f;
-	else 
+	else
 		return dbValue * 20.0f;
 }
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 defaultproperties

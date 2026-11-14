@@ -5,7 +5,7 @@ class EOceanInfo extends Info
 
 ///////////////////////////////////////////////////
 // editor variables ///////////////////////////////
-///////////////////////////////////////////////////	 
+///////////////////////////////////////////////////
 var(OceanProperties) Texture	SkyTexture;
 var(OceanProperties) Texture	DropTexture;
 var(OceanProperties) Texture	CutoutTexture;
@@ -66,6 +66,6 @@ defaultproperties
     m_fTxCrdDispScale=0.3000000
     m_cFresnelColor=(R=34,G=34,B=120,A=255)
     m_fFresnelScale=1.0000000
-    bHidden=false
-    bUnlit=true
+    bHidden=False
+    bUnlit=True
 }

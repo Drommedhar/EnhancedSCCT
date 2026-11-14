@@ -1,5 +1,5 @@
 class EchelonLevelInfo extends LevelInfo
-	hideCategories(Advanced,CollFlag,Display,EchelonHeat,Events,Havok,Interaction,Object,Sound,Surface,Wind) 
+	hideCategories(Advanced, CollFlag, Display, EchelonHeat, Events, Havok, Interaction, Object, Sound, Surface, Wind)
 	native;
 
 #exec OBJ LOAD FILE=..\Textures\PixelShaderMaterial.utx
@@ -62,10 +62,10 @@ struct native Bank
 
 struct native BarkEvent
 {
-    var() AIEventType       ID;
-    var() int               GenericType; //0:FALSE 1:AUDIO 2:VISUAL
+	var() AIEventType       ID;
+	var() int               GenericType; //0:FALSE 1:AUDIO 2:VISUAL
 	var() Bank				Banks[9];
-    var() EBarkRestriction  Restriction;
+	var() EBarkRestriction  Restriction;
 	var() float				fNextValidTime;
 	var() int				Variation;
 };
@@ -108,7 +108,7 @@ var(Gameplay)(LED) editconst Material			Led_Red_ON, Led_Red_OFF,
 // Hacking progression through levels
 struct native stHackLevelPerDiff
 {
-	var() eHackLevel	Diff_1, Diff_2, 
+	var() eHackLevel	Diff_1, Diff_2,
 						Diff_3, Diff_4;
 };
 
@@ -212,13 +212,13 @@ var array<actor>    doorsLinkedToPortal;
 var array<brush>    portalsBrush;
 
 // AI functions
-native(1528) final function LockLadder( int LadderID, Pawn LockingPawn, bool bClimbingUp, bool bClimbingDown, bool bAtTop, bool bAtBottom );
-native(1529) final function UnlockLadder( int LadderID );
-native(1530) final function bool IsLadderLocked( int LadderID, byte Direction );
-native(1532) final function bool IsLadderLockedBy( int LadderID, Pawn LockingPawn );
+native(1528) final function LockLadder(int LadderID, Pawn LockingPawn, bool bClimbingUp, bool bClimbingDown, bool bAtTop, bool bAtBottom);
+native(1529) final function UnlockLadder(int LadderID);
+native(1530) final function bool IsLadderLocked(int LadderID, byte Direction);
+native(1532) final function bool IsLadderLockedBy(int LadderID, Pawn LockingPawn);
 
 // 3D map
-native(1534) final function NotifyVisitedZone( EZoneInfo zone );
+native(1534) final function NotifyVisitedZone(EZoneInfo zone);
 
 // multiplayer
 native(1401) final function NativeBeginPlay();
@@ -239,12 +239,12 @@ native(2525) final function bool IsPlayingOnline();
 //------------------------------------------------------------------------
 function PostBeginPlay()
 {
-    local int i;
+	local int i;
 
-	if(samMesh == None)
+	if (samMesh == None)
 	{
 		samMesh = Mesh(DynamicLoadObject("ESam.SamA", class'Mesh'));
-		Log("Assigning default Sam Mesh: "$samMesh);
+		Log("Assigning default Sam Mesh: " $ samMesh);
 	}
 
 	//For AI scheduler purpose
@@ -260,7 +260,7 @@ function PostBeginPlay()
 
 	///////////////////////////////////////////////////////
 	//spawn the lambert warnings patterns
-	if(AlarmPatternClass != None)
+	if (AlarmPatternClass != None)
 	{
 		AlarmPattern	= Spawn(AlarmPatternClass, self);
 	}
@@ -278,12 +278,12 @@ function PostBeginPlay()
 */
 	SurrAmb = spawn(class'ESurroundAmbience', self);
 
-	if ( IsOffline() )
+	if (IsOffline())
 		SurrAmbB = spawn(class'ESurroundAmbience', LevelAIManager);
 
 	//////////////////////////////////////////////////////
 	//Spawn GlobalMissionManager for the level
-	if(bMultiplayerMap)
+	if (bMultiplayerMap)
 		NativeBeginPlay();		// cpp stuff... only for multiplayer for now
 
 	Super.PostBeginPlay();
@@ -291,7 +291,7 @@ function PostBeginPlay()
 	// Difficulty Level
 	// Set initial difficulty variables of actors here, like NPC's health, accuracy, etc...
 	// ...
-	
+
 }
 
 //--------------------------------[Matthew Clarke - August 19th 2002]-----
@@ -300,7 +300,9 @@ function PostBeginPlay()
 //		Gets NPCs to bark every 10 secs
 //
 //------------------------------------------------------------------------
-function Timer(){}
+function Timer()
+{
+}
 
 
 /////////////////////////////////////////////////////////
@@ -310,84 +312,80 @@ function Timer(){}
 /////////////////////////////////////////////////////////
 function IncreaseAlarmStage()
 {
-	//log("$$$$$$ TROPHY_Bronze_ArtofUnseen disabled");
-	//TrophyObj = new class'TrophyNative';		  
-	//TrophyObj.StepUpCount(TROPHY_Bronze_ArtofUnseen);
-	
-    if (bIgnoreAlarmStage)
-    {
-        return;
-    }
+	if (bIgnoreAlarmStage)
+	{
+		return;
+	}
 
 	//be sure the pattern is initialize
-    if( AlarmPattern !=  None)
-    {
-	    if(!AlarmPattern.bInit)
-		    AlarmPattern.InitPattern();
-    }
+	if (AlarmPattern !=  None)
+	{
+		if (!AlarmPattern.bInit)
+			AlarmPattern.InitPattern();
+	}
 
-	if(AlarmStage < 3)
+	if (AlarmStage < 3)
 	{
 		AlarmStage++;
 
-		log("**** Alarm Stage increased at level: "$AlarmStage$" ****");
+		log("**** Alarm Stage increased at level: " $ AlarmStage $ " ****");
 
-		if( AlarmPattern !=  None)
+		if (AlarmPattern !=  None)
 		{
-			switch(AlarmStage)
+			switch (AlarmStage)
 			{
-			case 1:
-				if(!bLiteWarnings)
-					AlarmPattern.GotoPatternLabel('AlarmStageA');
-				break;
-			case 2:
-				break;
-			case 3:
-				AlarmPattern.GotoPatternLabel('AlarmStageC');
-				break;
+				case 1:
+					if (!bLiteWarnings)
+						AlarmPattern.GotoPatternLabel('AlarmStageA');
+					break;
+				case 2:
+					break;
+				case 3:
+					AlarmPattern.GotoPatternLabel('AlarmStageC');
+					break;
 			}
 		}
 	}
-	else if(AlarmStage == 3)
+	else if (AlarmStage == 3)
 	{
 		AlarmStage++;
 
 		log("*** Last Alarm stage reached: GameOver ***");
 
-		if( AlarmPattern !=  None)
-        {
-            log("AlarmPattern !=  None");
+		if (AlarmPattern !=  None)
+		{
+			log("AlarmPattern !=  None");
 			AlarmPattern.GotoPatternLabel('AlarmStageD');
-        }
+		}
 	}
 }
 
-function PlayOnFourSpeakers( Sound S1, Sound S2, Sound S3, Sound S4 )
+function PlayOnFourSpeakers(Sound S1, Sound S2, Sound S3, Sound S4)
 {
-    SurrAmb.PlayOnFourSpeakers( S1, S2, S3, S4 );
-	if ( SurrAmbB != None )
-		SurrAmbB.PlayOnFourSpeakers( S1, S2, S3, S4 );
+	SurrAmb.PlayOnFourSpeakers(S1, S2, S3, S4);
+	if (SurrAmbB != None)
+		SurrAmbB.PlayOnFourSpeakers(S1, S2, S3, S4);
 }
 
-event PlayOneShot( Sound sound, Actor Act )
+event PlayOneShot(Sound sound, Actor Act)
 {
-    SurrAmb.PlayOneShot( sound, Act );
-	if ( SurrAmbB != None )
-		SurrAmbB.PlayOneShot( sound, Act );
+	SurrAmb.PlayOneShot(sound, Act);
+	if (SurrAmbB != None)
+		SurrAmbB.PlayOneShot(sound, Act);
 }
 
 event AISetPlayerAsEnemy(PlayerController enemyController)
 {
-	LevelAIManager.SetEnemy( EPlayerController(enemyController).ePawn );
+	LevelAIManager.SetEnemy(EPlayerController(enemyController).ePawn);
 }
 
 function ZeroStats()
 {
 	local int j;
 
-	for(j = 0; j < Game.pPlayerList.Length; j++)
+	for (j = 0; j < Game.pPlayerList.Length; j++)
 	{
-		if(Game.pPlayerList[j] != None)
+		if (Game.pPlayerList[j] != None)
 		{
 			EPlayerController(Game.pPlayerList[j]).MISSION.ZeroStats = true;
 		}

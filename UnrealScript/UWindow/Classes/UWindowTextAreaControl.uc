@@ -24,10 +24,10 @@ function Created()
 function SetScrollable(bool newScrollable)
 {
 	bScrollable = newScrollable;
-	if(newScrollable)
+	if (newScrollable)
 	{
-		VertSB = UWindowVScrollbar(CreateWindow(class'UWindowVScrollbar', WinWidth-12, 0, 12, WinHeight));
-		VertSB.bAlwaysOnTop = True;
+		VertSB = UWindowVScrollbar(CreateWindow(class'UWindowVScrollbar', WinWidth - 12, 0, 12, WinHeight));
+		VertSB.bAlwaysOnTop = true;
 	}
 	else
 	{
@@ -39,11 +39,11 @@ function SetScrollable(bool newScrollable)
 	}
 }
 
-function BeforePaint( Canvas C, float X, float Y )
+function BeforePaint(Canvas C, float X, float Y)
 {
 	Super.BeforePaint(C, X, Y);
 
-	if(VertSB != None)
+	if (VertSB != None)
 	{
 		VertSB.WinTop = 0;
 		VertSB.WinHeight = WinHeight;
@@ -57,19 +57,19 @@ function SetAbsoluteFont(Font F)
 	AbsoluteFont = F;
 }
 
-function Paint( Canvas C, float X, float Y )
+function Paint(Canvas C, float X, float Y)
 {
 	local int i, j, Line;
 	local int TempHead, TempTail;
 	local float XL, YL;
 	local float W, H;
 
-	if(AbsoluteFont != None)
+	if (AbsoluteFont != None)
 		C.Font = AbsoluteFont;
 	else
 		C.Font = Root.Fonts[Font];
 
-	C.SetDrawColor(255,255,255);
+	C.SetDrawColor(255, 255, 255);
 
 	TextSize(C, "TEST", XL, YL);
 	VisibleRows = WinHeight / YL;
@@ -79,55 +79,55 @@ function Paint( Canvas C, float X, float Y )
 	Line = TempHead;
 	TextArea[Line] = Prompt;
 
-	if(Prompt == "")
+	if (Prompt == "")
 	{
 		Line--;
-		if(Line < 0)
+		if (Line < 0)
 			Line += BufSize;
 	}
 
-	if(bScrollable)
+	if (bScrollable)
 	{
 		if (VertSB.MaxPos - VertSB.Pos >= 0)
 		{
 			Line -= VertSB.MaxPos - VertSB.Pos;
 			TempTail -= VertSB.MaxPos - VertSB.Pos;
 
-			if(Line < 0)
+			if (Line < 0)
 				Line += BufSize;
-			if(TempTail < 0)
+			if (TempTail < 0)
 				TempTail += BufSize;
 		}
 	}
 
-	if(!bCursor)
+	if (!bCursor)
 	{
-		bShowCaret = False;
+		bShowCaret = false;
 	}
 	else
 	{
-		if((GetLevel().TimeSeconds > LastDrawTime + 0.3) || (GetLevel().TimeSeconds < LastDrawTime))
+		if ((GetLevel().TimeSeconds > LastDrawTime + 0.3) || (GetLevel().TimeSeconds < LastDrawTime))
 		{
 			LastDrawTime = GetLevel().TimeSeconds;
 			bShowCaret = !bShowCaret;
 		}
 	}
 
-	for(i=0; i<VisibleRows+1; i++)
+	for (i = 0; i < VisibleRows + 1; i++)
 	{
-		ClipText(C, 2, WinHeight-YL*(i+1), TextArea[Line]);
-		if(Line == Head && bShowCaret)
+		ClipText(C, 2, WinHeight - YL * (i + 1), TextArea[Line]);
+		if (Line == Head && bShowCaret)
 		{
 			// Draw cursor..
 			TextSize(C, TextArea[Line], W, H);
-			ClipText(C, W, WinHeight-YL*(i+1), "|");
+			ClipText(C, W, WinHeight - YL * (i + 1), "|");
 		}
 
-		if(TempTail == Line)
+		if (TempTail == Line)
 			break;
 
 		Line--;
-		if(Line < 0)
+		if (Line < 0)
 			Line += BufSize;
 	}
 }
@@ -137,17 +137,17 @@ function AddText(string NewLine)
 	local int i;
 
 	TextArea[Head] = NewLine;
-	Head = (Head + 1)%BufSize;
+	Head = (Head + 1) % BufSize;
 
-	if(Head == Tail)
-		Tail = (Tail + 1)%BufSize;
+	if (Head == Tail)
+		Tail = (Tail + 1) % BufSize;
 
 	// Calculate lines for scrollbar.
 	Lines = Head - Tail;
-	if(Lines < 0)
+	if (Lines < 0)
 		Lines += BufSize;
 
-	if(bScrollable)
+	if (bScrollable)
 	{
 		VertSB.SetRange(0, Lines, VisibleRows);
 		VertSB.Pos = VertSB.MaxPos;
@@ -156,10 +156,10 @@ function AddText(string NewLine)
 
 function Resized()
 {
-	if(bScrollable)
+	if (bScrollable)
 	{
 		VertSB.SetRange(0, Lines, VisibleRows);
-		if(bScrollOnResize)
+		if (bScrollOnResize)
 			VertSB.Pos = VertSB.MaxPos;
 	}
 }
@@ -179,5 +179,5 @@ function Clear()
 defaultproperties
 {
     BufSize=750
-    bScrollOnResize=true
+    bScrollOnResize=True
 }

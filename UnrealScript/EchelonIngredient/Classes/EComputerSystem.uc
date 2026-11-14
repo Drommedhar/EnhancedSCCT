@@ -47,20 +47,20 @@ function Destructed()
 
 	Super.Destructed();
 }
-function ChangeMonitor( optional Material newMaterial, optional bool bClear, optional bool bForceNoImage, optional bool bAdTex )
+function ChangeMonitor(optional Material newMaterial, optional bool bClear, optional bool bForceNoImage, optional bool bAdTex)
 {
-	if( Monitor != None )
+	if (Monitor != None)
 	{
 		Monitor.bForceNoImage = bForceNoImage;
 		Monitor.ChangeDisplay(newMaterial, bClear, bAdTex);
 	}
-	if( bIsLaptop )
+	if (bIsLaptop)
 	{
-		if( bClear )
+		if (bClear)
 			Skins.Remove(0, Skins.Length);
-		if( bForceNoImage && !bUseStateAsDamaged )
+		if (bForceNoImage && !bUseStateAsDamaged)
 			Skins[ScreenMaterialIndex] = OffMaterial;
-		else if( newMaterial != None )
+		else if (newMaterial != None)
 			Skins[ScreenMaterialIndex] = newMaterial;
 	}
 }
@@ -70,7 +70,7 @@ function WakeUp()
 	//Log("wake up");
 
 	// Remove screen saver
-	ChangeMonitor(,true);
+	ChangeMonitor(, true);
 }
 
 function PowerSave()
@@ -78,15 +78,15 @@ function PowerSave()
 	//Log("power save");
 
 	// Activate screen saver
-	ChangeMonitor(ScreenSaver,,,true);
+	ChangeMonitor(ScreenSaver, , , true);
 }
 
 function bool Boot()
 {
 	//Log("Boot");
-	if( CurrentBootSequence >= BootSequences.Length ||
+	if (CurrentBootSequence >= BootSequences.Length ||
 		BootSequences[CurrentBootSequence].Screen == None ||
-		BootSequences[CurrentBootSequence].Time == 0 )
+		BootSequences[CurrentBootSequence].Time == 0)
 		return false;
 
 	ChangeMonitor(BootSequences[CurrentBootSequence].Screen);
@@ -94,10 +94,10 @@ function bool Boot()
 	return true;
 }
 
-function ReceiveMessage( EGameplayObject Sender, EGOMsgEvent Event )
+function ReceiveMessage(EGameplayObject Sender, EGOMsgEvent Event)
 {
 	// If shooting monitor, wake me up & unlink
-	if( Sender == Monitor && (Event == GOEV_Destructed || Event == GOEV_TakeDamage) )
+	if (Sender == Monitor && (Event == GOEV_Destructed || Event == GOEV_TakeDamage))
 	{
 		WakeUp();
 		Monitor = None;
@@ -108,49 +108,47 @@ function ReceiveMessage( EGameplayObject Sender, EGOMsgEvent Event )
 }
 
 
-function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 {
 	local int i;
-	//local TrophyNative TrophyObj;	
-	
-	
+
 	//log("EComputerSystem function Trigger."@EventID);
-	if( EventID != 'TurnComputerOn' && EventID != 'TurnComputerOff' )
+	if (EventID != 'TurnComputerOn' && EventID != 'TurnComputerOff')
 		Super.Trigger(Other, EventInstigator, EventID);
 
-	if( EventID == 'Activate' || EventID == 'Deactivate' )
+	if (EventID == 'Activate' || EventID == 'Deactivate')
 	{
-		for( i=0; i<LinkedObjects.Length; ++i )
+		for (i = 0; i < LinkedObjects.Length; ++i)
 			LinkedObjects[i].Trigger(self, None, EventID);
 	}
 
-	if ( EventID == 'TurnComputerOff' )
+	if (EventID == 'TurnComputerOff')
 	{
-		
+
 		FlushRequests();
 
-		if ( TurnOffEvent != None )
-			PlaySound( TurnOffEvent, SLOT_SFX );
+		if (TurnOffEvent != None)
+			PlaySound(TurnOffEvent, SLOT_SFX);
 		else
-			PlaySound( AmbientStopSound, SLOT_SFX);
+			PlaySound(AmbientStopSound, SLOT_SFX);
 
-		PlaySound( MaskingStopLoopSound );
+		PlaySound(MaskingStopLoopSound);
 		bInAmbientRange = false;
 		PlayMasking = false;
 		bOff = true;
 		SwitchState = false;
 	}
-	else if ( EventID == 'TurnComputerOn' )
+	else if (EventID == 'TurnComputerOn')
 	{
-		PlaySound( AttackTurnOn, SLOT_SFX );
-		if ( bStaticMasking )
-			AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay, GetdBValueFromIntensity(MaskingIntensity), true  );
+		PlaySound(AttackTurnOn, SLOT_SFX);
+		if (bStaticMasking)
+			AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay, GetdBValueFromIntensity(MaskingIntensity), true);
 		else
 			AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay);
 
 		SwitchState = true;
 
-		if ( TurnOnEvent == None )
+		if (TurnOnEvent == None)
 			bOff = false;
 	}
 }
@@ -171,11 +169,11 @@ state() s_Off
 		//Stop Sounds if they are playing
 		StopMusics();
 
-		if( (InitialState == 's_Off') && Keyboard != None )
+		if ((InitialState == 's_Off') && Keyboard != None)
 		{
 			Keyboard.RemoveChangedActor();
 		}
-		else if( (InitialState == '' || InitialState == 's_InUse') && Keyboard != None )
+		else if ((InitialState == '' || InitialState == 's_InUse') && Keyboard != None)
 		{
 			Level.AddChange(Keyboard, AI_CHANGED_DEVICE_OFF);
 		}
@@ -185,11 +183,11 @@ state() s_Off
 		bEEVActive = true;
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		//log("EComputerSystem state s_Off function Trigger.");
 		Global.Trigger(Other, EventInstigator, EventID);
-		if( EventID == 'TurnComputerOn' && HasPower() )
+		if (EventID == 'TurnComputerOn' && HasPower())
 			GotoState('s_Boot');
 	}
 }
@@ -200,20 +198,20 @@ state s_Boot
 	{
 		//Log("s_Boot");
 		HeatIntensity = default.HeatIntensity;
-		if( (InitialState == '' || InitialState == 's_InUse') && Keyboard != None )
+		if ((InitialState == '' || InitialState == 's_InUse') && Keyboard != None)
 		{
 			Keyboard.RemoveChangedActor();
 		}
-		else if( InitialState == 's_Off' && Keyboard != None )
+		else if (InitialState == 's_Off' && Keyboard != None)
 		{
 			Level.AddChange(Keyboard, AI_CHANGED_DEVICE_ON);
 		}
 	}
-	function Trigger( Actor Other, Pawn EventInstigator , optional Name EventID)
+	function Trigger(Actor Other, Pawn EventInstigator , optional Name EventID)
 	{
 		//log("EComputerSystem state s_Boot function Trigger.");
 		Global.Trigger(Other, EventInstigator, EventID);
-		if( EventID == 'TurnComputerOff' )
+		if (EventID == 'TurnComputerOff')
 			GotoState('s_Off');
 	}
 
@@ -222,7 +220,7 @@ Begin:
 
 NextBootSequence:
 	CurrentBootSequence++;
-	if( Boot() )
+	if (Boot())
 	{
 		PlaySound(BootSequences[CurrentBootSequence].Sound);
 		Sleep(BootSequences[CurrentBootSequence].Time);
@@ -230,7 +228,7 @@ NextBootSequence:
 	}
 	else
 	{
-		GotoState('s_Idle','Touch');
+		GotoState('s_Idle', 'Touch');
 	}
 }
 
@@ -242,11 +240,11 @@ state() s_InUse
 		HeatIntensity = default.HeatIntensity;
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator , optional Name EventID)
+	function Trigger(Actor Other, Pawn EventInstigator , optional Name EventID)
 	{
 		//log("EComputerSystem state s_InUse function Trigger.");
 		Global.Trigger(Other, EventInstigator, EventID);
-		if( EventID == 'TurnComputerOff' )
+		if (EventID == 'TurnComputerOff')
 			GotoState('s_Off');
 		else
 			GotoState('s_Idle', 'Touch');
@@ -264,27 +262,27 @@ auto state s_Idle
 		HeatIntensity = default.HeatIntensity;
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		//log("EComputerSystem state s_Idle function Trigger.");
 		Global.Trigger(Other, EventInstigator, EventID);
-		if( EventID == 'TurnComputerOff' || EventID == 'TriggedByAI' )
+		if (EventID == 'TurnComputerOff' || EventID == 'TriggedByAI')
 			GotoState('s_Off');
-		else if( EventID == 'AIUse' )
+		else if (EventID == 'AIUse')
 			GotoState('s_InUse');
 		else
-			GotoState(,'Touch');
+			GotoState(, 'Touch');
 	}
 
-	function ReceiveMessage( EGameplayObject Sender, EGOMsgEvent Event )
+	function ReceiveMessage(EGameplayObject Sender, EGOMsgEvent Event)
 	{
 		// If shooting mouse, wake me up
-		if( Sender == Mouse && (Event == GOEV_TakeDamage || Event == GOEV_Destructed) )
-			GotoState(,'Touch');
+		if (Sender == Mouse && (Event == GOEV_TakeDamage || Event == GOEV_Destructed))
+			GotoState(, 'Touch');
 
 		// If interacting or shooting keyboard, wake me up
-		if( Sender == Keyboard )
-			GotoState(,'Touch');
+		if (Sender == Keyboard)
+			GotoState(, 'Touch');
 
 		// Try to pass msg to owner
 		Global.ReceiveMessage(Sender, Event);
@@ -309,24 +307,24 @@ state s_Malfunctioning
 	function BeginState()
 	{
 		Super.BeginState();
-		if( Monitor != None )
+		if (Monitor != None)
 			Monitor.Malfunction();
-		if( bIsLaptop )
+		if (bIsLaptop)
 			ChangeMonitor(MalfunctionMaterial);
 
-		if( Mouse != None )
+		if (Mouse != None)
 			Mouse.Malfunction();
-		if( Keyboard != None )
+		if (Keyboard != None)
 			Keyboard.Malfunction();
 	}
 	function EndState()
 	{
 		Super.EndState();
-		if( Monitor != None )
+		if (Monitor != None)
 			Monitor.ReturnFromMalfunctionning();
-		if( Mouse != None )
+		if (Mouse != None)
 			Mouse.ReturnFromMalfunctionning();
-		if( Keyboard != None )
+		if (Keyboard != None)
 			Keyboard.ReturnFromMalfunctionning();
 	}
 	function ReturnFromMalfunctionning()
@@ -347,46 +345,46 @@ cpptext
 	virtual void Destructed();
 	virtual void ReplaceActorWithNewActor(AActor* Actor, AActor* NewActor);
 	virtual UBOOL CollectTextures(TArray<UTexture*> &tex, const FZoneBits *_zonebits = NULL);
- 
-    virtual class CAdClientTargetInterface* GetAdSpot() 
+
+    virtual class CAdClientTargetInterface* GetAdSpot()
     {
         if (AdSystemData)
             return reinterpret_cast<CAdClientTargetInterface*>(AdSystemData->m_SpotPtr);
         return NULL;
     }
-    virtual void SetAdSpot(const CAdClientTargetInterface* spotPtr) 
+    virtual void SetAdSpot(const CAdClientTargetInterface* spotPtr)
     {
-        if (AdSystemData) 
+        if (AdSystemData)
             AdSystemData->m_SpotPtr = reinterpret_cast<INT>(spotPtr);
     }
-    virtual bool IsPublicityTarget() 
+    virtual bool IsPublicityTarget()
     {
-        if (AdSystemData && bIsLaptop) 
-            return true; 
-            
+        if (AdSystemData && bIsLaptop)
+            return true;
+
         return false;
     }
-    virtual bool HasAdvertisement() 
+    virtual bool HasAdvertisement()
     {
-        if (AdSystemData && bIsLaptop) 
+        if (AdSystemData && bIsLaptop)
 			return true;
-        
+
 		return false;
     }
-    virtual void GetDefaultPubTextureName(const TCHAR*& textureName) 
+    virtual void GetDefaultPubTextureName(const TCHAR*& textureName)
     {
-        if (AdSystemData) 
+        if (AdSystemData)
             textureName = *AdSystemData->DefaultPubTextureName;
     }
-    virtual void GetPublicityTargetName(const TCHAR*& targetName) 
+    virtual void GetPublicityTargetName(const TCHAR*& targetName)
     {
-        if (AdSystemData) 
+        if (AdSystemData)
             targetName = *AdSystemData->PublicityTargetName;
     }
-	virtual void AdvertisementDestroyed() 
-    { 
+	virtual void AdvertisementDestroyed()
+    {
         if(AdSystemData) AdSystemData->Destroy();
-        AdSystemData = 0; 
+        AdSystemData = 0;
     }
 }
 

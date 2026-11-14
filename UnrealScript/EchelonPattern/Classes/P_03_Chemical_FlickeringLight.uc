@@ -9,11 +9,11 @@ class P_03_Chemical_FlickeringLight extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -57,10 +57,10 @@ PEDBegin:
 StartFlickeringLightPattern:
     Log("THis pattern handles the electricity effect on top of the Cryotank.");
 FlickerFlight:
-    SendUnrealEvent('EGameplayObjectLight_CryoTankElectricity','Deactivate');
-    Sleep(0+FRand()*(0.3-0));
-    SendUnrealEvent('EGameplayObjectLight_CryoTankElectricity','Activate');
-    Sleep(0+FRand()*(0.1-0));
+    SendUnrealEvent('EGameplayObjectLight_CryoTankElectricity', 'Deactivate');
+    Sleep(0 + FRand() * (0.3 - 0));
+    SendUnrealEvent('EGameplayObjectLight_CryoTankElectricity', 'Activate');
+    Sleep(0 + FRand() * (0.1 - 0));
     Jump('FlickerFlight');
 StopFlickeringLightPattern:
     Log("");

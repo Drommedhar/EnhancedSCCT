@@ -1,5 +1,5 @@
 class EGazGrenade extends ESecondaryAmmo
-    native;
+	native;
 
 var	XGazParticle	Gaz;
 var bool bUsedUp;
@@ -17,7 +17,7 @@ state s_Flying
 		Level.AddTotals(GST_numFireGazGrenade, 1);
 
 		//detection volume
-		DetectionZone = Spawn( class'EDetect' , self );
+		DetectionZone = Spawn(class'EDetect' , self);
 
 		// May go flying if it takes damage from an explosion
 		// In this case, remove interaction
@@ -25,8 +25,8 @@ state s_Flying
 		// No pickup once thrown
 		bPickable = false;
 
-		if( !bUsedUp )
-			SetTimer(3,false);
+		if (!bUsedUp)
+			SetTimer(3, false);
 	}
 
 	function EndState()
@@ -40,49 +40,49 @@ state s_Flying
 		local Pawn damageInstigator;
 		local Epawn P;
 		local int damage;
-		if( Gaz == None )
+		if (Gaz == None)
 		{
 			bUsedUp = true;
 
 			PlaySound(Sound'FisherEquipement.Play_StickyCamGas', SLOT_SFX, 0.0f, FADE_LINEAR, 60.0f);
 			AddSoundRequest(Sound'FisherEquipement.Stop_StickyCamGas', SLOT_SFX, 2.5f);
-			MakeNoise( GetSoundRad(60.0f), AI_HEAR_GAZ, Location, Owner );
+			MakeNoise(GetSoundRad(60.0f), AI_HEAR_GAZ, Location, Owner);
 
-			Gaz = spawn(class'XGazParticle', self,, Location+vect(2,0,0));
+			Gaz = spawn(class'XGazParticle', self, , Location + vect(2, 0, 0));
 			Gaz.SetBase(self);
 
 			SetTimer(0.2f, true);
 			return;
 		}
 
-		if( Gaz.Emitters.Length == 0 || Gaz.Emitters[gazEmitterIdx].MaxParticles == 0 )
+		if (Gaz.Emitters.Length == 0 || Gaz.Emitters[gazEmitterIdx].MaxParticles == 0)
 			return;
 
-		if( Controller != None )
+		if (Controller != None)
 			damageInstigator = Controller.Pawn;
 
 		ratio = float(Gaz.Emitters[gazEmitterIdx].LivingParticles) / Gaz.Emitters[gazEmitterIdx].MaxParticles;
-		ratio = fclamp(ratio*3.f, 0.f, 1.f);
+		ratio = fclamp(ratio * 3.f, 0.f, 1.f);
 		//log("gaz ratio"@ratio@Gaz.Emitters[gazEmitterIdx].LivingParticles@Gaz.Emitters[gazEmitterIdx].MaxParticles);
-		ForEach VisibleCollidingActors(class'EPawn', P, ratio*gazRadius)
+		ForEach VisibleCollidingActors(class'EPawn', P, ratio * gazRadius)
 		{
 			//log("Hitting p"@p);
-			if( P.bIsPlayerPawn )
+			if (P.bIsPlayerPawn)
 				damage = 3;
 			else
 				damage = 0;
-			P.TakeDamage(damage, damageInstigator, P.Location, Vect(0,0,0), Vect(0,0,0), DM_Gas);
+			P.TakeDamage(damage, damageInstigator, P.Location, Vect(0, 0, 0), Vect(0, 0, 0), DM_Gas);
 		}
 	}
 }
 
-function LostChild( Actor Other )
+function LostChild(Actor Other)
 {
-	if( Other == Gaz )
+	if (Other == Gaz)
 		GotoState('s_Dying');
 }
 
-function Select( EInventory Inv )
+function Select(EInventory Inv)
 {
 	Super.Select(Inv);
 	EPlayerController(Controller).ePawn.PlaySound(Sound'Interface.Play_FisherEquipSpMunition', SLOT_Interface);

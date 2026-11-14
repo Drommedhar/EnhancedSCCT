@@ -20,27 +20,27 @@ state s_Alert
 	{
 		Super.BeginState();
 		SetPhysics(PHYS_None);
-		PlaySound( Sound_Rot_End, SLOT_SFX );
-		PlaySound( RailEnd, SLOT_SFX );
+		PlaySound(Sound_Rot_End, SLOT_SFX);
+		PlaySound(RailEnd, SLOT_SFX);
 	}
 	function EndState()
 	{
 		Super.EndState();
 		SetPhysics(PHYS_Linear);
-		PlaySound( Sound_Rot_Loop, SLOT_SFX );
-		PlaySound( RailStart, SLOT_SFX );
+		PlaySound(Sound_Rot_Loop, SLOT_SFX);
+		PlaySound(RailStart, SLOT_SFX);
 	}
 }
 
 event SetDefaults()
 {
-	if(Mesh == None)
+	if (Mesh == None)
 		SetMesh(SkeletalMesh(DynamicLoadObject("Ingredients_skel.SCX_Turret_MK3", class'SkeletalMesh')));
 
-	if(SensorHeadMesh == None)
+	if (SensorHeadMesh == None)
 		SensorHeadMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Turret.SCX_Turret_MK03_Cam_COLL", class'StaticMesh'));
 
-	if(SensorBaseMesh == None)
+	if (SensorBaseMesh == None)
 		SensorBaseMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Turret.SCX_Turret_MK03_Base_COLL", class'StaticMesh'));
 }
 

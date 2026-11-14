@@ -12,11 +12,11 @@ var int interog_done;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    interog_done=0;
+		bInit = true;
+    interog_done = 0;
     }
 
 }
@@ -60,9 +60,9 @@ auto state Pattern
 
 PEDBegin:
     Log("jin interog");
-    CheckVariables(interog_done,PEDOT_Equal,1,'random');
-    ChangeVariableValue(interog_done,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , ,  );
+    CheckVariables(interog_done, PEDOT_Equal, 1, 'random');
+    ChangeVariableValue(interog_done, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , ,);
     Talk(Sound'SCX_Voice_09Seoul2.Play_INT_09_060_01Fis', 0, , , 0);
     Talk(Sound'SCX_Voice_09Seoul2.Play_INT_09_060_02Xin', 1, , , 0);
     Talk(Sound'SCX_Voice_09Seoul2.Play_INT_09_060_03Fis', 0, , , 0);
@@ -76,7 +76,7 @@ PEDBegin:
     End();
 random:
     Log("");
-    JumpRandom('random2', 0.50, 'random3', 1.00, , , , , , ); 
+    JumpRandom('random2', 0.50, 'random3', 1.00, , , , , ,);
 random2:
     Log("");
     Talk(Sound'SCX_Voice_09Seoul2.Play_INT_09_060_10Xin', 1, , , 0);

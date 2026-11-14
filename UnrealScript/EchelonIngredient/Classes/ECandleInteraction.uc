@@ -17,7 +17,7 @@ function bool IsAvailable()
 {
 	local float floorHeight;
 	floorHeight = InteractionPlayerController.Pawn.Location.z - InteractionPlayerController.Pawn.CollisionHeight;
-	if( Owner.Location.z - floorHeight < 75 )
+	if (Owner.Location.z - floorHeight < 75)
 		return false;
 	return Super.IsAvailable();
 }
@@ -29,12 +29,12 @@ function InitInteract(Controller Instigator)
 	Instigator.GotoState('s_BlowCandle');
 }
 
-function Interact( Controller Instigator )
+function Interact(Controller Instigator)
 {
 	Owner.Trigger(self, Instigator.pawn);
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
 	local Vector candleDir, MovePos;
 	local EPawn InteractEPawn;
@@ -47,5 +47,5 @@ function SetInteractLocation( Pawn InteractPawn )
 	MovePos -= candleDir * 1.5 * InteractEPawn.CollisionRadius;
 
 	AdjustPawnPosition(InteractPawn, MovePos);
-	InteractEPawn.m_orientationEnd	= Rotator(candleDir) + rot(0,-2000,0);;
+	InteractEPawn.m_orientationEnd	= Rotator(candleDir) + rot(0, -2000, 0);;
 }

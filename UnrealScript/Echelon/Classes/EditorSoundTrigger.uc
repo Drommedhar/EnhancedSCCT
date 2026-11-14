@@ -3,7 +3,7 @@ class EditorSoundTrigger extends ESoundTrigger
 
 event SetDefaults()
 {
-	PlaySound( SoundEvent, SLOT_SFX );
+	PlaySound(SoundEvent, SLOT_SFX);
 }
 
 event Destroyed()

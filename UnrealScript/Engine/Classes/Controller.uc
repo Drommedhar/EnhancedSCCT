@@ -1,16 +1,16 @@
 //=============================================================================
 // Controller, the base class of players or AI.
 //
-// Controllers are non-physical actors that can be attached to a pawn to control 
-// its actions.  PlayerControllers are used by human players to control pawns, while 
-// AIControFllers implement the artificial intelligence for the pawns they control.  
-// Controllers take control of a pawn using their Possess() method, and relinquish 
+// Controllers are non-physical actors that can be attached to a pawn to control
+// its actions.  PlayerControllers are used by human players to control pawns, while
+// AIControFllers implement the artificial intelligence for the pawns they control.
+// Controllers take control of a pawn using their Possess() method, and relinquish
 // control of the pawn by calling UnPossess().
 //
-// Controllers receive notifications for many of the events occuring for the Pawn they 
-// are controlling.  This gives the controller the opportunity to implement the behavior 
-// in response to this event, intercepting the event and superceding the Pawn's default 
-// behavior.   
+// Controllers receive notifications for many of the events occuring for the Pawn they
+// are controlling.  This gives the controller the opportunity to implement the behavior
+// in response to this event, intercepting the event and superceding the Pawn's default
+// behavior.
 //
 // This is a built-in Unreal class and it shouldn't be modified.
 //=============================================================================
@@ -45,7 +45,7 @@ var input byte bDuck, bDuckHold, bFire, bAltFire;
 var const Controller nextController; // chained Controller list
 
 var		float 		Stimulus;			// Strength of stimulus - Set when stimulus happens
-var     float		Skill;				// skill, scaled by game difficulty (add difficulty to this value)	
+var     float		Skill;				// skill, scaled by game difficulty (add difficulty to this value)
 
 
 // Navigation AI
@@ -64,7 +64,7 @@ var		Mover		PendingMover;	// mover pawn is waiting for to complete its move
 
 var NavigationPoint home;			// set when begin play, used for retreating and attitude checks
 var	 	float		MinHitWall;		// Minimum HitNormal dot Velocity.Normal to get a HitWall from the physics
- 
+
 // Route Cache for Navigation
 var Actor RouteCache[16];
 var Actor	RouteGoal; //final destination for current route
@@ -86,7 +86,7 @@ var class<Pawn> PawnClass;	// class of pawn to spawn (for players)
 var NavigationPoint StartSpot;  // where player started the match
 
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // ***********************************************************************************************
 var	name	NextState; //for queueing states
 var name	NextLabel; //for queueing states
@@ -116,7 +116,7 @@ event SetHandIK(bool in_activate, optional float in_fade)
 {
 }
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // * dkalina (5 Feb 2002)
 // ***********************************************************************************************
 
@@ -125,7 +125,7 @@ event SetHandIK(bool in_activate, optional float in_fade)
 //Note that MoveTo sets the actor's Destination, and MoveToward sets the
 //actor's MoveTarget.  Actor will rotate towards destination unless the optional ViewFocus is specified.
 
-native(500) final latent function MoveTo( vector NewDestination, optional Actor ViewFocus, optional float speed);
+native(500) final latent function MoveTo(vector NewDestination, optional Actor ViewFocus, optional float speed);
 native(502) final latent function MoveToward(actor NewTarget, optional Actor ViewFocus, optional float speed);
 native(508) final latent function FinishRotation();
 
@@ -135,7 +135,7 @@ event StepDampingChanged();
 
 /* CanSee() similar to line of sight, but also takes into account Pawn's peripheral vision
 */
-native(533) final function bool CanSee(Pawn Other); 
+native(533) final function bool CanSee(Pawn Other);
 
 //Navigation functions - return the next path toward the goal
 native(518) final function Actor FindPathTo(vector aPoint, optional bool bClearPaths);
@@ -172,7 +172,7 @@ native(531) final function pawn PickTarget(out float bestAim, out float bestDist
 native(534) final function actor PickAnyTarget(out float bestAim, out float bestDist, vector FireDir, vector projStart);
 
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // ***********************************************************************************************
 native(1100) final latent function MoveToDestination(float speed, optional bool walking, optional name inAnimToPlay, optional float inAngularSpeed, optional float inTweening);
 native(1102) final function bool TestSearchPoint(EInfoPoint ip);
@@ -188,7 +188,7 @@ event bool MayReload()
 event MoveToDestinationFailed();
 event MoveToDestinationSucceeded();
 
-event Vector AdjustTarget( Vector ShotDirection )
+event Vector AdjustTarget(Vector ShotDirection)
 {
 	return ShotDirection;
 }
@@ -209,7 +209,7 @@ function bool CanPlayGasAnim()
 }
 
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 event RumbleShake(float duration, float Strenth, float Buildup)//function RumbleShake(float duration, float Strenth)
 {
@@ -232,32 +232,32 @@ list important controller attributes on canvas
 */
 function DisplayDebug(Canvas Canvas, out float YL, out float YPos)
 {
-	Canvas.DrawText("PAWN "$Pawn);
+	Canvas.DrawText("PAWN " $ Pawn);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
-	if ( Pawn == None )
+	Canvas.SetPos(4, YPos);
+	if (Pawn == None)
 	{
-		Super.DisplayDebug(Canvas,YL,YPos);
+		Super.DisplayDebug(Canvas, YL, YPos);
 		return;
 	}
-	Canvas.DrawText("CONTROLLER "$GetItemName(string(self)) $ "   STATE: " $ GetStateName());
+	Canvas.DrawText("CONTROLLER " $ GetItemName(string(self)) $ "   STATE: " $ GetStateName());
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 }
 
 /* AIHearSound()
-Called when AI controlled pawn would hear a sound.  Default AI implementation uses MakeNoise() 
+Called when AI controlled pawn would hear a sound.  Default AI implementation uses MakeNoise()
 interface for hearing appropriate sounds instead
 */
 // ***********************************************************************************************
-// * BEGIN UBI MODIF mlaforce 
+// * BEGIN UBI MODIF mlaforce
 // ***********************************************************************************************
-event AIHearSound ( 
-	actor Actor,  
-	sound S 
+event AIHearSound (
+	actor Actor,
+	sound S
 );
 // ***********************************************************************************************
-// * END UBI MODIF mlaforce 
+// * END UBI MODIF mlaforce
 // ***********************************************************************************************
 
 function Possess(Pawn aPawn)
@@ -265,7 +265,7 @@ function Possess(Pawn aPawn)
 	aPawn.PossessedBy(self);
 	Pawn = aPawn;
 	// preserve Pawn's rotation initially for placed Pawns
-	FocalPoint = Pawn.Location + 512*vector(Pawn.Rotation);
+	FocalPoint = Pawn.Location + 512 * vector(Pawn.Rotation);
 	Restart();
 }
 
@@ -274,22 +274,22 @@ function Possess(Pawn aPawn)
  */
 function PawnDied()
 {
-	if ( Pawn != None )
+	if (Pawn != None)
 	{
 		SetLocation(Pawn.Location);
 		Pawn.UnPossessed();
 	}
 	Pawn = None;
 	PendingMover = None;
-	if ( bIsPlayer )
+	if (bIsPlayer)
 		GotoState('Dead'); // can respawn
 	else
 		Destroy();
 }
 
-function PawnDestroyed() 
+function PawnDestroyed()
 {
-	if ( !bIsPlayer )
+	if (!bIsPlayer)
 		Destroy();
 }
 
@@ -301,7 +301,7 @@ function Restart()
 event LongFall(); // called when latent function WaitForLanding() doesn't return after 4 seconds
 
 // notifications of pawn events (from C++)
-// if return true, then pawn won't get notified 
+// if return true, then pawn won't get notified
 event bool NotifyPhysicsVolumeChange(PhysicsVolume NewVolume);
 event bool NotifyLanded(vector HitNormal, Actor HitActor);
 event bool NotifyHitWall(vector HitNormal, actor Wall);
@@ -313,9 +313,9 @@ event NoMoreFloor();
 // notifications called by pawn in script
 function NotifyTakeHit(pawn InstigatedBy, vector HitLocation, int Damage, EDamageType DamageType, vector Momentum)
 {
-	if ( (instigatedBy != None) && (instigatedBy != pawn) )
+	if ((instigatedBy != None) && (instigatedBy != pawn))
 		damageAttitudeTo(instigatedBy, Damage, DamageType);
-} 
+}
 
 function SetFall();	//about to fall
 function PawnIsInPain(PhysicsVolume PainVolume);	// called when pawn is taking pain volume damage
@@ -324,10 +324,10 @@ event PreBeginPlay()
 {
 	AddController();
 	Super.PreBeginPlay();
-	if ( bDeleteMe )
+	if (bDeleteMe)
 		return;
 
-	SightCounter = 0.2 * FRand();  //offset randomly 
+	SightCounter = 0.2 * FRand();  //offset randomly
 }
 
 event Destroyed()
@@ -344,11 +344,11 @@ function ClientGameEnded()
 
 //***************************************************************
 // AI related
-event HearNoise( float Loudness, Actor NoiseMaker);
-event SeePlayer( Pawn Seen );	// called when a player (bIsPlayer==true) pawn is seen
+event HearNoise(float Loudness, Actor NoiseMaker);
+event SeePlayer(Pawn Seen);	// called when a player (bIsPlayer==true) pawn is seen
 event EnemyNotVisible();
 
-function damageAttitudeTo(pawn Other, float Damage, EDamageType DamageType,optional int PillTag); //UBI MODIF - Additional parameter
+function damageAttitudeTo(pawn Other, float Damage, EDamageType DamageType, optional int PillTag); //UBI MODIF - Additional parameter
 
 defaultproperties
 {

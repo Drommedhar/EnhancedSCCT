@@ -94,9 +94,9 @@ var		Sound					FinalSound;
 
 native(2810) final function AddAntidoteToNotes();
 
-function Trigger( Actor Other, Pawn EventInstigator, optional name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional name EventID)
 {
-	if( EventID == 'EVENT_AddNote' )
+	if (EventID == 'EVENT_AddNote')
 		AddAntidoteToNotes();
 	else
 		Super.Trigger(Other, EventInstigator, EventID);
@@ -104,7 +104,7 @@ function Trigger( Actor Other, Pawn EventInstigator, optional name EventID )
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("03_ChemBunker_obj.Electronics.CT_MixerLowRes_00_CHB", class'StaticMesh')));
 }
 

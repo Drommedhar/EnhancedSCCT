@@ -14,16 +14,16 @@ var int Played;
 
 native(1666) final function int GetRandom();
 
-event int PlayRandom( Actor Owner, float Delay )
+event int PlayRandom(Actor Owner, float Delay)
 {
-	return Play( Owner, Delay );
+	return Play(Owner, Delay);
 }
 
-function int Play( Actor Owner, float Delay )
+function int Play(Actor Owner, float Delay)
 {
 	local int iChosen;
 
-	if ( bInit == false )
+	if (bInit == false)
 	{
 		LastPlayed = -1;
 		Played = 0;
@@ -32,15 +32,15 @@ function int Play( Actor Owner, float Delay )
 
 	iChosen = GetRandom();
 
-	if ( Delay != 0.0f )
-		Owner.AddSoundRequest( Sounds[iChosen], SLOT_SFX, Delay );
+	if (Delay != 0.0f)
+		Owner.AddSoundRequest(Sounds[iChosen], SLOT_SFX, Delay);
 	else
-		Owner.PlaySound( Sounds[iChosen], SLOT_SFX );
+		Owner.PlaySound(Sounds[iChosen], SLOT_SFX);
 
 	return iChosen;
 }
 
 defaultproperties
 {
-    RandomBingo=true
+    RandomBingo=True
 }

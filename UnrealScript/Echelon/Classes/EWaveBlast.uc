@@ -21,9 +21,9 @@ function Init()
 	InitialDir = Normal(InitialDir);
 
 	//Check if we're gonna reach the Max Distance
-	Hit = Trace( HitLocation, HitNormal, Location + ( MaxDistance * Direction ), Location, , HitMaterial );
+	Hit = Trace(HitLocation, HitNormal, Location + (MaxDistance * Direction), Location, , HitMaterial);
 
-	if ( Hit != None )
+	if (Hit != None)
 	{
 		MaxDistance = VSize(HitLocation - Location);
 		PlayImpact = true;
@@ -32,22 +32,22 @@ function Init()
 	else
 		PlayImpact = false;
 
-	if ( Delay > 0.0f )
+	if (Delay > 0.0f)
 	{
-		SetTimer( Delay, false );
+		SetTimer(Delay, false);
 	}
 	else
 	{
-		if ( UseSounds )
-			PlaySound( BlastSound, SLOT_SFXNoOcc );
+		if (UseSounds)
+			PlaySound(BlastSound, SLOT_SFXNoOcc);
 		Launched = true;
 	}
 }
 
 function Timer()
 {
-	if ( UseSounds )
-		PlaySound( BlastSound, SLOT_SFXNoOcc );
+	if (UseSounds)
+		PlaySound(BlastSound, SLOT_SFXNoOcc);
 	Launched = true;
 }
 
@@ -56,15 +56,15 @@ function Tick(float Delta)
 	local vector CurrentDir;
 	local rotator Adj;
 
-	if ( Launched )
+	if (Launched)
 	{
 		CurrentDir = Owner.Location - InitialPos;
 		CurrentDir = Normal(CurrentDir);
 
 		//update direction if Sam's moving
-		if ( CurrentDir != InitialDir )
+		if (CurrentDir != InitialDir)
 		{
-			Adj = Rotator(CurrentDir)-Rotator(InitialDir);
+			Adj = Rotator(CurrentDir) - Rotator(InitialDir);
 			Direction = Direction >> Adj;
 			InitialDir = CurrentDir;
 		}
@@ -72,22 +72,22 @@ function Tick(float Delta)
 		//Update Pos
 		CurrentDistance += (Speed * Delta);
 
-		if ( CurrentDistance > MaxDistance )
+		if (CurrentDistance > MaxDistance)
 		{
-			if ( UseSounds )
-				StopSound( BlastSound );
+			if (UseSounds)
+				StopSound(BlastSound);
 
-			if ( PlayImpact && UseSounds )
-				PlaySound( ImpactSound, SLOT_SFXNoOcc );
+			if (PlayImpact && UseSounds)
+				PlaySound(ImpactSound, SLOT_SFXNoOcc);
 
 			Destroy();
 		}
 		else
-			SetLocation( InitialPos + (CurrentDistance * Direction) );
+			SetLocation(InitialPos + (CurrentDistance * Direction));
 	}
 }
 
 defaultproperties
 {
-    bHidden=true
+    bHidden=True
 }

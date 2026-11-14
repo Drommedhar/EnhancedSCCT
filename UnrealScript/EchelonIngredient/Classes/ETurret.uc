@@ -35,11 +35,11 @@ event SetDefaults()
 	Super.SetDefaults();
 
 	//if(SensorHeadMesh == None)
-        SensorHeadMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Turret.SCX_Turret_COLL", class'StaticMesh'));
-	//if(SensorBaseMesh == None)
-        SensorBaseMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Turret.SCX_TurretTripod_COLL", class'StaticMesh'));
+	SensorHeadMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Turret.SCX_Turret_COLL", class'StaticMesh'));
+//if(SensorBaseMesh == None)
+	SensorBaseMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Turret.SCX_TurretTripod_COLL", class'StaticMesh'));
 
-	if(Mesh == None)
+	if (Mesh == None)
 	{
 		SetMesh(SkeletalMesh(DynamicLoadObject("Ingredients_skel.SCX_Turret_MK2", class'SkeletalMesh')));
 
@@ -80,7 +80,7 @@ defaultproperties
     SoundZoom=Sound'SCX_Turret.Play_Sfx_Turret_Detect_1'
     SoundReverse=Sound'SCX_Turret.Play_Sfx_Turret_Switch_1'
     SoundDisable=Sound'SCX_Turret.Play_Sfx_turret_Off_1'
-    bDamageable=true
+    bDamageable=True
     HitPoints=1875
     CollisionRadius=30.0000000
     CollisionHeight=120.0000000

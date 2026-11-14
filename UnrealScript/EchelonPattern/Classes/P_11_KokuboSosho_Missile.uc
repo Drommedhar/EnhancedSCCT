@@ -7,11 +7,11 @@ class P_11_KokuboSosho_Missile extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -41,13 +41,13 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'SM_ISDF_Walls1_KKS_4')
+        if (A.name == 'SM_ISDF_Walls1_KKS_4')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -65,18 +65,18 @@ TimerMissile:
     Sleep(2);
     DisplaySleep(180);
     Sleep(180);
-    SendPatternEvent('Comm','ServersFailedCommunications');
+    SendPatternEvent('Comm', 'ServersFailedCommunications');
     End();
 CancelMissile:
     Log("Servers blowing up, canceling the timer.");
     StopDisplayingSleep();
     TriggerDynamicEvent('ISDFblows');
-    SendPatternEvent('War','TheEnd');
+    SendPatternEvent('War', 'TheEnd');
     End();
 TimerLastC4:
     Log("Start of the onscreen timer for the last C4");
     Sleep(4);
-    SendPatternEvent('SamGen','SamGenericsFrustrated');
+    SendPatternEvent('SamGen', 'SamGenericsFrustrated');
 	SoundActors[0].PlaySound(Sound'SCX_Mus_Common.Play_theme_Mus_Gen_SpyRoom_3', SLOT_SFX);
     DisplaySleep(11);
     Sleep(11);

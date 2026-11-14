@@ -11,11 +11,11 @@ class P_05_Displace01_Elevators extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -45,15 +45,15 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'Mover5')
+        if (A.name == 'Mover5')
             SoundActors[0] = A;
-        if(A.name == 'Mover0')
+        if (A.name == 'Mover0')
             SoundActors[1] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -68,15 +68,15 @@ PEDBegin:
     Log("This pattern manages the activation and movement of the lobby elevators.");
 PowerReactivation:
     Log("The power is returned to the elevator system by interaction with the main console in the electrical room.");
-    SendUnrealEvent('EPowerBoxElevatorRight','Activate');
-    SendUnrealEvent('EPowerBoxElevatorLeft','Activate');
-    AddNote( "Localization\\P_05_Displace01", "P_05_Displace01_Elevators", "Note_0010L");
+    SendUnrealEvent('EPowerBoxElevatorRight', 'Activate');
+    SendUnrealEvent('EPowerBoxElevatorLeft', 'Activate');
+    AddNote("Localization\\P_05_Displace01", "P_05_Displace01_Elevators", "Note_0010L");
     End();
 ElevGreetLeft:
     Log("Sam walks into the elevator for the first time and is greeted.");
-    SendUnrealEvent('ElevGreetTrigLeft','Deactivate');
-    SendUnrealEvent('ElevGreetTrigRight','Deactivate');
-    JumpRandom('Greet1Left', 0.50, 'Greet2Left', 1.00, , , , , , ); 
+    SendUnrealEvent('ElevGreetTrigLeft', 'Deactivate');
+    SendUnrealEvent('ElevGreetTrigRight', 'Deactivate');
+    JumpRandom('Greet1Left', 0.50, 'Greet2Left', 1.00, , , , , ,);
 Greet1Left:
 	SoundActors[0].PlaySound(Sound'SCX_Barks_Elevator.Play_SPC_Ele_Fem_Dis_1', SLOT_SFX);
     End();
@@ -85,9 +85,9 @@ Greet2Left:
     End();
 ElevGreetRight:
     Log("Sam walks into the elevator for the first time and is greeted.");
-    SendUnrealEvent('ElevGreetTrigLeft','Deactivate');
-    SendUnrealEvent('ElevGreetTrigRight','Deactivate');
-    JumpRandom('Greet1Right', 0.50, 'Greet2Right', 1.00, , , , , , ); 
+    SendUnrealEvent('ElevGreetTrigLeft', 'Deactivate');
+    SendUnrealEvent('ElevGreetTrigRight', 'Deactivate');
+    JumpRandom('Greet1Right', 0.50, 'Greet2Right', 1.00, , , , , ,);
 Greet1Right:
 	SoundActors[1].PlaySound(Sound'SCX_Barks_Elevator.Play_SPC_Ele_Fem_Dis_1', SLOT_SFX);
     End();

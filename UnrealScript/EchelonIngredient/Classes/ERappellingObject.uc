@@ -7,7 +7,7 @@ var		ERapelRopeActor	Rope;
 function PostBeginPlay()
 {
 	Super.PostBeginPlay();
-	if( !ActiveInteraction )
+	if (!ActiveInteraction)
 		Interaction.SetCollision(false);
 }
 
@@ -16,20 +16,20 @@ function bool IsUnrolled()
 	return Rope != None && Rope.IsUnrolled();
 }
 
-function Trigger( Actor Other, Pawn EventInstigator, optional name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'Toggle':
-		Interaction.SetCollision(!Interaction.bUseCollision);
-		break;
-	case 'Activate':
-		Interaction.SetCollision(true);
-		break;
-	case 'Deactivate':
-		Interaction.SetCollision(false);
-		break;
+		case 'Toggle':
+			Interaction.SetCollision(!Interaction.bUseCollision);
+			break;
+		case 'Activate':
+			Interaction.SetCollision(true);
+			break;
+		case 'Deactivate':
+			Interaction.SetCollision(false);
+			break;
 	}
 }
 

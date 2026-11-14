@@ -12,11 +12,11 @@ var int TalkedOnceHostagers;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    TalkedOnceHostagers=0;
+		bInit = true;
+    TalkedOnceHostagers = 0;
     }
 
 }
@@ -62,10 +62,10 @@ PEDBegin:
     Log("This pattern deals with Sam interrogating one of the guards holding the officers captive. Sam inquires about who gave the order to do so, dialog depends on after or before meeting the officers.");
 MilestoneAInterroHostagers:
     Log("Start of the interro pattern for one of the hostagers.");
-    CheckVariables(V11_KokuboSosho(Level.VarObject).OfficersMet,PEDOT_Equal,1,'MilestoneBInterroHostagers');
-    CheckVariables(TalkedOnceHostagers,PEDOT_Equal,1,'JumpRandomAInterroHostagers');
-    ChangeVariableValue(TalkedOnceHostagers,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(V11_KokuboSosho(Level.VarObject).OfficersMet, PEDOT_Equal, 1, 'MilestoneBInterroHostagers');
+    CheckVariables(TalkedOnceHostagers, PEDOT_Equal, 1, 'JumpRandomAInterroHostagers');
+    ChangeVariableValue(TalkedOnceHostagers, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_020_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_020_02Rai', 1, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_020_03Fis', 0, , , 0, false);
@@ -80,7 +80,7 @@ MilestoneAInterroHostagers:
     End();
 JumpRandomAInterroHostagers:
     Log("Where patterns are sent to jump to random line. A");
-    JumpRandom('RandomABInterroHostagers', 0.50, 'RandomACInterroHostagers', 1.00, , , , , , ); 
+    JumpRandom('RandomABInterroHostagers', 0.50, 'RandomACInterroHostagers', 1.00, , , , , ,);
     End();
 RandomABInterroHostagers:
     Log("Second random line for A interro hostagers.");
@@ -94,9 +94,9 @@ RandomACInterroHostagers:
     End();
 MilestoneBInterroHostagers:
     Log("Start of the interro pattern for one of the hostagers if the officers have been met by Sam already.");
-    CheckVariables(TalkedOnceHostagers,PEDOT_Equal,1,'JumpRandomBInterroHostagers');
-    ChangeVariableValue(TalkedOnceHostagers,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(TalkedOnceHostagers, PEDOT_Equal, 1, 'JumpRandomBInterroHostagers');
+    ChangeVariableValue(TalkedOnceHostagers, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_020_13Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_020_14Rai', 1, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_020_15Fis', 0, , , 0, false);
@@ -111,7 +111,7 @@ MilestoneBInterroHostagers:
     End();
 JumpRandomBInterroHostagers:
     Log("Where patterns are sent to jump to random line. B");
-    JumpRandom('RandomBAInterroHostagers', 0.50, 'RandomBBInterroHostagers', 1.00, , , , , , ); 
+    JumpRandom('RandomBAInterroHostagers', 0.50, 'RandomBBInterroHostagers', 1.00, , , , , ,);
     End();
 RandomBAInterroHostagers:
     Log("First random line for B interro hostagers.");

@@ -1,8 +1,8 @@
 class ELightning extends Emitter
-    native
-    DontSortProp
+	native
+	DontSortProp
 	showcategories(Sound)
-    ;
+	;
 
 
 var() array<ELight>     ELights;
@@ -30,13 +30,13 @@ struct native MaskingArray
 // weather based properties
 struct native LightningWeatherProp
 {
-    var() name              lightningWeatherName;
-    var() Range             interval;
-    var() float             startupTime;
-    var() Range             flashDuration;
-    var() float             flashStartupTime;
-    var() export editinline ERandomSoundEvent oneShotSounds;
-    var() float             soundDelay;
+	var() name              lightningWeatherName;
+	var() Range             interval;
+	var() float             startupTime;
+	var() Range             flashDuration;
+	var() float             flashStartupTime;
+	var() export editinline ERandomSoundEvent oneShotSounds;
+	var() float             soundDelay;
 	var() array<MaskingArray> MaskingIntervals;
 	var   int				SoundPlayed;
 };
@@ -46,8 +46,8 @@ var() array<LightningWeatherProp>   weatherPropArray;
 
 struct native LightningEdLight
 {
-    var ELight  elight;
-    var byte    initialType;
+	var ELight  elight;
+	var byte    initialType;
 };
 var array<LightningEdLight> ed_ELights;
 

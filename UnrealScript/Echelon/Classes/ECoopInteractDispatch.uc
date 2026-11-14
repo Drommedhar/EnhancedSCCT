@@ -21,49 +21,49 @@ function string	GetDescription()
 
 	peerEPC = ECoopPlayerController(EPlayerController(InteractionPlayerController).GetPeerEPC());
 
-	if( (peerEPC.InteractionDispatcher != None) && (peerEPC.InteractionDispatcher.InteractionObject != None) )
+	if ((peerEPC.InteractionDispatcher != None) && (peerEPC.InteractionDispatcher.InteractionObject != None))
 		initAction = false;
 	else
 		initAction = true;
 
-	switch(CoopVolume.CoopInteraction)
+	switch (CoopVolume.CoopInteraction)
 	{
-		case DualRappellingUpStart: 
-		case DualRappellingUpFinish: 
-				if(!initAction)
-				{
-					if(!peerEPC.InteractionDispatcher.InteractionObject.IsA('ECoopRplBtmInit'))
-						initAction = true;
-				}
-				if(initAction)
-					return Localize("Interaction", "InitRappelling", "Localization\\HUD");
-				else
-					return Localize("Interaction", "CompleteRappelling", "Localization\\HUD");
-				break;
-		case HangoverWithRope: 
-				if(!initAction)
-				{
-					if(!peerEPC.InteractionDispatcher.InteractionObject.IsA('ECoopHackRope'))
-						initAction = true;
-				}
+		case DualRappellingUpStart:
+		case DualRappellingUpFinish:
+			if (!initAction)
+			{
+				if (!peerEPC.InteractionDispatcher.InteractionObject.IsA('ECoopRplBtmInit'))
+					initAction = true;
+			}
+			if (initAction)
+				return Localize("Interaction", "InitRappelling", "Localization\\HUD");
+			else
+				return Localize("Interaction", "CompleteRappelling", "Localization\\HUD");
+			break;
+		case HangoverWithRope:
+			if (!initAction)
+			{
+				if (!peerEPC.InteractionDispatcher.InteractionObject.IsA('ECoopHackRope'))
+					initAction = true;
+			}
 
-				if(initAction)
-					return Localize("Interaction", "InitHangover", "Localization\\HUD");
-				else
-					return Localize("Interaction", "CompleteHangover", "Localization\\HUD");
-				break;
+			if (initAction)
+				return Localize("Interaction", "InitHangover", "Localization\\HUD");
+			else
+				return Localize("Interaction", "CompleteHangover", "Localization\\HUD");
+			break;
 		case ClimbOnTeammateShoulders:
-				if(!initAction)
-				{
-					if(!peerEPC.InteractionDispatcher.InteractionObject.IsA('ECoopTeammateShoulders'))
-						initAction = true;
-				}
+			if (!initAction)
+			{
+				if (!peerEPC.InteractionDispatcher.InteractionObject.IsA('ECoopTeammateShoulders'))
+					initAction = true;
+			}
 
-				if(initAction)
-					return Localize("Interaction", "InitClimbShoulder", "Localization\\HUD");
-				else
-					return Localize("Interaction", "CompleteClimbShoulder", "Localization\\HUD");
-				break;
+			if (initAction)
+				return Localize("Interaction", "InitClimbShoulder", "Localization\\HUD");
+			else
+				return Localize("Interaction", "CompleteClimbShoulder", "Localization\\HUD");
+			break;
 	}
 }
 
@@ -73,11 +73,11 @@ function ShutdownInteraction()
 
 	// gracefully shut down pending interaction
 	dispatched = false;
-	if(InteractionObject != None)
+	if (InteractionObject != None)
 	{
 		// look if peer has the same interaction in his dispatcher; if yes, clean-it
 		peerEPC = ECoopPlayerController(EPlayerController(Owner).GetPeerEPC());
-		if( (peerEPC.InteractionDispatcher != None) && (peerEPC.InteractionDispatcher.InteractionObject == InteractionObject) )
+		if ((peerEPC.InteractionDispatcher != None) && (peerEPC.InteractionDispatcher.InteractionObject == InteractionObject))
 		{
 			log("Clean-up peer interaction dispatcher first");
 			peerEPC.InteractionDispatcher.dispatched = false;
@@ -100,7 +100,7 @@ cpptext
 defaultproperties
 {
     iPriority=4000
-    bExclusive=false
-    bCoopInteract=true
-    bDirectional=true
+    bExclusive=False
+    bCoopInteract=True
+    bDirectional=True
 }

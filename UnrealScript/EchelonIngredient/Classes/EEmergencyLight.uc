@@ -17,23 +17,23 @@ var() float							fBrightnessMult,
 									fSpecularMult;
 var array<stDefaultLightSetting>	InitialSettings;
 
-native(1335) final function EmergencyLighting( bool bOn );
+native(1335) final function EmergencyLighting(bool bOn);
 
-function Trigger( Actor Other, Pawn EventInstigator, optional name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional name EventID)
 {
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'Toggle':
-		EmergencyLighting(!bEmergencyMode);
-		break;
-	case 'Activate':
-		EmergencyLighting(true);
-		break;
-	case 'Deactivate':
-		EmergencyLighting(false);
-		break;
-	default:
-		Super.Trigger(Other, EventInstigator, EventID);
+		case 'Toggle':
+			EmergencyLighting(!bEmergencyMode);
+			break;
+		case 'Activate':
+			EmergencyLighting(true);
+			break;
+		case 'Deactivate':
+			EmergencyLighting(false);
+			break;
+		default:
+			Super.Trigger(Other, EventInstigator, EventID);
 	}
 }
 

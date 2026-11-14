@@ -12,11 +12,11 @@ var int interrogation;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    interrogation=0;
+		bInit = true;
+    interrogation = 0;
     }
 
 }
@@ -61,13 +61,13 @@ auto state Pattern
 PEDBegin:
 checktimestalked:
     Log("we check how many times we talked to the officer");
-    CheckVariables(interrogation,PEDOT_Equal,0,'firsttimetalk');
+    CheckVariables(interrogation, PEDOT_Equal, 0, 'firsttimetalk');
 firsttimetalk:
     Log("When we interrogate the officer for the first time.");
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_52Seoul3.Play_INT_52_010_01Sun', 1, , , 0, false);
     EndConversation(false);
-    ChangeVariableValue(V02_seoulthree(Level.VarObject).interro_officer,1,PEDVMT_SetTo);
+    ChangeVariableValue(V02_seoulthree(Level.VarObject).interro_officer, 1, PEDVMT_SetTo);
     End();
 PEDEnd:
     End();

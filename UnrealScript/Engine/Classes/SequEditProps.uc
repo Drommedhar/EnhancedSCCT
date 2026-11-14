@@ -1,13 +1,13 @@
 //=============================================================================
 // Object to facilitate properties editing
 //=============================================================================
-//  Sequence / Mesh editor object to expose/shuttle only selected editable 
-//  
+//  Sequence / Mesh editor object to expose/shuttle only selected editable
+//
 
 class SequEditProps extends Object
 	noexport
 	hidecategories(Object)
-	native;	
+	native;
 
 enum eAType
 {
@@ -16,18 +16,20 @@ enum eAType
 	ADDITIVE//additive blending
 };
 
-enum eAOpt{
+enum eAOpt
+{
 	NOT_PROCESSED,	//anim is not optimized, will be optimized automatically on loading.  Next time it is saved, will be set to one below
 	NOT_OPT, //This anim don't wan't any optimization
 	OPT_HEAD,	//set head bones to identity, remove all keys (normal anims).  This anim don't touch the head bone hierarchy
 	OPT_BODY,	//set body bones to identity, jeeping only childs of head (for facial anims). This anim only touches head bones hierarchy
 };
 
-enum eEmotCat{
-	EMOTION_Neutral		,	
-	EMOTION_Stress 		 ,  	
-	EMOTION_Hurt 		  , 	
-	EMOTION_OutofBreath    ,	
+enum eEmotCat
+{
+	EMOTION_Neutral		,
+	EMOTION_Stress 		 ,
+	EMOTION_Hurt 		  ,
+	EMOTION_OutofBreath    ,
 	EMOTION_Surprise 	   	,
 	EMOTION_Pain 		   	,
 	EMOTION_Relief 		   	,
@@ -51,7 +53,7 @@ enum eEmotCat{
 	EMOTION_PartnerDied 	,
 	EMOTION_Grabbed 		,
 	EMOTION_GrabMove 		,
-	EMOTION_Whistle 		
+	EMOTION_Whistle
 };
 
 struct AnimEmotionGrp
@@ -91,4 +93,4 @@ var(Flags) bool			DisableFeetIK;
 var(EmotionSeq)  array<AnimEmotionGrp>	EmotionSequence;	//will play these one after another
 var(EmotionRnd)  array<AnimEmotionGrp>	EmotionRandom;		//will play these randomly
 
- 
+

@@ -12,11 +12,11 @@ var int SaidDark;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    SaidDark=0;
+		bInit = true;
+    SaidDark = 0;
     }
 
 }
@@ -63,37 +63,37 @@ PEDBegin:
 SamGenericsCold:
     Log("Sam cold comments");
     Sleep(0.25);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Barks_Sam.Play_Sam_Wea_ColdArea', 0, , , 0, false);
     EndConversation(false);
     End();
 SamGenericsStinks:
     Log("Sam stinks comment");
     Sleep(0.25);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Barks_Sam.Play_Sam_Env_Stinky', 0, , , 0, false);
     EndConversation(false);
     End();
 SamGenericsSlippery:
     Log("Sam slips comment");
     Sleep(0.25);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Barks_Sam.Play_Sam_Env_Silperry', 0, , , 0, false);
     EndConversation(false);
     End();
 SamGenericsObjective:
     Log("Sam objective comment");
     Sleep(0.25);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Barks_Sam.Play_random_Sam_Sit_ObjDone', 0, , , 0, false);
     EndConversation(false);
     End();
 SamGenericsDark:
     Log("Sam dark comment");
-    CheckVariables(SaidDark,PEDOT_Equal,1,'TheEnd');
-    ChangeVariableValue(SaidDark,1,PEDVMT_SetTo);
+    CheckVariables(SaidDark, PEDOT_Equal, 1, 'TheEnd');
+    ChangeVariableValue(SaidDark, 1, PEDVMT_SetTo);
     Sleep(1);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Barks_Sam.Play_Sam_Env_Dark', 0, , , 0, true);
     EndConversation(false);
     End();

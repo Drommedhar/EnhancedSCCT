@@ -19,7 +19,7 @@ var bool				bHotTrack;	// Auto select when the mouse is over.
 function Created()
 {
 	Super.Created();
-	VertSB = UWindowVScrollbar(CreateWindow(class'UWindowVScrollbar', WinWidth-12, 0, 12, WinHeight));
+	VertSB = UWindowVScrollbar(CreateWindow(class'UWindowVScrollbar', WinWidth - 12, 0, 12, WinHeight));
 }
 
 function UWindowListBoxItem AddItem(string C)
@@ -38,17 +38,17 @@ function BeforePaint(Canvas C, float MouseX, float MouseY)
 	local UWindowListBoxItem OverItem;
 	local string NewHelpText;
 
-	VertSB.SetRange(0, Items.CountShown(), int(WinHeight/ItemHeight));
+	VertSB.SetRange(0, Items.CountShown(), int(WinHeight / ItemHeight));
 
 	NewHelpText = DefaultHelpText;
-	if(SelectedItem != None)
+	if (SelectedItem != None)
 	{
 		OverItem = GetItemAt(MouseX, MouseY);
-		if(OverItem == SelectedItem && OverItem.HelpText != "")
+		if (OverItem == SelectedItem && OverItem.HelpText != "")
 			NewHelpText = OverItem.HelpText;
 	}
-	
-	if(NewHelpText != HelpText)
+
+	if (NewHelpText != HelpText)
 	{
 		HelpText = NewHelpText;
 		Notify(DE_HelpChanged);
@@ -71,52 +71,52 @@ function Paint(Canvas C, float MouseX, float MouseY)
 	local float y;
 	local UWindowList CurItem;
 	local int i;
-	local Color OldColor;	
+	local Color OldColor;
 	CurItem = Items.Next;
 	i = 0;
 
-	while((CurItem != None) && (i < VertSB.Pos)) 
+	while ((CurItem != None) && (i < VertSB.Pos))
 	{
-		if(CurItem.ShowThisItem())
+		if (CurItem.ShowThisItem())
 			i++;
 		CurItem = CurItem.Next;
 	}
 
-	for(y=3;(y < WinHeight) && (CurItem != None);CurItem = CurItem.Next)
+	for (y = 3; (y < WinHeight) && (CurItem != None); CurItem = CurItem.Next)
 	{
-		if(CurItem.ShowThisItem())
+		if (CurItem.ShowThisItem())
 		{
 			OldColor = TextColor;
 			if (bHotTrack)
 			{
-				if ( (GetItemAt(MouseX, MouseY) == CurItem) && (CurItem != SelectedItem) )
+				if ((GetItemAt(MouseX, MouseY) == CurItem) && (CurItem != SelectedItem))
 				{
 					TextColor = SelectionColor;
-					TextColor.R = max(0,TextColor.R-96); 
-					TextColor.G = max(0,TextColor.G-96); 
-					TextColor.B = max(0,TextColor.B-96);
-				} 
-			}				
-		
+					TextColor.R = max(0, TextColor.R - 96);
+					TextColor.G = max(0, TextColor.G - 96);
+					TextColor.B = max(0, TextColor.B - 96);
+				}
+			}
+
 			if (VertSB.bWindowVisible)
 				DrawItem(C, CurItem, 5, y, WinWidth - 12, ItemHeight);
 			else
-			    DrawItem(C, CurItem, 5, y, WinWidth, ItemHeight);
+				DrawItem(C, CurItem, 5, y, WinWidth, ItemHeight);
 			y = y + ItemHeight;
-			
+
 			TextColor = OldColor;
-			
+
 		}
 	}
-	
-	
+
+
 }
 
 function Resized()
 {
 	Super.Resized();
 
-	VertSB.WinLeft = WinWidth-12;
+	VertSB.WinLeft = WinWidth - 12;
 	VertSB.WinTop = 0;
 	VertSB.SetSize(12, WinHeight);
 }
@@ -126,25 +126,25 @@ function UWindowListBoxItem GetItemAt(float MouseX, float MouseY)
 	local float y;
 	local UWindowList CurItem;
 	local int i;
-	
-	if(MouseX < 0 || MouseX > WinWidth)
+
+	if (MouseX < 0 || MouseX > WinWidth)
 		return None;
 
 	CurItem = Items.Next;
 	i = 0;
 
-	while((CurItem != None) && (i < VertSB.Pos)) 
+	while ((CurItem != None) && (i < VertSB.Pos))
 	{
-		if(CurItem.ShowThisItem())
+		if (CurItem.ShowThisItem())
 			i++;
 		CurItem = CurItem.Next;
 	}
 
-	for(y=0;(y < WinHeight) && (CurItem != None);CurItem = CurItem.Next)
+	for (y = 0; (y < WinHeight) && (CurItem != None); CurItem = CurItem.Next)
 	{
-		if(CurItem.ShowThisItem())
+		if (CurItem.ShowThisItem())
 		{
-			if(MouseY >= y && MouseY <= y+ItemHeight)
+			if (MouseY >= y && MouseY <= y + ItemHeight)
 				return UWindowListBoxItem(CurItem);
 			y = y + ItemHeight;
 		}
@@ -157,18 +157,18 @@ function MakeSelectedVisible()
 {
 	local UWindowList CurItem;
 	local int i;
-	
-	VertSB.SetRange(0, Items.CountShown(), int(WinHeight/ItemHeight));
 
-	if(SelectedItem == None)
+	VertSB.SetRange(0, Items.CountShown(), int(WinHeight / ItemHeight));
+
+	if (SelectedItem == None)
 		return;
 
 	i = 0;
-	for(CurItem=Items.Next; CurItem != None; CurItem = CurItem.Next)
+	for (CurItem = Items.Next; CurItem != None; CurItem = CurItem.Next)
 	{
-		if(CurItem == SelectedItem)
+		if (CurItem == SelectedItem)
 			break;
-		if(CurItem.ShowThisItem())
+		if (CurItem.ShowThisItem())
 			i++;
 	}
 
@@ -177,16 +177,16 @@ function MakeSelectedVisible()
 
 function SetSelectedItemWin(UWindowListBoxItem NewSelected)
 {
-	if(NewSelected != None && SelectedItem != NewSelected)
+	if (NewSelected != None && SelectedItem != NewSelected)
 	{
-		if(SelectedItem != None)
-			SelectedItem.bSelected = False;
+		if (SelectedItem != None)
+			SelectedItem.bSelected = false;
 
 		SelectedItem = NewSelected;
 
-		if(SelectedItem != None)
-			SelectedItem.bSelected = True;
-		
+		if (SelectedItem != None)
+			SelectedItem.bSelected = true;
+
 		Notify(DE_Click);
 	}
 }
@@ -205,9 +205,9 @@ function LMouseDown(float X, float Y)
 
 	SetSelected(X, Y);
 
-	if(bCanDrag || bCanDragExternal)
+	if (bCanDrag || bCanDragExternal)
 	{
-		bDragging = True;
+		bDragging = true;
 		Root.CaptureMouse();
 		DragY = Y;
 	}
@@ -217,10 +217,10 @@ function DoubleClick(float X, float Y)
 {
 	Super.DoubleClick(X, Y);
 
-	if(GetItemAt(X, Y) == SelectedItem)
+	if (GetItemAt(X, Y) == SelectedItem)
 	{
 		DoubleClickItem(SelectedItem);
-	}	
+	}
 }
 
 function ReceiveDoubleClickItem(UWindowListBox L, UWindowListBoxItem I)
@@ -235,7 +235,7 @@ function ReceiveDoubleClickItem(UWindowListBox L, UWindowListBoxItem I)
 
 function DoubleClickItem(UWindowListBoxItem I)
 {
-	if(DoubleClickList != None && I != None)
+	if (DoubleClickList != None && I != None)
 		DoubleClickList.ReceiveDoubleClickItem(Self, I);
 }
 
@@ -243,19 +243,19 @@ function MouseMove(float X, float Y)
 {
 	local UWindowListBoxItem OverItem;
 
-	
+
 	Super.MouseMove(X, Y);
 
-	if(bDragging && bMouseDown)
+	if (bDragging && bMouseDown)
 	{
 		OverItem = GetItemAt(X, Y);
-		if(bCanDrag && OverItem != SelectedItem && OverItem != None && SelectedItem != None)
+		if (bCanDrag && OverItem != SelectedItem && OverItem != None && SelectedItem != None)
 		{
 			SelectedItem.Remove();
-			if(Y < DragY)
+			if (Y < DragY)
 				OverItem.InsertItemBefore(SelectedItem);
 			else
-				OverItem.InsertItemAfter(SelectedItem, True);
+				OverItem.InsertItemAfter(SelectedItem, true);
 
 			Notify(DE_Change);
 
@@ -263,19 +263,19 @@ function MouseMove(float X, float Y)
 		}
 		else
 		{
-			if(bCanDragExternal && CheckExternalDrag(X, Y) != None)
-				bDragging = False;
+			if (bCanDragExternal && CheckExternalDrag(X, Y) != None)
+				bDragging = false;
 		}
 	}
 	else
-		bDragging = False;
+		bDragging = false;
 
 //	if (bHotTrack)
 //	{
 //		OverItem = GetItemAt(X, Y);
 //		SetSelectedItemWin(OverItem);
 //	}
-		
+
 }
 
 function bool ExternalDragOver(UWindowDialogControl ExternalControl, float X, float Y)
@@ -287,12 +287,12 @@ function bool ExternalDragOver(UWindowDialogControl ExternalControl, float X, fl
 	// drag should be denied.
 
 	B = UWindowListBox(ExternalControl);
-	if(B != None && B.SelectedItem != None)
-	{	
+	if (B != None && B.SelectedItem != None)
+	{
 		OverItem = GetItemAt(X, Y);
 
 		B.SelectedItem.Remove();
-		if(OverItem != None)
+		if (OverItem != None)
 			OverItem.InsertItemBefore(B.SelectedItem);
 		else
 			Items.AppendItem(B.SelectedItem);
@@ -302,37 +302,37 @@ function bool ExternalDragOver(UWindowDialogControl ExternalControl, float X, fl
 		B.Notify(DE_Change);
 		Notify(DE_Change);
 
-		if(bCanDrag || bCanDragExternal)
+		if (bCanDrag || bCanDragExternal)
 		{
 			Root.CancelCapture();
-			bDragging = True;
-			bMouseDown = True;
+			bDragging = true;
+			bMouseDown = true;
 			Root.CaptureMouse(Self);
-			DragY = Y;	
+			DragY = Y;
 		}
 
-		return True;
+		return true;
 	}
 
-	return False;	
+	return false;
 }
 
 
 function DrawItem(Canvas C, UWindowList Item, float X, float Y, float W, float H)
 {
 
-	local float TX,XL,YL;
+	local float TX, XL, YL;
 
-// @@Joe - Fixed this to use the TextColor and fonts.  Much nicer :) 
-//   FIXME: Update to auto-set the item height 		
+// @@Joe - Fixed this to use the TextColor and fonts.  Much nicer :)
+//   FIXME: Update to auto-set the item height
 
-	
-	if(UWindowListBoxItem(Item).bSelected)
+
+	if (UWindowListBoxItem(Item).bSelected)
 	{
 		if (!bNoSelectionBox)
 		{
 			C.DrawColor = SelectionBkgColor;
-			DrawStretchedTexture(C, X, Y, W, H-1, Texture'WhiteTexture');
+			DrawStretchedTexture(C, X, Y, W, H - 1, Texture'WhiteTexture');
 		}
 		C.DrawColor = SelectionColor;
 	}
@@ -341,46 +341,46 @@ function DrawItem(Canvas C, UWindowList Item, float X, float Y, float W, float H
 
 
 	C.Font = Root.Fonts[Font];
-	C.StrLen(UWindowListBoxItem(Item).Caption,XL,YL);
-	
+	C.StrLen(UWindowListBoxItem(Item).Caption, XL, YL);
+
 	switch (Align)
 	{
 		case TA_Left:
-			TX = X+2;
+			TX = X + 2;
 		case TA_Center:
-			TX = (W-4 - XL)/2;
+			TX = (W - 4 - XL) / 2;
 			break;
 		case TA_Right:
-			TX = W-XL - W-2;
+			TX = W - XL - W - 2;
 			break;
-	}	
-	
+	}
+
 	ClipText(C, TX, Y, UWindowListBoxItem(Item).Caption);
-		
+
 }
 
 function KeyUp(int Key, float X, float Y)
 {
-	if ( (key==0xC8) || (key==78) ) 
+	if ((key == 0xC8) || (key == 78))
 	{
-		If (SelectedItem.Prev.Prev!=None)
+		If (SelectedItem.Prev.Prev != None)
 			SetSelectedItemWin(UWindowListBoxItem(SelectedItem.Prev));
 	}
-	else if ( (key==0xC9) || (key==80) )
+	else if ((key == 0xC9) || (key == 80))
 	{
-		If (SelectedItem.Next!=None)
+		If (SelectedItem.Next != None)
 			SetSelectedItemWin(UWindowListBoxItem(SelectedItem.Next));
 	}
-	else if ( (key==0xCD) || (key==0x0d) )
+	else if ((key == 0xCD) || (key == 0x0d))
 	{
-		if ( (OwnerWindow!=None) && (OwnerWindow.IsA('UWindowDialogClientWindow')) )
+		if ((OwnerWindow != None) && (OwnerWindow.IsA('UWindowDialogClientWindow')))
 		{
-			UWindowDialogClientWindow(OwnerWindow).Notify(self,DE_Change);
+			UWindowDialogClientWindow(OwnerWindow).Notify(self, DE_Change);
 		}
 	}
 
-	Super.KeyUp(key,x,y);
-	
+	Super.KeyUp(key, x, y);
+
 }
 
 defaultproperties

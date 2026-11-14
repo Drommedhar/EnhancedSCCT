@@ -9,11 +9,11 @@ class P_03_Chemical_OperationRoom extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -56,7 +56,7 @@ auto state Pattern
 PEDBegin:
 StartOperationRoomPattern:
     Log("This pattern handles the various events related to the Operation Room area.");
-    SendPatternEvent('P_03_Chemical_OperationRoom_Comp','StartOperationRoomCompPattern');
+    SendPatternEvent('P_03_Chemical_OperationRoom_Comp', 'StartOperationRoomCompPattern');
     End();
 OperationRoomTrapActivation:
     Log("");
@@ -64,11 +64,11 @@ OperationRoomTrapActivation:
     End();
 DisableCamera:
     Log("");
-    SendUnrealEvent('ECamera_OperationRoom_Camera01','Deactivate');
+    SendUnrealEvent('ECamera_OperationRoom_Camera01', 'Deactivate');
     End();
 StopOperationRoomPattern:
     Log("");
-    SendPatternEvent('P_03_Chemical_OperationRoom_Comp','StopOperationRoomCompPattern');
+    SendPatternEvent('P_03_Chemical_OperationRoom_Comp', 'StopOperationRoomCompPattern');
     End();
 PEDEnd:
     End();

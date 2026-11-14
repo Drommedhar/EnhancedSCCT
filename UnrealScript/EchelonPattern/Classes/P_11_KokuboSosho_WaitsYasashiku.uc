@@ -11,11 +11,11 @@ class P_11_KokuboSosho_WaitsYasashiku extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,13 +40,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EJapaneseSDFTechnician0')
+        if (P.name == 'EJapaneseSDFTechnician0')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -60,13 +60,13 @@ auto state Pattern
 PEDBegin:
 CleanerDudeSings:
     Log("CleanerDudeSings");
-    Sleep(12+FRand()*(15-12));
-    CheckNPCState(1,'EndsCleanerSing',NPCState_Dead);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_Unconscious);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_Grabbed);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_InAttack);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_InSearch);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , 1, , , , , true, false );
+    Sleep(12 + FRand() * (15 - 12));
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_Dead);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_Unconscious);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_Grabbed);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_InAttack);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_InSearch);
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , 1, , , , , true, false);
     Talk(Sound'SCX_Barks_OrganicExperience.Play_random_EXU_Org_Sin', 1, , , 0, false);
     EndConversation(false);
     End();

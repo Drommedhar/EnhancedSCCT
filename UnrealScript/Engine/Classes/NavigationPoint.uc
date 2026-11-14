@@ -1,12 +1,12 @@
 //=============================================================================
 // NavigationPoint.
 //
-// NavigationPoints are organized into a network to provide AIControllers 
+// NavigationPoints are organized into a network to provide AIControllers
 // the capability of determining paths to arbitrary destinations in a level
 //
 //=============================================================================
 class NavigationPoint extends Actor
-	hidecategories(Lighting,LightColor,LightList,Force)
+	hidecategories(Lighting, LightColor, LightList, Force)
 	native;
 
 #exec Texture Import File=Textures\S_Pickup.pcx Name=S_Pickup Mips=Off MASKED=1 NOCONSOLE
@@ -32,7 +32,7 @@ var() int ExtraCost;			// Extra weight added by level designer
 var transient bool bEndPoint;	// used by C++ navigation code
 var bool bSpecialCost;			// if true, navigation code will call SpecialCost function for this navigation point
 var bool taken;					// set when a creature is occupying this spot
-var() bool bBlocked;			// this path is currently unuseable 
+var() bool bBlocked;			// this path is currently unuseable
 var() bool bPropagatesSound;	// this navigation point can be used for sound propagation (around corners)
 var() bool bOneWayPath;			// reachspecs from this path only in the direction the path is facing (180 degrees)
 var() bool bNeverUseStrafing;	// shouldn't use bAdvancedTactics going to this point
@@ -45,7 +45,7 @@ var const bool  bAutoPlaced;	// placed as marker for another object during a pat
 var const bool  bPathsChanged;	// used for incremental path rebuilding in the editor
 
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // * Purpose : Special Navigation vars - ladder climbing / interaction / etc
 // ***********************************************************************************************
 var()	bool			bLadderPoint;
@@ -54,7 +54,7 @@ var		bool			bDoorPoint;				// set in EDoorPoint class
 var()	bool			bFindBaseOnBuild;		// if false, don't call FindBase during path build
 var		bool			bIsLadderTop;			// true if this node is at the top of a ladder
 var()	bool			bSearchPoint;			// true if this point should be chosen for search purposes
-var()	bool			bHidePoint;				// true if NPCs should try to flee to this point (can also be used for motivating search points) 
+var()	bool			bHidePoint;				// true if NPCs should try to flee to this point (can also be used for motivating search points)
 var()   bool            bIgnoreAwarenessForAnim;// true if NPCs should not play an anim based on awareness for this NavPOint (in front of computer for example)
 var()   bool            bDoNotUseAsHidePoint;
 var		int				LadderID;				// ladder ID associated with this Nav Point (if any)
@@ -66,20 +66,20 @@ var(PlayerMesh)			Mesh					StartMesh;
 //var(Patrol) editinline	EPatrolInfo				Patrol;							// Patrol Information
 
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 event int SpecialCost(Pawn Seeker);
 
 // Accept an actor that has teleported in.
 // used for random spawning and initial placement of creatures
-event bool Accept( actor Incoming, actor Source )
+event bool Accept(actor Incoming, actor Source)
 {
 	// Move the actor here.
-	taken = Incoming.SetLocation( Location );
+	taken = Incoming.SetLocation(Location);
 	if (taken)
 	{
-		Incoming.Velocity = vect(0,0,0);
+		Incoming.Velocity = vect(0, 0, 0);
 		Incoming.SetRotation(Rotation);
 	}
 	Level.Game.PlayTeleportEffect(Incoming, true, false);
@@ -110,24 +110,24 @@ function MoverOpened();
 function MoverClosed();
 
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // * Purpose : Special Navigation events and functions
 // ***********************************************************************************************
 
 //----------------------------------------[David Kalina - 9 Feb 2001]-----
-// 
+//
 // Description
 //      Using designer specified Tags, sets next NavigationPoint in sequence.
 //      And makes sure it knows we are the previous NavigationPoint.
-// 
+//
 //------------------------------------------------------------------------
 
 function PostBeginPlay()
 {
-    local NavigationPoint pCurrentPoint;
+	local NavigationPoint pCurrentPoint;
 	local int i;
 
-	if(bCoverPoint)
+	if (bCoverPoint)
 	{
 		SetCollisionSize(250.0f, 100.0f);
 		SetCollision(true);
@@ -136,21 +136,21 @@ function PostBeginPlay()
 
 
 //---------------------------------------[David Kalina - 25 Jul 2001]-----
-// 
+//
 // Description
 //		If a controller is waiting at this point,
 //		trigger it so it knows to continue on its path
 //		and clear our Patrol.m_WaitingController var.
-// 
+//
 //------------------------------------------------------------------------
 
-function Trigger( Actor other, Pawn EventInstigator, optional Name EventID )
+function Trigger(Actor other, Pawn EventInstigator, optional Name EventID)
 {
 }
 
 
 //----------------------------------------[David Kalina - 9 Feb 2001]-----
-// 
+//
 // Description
 //      Sets link to previous patrol point in network.
 //
@@ -169,13 +169,13 @@ function SetPreviousPatrolPoint(NavigationPoint _pPrevious)
 
 
 //---------------------------------------[David Kalina - 12 Mar 2001]-----
-// 
+//
 // Description
 //      Return next patrol point in network.
 //      Will reverse 'direction' of network if it is non-circular and
 //      we have reached the end.
 //
-// Input 
+// Input
 //		if bNoReverse is true, return nothing upon reaching the end of a one-way patrol
 //		currently used for test GetNext calls from navigation code
 //
@@ -188,11 +188,11 @@ event NavigationPoint GetNext(optional bool bNoReverse)
 
 
 //----------------------------------------[David Kalina - 3 Aug 2001]-----
-// 
+//
 // Description
 //		Perhaps called when Goal_Patrol fails because a path is
-//		blocked ..?  
-// 
+//		blocked ..?
+//
 //------------------------------------------------------------------------
 
 function ReverseDirection()
@@ -206,7 +206,7 @@ function ReverseDirection()
 
 
 //---------------------------------------[David Kalina - 12 Mar 2001]-----
-// 
+//
 // Description
 //      Should be called from terminal point in non-circular path.
 //      Iterates through all members of path in given direction and
@@ -222,17 +222,19 @@ function ReverseDirection()
 //
 //------------------------------------------------------------------------
 
-function SetAllPatrolDirections(bool _isBackwards){}
+function SetAllPatrolDirections(bool _isBackwards)
+{
+}
 
 // navigation points send touch events to Controllers
 function touch(actor other)
 {
 	local Pawn myPawn;
-	if ( other != none && other.bIsPawn )
+	if (other != none && other.bIsPawn)
 	{
 		myPawn = Pawn(other);
-		
-		if((myPawn.Controller != None) && (!myPawn.Controller.bIsPlayer))
+
+		if ((myPawn.Controller != None) && (!myPawn.Controller.bIsPlayer))
 			myPawn.Controller.touch(self);
 	}
 }
@@ -240,26 +242,26 @@ function touch(actor other)
 function untouch(actor other)
 {
 	local Pawn myPawn;
-	if ( other != none && other.bIsPawn )
+	if (other != none && other.bIsPawn)
 	{
 		myPawn = Pawn(other);
-		if((myPawn.Controller != None) && (!myPawn.Controller.bIsPlayer))
+		if ((myPawn.Controller != None) && (!myPawn.Controller.bIsPlayer))
 			myPawn.Controller.untouch(self);
 	}
 }
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 defaultproperties
 {
-    bPropagatesSound=true
-    bFindBaseOnBuild=true
-    bStatic=true
-    bIsNavPoint=true
-    bCollideWhenPlacing=true
-    bHidden=true
-    bCollides=true
+    bPropagatesSound=True
+    bFindBaseOnBuild=True
+    bStatic=True
+    bIsNavPoint=True
+    bCollideWhenPlacing=True
+    bHidden=True
+    bCollides=True
     CollisionRadius=80.0000000
     CollisionHeight=100.0000000
     Texture=Texture'Engine.S_NavP'

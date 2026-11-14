@@ -6,7 +6,7 @@ var() float		CustomInteractionRadius,
 function PostBeginPlay()
 {
 	Super.PostBeginPlay();
-	if( Interaction != None )
+	if (Interaction != None)
 		Interaction.SetCollisionSize(CustomInteractionRadius, CustomInteractionHeight);
 }
 

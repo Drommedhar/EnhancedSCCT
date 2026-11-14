@@ -12,11 +12,11 @@ var int InterroComplete;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterroComplete=0;
+		bInit = true;
+    InterroComplete = 0;
     }
 
 }
@@ -62,9 +62,9 @@ PEDBegin:
     Log("This pattern manages the interrogation of the executive in the VIP meeting room");
 BeginInterroVIPMeetingExec:
     Log("Triggered if Sam interrogates the meeting room exec");
-    CheckVariables(InterroComplete,PEDOT_Equal,1,'RandomLoop');
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterroComplete, PEDOT_Equal, 1, 'RandomLoop');
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_020_01:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_020_01Fis', 0, , , 0, false);
 INT_05_020_02:
@@ -86,12 +86,12 @@ INT_05_020_09:
 INT_05_020_10:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_020_10Kar', 1, , , 0, false);
     EndConversation(false);
-    SendUnrealEvent('EKeyPadCEOOffice','Event_ShowCode');
-    AddNote( "Localization\\P_05_Displace01", "P_05_Displace01_InterroVIPExec", "Note_0016L");
+    SendUnrealEvent('EKeyPadCEOOffice', 'Event_ShowCode');
+    AddNote("Localization\\P_05_Displace01", "P_05_Displace01_InterroVIPExec", "Note_0016L");
     End();
 RandomLoop:
     Log("Triggered if Sam has already interrogated the meeting room exec");
-    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , , ); 
+    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , ,);
     End();
 Alt1:
     Log("Alternative line 2");

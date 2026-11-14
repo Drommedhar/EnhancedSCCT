@@ -5,11 +5,11 @@ class ERetinalScanner extends EDoorOpener
 #exec OBJ LOAD FILE=..\Sounds\SCX_RetinalScanner.uax
 var enum ECHELON_RETINAL_SCAN_STATUS
 {
-    ERSS_WAITING,
-    ERSS_SCANNING,
-    ERSS_PROCESSING,
-    ERSS_GRANTING,
-    ERSS_DENYING
+	ERSS_WAITING,
+	ERSS_SCANNING,
+	ERSS_PROCESSING,
+	ERSS_GRANTING,
+	ERSS_DENYING
 } eRetinalScanStatus;
 
 var(Access) class<EPawn>	RequiredClass;
@@ -26,22 +26,22 @@ var bool				GrantedByRequiredPawn;
 
 function PostBeginPlay()
 {
-    Super.PostBeginPlay();
+	Super.PostBeginPlay();
 
-    eLevel = EchelonLevelInfo(Level);
+	eLevel = EchelonLevelInfo(Level);
 	eGame  = EchelonGameInfo(Level.Game);
 }
 
-event ValidateUser( Pawn Scanned )
+event ValidateUser(Pawn Scanned)
 {
 	User = EPawn(Scanned);
 
-	if( User == None )
-    {
+	if (User == None)
+	{
 		Log("Problem with ValidateUser type");
-    }
-    
-	GotoState(,'Validate');
+	}
+
+	GotoState(, 'Validate');
 }
 function EPlayerController TakeClosestPlayer()
 {
@@ -52,11 +52,11 @@ function EPlayerController TakeClosestPlayer()
 	closestDistance = 1000;
 	EPC = None;
 
-	for(i=0; i<Level.Game.pPlayerList.Length; i++)
+	for (i = 0; i < Level.Game.pPlayerList.Length; i++)
 	{
-		if( Level.Game.pPlayerList[i].GetStateName() == 's_Grab' || Level.Game.pPlayerList[i].GetStateName() == 's_coopSyncAction')
+		if (Level.Game.pPlayerList[i].GetStateName() == 's_Grab' || Level.Game.pPlayerList[i].GetStateName() == 's_coopSyncAction')
 		{
-			if(VSize(Level.Game.pPlayerList[i].Pawn.Location - User.Location) < closestDistance)
+			if (VSize(Level.Game.pPlayerList[i].Pawn.Location - User.Location) < closestDistance)
 			{
 				EPC = EPlayerController(Level.Game.pPlayerList[i]);
 				closestDistance = VSize(oPC.ePawn.Location - User.Location);
@@ -72,69 +72,69 @@ event ValidateCoopUser(Pawn Scanned, bool primary)
 
 	User = EPawn(Scanned);
 
-	if( User == None )
-    {
+	if (User == None)
+	{
 		Log("Problem with ValidateUser type");
-    }
-    
-	if(!User.Controller.bIsPlayer)  	// take closest EPC in grab state (grabbing this NPC)
+	}
+
+	if (!User.Controller.bIsPlayer)  	// take closest EPC in grab state (grabbing this NPC)
 	{
 		oPC = EAIController(User.Controller).LinkedPlayer;
-		log("EPC grabbing the EAIPawn :" $oPC);
+		log("EPC grabbing the EAIPawn :" $ oPC);
 	}
 	else
 		oPC = EPlayerController(User.Controller);	// use is an EPC
 
-	if( oPC == None )
+	if (oPC == None)
 		Log("ERROR: Level PlayerController shouldn't be None");
 
-	if(User.Controller.GetStateName() == 's_Grabbed')
-    {
-        bWasAGrabbedScan = true;
-    }
-    else
-    {
-        bWasAGrabbedScan = false;
-    }
-
-	if(primary)
-		GotoState(,'Exit');
+	if (User.Controller.GetStateName() == 's_Grabbed')
+	{
+		bWasAGrabbedScan = true;
+	}
 	else
-		GotoState(,'Validate');
+	{
+		bWasAGrabbedScan = false;
+	}
+
+	if (primary)
+		GotoState(, 'Exit');
+	else
+		GotoState(, 'Validate');
 }
 
-event bool IsGranted( EPawn pawn, bool skipObjectState)
+event bool IsGranted(EPawn pawn, bool skipObjectState)
 {
 	local int i;
 
 	// check required class
-	if(Level.bMultiplayerMap)
+	if (Level.bMultiplayerMap)
 	{
-		log("RequiredClass: "$RequiredClass.name$" ;"$pawn.IsA(RequiredClass.name)); 
-		if(RequiredClass != None && pawn.IsA(RequiredClass.name))
+		log("RequiredClass: " $ RequiredClass.name $ " ;" $ pawn.IsA(RequiredClass.name));
+		if (RequiredClass != None && pawn.IsA(RequiredClass.name))
 		{
 			GrantedByRequiredPawn = true;
-			if(!skipObjectState)
+			if (!skipObjectState)
 				ObjectState = EObjectState_default;
 			return true;
 		}
 		else
 			GrantedByRequiredPawn = false;
-	}	
+	}
 	// check class
-	if( GrantedClass != None && pawn.IsA(GrantedClass.name)) 
+	if (GrantedClass != None && pawn.IsA(GrantedClass.name))
 	{
-		if(!skipObjectState)
+		if (!skipObjectState)
 			ObjectState = EObjectState_default;
 		return true;
 	}
 
 	// check pawns
-	for( i=0; i<GrantedPawns.Length; i++ )
+	for (i = 0; i < GrantedPawns.Length; i++)
 	{
-		if( GrantedPawns[i] == pawn )
+		if (GrantedPawns[i] == pawn)
 		{
-			if(!skipObjectState)
+			if (!skipObjectState)
 				ObjectState = EObjectState_default;
 			return true;
 		}
@@ -152,72 +152,72 @@ auto state s_Idle
 state s_Use
 {
 Validate:
-    eRetinalScanStatus = ERSS_WAITING;
+	eRetinalScanStatus = ERSS_WAITING;
 
-	if(!User.Controller.bIsPlayer)  	// take closest EPC in grab state
+	if (!User.Controller.bIsPlayer)  	// take closest EPC in grab state
 	{
 		oPC = EAIController(User.Controller).LinkedPlayer;
-		log("EPC grabbing the EAIPawn :" $oPC);
+		log("EPC grabbing the EAIPawn :" $ oPC);
 	}
 	else
 		oPC = EPlayerController(User.Controller);	// use is an EPC
 
-	if( oPC == None )
+	if (oPC == None)
 		Log("ERROR: Level PlayerController shouldn't be None");
 
-	PlaySound( Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Pro', SLOT_SFX );
-	PlaySound( Sound'SCX_RetinalScanner.Play_Sfx_RetinalScan', SLOT_SFX );
+	PlaySound(Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Pro', SLOT_SFX);
+	PlaySound(Sound'SCX_RetinalScanner.Play_Sfx_RetinalScan', SLOT_SFX);
 
-    if(User.Controller.GetStateName() == 's_Grabbed')
-    {
-        bWasAGrabbedScan = true;
-    }
-    else
-    {
-        bWasAGrabbedScan = false;
-    }
+	if (User.Controller.GetStateName() == 's_Grabbed')
+	{
+		bWasAGrabbedScan = true;
+	}
+	else
+	{
+		bWasAGrabbedScan = false;
+	}
 
-    eRetinalScanStatus = ERSS_SCANNING;
-    Sleep(3);
-    eRetinalScanStatus = ERSS_PROCESSING;
+	eRetinalScanStatus = ERSS_SCANNING;
+	Sleep(3);
+	eRetinalScanStatus = ERSS_PROCESSING;
 
 	// Abort in case NPC was interrupted
-	if( User == None || User.Controller == None )
+	if (User == None || User.Controller == None)
 		Stop;
 
-    if( IsGranted(User, false) )
+	if (IsGranted(User, false))
 	{
-		// Send 
-		if( User.Controller.GetStateName() == 's_Grabbed' )
+		// Send
+		if (User.Controller.GetStateName() == 's_Grabbed')
 			TriggerLinkedActors(oPC.pawn);
 		else
 			TriggerLinkedActors(User);
 
-        eRetinalScanStatus = ERSS_GRANTING;
+		eRetinalScanStatus = ERSS_GRANTING;
 
-		PlaySound( Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Pos', SLOT_SFX );
-		PlaySound( Sound'SCX_RetinalScanner.Play_Sfx_RetinalScanOk', SLOT_SFX );
+		PlaySound(Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Pos', SLOT_SFX);
+		PlaySound(Sound'SCX_RetinalScanner.Play_Sfx_RetinalScanOk', SLOT_SFX);
 	}
 	else
 	{
-        eRetinalScanStatus = ERSS_DENYING;
+		eRetinalScanStatus = ERSS_DENYING;
 
 		// Inform alarm that access was denied
-		if( AIZone != None )
-			AIZone.StartAlarm(User.Controller.Pawn,self.Location,false,oPC.EPawn);
+		if (AIZone != None)
+			AIZone.StartAlarm(User.Controller.Pawn, self.Location, false, oPC.EPawn);
 
-		PlaySound( Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Neg', SLOT_SFX );
-		PlaySound( Sound'SCX_RetinalScanner.Play_Sfx_RetinalScanNok', SLOT_SFX );
+		PlaySound(Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Neg', SLOT_SFX);
+		PlaySound(Sound'SCX_RetinalScanner.Play_Sfx_RetinalScanNok', SLOT_SFX);
 	}
 
-    Sleep(2);
+	Sleep(2);
 
 	// Abort in case NPC was interrupted
-	if( User == None || User.Controller == None )
+	if (User == None || User.Controller == None)
 		Stop;
 
-    // Restore View if set above
-    if( User.Controller.bIsPlayer || bWasAGrabbedScan )
+	// Restore View if set above
+	if (User.Controller.bIsPlayer || bWasAGrabbedScan)
 	{
 		//EMainHUD(oPC.myHud).NormalView();
 		oPC.AnimEnd(79);
@@ -226,64 +226,64 @@ Validate:
 	else
 		Interaction.PostInteract(User.Controller);
 
-    eRetinalScanStatus = ERSS_WAITING;
+	eRetinalScanStatus = ERSS_WAITING;
 }
 
 // multiplayer state;
 state s_UseCoop
 {
 Validate:
-    eRetinalScanStatus = ERSS_WAITING;
+	eRetinalScanStatus = ERSS_WAITING;
 
-	PlaySound( Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Pro', SLOT_SFX );
+	PlaySound(Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Pro', SLOT_SFX);
 
-    eRetinalScanStatus = ERSS_SCANNING;
-    //Sleep(3);
-    eRetinalScanStatus = ERSS_PROCESSING;
+	eRetinalScanStatus = ERSS_SCANNING;
+	//Sleep(3);
+	eRetinalScanStatus = ERSS_PROCESSING;
 
 	//Sleep(3);
-	if( IsGranted(User, true) )
+	if (IsGranted(User, true))
 	{
-		// Send 
-		if( User.Controller.GetStateName() == 's_Grabbed' )
+		// Send
+		if (User.Controller.GetStateName() == 's_Grabbed')
 			TriggerLinkedActors(oPC.pawn);
 		else
 			TriggerLinkedActors(User);
 
-        eRetinalScanStatus = ERSS_GRANTING;
+		eRetinalScanStatus = ERSS_GRANTING;
 
-		PlaySound( Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Pos', SLOT_SFX );
+		PlaySound(Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Pos', SLOT_SFX);
 	}
 	else
 	{
-        eRetinalScanStatus = ERSS_DENYING;
+		eRetinalScanStatus = ERSS_DENYING;
 
 		// Inform alarm that access was denied
-		if( AIZone != None)
-			AIZone.StartAlarm(User.Controller.Pawn,self.Location);
+		if (AIZone != None)
+			AIZone.StartAlarm(User.Controller.Pawn, self.Location);
 
-		PlaySound( Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Neg', SLOT_SFX );
+		PlaySound(Sound'SCX_Barks_RetinalScanner.Play_Random_SPC_Ret_Sca_Neg', SLOT_SFX);
 	}
 
-    Sleep(2);
+	Sleep(2);
 
 Exit:
 	IsGranted(User, true);	// upadte dependencies
 
-    // Restore View if set above
-    if( User.Controller.bIsPlayer || bWasAGrabbedScan )
+	// Restore View if set above
+	if (User.Controller.bIsPlayer || bWasAGrabbedScan)
 	{
 		Interaction.PostInteract(oPC);
 	}
 	else
 		Interaction.PostInteract(User.Controller);
 
-    eRetinalScanStatus = ERSS_WAITING;
+	eRetinalScanStatus = ERSS_WAITING;
 }
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_obj.retinal_scanner.SCX_Retinal_Scanner", class'StaticMesh')));
 }
 

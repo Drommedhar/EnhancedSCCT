@@ -9,11 +9,11 @@ class P_10_Bathhouse_PublicBaths extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -56,11 +56,11 @@ auto state Pattern
 PEDBegin:
 StartPublicBathsPattern:
     Log("");
-    SendPatternEvent('P_10_Bathhouse_FlashingNeon','StartFlashingNeonPattern');
+    SendPatternEvent('P_10_Bathhouse_FlashingNeon', 'StartFlashingNeonPattern');
     End();
 StopPublicBathsPattern:
     Log("");
-    SendPatternEvent('P_10_Bathhouse_FlashingNeon','StopFlashingNeonPattern');
+    SendPatternEvent('P_10_Bathhouse_FlashingNeon', 'StopFlashingNeonPattern');
     End();
 PEDEnd:
     End();

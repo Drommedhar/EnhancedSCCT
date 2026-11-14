@@ -1,5 +1,5 @@
 class EFragGrenade extends EInventoryItem
-    native;
+	native;
 
 #exec OBJ LOAD FILE=..\Sounds\Interface.uax
 #exec OBJ LOAD FILE=..\Sounds\SCX_Explosif.uax
@@ -17,11 +17,11 @@ state s_Flying
 
 		SetTimer(ExplosionComponent.ExplodeTimer, false);
 	}
-	
+
 	function HitWall(vector HitNormal, actor Wall)
 	{
-		if(Instigator.bIsPlayerPawn)
-			MakeNoise(800.0f, AI_HEAR_GRENADE,Location,self);
+		if (Instigator.bIsPlayerPawn)
+			MakeNoise(800.0f, AI_HEAR_GRENADE, Location, self);
 	}
 
 	function Timer()
@@ -31,7 +31,7 @@ state s_Flying
 	}
 }
 
-function Select( EInventory Inv )
+function Select(EInventory Inv)
 {
 	Super.Select(Inv);
 	EPlayerController(Controller).ePawn.PlaySound(Sound'Interface.Play_FisherEquipFragGrenade', SLOT_Interface);
@@ -41,9 +41,9 @@ defaultproperties
 {
     ItemName="FragGrenade"
     PackQuantity=2
-    bShareable=true
+    bShareable=True
     BounceNoiseAttenuation=0.6000000
-    bDamageable=true
+    bDamageable=True
     Begin Object Class=ExplosionComponent Name=ExplosionComponent9
         DamageType=DM_Crush
         MinRadius=300.000000
@@ -64,7 +64,7 @@ defaultproperties
     ExplosionComponent=ExplosionComponent'EchelonIngredient.ExplosionComponent9'
     BounceSound=Sound'SCX_ThrowObject.Play_random_Sfx_Grenade_Imp'
     HitNoiseRadius=750.0000000
-    bIsProjectile=true
+    bIsProjectile=True
     StaticMesh=StaticMesh'Ingredients_obj.Equipment_SAM.GrenadeHE_SAM'
     SoundRadiusSaturation=3000.0000000
     SoundRadiusInaudible=5000.0000000

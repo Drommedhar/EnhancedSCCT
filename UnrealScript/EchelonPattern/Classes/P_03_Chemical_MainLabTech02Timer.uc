@@ -9,11 +9,11 @@ class P_03_Chemical_MainLabTech02Timer extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -56,9 +56,9 @@ auto state Pattern
 PEDBegin:
 StartMainLabTech02TimerPattern:
     Log("This pattern handles the timer for the behaviour of the guard02 in the main lab.");
-    ChangeVariableValue(V03_ChemBunker(Level.VarObject).MainLabGuard02ChangeComputer,0,PEDVMT_SetTo);
-    Sleep(20+FRand()*(30-20));
-    ChangeVariableValue(V03_ChemBunker(Level.VarObject).MainLabGuard02ChangeComputer,1,PEDVMT_SetTo);
+    ChangeVariableValue(V03_ChemBunker(Level.VarObject).MainLabGuard02ChangeComputer, 0, PEDVMT_SetTo);
+    Sleep(20 + FRand() * (30 - 20));
+    ChangeVariableValue(V03_ChemBunker(Level.VarObject).MainLabGuard02ChangeComputer, 1, PEDVMT_SetTo);
     End();
 StopMainLabTech02TimerPattern:
     Log("");

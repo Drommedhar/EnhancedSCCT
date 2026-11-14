@@ -22,12 +22,12 @@ function Timer()
 
 state s_Dying
 {
-	function Tick( float deltaTime )
+	function Tick(float deltaTime)
 	{
 		local byte prev;
 		prev = LightBrightness;
 		LightBrightness -= default.LightBrightness * deltaTime;
-		if( LightBrightness > prev )
+		if (LightBrightness > prev)
 			Destroy();
 		else
 			Region.Zone.SetDynamicPermeating();
@@ -36,7 +36,7 @@ state s_Dying
 begin:
 	flare.StopEffect();
 	//Only NPCs can have flare
-	if(flare.Owner!=None)
+	if (flare.Owner != None)
 		EAIController(flare.owner).NotifyFlareLightOut();
 }
 

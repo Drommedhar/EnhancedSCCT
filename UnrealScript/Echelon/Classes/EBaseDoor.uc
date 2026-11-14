@@ -43,7 +43,7 @@ const MAXNUMBUMP = 2;
 var(Door)			bool		Usable;				// If true, door can be used, else, blocked (from pattern, deco door, etc...)
 var(Door)			eDoorSide	eLocked;			// Lock restriction
 var(Door)(Opener)	EDoorOpener	FrontOpener,
-								BackOpener;			// Controller (EKeyPad or ERetinalScanner .. 
+								BackOpener;			// Controller (EKeyPad or ERetinalScanner ..
 var(Door)			EBaseDoor	LinkedDoor;			// In case double door and wants to remove open interaction
 var(Door)			float		MoveTime,
 								StayOpenTime;
@@ -120,7 +120,7 @@ var int			NumBump;
 
 var eDoorType	DoorType;
 
-var	EBaseDoor	Leader, 
+var	EBaseDoor	Leader,
 				Follower;		// for having multiple movers return together
 
 var bool		beeingBashed;
@@ -133,15 +133,15 @@ native(1085) final function FinishedOpening();
 native(1086) final function DoClose();
 native(1087) final function FinishedClosing();
 
-native(1088) final function eDoorSide GetLocationSide( vector location );
-native(1089) final function EInteractObject GetInteraction( Pawn InteractPawn );
-native(1090) final function bool CanDoTrigger( Actor Other, Pawn EventInstigator );
+native(1088) final function eDoorSide GetLocationSide(vector location);
+native(1089) final function EInteractObject GetInteraction(Pawn InteractPawn);
+native(1090) final function bool CanDoTrigger(Actor Other, Pawn EventInstigator);
 
-event HavokBump( actor other, vector hitVelocity, vector hitLocation )
+event HavokBump(actor other, vector hitVelocity, vector hitLocation)
 {
-	if((Level.TimeSeconds - LastBumpTime) > 0.5)
-   	{
-		if(NumBump < MAXNUMBUMP)
+	if ((Level.TimeSeconds - LastBumpTime) > 0.5)
+	{
+		if (NumBump < MAXNUMBUMP)
 		{
 			NumBump++;
 			MakeGroupReturn(other);
@@ -155,21 +155,21 @@ function MakeGroupStop()
 	//bInterpolating = false;
 	//GotoState( , '' );
 
-	if( Follower != None )
+	if (Follower != None)
 		Follower.MakeGroupStop();
 }
 
-event MakeGroupReturn( Actor Other )
+event MakeGroupReturn(Actor Other)
 {
 	//log("MakeGroupReturn"@Other@eStatus);
 	// Abort move and reverse course.
 	//bInterpolating = false;
-	if( eStatus == DST_Opening )
-		GotoState( , 'Close' );
+	if (eStatus == DST_Opening)
+		GotoState(, 'Close');
 	else
-		GotoState( , 'Open' );
+		GotoState(, 'Open');
 
-	if( Follower != None )
+	if (Follower != None)
 	{
 		//Log("Follower.MakeGroupReturn"@Follower);
 		Follower.MakeGroupReturn(self);
@@ -180,14 +180,14 @@ event StayOpen();
 event Close()
 {
 	//log("Close()");
-	GotoState(,'Close');
+	GotoState(, 'Close');
 }
 
 // Return true to abort, false to continue.
-function bool EncroachingOn( actor Other )
+function bool EncroachingOn(actor Other)
 {
-	Log(self@"EncroachingOn"@Other@eStatus@bInterpolating);
-	if( !bInterpolating )
+	Log(self @ "EncroachingOn" @ Other @ eStatus @ bInterpolating);
+	if (!bInterpolating)
 		return false;
 	Leader.MakeGroupReturn(self);
 	return true;
@@ -195,19 +195,19 @@ function bool EncroachingOn( actor Other )
 
 auto state s_Interpolating
 {
-	function Trigger( actor Other, pawn EventInstigator,optional Name EventID  )
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 	{
-		switch( EventID )
+		switch (EventID)
 		{
-		case 'Activate':
-			Close();
-			return;
-		case 'ToggleUse':
-			Usable = !Usable;
-			return;
-		case 'Bash':
-			DontPlaySound = true;
-			break;
+			case 'Activate':
+				Close();
+				return;
+			case 'ToggleUse':
+				Usable = !Usable;
+				return;
+			case 'Bash':
+				DontPlaySound = true;
+				break;
 
 		/*case 'SwitchOn': // From ESwitchObject
 		case '':
@@ -220,13 +220,13 @@ auto state s_Interpolating
 			return;*/
 		}
 
-		if( !CanDoTrigger(Other, EventInstigator) )
+		if (!CanDoTrigger(Other, EventInstigator))
 			return;
 		SavedTrigger = Other;
 		Instigator = EventInstigator;
-		if( Instigator != None )
+		if (Instigator != None)
 			Instigator.BeginEvent();
-		GotoState( , 'Open' );
+		GotoState(, 'Open');
 	}
 
 Open:
@@ -234,7 +234,7 @@ Open:
 	DoOpen();
 	FinishInterpolation();
 	FinishedOpening();
-	if( StayOpenTime == 0 )
+	if (StayOpenTime == 0)
 		Stop;
 Sleep:
 	Sleep(StayOpenTime);
@@ -264,7 +264,7 @@ cpptext
 	// EBaseDoor
 	void InterpolateTo( eInterpolateTo it );
 	FVector GetClosedPos();
-	
+
 	struct stDoorAction
 	{
 	public:
@@ -304,9 +304,9 @@ cpptext
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_obj.Door.BaseDoor_COL", class'StaticMesh')));
-	if(CollisionPrimitive == None || CollisionPrimitive.Name == 'g_o')
+	if (CollisionPrimitive == None || CollisionPrimitive.Name == 'g_o')
 		SetCollisionPrim(StaticMesh(DynamicLoadObject("Ingredients_obj.Door.BaseDoor_COL", class'StaticMesh')));
 }
 

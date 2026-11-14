@@ -59,34 +59,34 @@ var() editconst stLockPickMeshBone			TelemetricBase,
 											TelemetricFemale;
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Move picks around
 //------------------------------------------------------------------------
-function MoveAxis( float aUpDown, float aLeftRight )
+function MoveAxis(float aUpDown, float aLeftRight)
 {
 	local ePickLockQuadrant Quadrant;
 	Quadrant = FindCurrentQuadrant(aUpDown, aLeftRight);
 
 	//
 	// No movement upon restarting telemetric
-	if( bUseTelemetric && eDeviceState == eTELEMSTATE_Transfering && CurrentPin == 5 )
+	if (bUseTelemetric && eDeviceState == eTELEMSTATE_Transfering && CurrentPin == 5)
 	{
 		//log("no control");
 		return;
 	}
 
 	// if we moved the pick in the same quadrant
- 	//log("PrevF"@PrevF@"aUpDown"@aUpDown@"PrevS"@PrevS@"aLeftRight"@aLeftRight@"MoveThreshold"@PickLockSetting.MoveThreshold);
-	if( Quadrant == CurrentQuadrant && Abs(PrevF-aUpDown) + Abs(PrevS-aLeftRight) > PickLockSetting.MoveThreshold )
+	//log("PrevF"@PrevF@"aUpDown"@aUpDown@"PrevS"@PrevS@"aLeftRight"@aLeftRight@"MoveThreshold"@PickLockSetting.MoveThreshold);
+	if (Quadrant == CurrentQuadrant && Abs(PrevF - aUpDown) + Abs(PrevS - aLeftRight) > PickLockSetting.MoveThreshold)
 	{
 		// Send event
 		Tilt(Quadrant, aUpDown, aLeftRight);
 	}
 	// if we moved in a different Quadrant
-	else if( Quadrant != CurrentQuadrant )
+	else if (Quadrant != CurrentQuadrant)
 	{
 		//Log("Changing to quadrant:"@getenum(enum'ePickLockQuadrant',Quadrant));
-		if( bUseTelemetric && Quadrant != PL_None && eDeviceState == eTELEMSTATE_Transfering )
+		if (bUseTelemetric && Quadrant != PL_None && eDeviceState == eTELEMSTATE_Transfering)
 		{
 			//log("ABORT"@GetStateName());
 			bInterpolating = true;
@@ -102,19 +102,19 @@ function MoveAxis( float aUpDown, float aLeftRight )
 	}
 }
 
-function ePickLockQuadrant FindCurrentQuadrant( float aUpDown, float aLeftRight )
+function ePickLockQuadrant FindCurrentQuadrant(float aUpDown, float aLeftRight)
 {
 	// Joshua - The thumbstick quadrants for all inputs. On the keyboard, EnhancedSCCT turns the move keys into the stick
 	// while picking, so the input is the same on every machine in co-op.
-	if( aUpDown > 0 && aLeftRight < 0 )
+	if (aUpDown > 0 && aLeftRight < 0)
 		return PL_UpLeft;
-	else if( aUpDown > 0 && aLeftRight > 0 )
+	else if (aUpDown > 0 && aLeftRight > 0)
 		return PL_UpRight;
-	else if( aUpDown < 0 && aLeftRight < 0 )
+	else if (aUpDown < 0 && aLeftRight < 0)
 		return PL_DownLeft;
-	else if( aUpDown < 0 && aLeftRight > 0 )
+	else if (aUpDown < 0 && aLeftRight > 0)
 		return PL_DownRight;
-	else if( aUpDown == 0 && aLeftRight == 0 )	// only change to None when in full center
+	else if (aUpDown == 0 && aLeftRight == 0)	// only change to None when in full center
 		return PL_None;
 	else										// no quadrant change if border lines
 		return CurrentQuadrant;
@@ -137,19 +137,19 @@ function ePickLockQuadrant FindCurrentQuadrant( float aUpDown, float aLeftRight 
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Playing in the same quadrant
 //------------------------------------------------------------------------
-function Tilt( ePickLockQuadrant Q, float UpDown, float LeftRight );
+function Tilt(ePickLockQuadrant Q, float UpDown, float LeftRight);
 
 //------------------------------------------------------------------------
-// Description		
-//		Changing quadrant .. 
+// Description
+//		Changing quadrant ..
 //------------------------------------------------------------------------
-function ChangeQuadrant( ePickLockQuadrant Q );
+function ChangeQuadrant(ePickLockQuadrant Q);
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Victory over CurrentPin, switch to next
 //------------------------------------------------------------------------
 function ClickNext()
@@ -157,62 +157,62 @@ function ClickNext()
 	local name Anim;
 	//Log("s_PickLocking::ClickNext Pin Down:"$CurrentPin+1);
 
-	if( CurrentPin == 0 || PickLockSetting.Combinaison[CurrentPin-1] == PL_None )
+	if (CurrentPin == 0 || PickLockSetting.Combinaison[CurrentPin - 1] == PL_None)
 	{
 		PickLocker.Pawn.PlaySound(ReleasePine, SLOT_Interface);
 		GotoState('s_Picked');
 	}
 	else
 	{
-		switch( CurrentPin )
+		switch (CurrentPin)
 		{
-		case 1 : Anim = 'Nt1'; break;
-		case 2 : Anim = 'Nt2'; break;
-		case 3 : Anim = 'Nt3'; break;
-		case 4 : Anim = 'Nt4'; break;
-		case 5 : Anim = 'Nt5'; break;
+			case 1 : Anim = 'Nt1'; break;
+			case 2 : Anim = 'Nt2'; break;
+			case 3 : Anim = 'Nt3'; break;
+			case 4 : Anim = 'Nt4'; break;
+			case 5 : Anim = 'Nt5'; break;
 		}
-		PlayAnim(Anim,,0.05);
+		PlayAnim(Anim, , 0.05);
 
 		// Get down to new pin
 		CurrentPin--;
-		
+
 		PickLocker.Pawn.PlaySound(ReleasePine, SLOT_Interface);
 
 		// Start transfering data to receiver
-		if( bUseTelemetric )
+		if (bUseTelemetric)
 			Synch();
 		GotoState('s_Idle', 'NoReset');
 	}
 }
 
-event SwitchLed( int lightID, eTelemLedAction eAction )
+event SwitchLed(int lightID, eTelemLedAction eAction)
 {
 	local EchelonLevelInfo linfo;
 	linfo = EchelonLevelInfo(Level);
 
 	//log("    Led id:"$lightid@"action:"$GetEnum(enum'eTelemLedAction',eAction));
 
-	switch( eAction )
+	switch (eAction)
 	{
-	case eTELEMACT_On:
-		TelemetricBase.Object.Skins[lightID] = linfo.Led_Green_ON;
-		break;
-
-	case eTELEMACT_Off:
-		if( lightid == C_LIGHT_READY )
-			TelemetricBase.Object.Skins[lightID] = linfo.Led_Red_ON;
-		else
-			TelemetricBase.Object.Skins[lightID] = linfo.Led_Green_OFF;
-		break;
-
-	case eTELEMACT_Toggle:
-		if( TelemetricBase.Object.Skins.Length <= lightID || 
-			TelemetricBase.Object.Skins[lightID] == linfo.Led_Green_OFF )
+		case eTELEMACT_On:
 			TelemetricBase.Object.Skins[lightID] = linfo.Led_Green_ON;
-		else
-			TelemetricBase.Object.Skins[lightID] = linfo.Led_Green_OFF;
-		break;
+			break;
+
+		case eTELEMACT_Off:
+			if (lightid == C_LIGHT_READY)
+				TelemetricBase.Object.Skins[lightID] = linfo.Led_Red_ON;
+			else
+				TelemetricBase.Object.Skins[lightID] = linfo.Led_Green_OFF;
+			break;
+
+		case eTELEMACT_Toggle:
+			if (TelemetricBase.Object.Skins.Length <= lightID ||
+				TelemetricBase.Object.Skins[lightID] == linfo.Led_Green_OFF)
+				TelemetricBase.Object.Skins[lightID] = linfo.Led_Green_ON;
+			else
+				TelemetricBase.Object.Skins[lightID] = linfo.Led_Green_OFF;
+			break;
 	}
 }
 
@@ -243,14 +243,14 @@ function Timer()
 {
 	//log("Timer"@iBlinkTimes@getenum(enum'eTelemDeviceState',eDeviceState));
 	// If currently transfering to receiver
-	if( eDeviceState == eTELEMSTATE_Transfering )
+	if (eDeviceState == eTELEMSTATE_Transfering)
 	{
 		// Toggle on/off transfer light
 		SwitchLed(C_LIGHT_TRANSFER, eTELEMACT_Toggle);
 
 		// Increment each Timer
 		iBlinkTimes++;
-		if( iBlinkTimes <= 10 )
+		if (iBlinkTimes <= 10)
 			return;
 
 		//
@@ -264,15 +264,15 @@ function Timer()
 		// Reset timer
 		SetTimer(0, false);
 
-		PlaySound( Sound'SCX_KeyPad.Play_Sfx_KeypadButton_1', SLOT_Interface );
+		PlaySound(Sound'SCX_KeyPad.Play_Sfx_KeypadButton_1', SLOT_Interface);
 	}
 }
 
 auto state s_Idle
 {
-	function ChangeQuadrant( ePickLockQuadrant Q )
+	function ChangeQuadrant(ePickLockQuadrant Q)
 	{
-		if( Q == PickLockSetting.Combinaison[CurrentPin] )
+		if (Q == PickLockSetting.Combinaison[CurrentPin])
 			GotoState('s_PickLocking');
 	}
 
@@ -284,7 +284,7 @@ Begin:
 	// Dual lock leds
 	ResetLeds();
 	// Use this to say - hey synch now!
-	if( bInterpolating )
+	if (bInterpolating)
 		Synch();
 	PlayAnim('Neutral');
 NoReset:
@@ -307,38 +307,38 @@ state s_PickLocking
 		fTimeElapsedInQuadrant	= 0;
 	}
 
-	function Tick( float DeltaTime )
+	function Tick(float DeltaTime)
 	{
 		fTimeElapsedInQuadrant += DeltaTime;
 
 		Global.Tick(DeltaTime);
 
-		if ( (Level.TimeSeconds - PickLockTimer) > 8.0f )
+		if ((Level.TimeSeconds - PickLockTimer) > 8.0f)
 		{
 			PickLockTimer = Level.TimeSeconds;
-			if(!Level.bMultiplayerMap)
-			PickLocker.Pawn.PlaySound( Sound'SCX_Barks_Sam.Play_random_Sam_Man_LockLong', SLOT_Barks );
+			if (!Level.bMultiplayerMap)
+				PickLocker.Pawn.PlaySound(Sound'SCX_Barks_Sam.Play_random_Sam_Man_LockLong', SLOT_Barks);
 		}
 
 		// After [TimePerQuadrant] sec. in this quadrant and [TiltInQuadrant] Tilt, change to next
 		//Log("s_PickLocking::Tick"@DeltaTime@fTimeElapsedInQuadrant@TiltInQuadrant);
-		if( fTimeElapsedInQuadrant >= PickLockSetting.TimePerQuadrant && TiltInQuadrant > PickLockSetting.TiltPerQuadrant )
+		if (fTimeElapsedInQuadrant >= PickLockSetting.TimePerQuadrant && TiltInQuadrant > PickLockSetting.TiltPerQuadrant)
 			ClickNext();
 	}
 
-	function Tilt( ePickLockQuadrant Q, float UpDown, float LeftRight )
+	function Tilt(ePickLockQuadrant Q, float UpDown, float LeftRight)
 	{
 		local name Anim;
 
 		// Can't tilt until animation is done - gives much better results
-		if( IsAnimating() )
+		if (IsAnimating())
 			return;
 //		Log("s_PickLocking::Tilt same quadrant:"$getenum(enum'ePickLockQuadrant',CurrentQuadrant)$" tilt:"$TiltInQuadrant$" time:"$fTimeElapsedInQuadrant$" u/d:"$UpDown$" l/r:"$LeftRight);
 
-		if( PickLocker != None )
+		if (PickLocker != None)
 		{
 //			log("picklockrumble="$PickLocker);
-			PickLocker.RumbleShake(0.05f, FRand()/5.f, 0.0);
+			PickLocker.RumbleShake(0.05f, FRand() / 5.f, 0.0);
 		}
 
 		// Save current values
@@ -349,25 +349,25 @@ state s_PickLocking
 
 		PickLocker.Pawn.PlaySound(FindPine, SLOT_Interface);
 
-		if(!PickLocker.Pawn.IsPlaying(TryLockPick))
+		if (!PickLocker.Pawn.IsPlaying(TryLockPick))
 		{
-			PickLocker.Pawn.PlaySound(TryLockPick, SLOT_Interface, 0.0, FADE_LINEAR );
+			PickLocker.Pawn.PlaySound(TryLockPick, SLOT_Interface, 0.0, FADE_LINEAR);
 		}
 
-		switch( CurrentPin )
+		switch (CurrentPin)
 		{
-		case 0 : Anim = 'Pin1'; break;
-		case 1 : Anim = 'Pin2'; break;
-		case 2 : Anim = 'Pin3'; break;
-		case 3 : Anim = 'Pin4'; break;
-		case 4 : Anim = 'Pin5'; break;
-		case 5 : Anim = 'Pin6'; break;
+			case 0 : Anim = 'Pin1'; break;
+			case 1 : Anim = 'Pin2'; break;
+			case 2 : Anim = 'Pin3'; break;
+			case 3 : Anim = 'Pin4'; break;
+			case 4 : Anim = 'Pin5'; break;
+			case 5 : Anim = 'Pin6'; break;
 		}
 
 		PlayAnim(Anim);
 	}
 
-	function ChangeQuadrant( ePickLockQuadrant Q )
+	function ChangeQuadrant(ePickLockQuadrant Q)
 	{
 		//log("s_PickLocking::ChangeQuadrant"@getenum(enum'ePickLockQuadrant',Q));
 		GotoState('s_Idle', 'NoReset');
@@ -386,7 +386,7 @@ state s_Picked
 		Interaction.Interact(PickLocker);
 	}
 
-	function AnimEnd( optional int Channel )
+	function AnimEnd(optional int Channel)
 	{
 		Interaction.PostInteract(PickLocker);
 	}

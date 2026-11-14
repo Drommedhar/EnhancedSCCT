@@ -13,17 +13,17 @@ var   vector windBlow;
 // >1.0 to amplify, 0.0 to nullify
 
 // wind sensitivity
-var() vector windSensitivity; 
+var() vector windSensitivity;
 
 // noise (turbulence) sensitivity
-var() vector windTurbulenceSensitivity; 
+var() vector windTurbulenceSensitivity;
 
 // scale of windMin and windMax member by current noisedWindBlow vector
 // this vector must be != 0 and noisedWindBlow != 0, else windMin and windMax keep their original values
-var() vector windMinMaxSensitivity; 
+var() vector windMinMaxSensitivity;
 
 // true will ignore any turbulence and will use the main wind velocity
-var() bool   dontUseNoise;   
+var() bool   dontUseNoise;
 
 // result of noise
 var   vector noisedWindBlow;

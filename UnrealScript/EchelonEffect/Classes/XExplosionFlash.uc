@@ -1,5 +1,5 @@
 class XExplosionFlash extends Emitter
-    NoUniqueName;
+	NoUniqueName;
 
 defaultproperties
 {

@@ -27,7 +27,7 @@ var int		TriggerBuffer;					// Buffer of eventTrigger while animation is looping
 // Hack to hide the chopper when the animation is done.
 function NotifyHide()
 {
-	log("NotifyHide Object on "$self);
+	log("NotifyHide Object on " $ self);
 	bHidden = true;
 }
 
@@ -35,19 +35,19 @@ function NotifyHide()
 function DoNext()
 {
 	SetPhysics(PHYS_None);
-	if( TriggeredAnimations.Length <= 0 )
+	if (TriggeredAnimations.Length <= 0)
 		return;
-	PlayAnim( TriggeredAnimations[CurrentAnimIndex] );
+	PlayAnim(TriggeredAnimations[CurrentAnimIndex]);
 
-	if ( !bNoRootMotionFirstAnim || CurrentAnimIndex > 0 )
+	if (!bNoRootMotionFirstAnim || CurrentAnimIndex > 0)
 	{
 		LockRootTrack(1);
 		SetPhysics(PHYS_RootMotion);
 	}
 
-	if(NeutralAnims.Length > CurrentAnimIndex)
+	if (NeutralAnims.Length > CurrentAnimIndex)
 	{
-		if(NeutralAnims[CurrentAnimIndex] != '')
+		if (NeutralAnims[CurrentAnimIndex] != '')
 			NeutralPoseAnim = NeutralAnims[CurrentAnimIndex];
 	}
 
@@ -59,10 +59,10 @@ auto state s_Idle
 	function BeginState()
 	{
 		SetPhysics(PHYS_None);
-		if( NeutralPoseAnim == '' )
+		if (NeutralPoseAnim == '')
 			return;
 		// this should effectively exit the root motion
-		if( bLoopNeutral )
+		if (bLoopNeutral)
 			LoopAnim(NeutralPoseAnim);
 		else
 			PlayAnim(NeutralPoseAnim);
@@ -71,8 +71,8 @@ auto state s_Idle
 
 	function Trigger(Actor other, Pawn EventInstigator, optional Name EventID)
 	{
-		if( bShowAfterFirstTrigger )
-			bHidden=false;
+		if (bShowAfterFirstTrigger)
+			bHidden = false;
 
 		DoNext();
 		GotoState('s_Animating');
@@ -84,9 +84,9 @@ state s_Animating
 {
 	event AnimEnd(int Channel)
 	{
-		if( CurrentAnimIndex == TriggeredAnimations.Length )
+		if (CurrentAnimIndex == TriggeredAnimations.Length)
 		{
-			if( bCycleAnims )
+			if (bCycleAnims)
 			{
 				CurrentAnimIndex = 0;
 				GotoState('s_Idle');
@@ -94,7 +94,7 @@ state s_Animating
 			else
 				GotoState('s_Finished');
 		}
-		else if( TriggerBuffer > 0 )
+		else if (TriggerBuffer > 0)
 		{
 			TriggerBuffer--;
 			DoNext();
@@ -110,19 +110,19 @@ state s_Animating
 
 }
 
-state s_Finished 
+state s_Finished
 {
 	function BeginState()
 	{
 		SetPhysics(PHYS_None);
 
-		if( NeutralPoseAnim == '' )
+		if (NeutralPoseAnim == '')
 		{
 			//bHidden = true;
 			return;
 		}
 		// this should effectively exit the root motion
-		if( bLoopNeutral )
+		if (bLoopNeutral)
 			LoopAnim(NeutralPoseAnim);
 		else
 			PlayAnim(NeutralPoseAnim);
@@ -134,7 +134,7 @@ state() s_SCXMode
 	function Trigger(Actor other, Pawn EventInstigator, optional Name EventID)
 	{
 		//log("Trigger");
-		if( bShowAfterFirstTrigger )
+		if (bShowAfterFirstTrigger)
 			bHidden = false;
 
 		StartNextAnimation();
@@ -144,10 +144,10 @@ state() s_SCXMode
 	{
 		//log("StartNextAnimation"@CurrentAnimIndex@bLoopAnims);
 		// Check if we're past last animation
-		if( CurrentAnimIndex >= TriggeredAnimations.Length )
+		if (CurrentAnimIndex >= TriggeredAnimations.Length)
 		{
 			// If we want to loop anims, reset index
-			if( bLoopAnims )
+			if (bLoopAnims)
 				CurrentAnimIndex = 0;
 			else
 			{
@@ -161,13 +161,13 @@ state() s_SCXMode
 		PlayAnim(TriggeredAnimations[CurrentAnimIndex]);
 	}
 
-	function AnimEnd( int channel )
+	function AnimEnd(int channel)
 	{
 		//Log("AnimEnd()");
-		if( bFirstAnimOnlyOnce && CurrentAnimIndex == 0 )
+		if (bFirstAnimOnlyOnce && CurrentAnimIndex == 0)
 		{
 			bFirstAnimOnlyOnce = false;
-			TriggeredAnimations.Remove(0,1);
+			TriggeredAnimations.Remove(0, 1);
 		}
 		else
 			CurrentAnimIndex++;

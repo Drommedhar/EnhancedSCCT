@@ -9,11 +9,11 @@ class P_04_GCS_BombChecks extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -57,22 +57,22 @@ PEDBegin:
     Log("Checks which bombs has been deactivated and sends the appropriate communications");
 FirstBomb:
     Log("");
-    CheckVariables(V04_GCS(Level.VarObject).BombADisarmed,PEDOT_Equal,1,'StopPattern');
-    ChangeVariableValue(V04_GCS(Level.VarObject).BombADisarmed,1,PEDVMT_SetTo);
-    SendPatternEvent('P_04_GCS_Communications','FirstBombDoneComm');
+    CheckVariables(V04_GCS(Level.VarObject).BombADisarmed, PEDOT_Equal, 1, 'StopPattern');
+    ChangeVariableValue(V04_GCS(Level.VarObject).BombADisarmed, 1, PEDVMT_SetTo);
+    SendPatternEvent('P_04_GCS_Communications', 'FirstBombDoneComm');
     End();
 SecondBomb:
     Log("");
-    CheckVariables(V04_GCS(Level.VarObject).BombBDisarmed,PEDOT_Equal,1,'StopPattern');
+    CheckVariables(V04_GCS(Level.VarObject).BombBDisarmed, PEDOT_Equal, 1, 'StopPattern');
     SendUnrealEvent('BombTrigger');
-    ChangeVariableValue(V04_GCS(Level.VarObject).BombBDisarmed,1,PEDVMT_SetTo);
-    SendPatternEvent('P_04_GCS_Communications','SecondBombDoneComm');
+    ChangeVariableValue(V04_GCS(Level.VarObject).BombBDisarmed, 1, PEDVMT_SetTo);
+    SendPatternEvent('P_04_GCS_Communications', 'SecondBombDoneComm');
     End();
 ThirdBomb:
     Log("");
-    CheckVariables(V04_GCS(Level.VarObject).BombCDisarmed,PEDOT_Equal,1,'StopPattern');
-    ChangeVariableValue(V04_GCS(Level.VarObject).BombCDisarmed,1,PEDVMT_SetTo);
-    SendPatternEvent('P_04_GCS_Communications','AllBombsDoneComm');
+    CheckVariables(V04_GCS(Level.VarObject).BombCDisarmed, PEDOT_Equal, 1, 'StopPattern');
+    ChangeVariableValue(V04_GCS(Level.VarObject).BombCDisarmed, 1, PEDVMT_SetTo);
+    SendPatternEvent('P_04_GCS_Communications', 'AllBombsDoneComm');
 StopPattern:
     End();
 PEDEnd:

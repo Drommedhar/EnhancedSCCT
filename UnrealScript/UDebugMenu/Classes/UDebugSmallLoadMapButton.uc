@@ -15,13 +15,13 @@ function Created()
 
 function Click(float X, float Y)
 {
-	local string MapName,NetworkName, URL;
+	local string MapName, NetworkName, URL;
 	local UDebugMapListCW CW;
 	local UDebugMapListWindow LW;
-	
+
 	LW = UDebugMapListWindow(GetParent(class'UDebugMapListWindow'));
 	CW = UDEbugMapListCW(LW.ClientArea);
-	
+
 	if (CW != None)
 	{
 		if (CW.MapList.SelectedItem == None)
@@ -29,16 +29,16 @@ function Click(float X, float Y)
 			return;
 		}
 
-		URL = ""$UDebugMapList(CW.MapList.SelectedItem).MapName$"?Game="$CW.GameCombo.GetValue();
+		URL = "" $ UDebugMapList(CW.MapList.SelectedItem).MapName $ "?Game=" $ CW.GameCombo.GetValue();
 		NetworkName = CW.NetworkCombo.GetValue();
 		Root.GotoState('');
-		if (NetworkName=="Listen Server")
-			Root.IMaster.Travel(""$URL$"?Listen");
+		if (NetworkName == "Listen Server")
+			Root.IMaster.Travel("" $ URL $ "?Listen");
 		else
 			Root.IMaster.Travel(URL);
 	}
-	
-	Super.Click(x,y);
+
+	Super.Click(x, y);
 }
 
 

@@ -34,8 +34,8 @@ var() array<ZoneInfo>		ZoneList;
 
 cpptext
 {
-    AEOceanWaterInfo(); 
-    
+    AEOceanWaterInfo();
+
 	void PostEditChange();
 	virtual void Serialize(FArchive& Ar);
 	void PostLoad();
@@ -48,7 +48,7 @@ cpptext
 
 	void GetWaveHeightValue(class UEWaterPatch* iptWaterPatch, FVector VirtualWaterCenter);
 	void InitWaterWaveSource(void);
-	
+
 	FBox	GetBoundingBox();
 	FSphere	GetBoundingSphere();
 

@@ -12,7 +12,7 @@ function float GetHeight(Canvas C)
 	WinHeight = 1000;
 	C.Font = Root.Fonts[F_Normal];
 	TextSize(C, "A", TW, TH);
-	L = WrapClipText(C, 0, 0, Message,,,, True);
+	L = WrapClipText(C, 0, 0, Message, , , , true);
 	H = TH * L;
 	WinHeight = OldWinHeight;
 	return H;
@@ -21,7 +21,7 @@ function float GetHeight(Canvas C)
 function Paint(Canvas C, float X, float Y)
 {
 	C.Font = Root.Fonts[F_Normal];
-	C.SetDrawColor(0,0,0);
+	C.SetDrawColor(0, 0, 0);
 	WrapClipText(C, 0, 0, Message);
-	C.SetDrawColor(255,255,255);
+	C.SetDrawColor(255, 255, 255);
 }

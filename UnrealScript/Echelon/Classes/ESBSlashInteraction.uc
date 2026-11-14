@@ -17,7 +17,7 @@ function bool IsAvailable()
 	bottomInt = Location.Z - CollisionHeight;
 	bottomPawn = InteractionPlayerController.Pawn.Location.Z  - InteractionPlayerController.Pawn.CollisionHeight;
 
-	return(	ToBeSlashed != None &&
+	return (ToBeSlashed != None &&
 			!ToBeSlashed.slashed &&
 			(bottomInt > (bottomPawn - 20.0)) &&
 			(bottomInt < (bottomPawn + 20.0)));
@@ -25,18 +25,18 @@ function bool IsAvailable()
 
 function string	GetDescription()
 {
-	if(ToBeSlashed == None)
+	if (ToBeSlashed == None)
 		return "No Material To Cut";
 	else
 		return Localize("Interaction", "CutMaterial", "Localization\\HUD");
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
 	InteractPawn.m_locationStart = InteractPawn.Location;
 	InteractPawn.m_orientationStart = InteractPawn.Rotation;
 	InteractPawn.m_orientationEnd = Rotation;
-	if((Vector(Rotation) dot (Location - InteractPawn.Location)) < 0.0)
+	if ((Vector(Rotation) dot (Location - InteractPawn.Location)) < 0.0)
 	{
 		InteractPawn.m_locationEnd = ToWorld(tmpVect(InteractPawn.CollisionRadius + 2.0, 0.0, 0.0));
 		InteractPawn.m_orientationEnd.Yaw += 32768;
@@ -45,22 +45,22 @@ function SetInteractLocation( Pawn InteractPawn )
 		InteractPawn.m_locationEnd = ToWorld(tmpVect(-InteractPawn.CollisionRadius - 2.0, 0.0, 0.0));
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	Super.InitInteract(Instigator);
 
-	if(ToBeSlashed != None)
+	if (ToBeSlashed != None)
 	{
 		Instigator.Interaction = self;
 		Instigator.GotoState('s_CutSB');
 	}
 }
 
-function Interact( Controller Instigator )
-{	
+function Interact(Controller Instigator)
+{
 	Super.Interact(Instigator);
 
-	if(ToBeSlashed != None)
+	if (ToBeSlashed != None)
 	{
 		ToBeSlashed.SBSlash();
 		Level.AddChange(self, AI_CHANGED_MATERIAL_CUT);
@@ -75,7 +75,7 @@ cpptext
 defaultproperties
 {
     iPriority=1000
-    bDirectional=true
+    bDirectional=True
     CollisionRadius=40.0000000
     CollisionHeight=87.5000000
 }

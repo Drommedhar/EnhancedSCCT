@@ -12,11 +12,11 @@ var int LightON;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -47,14 +47,14 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'EGameplayObjectLight45')
+        if (A.name == 'EGameplayObjectLight45')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    LightON=0;
+		bInit = true;
+    LightON = 0;
     }
 
 }
@@ -70,18 +70,18 @@ StartFlashingNeonPattern:
     Log("This pattern handles the neon flashing in the public baths.");
 ReinitLight:
     Log("Reinit the light.");
-    CheckVariables(LightON,PEDOT_Equal,0,'OpenLight');
-    CheckVariables(LightON,PEDOT_Equal,1,'CloseLight');
+    CheckVariables(LightON, PEDOT_Equal, 0, 'OpenLight');
+    CheckVariables(LightON, PEDOT_Equal, 1, 'CloseLight');
 OpenLight:
     Log("Open the light.");
-    ChangeVariableValue(LightON,1,PEDVMT_SetTo);
+    ChangeVariableValue(LightON, 1, PEDVMT_SetTo);
     SendUnrealEvent('ELightSwitch_FlashingNeon');
 	SoundActors[0].PlaySound(Sound'SCX_Dysfunction.Play_Sfx_Light_Flicker', SLOT_SFX);
     Sleep(6);
     Jump('ReinitLight');
 CloseLight:
     Log("Close the light.");
-    ChangeVariableValue(LightON,0,PEDVMT_SetTo);
+    ChangeVariableValue(LightON, 0, PEDVMT_SetTo);
     SendUnrealEvent('ELightSwitch_FlashingNeon');
 	SoundActors[0].PlaySound(Sound'SCX_Dysfunction.Stop_Sfx_Light_Flicker', SLOT_SFX);
     Sleep(6);

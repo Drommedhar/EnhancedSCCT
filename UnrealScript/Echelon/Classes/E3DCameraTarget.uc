@@ -4,6 +4,6 @@ class E3DCameraTarget extends Actor
 
 defaultproperties
 {
-    bHidden=true
-    bDirectional=true
+    bHidden=True
+    bDirectional=True
 }

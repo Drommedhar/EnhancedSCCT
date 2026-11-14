@@ -18,22 +18,22 @@ var bool				bButtons;
 function Created()
 {
 	Super.Created();
-	
-	EditBox = UWindowEditBox(CreateWindow(class'UWindowEditBox', 0, 0, WinWidth-12, WinHeight)); 
+
+	EditBox = UWindowEditBox(CreateWindow(class'UWindowEditBox', 0, 0, WinWidth - 12, WinHeight));
 	EditBox.NotifyOwner = Self;
 	EditBoxWidth = WinWidth / 2;
-	EditBox.bTransient = True;
+	EditBox.bTransient = true;
 
-	Button = UWindowComboButton(CreateWindow(class'UWindowComboButton', WinWidth-12, 0, 12, 10)); 
+	Button = UWindowComboButton(CreateWindow(class'UWindowComboButton', WinWidth - 12, 0, 12, 10));
 	Button.Owner = Self;
-	
-	List = UWindowComboList(Root.CreateWindow(ListClass, 0, 0, 100, 100)); 
+
+	List = UWindowComboList(Root.CreateWindow(ListClass, 0, 0, 100, 100));
 	List.LookAndFeel = LookAndFeel;
 	List.Owner = Self;
 	List.Setup();
-	
+
 	List.HideWindow();
-	bListVisible = False;
+	bListVisible = false;
 
 	SetEditTextColor(LookAndFeel.EditBoxTextColor);
 }
@@ -41,10 +41,10 @@ function Created()
 function SetButtons(bool bInButtons)
 {
 	bButtons = bInButtons;
-	if(bInButtons)
+	if (bInButtons)
 	{
-		LeftButton = UWindowComboLeftButton(CreateWindow(class'UWindowComboLeftButton', WinWidth-12, 0, 12, 10));
-		RightButton = UWindowComboRightButton(CreateWindow(class'UWindowComboRightButton', WinWidth-12, 0, 12, 10));
+		LeftButton = UWindowComboLeftButton(CreateWindow(class'UWindowComboLeftButton', WinWidth - 12, 0, 12, 10));
+		RightButton = UWindowComboRightButton(CreateWindow(class'UWindowComboRightButton', WinWidth - 12, 0, 12, 10));
 	}
 	else
 	{
@@ -57,11 +57,11 @@ function Notify(byte E)
 {
 	Super.Notify(E);
 
-	if(E == DE_LMouseDown)
+	if (E == DE_LMouseDown)
 	{
-		if(!bListVisible)
+		if (!bListVisible)
 		{
-			if(!bCanEdit)
+			if (!bCanEdit)
 			{
 				DropDown();
 				Root.CaptureMouse(List);
@@ -89,7 +89,7 @@ function int FindItemIndex2(string V2, optional bool bIgnoreCase)
 
 function Close(optional bool bByParent)
 {
-	if(bByParent && bListVisible)
+	if (bByParent && bListVisible)
 		CloseUp();
 
 	Super.Close(bByParent);
@@ -178,7 +178,7 @@ function BeforePaint(Canvas C, float X, float Y)
 
 function CloseUp()
 {
-	bListVisible = False;
+	bListVisible = false;
 	EditBox.SetEditable(bCanEdit);
 	EditBox.SelectAll();
 	List.HideWindow();
@@ -186,8 +186,8 @@ function CloseUp()
 
 function DropDown()
 {
-	bListVisible = True;
-	EditBox.SetEditable(False);
+	bListVisible = true;
+	EditBox.SetEditable(false);
 	List.ShowWindow();
 }
 
@@ -211,12 +211,12 @@ function FocusOtherWindow(UWindowWindow W)
 {
 	Super.FocusOtherWindow(W);
 
-	if(bListVisible && W.ParentWindow != Self && W != List && W.ParentWindow != List)
+	if (bListVisible && W.ParentWindow != Self && W != List && W.ParentWindow != List)
 		CloseUp();
 }
 
 defaultproperties
 {
     ListClass=Class'UWindow.UWindowComboList'
-    bNoKeyboard=true
+    bNoKeyboard=True
 }

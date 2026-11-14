@@ -11,5 +11,5 @@ cpptext
 defaultproperties
 {
     iPriority=4000
-    bExclusive=false
+    bExclusive=False
 }

@@ -9,11 +9,11 @@ class P_04_Penthouse_AscenseurLF extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -38,13 +38,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EAIGenericNPC15')
+        if (P.name == 'EAIGenericNPC15')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -59,7 +59,7 @@ PEDBegin:
     Log("this pattern deals with the elevator of the penthouse");
 Elevator_Status:
     Log("********************************************************************Check if the elevator is repaired or not*****************************************************");
-    CheckVariables(V04_Penthouse(Level.VarObject).elevator_repaired,PEDOT_Equal,1,'Elevator_open');
+    CheckVariables(V04_Penthouse(Level.VarObject).elevator_repaired, PEDOT_Equal, 1, 'Elevator_open');
 Elevator_closed:
     Log("******************************************************Elevator not repaired : Doors are closed****************************************************************************");
     End();
@@ -70,9 +70,9 @@ Elevator_open:
     Log("This label deals with the elevator status ");
 Elevator_repaired:
     Log("*********************************************************************the employe has finished his work*********************************************************************");
-    Goal_Default( 1, GOAL_Wait, '666', 1, Vect(4811.000000,-285.000000,4362.000000), 'EGameplayObjectPattern', 'Rob_Rest', , 'LeanStNmAA1', , 1000000, MOVE_NotSpecified, , MOVE_NotSpecified );
-    ChangeVariableValue(V04_Penthouse(Level.VarObject).elevator_repaired,1,PEDVMT_SetTo);
-    WaitForGoal(GOAL_Wait,1,,'1');
+    Goal_Default(1, GOAL_Wait, '666', 1, Vect(4811.000000, -285.000000, 4362.000000), 'EGameplayObjectPattern', 'Rob_Rest', , 'LeanStNmAA1', , 1000000, MOVE_NotSpecified, , MOVE_NotSpecified);
+    ChangeVariableValue(V04_Penthouse(Level.VarObject).elevator_repaired, 1, PEDVMT_SetTo);
+    WaitForGoal(GOAL_Wait, 1, , '1');
     End();
 PEDEnd:
     End();

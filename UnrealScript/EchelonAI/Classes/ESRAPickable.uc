@@ -20,15 +20,15 @@ public:
 	virtual UBOOL	GetAttachee(AActor** poAttachee);
 
 private:
-	virtual UBOOL	GetActionLocation(const AEAIController* poUser, 
+	virtual UBOOL	GetActionLocation(const AEAIController* poUser,
 									  FVector* pvecLoc,
 									  const UBOOL bSecondLocation) const;
-	
+
 }
 
 //-------------------------------------[Matthew Clarke - 15 Mar 2004]-----
 // Function : PostBeginPlay
-// 
+//
 // Description : -
 //------------------------------------------------------------------------
 function PostBeginPlay()
@@ -36,12 +36,12 @@ function PostBeginPlay()
 	Super.PostBeginPlay();
 
 	SRAGO = Spawn(SRAGOClass, self, , ToWorld(Vect(0.0f, 0.0f, 5.0f)));
-    SRAGO.bPickable = true;
+	SRAGO.bPickable = true;
 }
 
 event SetDefaults()
 {
-	if(StaticMesh == None)
+	if (StaticMesh == None)
 		SetStaticMesh(StaticMesh(DynamicLoadObject("E3_Hokkaido_OBJ.SRA.TrashCan_01", class'StaticMesh')));
 }
 

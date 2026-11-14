@@ -1,5 +1,5 @@
 class E3DMapSystem extends Actor
-	hideCategories(Advanced,Ai,CollFlag,Collision,Display,DL,EchelonHeat,Events,Havok,Interaction,Movement,Object,Sound,Surface,Wind)
+	hideCategories(Advanced, Ai, CollFlag, Collision, Display, DL, EchelonHeat, Events, Havok, Interaction, Movement, Object, Sound, Surface, Wind)
 	placeable
 	native;
 

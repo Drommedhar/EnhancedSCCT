@@ -43,7 +43,7 @@ defaultproperties
     nbV=3
     Ulength=10.0000000
     Vlength=10.0000000
-    TopFixed=true
+    TopFixed=True
     prevNbU=3
     prevNbV=3
     prevUlength=10.0000000

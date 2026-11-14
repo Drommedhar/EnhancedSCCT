@@ -6,12 +6,16 @@ var EPlayerController	User;
 var sPartInfo			StickInfo, LevelerInfo;
 var EGameplayObject		Stick, Leveler;
 
-auto state s_Idle{}
-state s_Use{}
+auto state s_Idle
+{
+}
+state s_Use
+{
+}
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 	{
 		SetStaticMesh(StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.Crane_Controle.CraneCTRL_HRez_CHB", class'StaticMesh')));
 		StickInfo.PartMesh = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.Crane_Controle.CraneCTRL_Arm01_CHB", class'StaticMesh'));

@@ -26,13 +26,13 @@ var()(Jam) float				fJamChargeTime,			// Jammer charge time
 								fJamUseTime;			// How long it takes to empty battery
 var()(Jam) bool					bJamming;				// use this to know if already started
 
-function Select( EInventory Inv )
+function Select(EInventory Inv)
 {
 	Super.Select(Inv);
 	EPlayerController(Controller).ePawn.PlaySound(Sound'Interface.Play_FisherEquipPistol', SLOT_Interface);
 }
 
-function bool CanAddThisItem( EInventoryItem ItemToAdd )
+function bool CanAddThisItem(EInventoryItem ItemToAdd)
 {
 	return ItemToAdd == self;
 }
@@ -41,7 +41,7 @@ function PostBeginPlay()
 {
 	Super.PostBeginPlay();
 
-	if( Controller != None && Controller.bRemote )
+	if (Controller != None && Controller.bRemote)
 		FireSingleShotSound = Sound'FisherEquipement.Play_FisherPistolSingleShot_mn';
 }
 
@@ -51,39 +51,39 @@ function AddedToInventory()
 	Super.AddedToInventory();
 }
 
-function bool NotifyPickup( Controller Instigator )
+function bool NotifyPickup(Controller Instigator)
 {
 	local EPlayerController EPC;
-	
+
 	Super.NotifyPickup(Instigator);
 
 	// Set as Player HandGun
 	EPC = EPlayerController(Controller);
 	EPC.ePawn.FullInventory.SetSelectedItem(self);
 	EPC.DoSheath();
-	
+
 	return false;
 }
 
 // For proto, will change bullet type
 function bool SwitchROF()
 {
-	switch( eROFMode )
+	switch (eROFMode)
 	{
-	case ROF_Single : eROFMode = ROF_Single; return false;
+		case ROF_Single : eROFMode = ROF_Single; return false;
 	}
 }
-function bool IsROFModeAvailable( eRateOfFireMode rof )
+function bool IsROFModeAvailable(eRateOfFireMode rof)
 {
 	// for proto bullet type hack
 	return true;
 	// end hack
-	switch( rof )
+	switch (rof)
 	{
-	case ROF_Single:
-		return true;
-	default:
-		return false;
+		case ROF_Single:
+			return true;
+		default:
+			return false;
 	}
 }
 
@@ -94,7 +94,7 @@ state s_Inventory
 		Super.BeginState();
 		// Must keep this gun always Visible
 		bHidden	= false;
-		if( Magazine != None )
+		if (Magazine != None)
 			Magazine.bHidden = bHidden;
 	}
 }
@@ -106,14 +106,14 @@ state s_Firing
 		Super.BeginState();
 
 		// move slider
-		Slider.SetRelativeLocation(Slider.AttachOffset-vect(5,0,0));
+		Slider.SetRelativeLocation(Slider.AttachOffset - vect(5, 0, 0));
 	}
 
 	function EndState()
 	{
 		Super.EndState();
-		
-		if( AmmoPool.ClipAmmo > 0 )
+
+		if (AmmoPool.ClipAmmo > 0)
 			Slider.SetRelativeLocation(Slider.AttachOffset);
 	}
 }
@@ -123,8 +123,8 @@ state s_Reloading
 	function EndState()
 	{
 		Super.EndState();
-		
-		if( Slider.RelativeLocation != Slider.AttachOffset )
+
+		if (Slider.RelativeLocation != Slider.AttachOffset)
 			Slider.SetRelativeLocation(Slider.AttachOffset);
 	}
 }

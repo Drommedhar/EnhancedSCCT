@@ -11,11 +11,11 @@ class P_07_Battery_GPlayTimer extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -45,13 +45,13 @@ function InitPattern()
 
     ForEach AllActors(class'Actor', A)
     {
-        if(A.name == 'Mover12')
+        if (A.name == 'Mover12')
             SoundActors[0] = A;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -65,9 +65,9 @@ auto state Pattern
 PEDBegin:
 MissileTransport:
     Log("This pattern makes the missile move.");
-	SoundActors[0].PlaySound(Sound'SCX_Mover.Play_Sfx_07_MissileSlide_Start', SLOT_SFX, 0.0f, FADE_LINEAR, 60.0f, true );
+	SoundActors[0].PlaySound(Sound'SCX_Mover.Play_Sfx_07_MissileSlide_Start', SLOT_SFX, 0.0f, FADE_LINEAR, 60.0f, true);
     Sleep(0.7);
-	SoundActors[0].PlaySound(Sound'SCX_Mover.Start_07_MissileSlide', SLOT_SFX, 0.0f, FADE_LINEAR, 60.0f, true );
+	SoundActors[0].PlaySound(Sound'SCX_Mover.Start_07_MissileSlide', SLOT_SFX, 0.0f, FADE_LINEAR, 60.0f, true);
     Sleep(37);
 	SoundActors[0].PlaySound(Sound'SCX_Mover.Stop_07_MissileSlide', SLOT_SFX);
     End();

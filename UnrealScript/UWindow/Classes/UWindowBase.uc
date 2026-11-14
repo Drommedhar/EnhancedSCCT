@@ -134,9 +134,9 @@ function Region GetRegion(TexRegion T)
 static function int InStrAfter(string Text, string Match, int Pos)
 {
 	local int i;
-	
+
 	i = InStr(Mid(Text, Pos), Match);
-	if(i != -1)
+	if (i != -1)
 		return i + Pos;
 	return -1;
 }
@@ -147,69 +147,69 @@ static function Object BuildObjectWithProperties(string Text)
 	local string ObjectClass, PropertyName, PropertyValue, Temp;
 	local class<Object> C;
 	local Object O;
-	
+
 	i = InStr(Text, ",");
-	if(i == -1)
+	if (i == -1)
 	{
-		ObjectClass=Text;
-		Text="";
+		ObjectClass = Text;
+		Text = "";
 	}
 	else
 	{
-		ObjectClass=Left(Text, i);
-		Text=Mid(Text, i+1);
+		ObjectClass = Left(Text, i);
+		Text = Mid(Text, i + 1);
 	}
-	
+
 	//Log("Class: "$ObjectClass);
 
 	C = class<Object>(DynamicLoadObject(ObjectClass, class'Class'));
 	O = new C;
 
-	while(Text != "")
+	while (Text != "")
 	{
 		i = InStr(Text, "=");
-		if(i == -1)
+		if (i == -1)
 		{
-			Log("Missing value for property "$ObjectClass$"."$Text);
-			PropertyName=Text;
-			PropertyValue="";
+			Log("Missing value for property " $ ObjectClass $ "." $ Text);
+			PropertyName = Text;
+			PropertyValue = "";
 		}
 		else
 		{
-			PropertyName=Left(Text, i);
-			Text=Mid(Text, i+1);
+			PropertyName = Left(Text, i);
+			Text = Mid(Text, i + 1);
 		}
 
-		if(Left(Text, 1) == "\"")
+		if (Left(Text, 1) == "\"")
 		{
 			i = InStrAfter(Text, "\"", 1);
-			if(i == -1)
+			if (i == -1)
 			{
-				Log("Missing quote for "$ObjectClass$"."$PropertyName);
+				Log("Missing quote for " $ ObjectClass $ "." $ PropertyName);
 				return O;
 			}
-			PropertyValue = Mid(Text, 1, i-1);
-			
-			Temp = Mid(Text, i+1, 1);
-			if(Temp != "" && Temp != ",")
-				Log("Missing comma after close quote for "$ObjectClass$"."$PropertyName);
-			Text = Mid(Text, i+2);	
+			PropertyValue = Mid(Text, 1, i - 1);
+
+			Temp = Mid(Text, i + 1, 1);
+			if (Temp != "" && Temp != ",")
+				Log("Missing comma after close quote for " $ ObjectClass $ "." $ PropertyName);
+			Text = Mid(Text, i + 2);
 		}
 		else
 		{
 			i = InStr(Text, ",");
-			if(i == -1)
+			if (i == -1)
 			{
-				PropertyValue=Text;
-				Text="";
+				PropertyValue = Text;
+				Text = "";
 			}
 			else
 			{
-				PropertyValue=Left(Text, i);
-				Text=Mid(Text, i+1);
+				PropertyValue = Left(Text, i);
+				Text = Mid(Text, i + 1);
 			}
 		}
-				
+
 		//Log("Property: "$PropertyName$" => "$PropertyValue);
 		O.SetPropertyText(PropertyName, PropertyValue);
 	}

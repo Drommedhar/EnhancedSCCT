@@ -12,7 +12,7 @@ enum EProjectorBlending
 	PB_Modulate,
 	PB_AlphaBlend,
 	PB_Add,
-    PB_Darken
+	PB_Darken
 };
 
 var() EProjectorBlending	MaterialBlendingOp,		// The blending operation between the material being projected onto and ProjTexture.
@@ -56,30 +56,30 @@ native function AttachProjector();
 native function DetachProjector(optional bool Force);
 native function AbandonProjector(optional float Lifetime);
 
-native function AttachActor( Actor A );
-native function DetachActor( Actor A );
+native function AttachActor(Actor A);
+native function DetachActor(Actor A);
 
 event PostBeginPlay()
 {
 	AttachProjector();
-	if( bLevelStatic )
+	if (bLevelStatic)
 	{
 		AbandonProjector();
 		Destroy();
 	}
-	if( bProjectActor )
+	if (bProjectActor)
 	{
-		SetCollision(True);
+		SetCollision(true);
 		// GotoState('ProjectActors');  //FIXME - state doesn't exist
 	}
 }
 
-event Touch( Actor Other )
+event Touch(Actor Other)
 {
 	//if( Other.bAcceptsProjectors && (ProjectTag=='' || Other.Tag==ProjectTag) )
-		AttachActor(Other);
+	AttachActor(Other);
 }
-event Untouch( Actor Other )
+event Untouch(Actor Other)
 {
 	DetachActor(Other);
 }
@@ -87,11 +87,11 @@ event Untouch( Actor Other )
 defaultproperties
 {
     MaxTraceDistance=1000
-    bProjectBSP=true
-    bProjectTerrain=true
-    bProjectStaticMesh=true
-    bProjectActor=true
-    bHidden=true
-    bDirectional=true
+    bProjectBSP=True
+    bProjectTerrain=True
+    bProjectStaticMesh=True
+    bProjectActor=True
+    bHidden=True
+    bDirectional=True
     Texture=Texture'Engine.Proj_Icon'
 }

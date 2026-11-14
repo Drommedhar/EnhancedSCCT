@@ -1,4 +1,4 @@
- class XBATFixture_A extends EGameplayObjectLight;
+class XBATFixture_A extends EGameplayObjectLight;
 
 defaultproperties
 {

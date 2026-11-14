@@ -12,11 +12,11 @@ var int InterroDone;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDisplaceSoldier15')
+        if (P.name == 'EDisplaceSoldier15')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterroDone=0;
+		bInit = true;
+    InterroDone = 0;
     }
 
 }
@@ -64,9 +64,9 @@ PEDBegin:
     Log("Triggered if player grabs one of the guards in the middle shoin");
 InterroMiddleShoin:
     Log("Sam interrogates a guard in the Middle Shoin");
-    CheckFlags(InterroDone,TRUE,'InterroMiddleShoinLoop');
-    SetFlags(InterroDone,TRUE);
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    CheckFlags(InterroDone, true, 'InterroMiddleShoinLoop');
+    SetFlags(InterroDone, true);
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_090_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_090_02San', 1, , , 0, false);
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_090_03Fis', 0, , , 0, false);
@@ -78,7 +78,7 @@ InterroMiddleShoin:
     End();
 InterroMiddleShoinLoop:
     Log("These lines randomly loop at the end of the interrogation if continued");
-    JumpRandom('MiddleShoinLoopA', 0.50, 'MiddleShoinLoopB', 1.00, , , , , , ); 
+    JumpRandom('MiddleShoinLoopA', 0.50, 'MiddleShoinLoopB', 1.00, , , , , ,);
 MiddleShoinLoopA:
     Log("");
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_090_09San', 1, , , 0, false);

@@ -16,28 +16,28 @@ function Created()
 {
 	Super.Created();
 
-	if(FixedAreaClass != None)
+	if (FixedAreaClass != None)
 	{
 		FixedArea = UWindowDialogClientWindow(CreateWindow(FixedAreaClass, 0, 0, 100, 100, OwnerWindow));
-		FixedArea.bAlwaysOnTop = True;
+		FixedArea.bAlwaysOnTop = true;
 	}
 	else
 		FixedArea = None;
 
 	ClientArea = UWindowDialogClientWindow(CreateWindow(ClientClass, 0, 0, WinWidth, WinHeight, OwnerWindow));
 
-	VertSB = UWindowVScrollbar(CreateWindow(class'UWindowVScrollbar', WinWidth-12, 0, 12, WinHeight));
-	VertSB.bAlwaysOnTop = True;
+	VertSB = UWindowVScrollbar(CreateWindow(class'UWindowVScrollbar', WinWidth - 12, 0, 12, WinHeight));
+	VertSB.bAlwaysOnTop = true;
 	VertSB.HideWindow();
 
-	HorizSB = UWindowHScrollbar(CreateWindow(class'UWindowHScrollbar', 0, WinHeight-12, WinWidth, 12));
-	HorizSB.bAlwaysOnTop = True;
+	HorizSB = UWindowHScrollbar(CreateWindow(class'UWindowHScrollbar', 0, WinHeight - 12, WinWidth, 12));
+	HorizSB.bAlwaysOnTop = true;
 	HorizSB.HideWindow();
 
-	BRBitmap = UWindowBitmap(CreateWindow(class'UWindowBitmap', WinWidth-12, WinHeight-12, 12, 12));
-	BRBitmap.bAlwaysOnTop = True;
+	BRBitmap = UWindowBitmap(CreateWindow(class'UWindowBitmap', WinWidth - 12, WinHeight - 12, 12, 12));
+	BRBitmap.bAlwaysOnTop = true;
 	BRBitmap.HideWindow();
-	BRBitmap.bStretch = True;
+	BRBitmap.bStretch = true;
 }
 
 function BeforePaint(Canvas C, float X, float Y)
@@ -46,7 +46,7 @@ function BeforePaint(Canvas C, float X, float Y)
 	local float FixedHeight;
 
 
-	if(FixedArea != None)
+	if (FixedArea != None)
 		FixedHeight = FixedArea.WinHeight;
 	else
 		FixedHeight = 0;
@@ -54,10 +54,10 @@ function BeforePaint(Canvas C, float X, float Y)
 	ClientWidth = ClientArea.DesiredWidth;
 	ClientHeight = ClientArea.DesiredHeight;
 
-	if(ClientWidth <= WinWidth)
+	if (ClientWidth <= WinWidth)
 		ClientWidth = WinWidth;
 
-	if(ClientHeight <= WinHeight - FixedHeight)
+	if (ClientHeight <= WinHeight - FixedHeight)
 		ClientHeight = WinHeight - FixedHeight;
 
 	ClientArea.SetSize(ClientWidth, ClientHeight);
@@ -65,25 +65,25 @@ function BeforePaint(Canvas C, float X, float Y)
 	bShowVertSB = (ClientHeight > WinHeight - FixedHeight);
 	bShowHorizSB = (ClientWidth > WinWidth);
 
-	if(bShowHorizSB)
+	if (bShowHorizSB)
 	{
 		// re-examine need for vertical SB now we've got smaller client area.
 
 		ClientHeight = ClientArea.DesiredHeight;
 
-		if(ClientHeight <= WinHeight - LookAndFeel.Size_ScrollbarWidth - FixedHeight)
+		if (ClientHeight <= WinHeight - LookAndFeel.Size_ScrollbarWidth - FixedHeight)
 			ClientHeight = WinHeight - LookAndFeel.Size_ScrollbarWidth - FixedHeight;
 
 		bShowVertSB = (ClientHeight > WinHeight - LookAndFeel.Size_ScrollbarWidth - FixedHeight);
 	}
 
-	if(bShowVertSB)
+	if (bShowVertSB)
 	{
 		VertSB.ShowWindow();
 		VertSB.WinTop = 0;
 		VertSB.WinLeft = WinWidth - LookAndFeel.Size_ScrollbarWidth;
 		VertSB.WinWidth = LookAndFeel.Size_ScrollbarWidth;
-		if(bShowHorizSB) 
+		if (bShowHorizSB)
 		{
 			BRBitmap.ShowWindow();
 			BRBitmap.WinWidth = LookAndFeel.Size_ScrollbarWidth;
@@ -102,42 +102,42 @@ function BeforePaint(Canvas C, float X, float Y)
 			VertSB.WinHeight = WinHeight - FixedHeight;
 		}
 
-		VertSB.SetRange(0, ClientHeight, VertSB.WinHeight, 10);	
+		VertSB.SetRange(0, ClientHeight, VertSB.WinHeight, 10);
 	}
 	else
 	{
 		BRBitmap.HideWindow();
 		VertSB.HideWindow();
-		VertSB.Pos = 0;		
+		VertSB.Pos = 0;
 	}
 
-	if(bShowHorizSB)
+	if (bShowHorizSB)
 	{
 		HorizSB.ShowWindow();
 		HorizSB.WinLeft = 0;
 		HorizSB.WinTop = WinHeight - LookAndFeel.Size_ScrollbarWidth - FixedHeight;
 		HorizSB.WinHeight = LookAndFeel.Size_ScrollbarWidth;
-		if(bShowVertSB)
+		if (bShowVertSB)
 			HorizSB.WinWidth = WinWidth - LookAndFeel.Size_ScrollbarWidth;
 		else
 			HorizSB.WinWidth = WinWidth;
 
-		HorizSB.SetRange(0, ClientWidth, HorizSB.WinWidth, 10);	
+		HorizSB.SetRange(0, ClientWidth, HorizSB.WinWidth, 10);
 	}
 	else
 	{
 		HorizSB.HideWindow();
-		HorizSB.Pos = 0;		
+		HorizSB.Pos = 0;
 	}
 
 	ClientArea.WinLeft = -HorizSB.Pos;
 	ClientArea.WinTop = -VertSB.Pos;
 
-	if(FixedArea != None)
+	if (FixedArea != None)
 	{
 		FixedArea.WinLeft = 0;
 		FixedArea.WinTop = WinHeight - FixedHeight;
-		if(FixedArea.WinWidth != WinWidth)
+		if (FixedArea.WinWidth != WinWidth)
 			FixedArea.SetSize(WinWidth, FixedArea.WinHeight);
 	}
 
@@ -145,7 +145,7 @@ function BeforePaint(Canvas C, float X, float Y)
 }
 
 function GetDesiredDimensions(out float W, out float H)
-{	
+{
 	Super(UWindowWindow).GetDesiredDimensions(W, H);
 }
 

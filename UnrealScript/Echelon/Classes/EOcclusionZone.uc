@@ -9,6 +9,6 @@ var (Sound) array<EZoneInfo> IncludedZones;
 
 defaultproperties
 {
-    bHidden=true
+    bHidden=True
     Texture=Texture'Echelon.OccZone'
 }

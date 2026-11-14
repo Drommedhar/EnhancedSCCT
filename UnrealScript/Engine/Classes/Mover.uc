@@ -13,8 +13,8 @@ var() enum EMoverEncroachType
 {
 	ME_StopWhenEncroach,	// Stop when we hit an actor.
 	ME_ReturnWhenEncroach,	// Return to previous position when we hit an actor.
-   	ME_CrushWhenEncroach,   // Crush the poor helpless actor.
-   	ME_IgnoreWhenEncroach,  // Ignore encroached actors.
+	ME_CrushWhenEncroach,   // Crush the poor helpless actor.
+	ME_IgnoreWhenEncroach,  // Ignore encroached actors.
 } MoverEncroachType;
 
 // How the mover moves from one position to another.
@@ -112,7 +112,7 @@ var(AI)							actor			GoToActorToInvestigate; //The location the NPC will go if 
 
 function Timer()
 {
-	if ( Velocity != vect(0,0,0) )
+	if (Velocity != vect(0, 0, 0))
 		return;
 }
 
@@ -121,7 +121,7 @@ function Timer()
 
 event vector GetBasePos()
 {
-	if( Base == None )
+	if (Base == None)
 		return BasePos;
 	else
 		return Base.ToWorld(SavedPos);
@@ -129,10 +129,10 @@ event vector GetBasePos()
 
 
 // Interpolate to keyframe KeyNum in Seconds time.
-final function InterpolateTo( byte NewKeyNum, float Seconds )
+final function InterpolateTo(byte NewKeyNum, float Seconds)
 {
-	NewKeyNum = Clamp( NewKeyNum, 0, ArrayCount(KeyPos)-1 );
-	if( NewKeyNum==PrevKeyNum && KeyNum!=PrevKeyNum )
+	NewKeyNum = Clamp(NewKeyNum, 0, ArrayCount(KeyPos) - 1);
+	if (NewKeyNum == PrevKeyNum && KeyNum != PrevKeyNum)
 	{
 		// Reverse the movement smoothly.
 		PhysAlpha = 1.0 - PhysAlpha;
@@ -156,9 +156,9 @@ final function InterpolateTo( byte NewKeyNum, float Seconds )
 }
 
 // Set the specified keyframe.
-final function SetKeyframe( byte NewKeyNum, vector NewLocation, rotator NewRotation )
+final function SetKeyframe(byte NewKeyNum, vector NewLocation, rotator NewRotation)
 {
-	KeyNum         = Clamp( NewKeyNum, 0, ArrayCount(KeyPos)-1 );
+	KeyNum         = Clamp(NewKeyNum, 0, ArrayCount(KeyPos) - 1);
 	KeyPos[KeyNum] = NewLocation;
 	KeyRot[KeyNum] = NewRotation;
 }
@@ -172,19 +172,19 @@ event KeyFrameReached()
 	PrevKeyNum = KeyNum;
 	PhysAlpha  = 0;
 
-	if( bNoLooping )
+	if (bNoLooping)
 		return;
-	
+
 	// If more than two keyframes, chain them.
-	if( KeyNum>0 && KeyNum<OldKeyNum )
+	if (KeyNum > 0 && KeyNum < OldKeyNum)
 	{
 		// Chain to previous.
-		InterpolateTo(KeyNum-1,MoveTime);
+		InterpolateTo(KeyNum - 1, MoveTime);
 	}
-	else if( KeyNum<NumKeys-1 && KeyNum>OldKeyNum )
+	else if (KeyNum < NumKeys - 1 && KeyNum > OldKeyNum)
 	{
 		// Chain to next.
-		InterpolateTo(KeyNum+1,MoveTime);
+		InterpolateTo(KeyNum + 1, MoveTime);
 	}
 }
 
@@ -198,20 +198,20 @@ function FinishedClosing()
 	local int iSoundNb;
 	local int i;
 
-	PlaySound( ClosedSound, SLOT_SFX); 
-	
+	PlaySound(ClosedSound, SLOT_SFX);
+
 	// Notify our triggering actor that we have completed.
-	if( SavedTrigger != None )
+	if (SavedTrigger != None)
 		SavedTrigger.EndEvent();
 	SavedTrigger = None;
 	Instigator = None;
-	If ( MyMarker != None )
+	If (MyMarker != None)
 		MyMarker.MoverClosed();
 	bClosed = true;
 	// ***********************************************************************************************
 	// * BEGIN UBI MODIF adesjardins
 	// ***********************************************************************************************
-	if( TriggingType == TriggerAfterClosing && DynamicEventName != '' )
+	if (TriggingType == TriggerAfterClosing && DynamicEventName != '')
 	{
 		Level.TriggerDynamicEvent(DynamicEventName);
 	}
@@ -227,17 +227,17 @@ function FinishedOpening()
 
 	bOpening = false;
 
-	PlaySound( OpenedSound, SLOT_SFX); 
-	
+	PlaySound(OpenedSound, SLOT_SFX);
+
 	// Trigger any chained movers.
 	TriggerEvent(Event, Self, Instigator);
 
-	If ( MyMarker != None )
+	If (MyMarker != None)
 		MyMarker.MoverOpened();
 	// ***********************************************************************************************
 	// * BEGIN UBI MODIF adesjardins
 	// ***********************************************************************************************
-	if( TriggingType == TriggerAfterOpening && DynamicEventName != '' )
+	if (TriggingType == TriggerAfterOpening && DynamicEventName != '')
 	{
 		Level.TriggerDynamicEvent(DynamicEventName);
 	}
@@ -252,13 +252,13 @@ function DoOpen()
 	bOpening = true;
 	bDelaying = false;
 
-	if ( OpeningSound != None )
+	if (OpeningSound != None)
 		FlushRequests();
 
-	InterpolateTo( 1, MoveTime );
+	InterpolateTo(1, MoveTime);
 
 	//Notify AI that something is moving
-	if( bAddToChangedActorList )
+	if (bAddToChangedActorList)
 	{
 		Level.AddChange(self, AI_CHANGED_OBJECT);
 	}
@@ -269,11 +269,11 @@ function DoClose()
 {
 	bOpening = false;
 	bDelaying = false;
-	InterpolateTo( Max(0,KeyNum-1), MoveTime );
+	InterpolateTo(Max(0, KeyNum - 1), MoveTime);
 // ***********************************************************************************************
 // * BEGIN UBI MODIF mlaforce
 // ***********************************************************************************************
-	PlaySound( ClosingSound, SLOT_SFX);
+	PlaySound(ClosingSound, SLOT_SFX);
 // ***********************************************************************************************
 // * END UBI MODIF mlaforce
 // ***********************************************************************************************
@@ -290,14 +290,14 @@ function BeginPlay()
 
 	// Init key info.
 	Super.BeginPlay();
-	KeyNum         = Clamp( KeyNum, 0, ArrayCount(KeyPos)-1 );
+	KeyNum         = Clamp(KeyNum, 0, ArrayCount(KeyPos) - 1);
 	PhysAlpha      = 0.0;
 
 	// Set initial location.
-	Move( BasePos + KeyPos[KeyNum] - Location );
+	Move(BasePos + KeyPos[KeyNum] - Location);
 
 	// Initial rotation.
-	SetRotation( BaseRot + KeyRot[KeyNum] );
+	SetRotation(BaseRot + KeyRot[KeyNum]);
 }
 
 // Immediately after mover enters gameplay.
@@ -306,12 +306,12 @@ function PostBeginPlay()
 	Leader = self;
 
 	//Dynamic obstacle avoidance
-	if( bDynamicAvoidance && (ColFlagNPC == ECF_Block || ColFlagNPC == ECF_BlockCP) )
-		Level.NavObstacles[Level.NavObstacles.Length]=self;	
+	if (bDynamicAvoidance && (ColFlagNPC == ECF_Block || ColFlagNPC == ECF_BlockCP))
+		Level.NavObstacles[Level.NavObstacles.Length] = self;
 
 	Super.PostBeginPlay();
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 }
 
@@ -319,62 +319,62 @@ function MakeGroupStop()
 {
 	// Stop moving immediately.
 	bInterpolating = false;
-	GotoState( , '' );
+	GotoState(, '');
 
-	if ( Follower != None )
+	if (Follower != None)
 		Follower.MakeGroupStop();
 }
 
-function MakeGroupReturn( Actor Other )
+function MakeGroupReturn(Actor Other)
 {
 	// Abort move and reverse course.
 	bInterpolating = false;
-	if( KeyNum<PrevKeyNum )
-		GotoState( , 'Open' );
+	if (KeyNum < PrevKeyNum)
+		GotoState(, 'Open');
 	else
-		GotoState( , 'Close' );
+		GotoState(, 'Close');
 
-	if ( Follower != None )
+	if (Follower != None)
 		Follower.MakeGroupReturn(self);
 }
-		
+
 // Return true to abort, false to continue.
-function bool EncroachingOn( actor Other )
+function bool EncroachingOn(actor Other)
 {
 	if ((Pawn(Other) != None) && (Pawn(Other).Controller == None))
 	{
-		Other.TakeDamage(10000, None, Other.Location, vect(0,0,0), vect(0,0,0), DM_Crush);
+		Other.TakeDamage(10000, None, Other.Location, vect(0, 0, 0), vect(0, 0, 0), DM_Crush);
 		return false;
 	}
 
 	// Damage the encroached actor.
-	if( EncroachDamage != 0 )
-		Other.TakeDamage( EncroachDamage, Instigator, Other.Location, vect(0,0,0), vect(0,0,0), DM_Crush );
+	if (EncroachDamage != 0)
+		Other.TakeDamage(EncroachDamage, Instigator, Other.Location, vect(0, 0, 0), vect(0, 0, 0), DM_Crush);
 
 	// Stop, return, or whatever.
-	if( Other.bIsGameplayObject && Other.bIsProjectile )
+	if (Other.bIsGameplayObject && Other.bIsProjectile)
 	{
 		// Will get the Bump and ignore the encroachment
 		Other.Bump(self);
 		return false;
 	}
-	else if( MoverEncroachType == ME_StopWhenEncroach )
+	else if (MoverEncroachType == ME_StopWhenEncroach)
 	{
 		Leader.MakeGroupStop();
 		return true;
 	}
-	else if( MoverEncroachType == ME_ReturnWhenEncroach )
+	else if (MoverEncroachType == ME_ReturnWhenEncroach)
 	{
 		Leader.MakeGroupReturn(self);
 		return true;
 	}
-	else if( MoverEncroachType == ME_CrushWhenEncroach )
+	else if (MoverEncroachType == ME_CrushWhenEncroach)
 	{
 		// Kill it.
-		Other.TakeDamage(2000, None, Other.Location, vect(0,0,0), Velocity, DM_None);
+		Other.TakeDamage(2000, None, Other.Location, vect(0, 0, 0), Velocity, DM_None);
 		return false;
 	}
-	else if( MoverEncroachType == ME_IgnoreWhenEncroach )
+	else if (MoverEncroachType == ME_IgnoreWhenEncroach)
 	{
 		// Ignore it.
 		return false;
@@ -382,32 +382,32 @@ function bool EncroachingOn( actor Other )
 }
 
 // When bumped by player.
-function Bump( actor Other, optional int Pill )
+function Bump(actor Other, optional int Pill)
 {
 	local pawn  P;
 
 	P = Pawn(Other);
-	if ( bUseTriggered && (P != None) && !P.IsHumanControlled() && P.IsPlayerPawn() )
+	if (bUseTriggered && (P != None) && !P.IsHumanControlled() && P.IsPlayerPawn())
 	{
-		Trigger(P,P);
+		Trigger(P, P);
 		//P.Controller.WaitForMover(self);
-	}	
-	if ( (BumpType != BT_AnyBump) && (P == None) )
+	}
+	if ((BumpType != BT_AnyBump) && (P == None))
 		return;
-	if ( (BumpType == BT_PlayerBump) && !P.IsPlayerPawn() )
+	if ((BumpType == BT_PlayerBump) && !P.IsPlayerPawn())
 		return;
 	TriggerEvent(BumpEvent, self, P);
 
-	if ( (P != None) && P.IsPlayerPawn() )
+	if ((P != None) && P.IsPlayerPawn())
 		TriggerEvent(PlayerBumpEvent, self, P);
 }
 
 // When damaged
-function TakeDamage( int Damage, Pawn instigatedBy, Vector hitlocation, vector HitNormal, 
-						Vector momentum, EDamageType DamageType, optional int PillTag ) // UBI MODIF - Additional parameter
+function TakeDamage(int Damage, Pawn instigatedBy, Vector hitlocation, vector HitNormal,
+						Vector momentum, EDamageType DamageType, optional int PillTag) // UBI MODIF - Additional parameter
 {
 	local int i;
-	if ( bDamageTriggered && (Damage >= DamageThreshold) )
+	if (bDamageTriggered && (Damage >= DamageThreshold))
 	{
 		//Log(" The mover as taken serious damage ");
 		self.Trigger(self, instigatedBy);
@@ -425,19 +425,19 @@ state OpenTimedMover
 Open:
 	bClosed = false;
 	DisableTrigger();
-	if ( DelayTime > 0 )
+	if (DelayTime > 0)
 	{
 		bDelaying = true;
 		Sleep(DelayTime);
 	}
 
 	DoOpen();
-	AddSoundRequest( OpeningSound, SLOT_SFX, 0.2f);
+	AddSoundRequest(OpeningSound, SLOT_SFX, 0.2f);
 
 	FinishInterpolation();
 	FinishedOpening();
-	Sleep( StayOpenTime );
-	if( bTriggerOnceOnly )
+	Sleep(StayOpenTime);
+	if (bTriggerOnceOnly)
 		GotoState('');
 Close:
 	DoClose();
@@ -449,24 +449,24 @@ Close:
 // Open when stood on, wait, then close.
 state() StandOpenTimed extends OpenTimedMover
 {
-	function Attach( actor Other )
+	function Attach(actor Other)
 	{
 		local pawn  P;
 
 		P = Pawn(Other);
-		if ( (BumpType != BT_AnyBump) && (P == None) )
+		if ((BumpType != BT_AnyBump) && (P == None))
 			return;
-		if ( (BumpType == BT_PlayerBump) && !P.IsPlayerPawn() )
+		if ((BumpType == BT_PlayerBump) && !P.IsPlayerPawn())
 			return;
-		if ( (BumpType == BT_PawnBump) && (Other.Mass < 10) )
+		if ((BumpType == BT_PawnBump) && (Other.Mass < 10))
 			return;
 		SavedTrigger = None;
-		GotoState( 'StandOpenTimed', 'Open' );
+		GotoState('StandOpenTimed', 'Open');
 	}
 
 	function DisableTrigger()
 	{
-		Disable( 'Attach' );
+		Disable('Attach');
 	}
 
 	function EnableTrigger()
@@ -478,24 +478,24 @@ state() StandOpenTimed extends OpenTimedMover
 // Open when bumped, wait, then close.
 state() BumpOpenTimed extends OpenTimedMover
 {
-	function Bump( actor Other, optional int Pill )
+	function Bump(actor Other, optional int Pill)
 	{
-		if ( (BumpType != BT_AnyBump) && (Pawn(Other) == None) )
+		if ((BumpType != BT_AnyBump) && (Pawn(Other) == None))
 			return;
-		if ( (BumpType == BT_PlayerBump) && !Pawn(Other).IsPlayerPawn() )
+		if ((BumpType == BT_PlayerBump) && !Pawn(Other).IsPlayerPawn())
 			return;
-		if ( (BumpType == BT_PawnBump) && (Other.Mass < 10) )
+		if ((BumpType == BT_PawnBump) && (Other.Mass < 10))
 			return;
-		Global.Bump( Other, Pill );
+		Global.Bump(Other, Pill);
 		SavedTrigger = None;
 		Instigator = Pawn(Other);
 		//Instigator.Controller.WaitForMover(self);
-		GotoState( 'BumpOpenTimed', 'Open' );
+		GotoState('BumpOpenTimed', 'Open');
 	}
 
 	function DisableTrigger()
 	{
-		Disable( 'Bump' );
+		Disable('Bump');
 	}
 
 	function EnableTrigger()
@@ -507,18 +507,18 @@ state() BumpOpenTimed extends OpenTimedMover
 // When triggered, open, wait, then close.
 state() TriggerOpenTimed extends OpenTimedMover
 {
-	function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 	{
 		SavedTrigger = Other;
 		Instigator = EventInstigator;
-		if ( SavedTrigger != None )
+		if (SavedTrigger != None)
 			SavedTrigger.BeginEvent();
-		GotoState( 'TriggerOpenTimed', 'Open' );
+		GotoState('TriggerOpenTimed', 'Open');
 	}
 
 	function DisableTrigger()
 	{
-		Disable( 'Trigger' );
+		Disable('Trigger');
 	}
 
 	function EnableTrigger()
@@ -533,33 +533,33 @@ state() TriggerOpenTimed extends OpenTimedMover
 // Toggle when triggered.
 state() TriggerToggle
 {
-	function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 	{
 		SavedTrigger = Other;
 		Instigator = EventInstigator;
-		if ( SavedTrigger != None )
+		if (SavedTrigger != None)
 			SavedTrigger.BeginEvent();
-		if( KeyNum==0 || KeyNum<PrevKeyNum )
-			GotoState( 'TriggerToggle', 'Open' );
+		if (KeyNum == 0 || KeyNum < PrevKeyNum)
+			GotoState('TriggerToggle', 'Open');
 		else
-			GotoState( 'TriggerToggle', 'Close' );
+			GotoState('TriggerToggle', 'Close');
 	}
 Open:
 	bClosed = false;
-	if ( DelayTime > 0 )
+	if (DelayTime > 0)
 	{
 		bDelaying = true;
 		Sleep(DelayTime);
 	}
 	DoOpen();
-	AddSoundRequest( OpeningSound, SLOT_SFX, 0.2f);
+	AddSoundRequest(OpeningSound, SLOT_SFX, 0.2f);
 
 	FinishInterpolation();
 	FinishedOpening();
-	if ( SavedTrigger != None )
+	if (SavedTrigger != None)
 		SavedTrigger.EndEvent();
 	Stop;
-Close:		
+Close:
 	DoClose();
 	FinishInterpolation();
 	FinishedClosing();
@@ -568,25 +568,25 @@ Close:
 // Open when triggered, close when get untriggered.
 state() TriggerControl
 {
-	function Trigger( actor Other, pawn EventInstigator, optional Name EventID)
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 	{
 		numTriggerEvents++;
 		SavedTrigger = Other;
 		Instigator = EventInstigator;
-		if ( SavedTrigger != None )
+		if (SavedTrigger != None)
 			SavedTrigger.BeginEvent();
-		GotoState( 'TriggerControl', 'Open' );
+		GotoState('TriggerControl', 'Open');
 	}
-	function UnTrigger( actor Other, pawn EventInstigator )
+	function UnTrigger(actor Other, pawn EventInstigator)
 	{
 		numTriggerEvents--;
-		if ( numTriggerEvents <=0 )
+		if (numTriggerEvents <= 0)
 		{
 			numTriggerEvents = 0;
 			SavedTrigger = Other;
 			Instigator = EventInstigator;
 			SavedTrigger.BeginEvent();
-			GotoState( 'TriggerControl', 'Close' );
+			GotoState('TriggerControl', 'Close');
 		}
 	}
 
@@ -597,24 +597,24 @@ state() TriggerControl
 
 Open:
 	bClosed = false;
-	if ( DelayTime > 0 )
+	if (DelayTime > 0)
 	{
 		bDelaying = true;
 		Sleep(DelayTime);
 	}
 	DoOpen();
 
-	AddSoundRequest( OpeningSound, SLOT_SFX, 0.2f);
+	AddSoundRequest(OpeningSound, SLOT_SFX, 0.2f);
 	//if (!bQuietMover)
 	//	MakeNoise(DoorNoiseRadius, AI_HEAR_DOOR,Location,Instigator);
 
 	FinishInterpolation();
 	FinishedOpening();
 	SavedTrigger.EndEvent();
-	if( bTriggerOnceOnly )
+	if (bTriggerOnceOnly)
 		GotoState('');
 	Stop;
-Close:		
+Close:
 	DoClose();
 	FinishInterpolation();
 	FinishedClosing();
@@ -623,22 +623,22 @@ Close:
 // Start pounding when triggered.
 state() TriggerPound
 {
-	function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 	{
 		numTriggerEvents++;
 		SavedTrigger = Other;
 		Instigator = EventInstigator;
-		GotoState( 'TriggerPound', 'Open' );
+		GotoState('TriggerPound', 'Open');
 	}
-	function UnTrigger( actor Other, pawn EventInstigator )
+	function UnTrigger(actor Other, pawn EventInstigator)
 	{
 		numTriggerEvents--;
-		if ( numTriggerEvents <= 0 )
+		if (numTriggerEvents <= 0)
 		{
 			numTriggerEvents = 0;
 			SavedTrigger = None;
 			Instigator = None;
-			GotoState( 'TriggerPound', 'Close' );
+			GotoState('TriggerPound', 'Close');
 		}
 	}
 	function BeginState()
@@ -648,14 +648,14 @@ state() TriggerPound
 
 Open:
 	bClosed = false;
-	if ( DelayTime > 0 )
+	if (DelayTime > 0)
 	{
 		bDelaying = true;
 		Sleep(DelayTime);
 	}
 	DoOpen();
 
-	AddSoundRequest( OpeningSound, SLOT_SFX, 0.2f);
+	AddSoundRequest(OpeningSound, SLOT_SFX, 0.2f);
 	//if (!bQuietMover)
 	//	MakeNoise(DoorNoiseRadius, AI_HEAR_DOOR,Location,Instigator);
 
@@ -665,9 +665,9 @@ Close:
 	DoClose();
 	FinishInterpolation();
 	Sleep(StayOpenTime);
-	if( bTriggerOnceOnly )
+	if (bTriggerOnceOnly)
 		GotoState('');
-	if( SavedTrigger != None )
+	if (SavedTrigger != None)
 		goto 'Open';
 }
 
@@ -678,55 +678,55 @@ Close:
 // Open when bumped, close when reset.
 state() BumpButton
 {
-	function Bump( actor Other, optional int Pill )
+	function Bump(actor Other, optional int Pill)
 	{
-		if ( (BumpType != BT_AnyBump) && (Pawn(Other) == None) )
+		if ((BumpType != BT_AnyBump) && (Pawn(Other) == None))
 			return;
-		if ( (BumpType == BT_PlayerBump) && !Pawn(Other).IsPlayerPawn() )
+		if ((BumpType == BT_PlayerBump) && !Pawn(Other).IsPlayerPawn())
 			return;
-		if ( (BumpType == BT_PawnBump) && (Other.Mass < 10) )
+		if ((BumpType == BT_PawnBump) && (Other.Mass < 10))
 			return;
-		Global.Bump( Other, Pill );
+		Global.Bump(Other, Pill);
 		SavedTrigger = Other;
-		Instigator = Pawn( Other );
+		Instigator = Pawn(Other);
 		//Instigator.Controller.WaitForMover(self);
-		GotoState( 'BumpButton', 'Open' );
+		GotoState('BumpButton', 'Open');
 	}
 	function BeginEvent()
 	{
-		bSlave=true;
+		bSlave = true;
 	}
 	function EndEvent()
 	{
 		bSlave     = false;
 		Instigator = None;
-		GotoState( 'BumpButton', 'Close' );
+		GotoState('BumpButton', 'Close');
 	}
 Open:
 	bClosed = false;
-	Disable( 'Bump' );
-	if ( DelayTime > 0 )
+	Disable('Bump');
+	if (DelayTime > 0)
 	{
 		bDelaying = true;
 		Sleep(DelayTime);
 	}
 	DoOpen();
 
-	AddSoundRequest( OpeningSound, SLOT_SFX, 0.2f);
+	AddSoundRequest(OpeningSound, SLOT_SFX, 0.2f);
 	//if (!bQuietMover)
 	//	MakeNoise(DoorNoiseRadius, AI_HEAR_DOOR,Location,Instigator);
 
 	FinishInterpolation();
 	FinishedOpening();
-	if( bTriggerOnceOnly )
+	if (bTriggerOnceOnly)
 		GotoState('');
-	if( bSlave )
+	if (bSlave)
 		Stop;
 Close:
 	DoClose();
 	FinishInterpolation();
 	FinishedClosing();
-	Enable( 'Bump' );
+	Enable('Bump');
 }
 
 defaultproperties

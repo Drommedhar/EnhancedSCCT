@@ -9,11 +9,11 @@ class P_07_Battery_Emitters extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -60,7 +60,7 @@ Missile:
     SendUnrealEvent('miseafeu1');
     SendUnrealEvent('MiseaFeu2');
     Sleep(0.1);
-    SendUnrealEvent('Jason','Deactivate');
+    SendUnrealEvent('Jason', 'Deactivate');
     SendUnrealEvent('smoke_inter_Haut');
     SendUnrealEvent('smoke_inter_bas');
     SendUnrealEvent('Fire');

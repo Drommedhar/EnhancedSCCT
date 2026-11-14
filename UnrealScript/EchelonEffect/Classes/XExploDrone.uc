@@ -8,17 +8,17 @@ function PostBeginPlay()
 
 	ppLight = spawn(class'EDynLight', self);
 	ppLight.SetBase(self);
-    ppLight.DiffuseRadius = 1000;
-    ppLight.LightEffect = LE_EPP_Omni;
-    ppLight.LightSet = LS_Particles;
-    ppLight.LightBrightness = 255;
-    ppLight.LightHue = 21;
-    ppLight.LightSaturation = 0;
-    ppLight.MaxDistance = 1000;
+	ppLight.DiffuseRadius = 1000;
+	ppLight.LightEffect = LE_EPP_Omni;
+	ppLight.LightSet = LS_Particles;
+	ppLight.LightBrightness = 255;
+	ppLight.LightHue = 21;
+	ppLight.LightSaturation = 0;
+	ppLight.MaxDistance = 1000;
 	PerPixelLightsList[0] = ppLight;
 
-    spawn(class'XExploDrone_A', self).PerPixelLightsList[0] = ppLight;
-    spawn(class'XExploDrone_B', self).PerPixelLightsList[0] = ppLight;
+	spawn(class'XExploDrone_A', self).PerPixelLightsList[0] = ppLight;
+	spawn(class'XExploDrone_B', self).PerPixelLightsList[0] = ppLight;
 }
 
 function Destroyed()

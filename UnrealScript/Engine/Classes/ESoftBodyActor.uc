@@ -71,15 +71,15 @@ native(1164) final function RemoveAttach(actor attach);
 
 function PostBeginPlay()
 {
-	if(bDynamicAvoidance)
-		Level.NavObstacles[Level.NavObstacles.Length]=self;	
+	if (bDynamicAvoidance)
+		Level.NavObstacles[Level.NavObstacles.Length] = self;
 
 	Super.PostBeginPlay();
 }
 
 function HolderSlash()
 {
-	if( !slashed )
+	if (!slashed)
 		SBSlash();
 }
 
@@ -92,49 +92,49 @@ function bool IsRolled()
 	return false;
 }
 
-function Trigger( actor Other, pawn EventInstigator, optional name EventID )
+function Trigger(actor Other, pawn EventInstigator, optional name EventID)
 {
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'Toggle':
-		Interaction.SetCollision(!Interaction.bUseCollision);
-		break;
-	case 'Activate':
-		Interaction.SetCollision(true);
-		break;
-	case 'Deactivate':
-		Interaction.SetCollision(false);
-		break;
+		case 'Toggle':
+			Interaction.SetCollision(!Interaction.bUseCollision);
+			break;
+		case 'Activate':
+			Interaction.SetCollision(true);
+			break;
+		case 'Deactivate':
+			Interaction.SetCollision(false);
+			break;
 	}
 }
 
-event TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+event TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
-	if(DamageType == DM_Crush)
+	if (DamageType == DM_Crush)
 	{
 		SBExplosionHit(HitLocation, Momentum);
-		if(!slashed && !CrushDontSlash)
+		if (!slashed && !CrushDontSlash)
 			SBSlash();
 	}
 	else
 	{
 		SBBulletHit(Momentum);
-		if(fragile && !slashed)
+		if (fragile && !slashed)
 			SBSlash(HitLocation);
 	}
 }
 
 event CollidedBy(Actor Instigator, optional vector HitLocation)
 {
-	if(fragile && !slashed)
+	if (fragile && !slashed)
 		SBSlash(HitLocation);
 
-	if ( Holder == None && Instigator.bIsPlayerPawn == true && VSize2D(Instigator.Velocity) > 100.0f )
+	if (Holder == None && Instigator.bIsPlayerPawn == true && VSize2D(Instigator.Velocity) > 100.0f)
 	{
-		if ( SB_Type == SB_Plastic && !Instigator.IsPlaying(PlasticCollisionSnd) )	
-			Instigator.PlaySound( PlasticCollisionSnd, SLOT_SFXNoOcc );
-		else if ( SB_Type == SB_Tent && !Instigator.IsPlaying(ClothCollisionSnd) )
-			Instigator.PlaySound( ClothCollisionSnd, SLOT_SFXNoOcc );
+		if (SB_Type == SB_Plastic && !Instigator.IsPlaying(PlasticCollisionSnd))
+			Instigator.PlaySound(PlasticCollisionSnd, SLOT_SFXNoOcc);
+		else if (SB_Type == SB_Tent && !Instigator.IsPlaying(ClothCollisionSnd))
+			Instigator.PlaySound(ClothCollisionSnd, SLOT_SFXNoOcc);
 	}
 }
 event Detach(Actor Other)

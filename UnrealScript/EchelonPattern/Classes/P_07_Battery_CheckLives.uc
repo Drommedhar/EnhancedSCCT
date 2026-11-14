@@ -10,18 +10,18 @@ var int GrimAlreadyWarnedSam;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         case AI_DEAD:
-            if( TriggerActor == Members[1] )
+            if (TriggerActor == Members[1])
                 EventJump('TechnicianDies');
             break;
         case AI_UNCONSCIOUS:
-            if( TriggerActor == Members[1] )
+            if (TriggerActor == Members[1])
                 EventJump('TechnicianDies');
         default:
             break;
@@ -47,14 +47,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanTechnician7')
+        if (P.name == 'ENorthKoreanTechnician7')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    GrimAlreadyWarnedSam=0;
+		bInit = true;
+    GrimAlreadyWarnedSam = 0;
     }
 
 }
@@ -68,10 +68,10 @@ auto state Pattern
 PEDBegin:
     Log("CHECK TECHNICIANCIAN'S LIFE");
 TechnicianDies:
-    CheckVariables(V07_Battery(Level.VarObject).SamHeardCriticalSpeech,PEDOT_Equal,1,'EndThisPattern');
-    CheckVariables(GrimAlreadyWarnedSam,PEDOT_Equal,1,'EndThisPattern');
-    ChangeVariableValue(GrimAlreadyWarnedSam,1,PEDVMT_SetTo);
-    SendPatternEvent('Communications','TechDies');
+    CheckVariables(V07_Battery(Level.VarObject).SamHeardCriticalSpeech, PEDOT_Equal, 1, 'EndThisPattern');
+    CheckVariables(GrimAlreadyWarnedSam, PEDOT_Equal, 1, 'EndThisPattern');
+    ChangeVariableValue(GrimAlreadyWarnedSam, 1, PEDVMT_SetTo);
+    SendPatternEvent('Communications', 'TechDies');
 EndThisPattern:
     End();
 PEDEnd:

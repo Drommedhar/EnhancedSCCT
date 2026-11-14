@@ -3,7 +3,7 @@ class EExtinguisherEmitter extends EConeDamageEmitter;
 function PostBeginPlay()
 {
 	Super.PostBeginPlay();
-	PlaySound(Sound'FisherEquipement.Play_GasGrenadeExplosion', SLOT_SFX );
+	PlaySound(Sound'FisherEquipement.Play_GasGrenadeExplosion', SLOT_SFX);
 	SetBase(Owner);
 }
 
@@ -52,5 +52,5 @@ defaultproperties
         VelocityLossRange=(X=(Min=2.000000,Max=2.000000),Y=(Min=2.000000,Max=2.000000),Z=(Min=2.000000,Max=2.000000))
         bUseSynchedRand=True
     End Object
-    Emitters[0]=SpriteEmitter'EchelonIngredient.CO2'
+    Emitters(0)=SpriteEmitter'EchelonIngredient.CO2'
 }

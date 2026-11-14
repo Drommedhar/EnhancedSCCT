@@ -33,32 +33,32 @@ var	Sound					OpeningSound;
 var Sound					CutWireSound;
 var Sound					BumpSound;
 
-native(2010) final function SwitchState( eMissileState newState );
+native(2010) final function SwitchState(eMissileState newState);
 
-function Trigger( actor other, Pawn eventInstigator, optional name eventID )
+function Trigger(actor other, Pawn eventInstigator, optional name eventID)
 {
-	switch( eState )
+	switch (eState)
 	{
-	case CMIS_Closed:
-	case CMIS_Closing:	
-		SwitchState(CMIS_Opening); 
-		break;
-	case CMIS_Opening:
-	case CMIS_Opened:	
-		SwitchState(CMIS_Closing); 
-		break;
+		case CMIS_Closed:
+		case CMIS_Closing:
+			SwitchState(CMIS_Opening);
+			break;
+		case CMIS_Opening:
+		case CMIS_Opened:
+			SwitchState(CMIS_Closing);
+			break;
 	}
 }
 
-function ReceiveMessage( EGameplayObject Sender, EGOMsgEvent Event )
+function ReceiveMessage(EGameplayObject Sender, EGOMsgEvent Event)
 {
-	if( Event == GOEV_TakeDamage && Sender == Head )
+	if (Event == GOEV_TakeDamage && Sender == Head)
 		DestroyObject();
 }
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 	{
 		SetStaticMesh(StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.missile.Cruise_MissileBody", class'StaticMesh')));
 		HeadInfo.PartMesh = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.missile.Cruise_MissileInterior", class'StaticMesh'));

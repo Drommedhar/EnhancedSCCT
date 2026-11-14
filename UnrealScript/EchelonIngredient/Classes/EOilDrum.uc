@@ -10,7 +10,7 @@ class EOilDrum extends ELiquidContainer;
 */
 function ProcessFlaskTrigger(Pawn EventInstigator)
 {
-	Super.TakeDamage(HitPoints, EventInstigator, Location, Vect(0,0,1), Vect(0,0,0), DM_None);
+	Super.TakeDamage(HitPoints, EventInstigator, Location, Vect(0, 0, 1), Vect(0, 0, 0), DM_None);
 }
 /*
 //------------------------------------------------------------------------

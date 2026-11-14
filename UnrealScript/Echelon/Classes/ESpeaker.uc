@@ -2,14 +2,14 @@ class ESpeaker extends Actor
 	native;
 
 // 4.0 Ambiance system
-//		
+//
 //	X	 X        X = ESpeaker
 //	 \	/
-//	  \/		
-//   Sam		
-//    /\		
-//   /  \		
-//  X    X		
+//	  \/
+//   Sam
+//    /\
+//   /  \
+//  X    X
 
 var ESurroundAmbience Owner;
 var transient Sound CurrentSound;
@@ -33,5 +33,5 @@ cpptext
 
 defaultproperties
 {
-    bHidden=true
+    bHidden=True
 }

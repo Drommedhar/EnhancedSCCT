@@ -5,16 +5,16 @@ var(Door)(Sliding) vector	SlideOffset;
 var(Door)(Sliding) bool		bForceStand;
 var Actor					ZoneBackup;
 
-event HavokBump( actor other, vector hitVelocity, vector hitLocation )
+event HavokBump(actor other, vector hitVelocity, vector hitLocation)
 {
 	local vector moveDir, hitDir;
 
-	if(other != None && other.bIsPawn && bInterpolating && (eStatus == DST_Closing))
+	if (other != None && other.bIsPawn && bInterpolating && (eStatus == DST_Closing))
 	{
 		moveDir = Location - OldPos;
 		hitDir = hitLocation - Location;
 
-		if((moveDir dot hitDir) > 0.0)
+		if ((moveDir dot hitDir) > 0.0)
 			Super.HavokBump(other, hitVelocity, hitLocation);
 	}
 }
@@ -26,13 +26,13 @@ function PostBeginPlay()
 }
 
 // Used for BumpOpenTimed doors linked (kal1) and Elevator doors.
-function MakeGroupReturn( Actor Other )
+function MakeGroupReturn(Actor Other)
 {
 	Super.MakeGroupReturn(Other);
 
 	//Log(name$" MakeGroupReturn"@bSlave@LinkedDoor@LinkedDoor.bSlave);
 
-	if( LinkedDoor != None && Other != LinkedDoor && !LinkedDoor.bSlave )
+	if (LinkedDoor != None && Other != LinkedDoor && !LinkedDoor.bSlave)
 	{
 		// Prevents recursion
 		LinkedDoor.bSlave = true;
@@ -43,7 +43,7 @@ function MakeGroupReturn( Actor Other )
 
 function StayOpen()
 {
-	GotoState(,'Sleep');
+	GotoState(, 'Sleep');
 }
 
 cpptext

@@ -10,7 +10,7 @@ function PostBeginPlay()
 	Super.PostBeginPlay();
 	Deactivated = false;
 }
-function Trigger( actor Other, pawn EventInstigator,optional  Name EventID  )
+function Trigger(actor Other, pawn EventInstigator, optional  Name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
 	Deactivated = true;

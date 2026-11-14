@@ -2,12 +2,12 @@ class UWindowConsoleWindow extends UWindowFramedWindow;
 
 var float OldParentWidth, OldParentHeight;
 
-function Created() 
+function Created()
 {
 	Super.Created();
-	bSizable = True;
-	bStatusBar = True;
-	bLeaveOnScreen = True;
+	bSizable = true;
+	bStatusBar = true;
+	bLeaveOnScreen = true;
 
 	OldParentWidth = ParentWindow.WinWidth;
 	OldParentHeight = ParentWindow.WinHeight;
@@ -21,7 +21,7 @@ function ShowWindow()
 {
 	Super.ShowWindow();
 
-	if(ParentWindow.WinWidth != OldParentWidth || ParentWindow.WinHeight != OldParentHeight)
+	if (ParentWindow.WinWidth != OldParentWidth || ParentWindow.WinHeight != OldParentHeight)
 	{
 		SetDimensions();
 		OldParentWidth = ParentWindow.WinWidth;
@@ -39,16 +39,18 @@ function SetDimensions()
 	if (ParentWindow.WinWidth < 500)
 	{
 		SetSize(200, 150);
-	} else {
+	}
+	else
+	{
 		SetSize(410, 310);
 	}
-	WinLeft = ParentWindow.WinWidth/2 - WinWidth/2;
-	WinTop = ParentWindow.WinHeight/2 - WinHeight/2;
+	WinLeft = ParentWindow.WinWidth / 2 - WinWidth / 2;
+	WinTop = ParentWindow.WinHeight / 2 - WinHeight / 2;
 }
 
 function Close(optional bool bByParent)
 {
-	ClientArea.Close(True);
+	ClientArea.Close(true);
 	Root.GotoState('');
 }
 

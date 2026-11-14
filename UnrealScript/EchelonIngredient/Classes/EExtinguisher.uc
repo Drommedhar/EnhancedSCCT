@@ -2,9 +2,9 @@ class EExtinguisher extends EGameplayObject;
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_obj.Extinguishers.Extinguisher", class'StaticMesh')));
-	if(CollisionPrimitive == None || CollisionPrimitive.Name == 'g_o')
+	if (CollisionPrimitive == None || CollisionPrimitive.Name == 'g_o')
 		SetCollisionPrim(StaticMesh(DynamicLoadObject("Ingredients_obj.Extinguishers.Extinguisher", class'StaticMesh')));
 }
 

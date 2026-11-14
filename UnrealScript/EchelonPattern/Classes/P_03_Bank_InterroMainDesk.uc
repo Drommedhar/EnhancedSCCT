@@ -12,11 +12,11 @@ var int DeskTalkedOnce;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    DeskTalkedOnce=0;
+		bInit = true;
+    DeskTalkedOnce = 0;
     }
 
 }
@@ -62,16 +62,16 @@ PEDBegin:
     Log("This pattern handles the interrogation of the guard at the main desk.");
 MilestoneInterroMainDesk:
     Log("Start of the interrogation pattern at the main desk.");
-    CheckVariables(DeskTalkedOnce,PEDOT_Equal,1,'RandomBarksInterroMainDesk');
-    ChangeVariableValue(DeskTalkedOnce,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(DeskTalkedOnce, PEDOT_Equal, 1, 'RandomBarksInterroMainDesk');
+    ChangeVariableValue(DeskTalkedOnce, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_030_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_030_02Iag', 1, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_030_03Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_030_04Iag', 1, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_030_05Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_030_06Iag', 1, , , 0, false);
-    AddNote( "Localization\\P_03_Bank", "P_03_Bank_InterroMainDesk", "Note_0019L");
+    AddNote("Localization\\P_03_Bank", "P_03_Bank_InterroMainDesk", "Note_0019L");
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_030_07Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_030_08Iag', 1, , , 0, false);
     Talk(Sound'SCX_Voice_03Bank.Play_INT_03_030_09Fis', 0, , , 0, false);
@@ -80,7 +80,7 @@ MilestoneInterroMainDesk:
     End();
 RandomBarksInterroMainDesk:
     Log("Where patterns are sent to give random barks if interro done.");
-    JumpRandom('RandomAInterroMainDesk', 0.50, 'RandomBInterroMainDesk', 1.00, , , , , , ); 
+    JumpRandom('RandomAInterroMainDesk', 0.50, 'RandomBInterroMainDesk', 1.00, , , , , ,);
     End();
 RandomAInterroMainDesk:
     Log("First random bark for interro main desk guard.");

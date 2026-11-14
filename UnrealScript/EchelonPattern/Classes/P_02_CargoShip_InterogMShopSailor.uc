@@ -12,11 +12,11 @@ var int FirstInterogationDone;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    FirstInterogationDone=0;
+		bInit = true;
+    FirstInterogationDone = 0;
     }
 
 }
@@ -60,8 +60,8 @@ auto state Pattern
 
 PEDBegin:
     Log("P_IntrogMShopSailor**************(Label)*****Start Sailor Interogation*******************");
-    CheckVariables(FirstInterogationDone,PEDOT_Equal,1,'JumpRandomInterogSpeech');
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(FirstInterogationDone, PEDOT_Equal, 1, 'JumpRandomInterogSpeech');
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_090_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_090_02Rub', 1, , , 0, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_090_03Fis', 0, , , 0, false);
@@ -72,20 +72,20 @@ PEDBegin:
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_090_08Rub', 1, , , 0, false);
     EndConversation(false);
     Log("*************************(Comment)**Set Flag Interogation Finished To TRUE");
-    ChangeVariableValue(FirstInterogationDone,1,PEDVMT_SetTo);
+    ChangeVariableValue(FirstInterogationDone, 1, PEDVMT_SetTo);
     End();
 JumpRandomInterogSpeech:
     Log("P_IntrogMShopSailor**************(Label)*****JumpRandomInterogSpeech*******");
-    JumpRandom('FirstRandomInerogation', 0.50, 'SecondRandomInerogation', 1.00, , , , , , ); 
+    JumpRandom('FirstRandomInerogation', 0.50, 'SecondRandomInerogation', 1.00, , , , , ,);
     End();
 FirstRandomInerogation:
     Log("P_IntrogMShopSailor****************(Label)***********FirstRandomInerogation");
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_090_09Rub', 1, , , 0, false);
     EndConversation(false);
 SecondRandomInerogation:
     Log("P_IntrogMShopSailor****************(Label)***********SecondRandomInerogation");
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_090_10Rub', 1, , , 0, false);
     EndConversation(false);
     End();

@@ -4,7 +4,7 @@ var EDetect DetectionZone;
 var Sound	ImpactSound;
 var bool	ImpactPlayed;
 
-function rotator GetStillRotation( vector HitNormal )
+function rotator GetStillRotation(vector HitNormal)
 {
 	return Super(EGameplayObject).GetStillRotation(HitNormal);
 }
@@ -18,7 +18,7 @@ state s_Flying
 		ImpactPlayed = false;
 
 		//detection volume
-		DetectionZone = Spawn( class'EDetect' , self );
+		DetectionZone = Spawn(class'EDetect' , self);
 
 		// No pickup once thrown
 		bPickable = false;
@@ -31,7 +31,7 @@ state s_Flying
 	}
 }
 
-function Select( EInventory Inv )
+function Select(EInventory Inv)
 {
 	Super.Select(Inv);
 	EPlayerController(Controller).ePawn.PlaySound(Sound'Interface.Play_FisherEquipSpMunition', SLOT_Interface);

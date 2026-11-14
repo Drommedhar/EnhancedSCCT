@@ -1,5 +1,5 @@
 class Light extends Actor
-	hideCategories(CollFlag,Collision,EchelonModifier,Havok,Interaction,LightList,Sound,Surface,Wind)
+	hideCategories(CollFlag, Collision, EchelonModifier, Havok, Interaction, LightList, Sound, Surface, Wind)
 	placeable
 	native;
 
@@ -29,8 +29,8 @@ var(Lighting) byte
 	VolumeBrightness,
 	VolumeRadius,
 	VolumeFog;
-	
-var(Lighting) float 
+
+var(Lighting) float
 	TurnOffDistance,
 	TurnOffDistancePercentageFadeIn,
 	ShadowsTurnOffStart,
@@ -93,7 +93,7 @@ var(LightColorSpecular) byte
 var(LightColorSpecular) bool        bIndependentSpecularColor;
 
 var(LightBeamVolumeProperties) bool				UsesSpotLightBeam;
-var(LightBeamVolumeProperties) const StaticMesh	VolumeLightMesh;	
+var(LightBeamVolumeProperties) const StaticMesh	VolumeLightMesh;
 var(LightBeamVolumeProperties) float 			VolumeTotalFalloffScale;
 var(LightBeamVolumeProperties) byte				VolumeInitialAlpha;
 

@@ -11,11 +11,11 @@ class P_03_Bank_WaitsAdolpho extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,13 +40,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EPanamianSoldier9')
+        if (P.name == 'EPanamianSoldier9')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -60,13 +60,13 @@ auto state Pattern
 PEDBegin:
 AdolphoWhistles:
     Log("AdolphoWhistles");
-    Sleep(12+FRand()*(15-12));
-    CheckNPCState(1,'EndsCleanerSing',NPCState_Dead);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_Unconscious);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_Grabbed);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_InAttack);
-    CheckNPCState(1,'EndsCleanerSing',NPCState_InSearch);
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , 1, , , , , true, false );
+    Sleep(12 + FRand() * (15 - 12));
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_Dead);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_Unconscious);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_Grabbed);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_InAttack);
+    CheckNPCState(1, 'EndsCleanerSing', NPCState_InSearch);
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , 1, , , , , true, false);
     Talk(Sound'SCX_Barks_OrganicInexperience.Play_random_INU_Org_Whi', 1, , , 0, false);
     EndConversation(false);
     End();

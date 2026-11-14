@@ -9,11 +9,11 @@ class P_06_Hokkaido_PatrolTriggers extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -38,13 +38,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDisplaceSoldier5')
+        if (P.name == 'EDisplaceSoldier5')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -59,8 +59,8 @@ PEDBegin:
     Log("This pattern is used to trigger all the patrols in the map");
 MicrophoneAPatrol:
     Log("Triggers the first search for microphones in the Old Shoin");
-    Goal_Default( 1, GOAL_Patrol, '666', 9, , , , 'MicrophoneGuyA' );
-    SendPatternEvent('MicrophoneATalk','TalkingAlone');
+    Goal_Default(1, GOAL_Patrol, '666', 9, , , , 'MicrophoneGuyA');
+    SendPatternEvent('MicrophoneATalk', 'TalkingAlone');
     End();
 PEDEnd:
     End();

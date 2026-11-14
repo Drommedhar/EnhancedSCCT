@@ -29,22 +29,22 @@ function PostBeginPlay()
 {
 	local MeshAnimation Anim;
 
-	if(UAVWeaponClass == None)
-		UAVWeaponClass=class<EWeapon>(DynamicLoadObject("EchelonIngredient.EUAVGun", class'Class'));
+	if (UAVWeaponClass == None)
+		UAVWeaponClass = class<EWeapon>(DynamicLoadObject("EchelonIngredient.EUAVGun", class'Class'));
 
-	SetIKFade(1.666f,1.666f);		// set ik fade for AimAt
+	SetIKFade(1.666f, 1.666f);		// set ik fade for AimAt
 
 	// load generic anim packages
-	if(Mesh != None)
+	if (Mesh != None)
 	{
 		Anim = MeshAnimation(DynamicLoadObject("Ingredients_Skel.SCX_VTUAV_Anims", class'MeshAnimation'));
-		LinkSkelAnim( Anim );
+		LinkSkelAnim(Anim);
 	}
 
 	StandHeight = CollisionHeight;
 	StandRadius = CollisionRadius;
 
-	// set up anims 
+	// set up anims
 	InitAnims();
 
 	BaseMoveFlags = MOVE_StandWalk;
@@ -52,10 +52,10 @@ function PostBeginPlay()
 	// Set Initial Health
 	InitialHealth = Health;
 
-	SwitchAnims();			
+	SwitchAnims();
 
-	if(bDynamicAvoidance)
-		Level.NavObstacles[Level.NavObstacles.Length]=self;	
+	if (bDynamicAvoidance)
+		Level.NavObstacles[Level.NavObstacles.Length] = self;
 	SetPhysics(BasicPhysics);
 
 	Super(Pawn).PostBeginPlay();
@@ -95,16 +95,20 @@ event SelectWeapon(optional bool bSelectOneHanded)
 	WeaponHandedness	= 0;
 	WeaponStance		= 0;
 
-	EWeapon(Cannon).Controller=AI;
+	EWeapon(Cannon).Controller = AI;
 }
 
-function AttachWeaponToHand(optional bool bAttachAwayBone){}
-
-function PlayDamageSound( EDamageType damageType, Sound DamageSound, float fNoiseEventRange, AIEventType EventType ){}
-
-function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+function AttachWeaponToHand(optional bool bAttachAwayBone)
 {
-	if(EventID == 'TURN_LIGHT_WHITE')
+}
+
+function PlayDamageSound(EDamageType damageType, Sound DamageSound, float fNoiseEventRange, AIEventType EventType)
+{
+}
+
+function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
+{
+	if (EventID == 'TURN_LIGHT_WHITE')
 	{
 		//White Beam
 		UAVLight.LightBrightness = 100.f;
@@ -117,7 +121,7 @@ function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
 		// Deactivate red beam.
 		IRConeRed.bHidden = true;
 	}
-	else if(EventID == 'TURN_LIGHT_RED')
+	else if (EventID == 'TURN_LIGHT_RED')
 	{
 		//Red Beam
 		UAVLight.LightBrightness = 100.f;
@@ -130,7 +134,7 @@ function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
 		// Activate red beam.
 		IRConeRed.bHidden = bIRSpots;
 	}
-	else if( EventID == 'TURN_OFF_SPOT' )
+	else if (EventID == 'TURN_OFF_SPOT')
 	{
 		IRConeWhite.bHidden = true;
 		IRConeRed.bHidden = true;
@@ -138,32 +142,32 @@ function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
 	}
 }
 
-function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn instigatedBy, Vector Hitlocation, vector HitNormal, Vector momentum, EDamageType DamageType, optional int PillTag)
 {
-	if( DamageType == DM_Electrostatic )
+	if (DamageType == DM_Electrostatic)
 	{
-		spawn(class'XImpactOcp', self,, Hitlocation);
-		AI.Pattern.GoToState( 's_DroneMalfunction', 'begin' );
+		spawn(class'XImpactOcp', self, , Hitlocation);
+		AI.Pattern.GoToState('s_DroneMalfunction', 'begin');
 	}
 	else
 	{
-		if( Damage == 2000 && DamageType == DM_None )
+		if (Damage == 2000 && DamageType == DM_None)
 		{
 			// Sniper.
-			Super.TakeDamage( Damage, instigatedBy, Hitlocation, HitNormal, momentum, DamageType, PillTag );
+			Super.TakeDamage(Damage, instigatedBy, Hitlocation, HitNormal, momentum, DamageType, PillTag);
 		}
-		else if( Damage > 200 && DamageType == DM_None )
+		else if (Damage > 200 && DamageType == DM_None)
 		{
 			// Shotgun with at least 3 hits.
-			if( VSize( instigatedBy.Location - Location ) < 500 )
-				Super.TakeDamage( Damage, instigatedBy, Hitlocation, HitNormal, momentum, DamageType, PillTag );
+			if (VSize(instigatedBy.Location - Location) < 500)
+				Super.TakeDamage(Damage, instigatedBy, Hitlocation, HitNormal, momentum, DamageType, PillTag);
 			else
-				Super.TakeDamage( 0, instigatedBy, Hitlocation, HitNormal, momentum, DM_None, PillTag );
+				Super.TakeDamage(0, instigatedBy, Hitlocation, HitNormal, momentum, DM_None, PillTag);
 		}
 		else
 		{
 			// Other.
-			Super.TakeDamage( 0, instigatedBy, Hitlocation, HitNormal, momentum, DM_None, 0 );
+			Super.TakeDamage(0, instigatedBy, Hitlocation, HitNormal, momentum, DM_None, 0);
 			//Super.TakeDamage( Damage, instigatedBy, Hitlocation, HitNormal, momentum, DM_None, 0 );
 		}
 	}
@@ -171,16 +175,16 @@ function TakeDamage( int Damage, Pawn instigatedBy, Vector Hitlocation, vector H
 
 function DestroyDrone()
 {
-	KillerActor.MakeNoise( 2000.0f, AI_HEAR_WHISPER, Location, self, );
-	StopSound( AmbientPlaySound );
-	PlaySound( Sound'SCX_Drone.Play_Sfx_Drone_Explosion_1', SLOT_SFXNoOcc );
+	KillerActor.MakeNoise(2000.0f, AI_HEAR_WHISPER, Location, self,);
+	StopSound(AmbientPlaySound);
+	PlaySound(Sound'SCX_Drone.Play_Sfx_Drone_Explosion_1', SLOT_SFXNoOcc);
 	Controller.Destroy();
 	UnPossessed();
 	Destroy();
-	spawn( class'XExploDrone', self );
+	spawn(class'XExploDrone', self);
 }
 
-function Electrocuted( Pawn InstigatedBy )
+function Electrocuted(Pawn InstigatedBy)
 {
 }
 
@@ -212,25 +216,25 @@ event SetDefaults()
 {
 	SetMesh(SkeletalMesh(DynamicLoadObject("Ingredients_skel.SCX_VTUAV", class'SkeletalMesh')));
 
-	if(TopPalmMesh == None)
+	if (TopPalmMesh == None)
 		TopPalmMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.VTUAV.SCX_VTUAV_Palm2", class'StaticMesh'));
 
-	if(BottomPalmDiffuseMesh == None)
+	if (BottomPalmDiffuseMesh == None)
 		BottomPalmDiffuseMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.VTUAV.SCX_VTUAV_Palm3", class'StaticMesh'));
 
-	if(IRConeRedMesh == None)
+	if (IRConeRedMesh == None)
 		IRConeRedMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Sfx.IRConeRed", class'StaticMesh'));
 
-	if(IRConeWhiteMesh == None)
+	if (IRConeWhiteMesh == None)
 		IRConeWhiteMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Sfx.IRConeWhite", class'StaticMesh'));
 
-	if(BodyCollMesh == None)
+	if (BodyCollMesh == None)
 		BodyCollMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.VTUAV.SCX_VTUAV_Dock_COL", class'StaticMesh'));
 
-	if(ArmCollMesh == None)
+	if (ArmCollMesh == None)
 		ArmCollMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.VTUAV.SCX_VTUAV_Arm_COL", class'StaticMesh'));
 
-	if(CamCollMesh == None)
+	if (CamCollMesh == None)
 		CamCollMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.VTUAV.SCX_VTUAV_Cam_COL", class'StaticMesh'));
 
 }

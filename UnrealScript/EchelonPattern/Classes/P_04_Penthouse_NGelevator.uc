@@ -10,11 +10,11 @@ var int First_Check;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,14 +40,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EUSNationalGuardSoldier5')
+        if (P.name == 'EUSNationalGuardSoldier5')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    First_Check=0;
+		bInit = true;
+    First_Check = 0;
     }
 
 }
@@ -64,12 +64,12 @@ PEDBegin:
 GetIn:
     Log("***************************** The NG goes inside the elevator *********************");
     End();
-    CheckVariables(First_Check,PEDOT_Equal,1,'End');
-    ChangeVariableValue(First_Check,1,PEDVMT_SetTo);
-    Goal_Default( 1, GOAL_Wait, '1', 8, Vect(9340.861328,2461.870605,4776.000000), , 'EInfoPoint_BA_Peter', , 'FixxStNmTh0', , 3, MOVE_NotSpecified, , MOVE_NotSpecified, 0.2 );
-    WaitForGoal(GOAL_Wait,1,,'1');
-    ResetGoals( 1, '' );
-    Goal_Default( 1, GOAL_Patrol, '666', 9, , , , 'Local_elevator' );
+    CheckVariables(First_Check, PEDOT_Equal, 1, 'End');
+    ChangeVariableValue(First_Check, 1, PEDVMT_SetTo);
+    Goal_Default(1, GOAL_Wait, '1', 8, Vect(9340.861328, 2461.870605, 4776.000000), , 'EInfoPoint_BA_Peter', , 'FixxStNmTh0', , 3, MOVE_NotSpecified, , MOVE_NotSpecified, 0.2);
+    WaitForGoal(GOAL_Wait, 1, , '1');
+    ResetGoals(1, '');
+    Goal_Default(1, GOAL_Patrol, '666', 9, , , , 'Local_elevator');
 End:
     End();
 PEDEnd:

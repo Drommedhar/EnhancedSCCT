@@ -1,16 +1,16 @@
 //=============================================================================
 // GameInfo.
 //
-// The GameInfo defines the game being played: the game rules, scoring, what actors 
-// are allowed to exist in this game type, and who may enter the game.  While the 
-// GameInfo class is the public interface, much of this functionality is delegated 
-// to several classes to allow easy modification of specific game components.  These 
-// classes include GameInfo.  
-// A GameInfo actor is instantiated when the level is initialized for gameplay (in 
-// C++ UGameEngine::LoadMap() ).  The class of this GameInfo actor is determined by 
-// (in order) either  if specified in the LevelInfo, or the 
-// DefaultGame entry in the game's .ini file (in the Engine.Engine section), unless 
-// its a network game in which case the DefaultServerGame entry is used.  
+// The GameInfo defines the game being played: the game rules, scoring, what actors
+// are allowed to exist in this game type, and who may enter the game.  While the
+// GameInfo class is the public interface, much of this functionality is delegated
+// to several classes to allow easy modification of specific game components.  These
+// classes include GameInfo.
+// A GameInfo actor is instantiated when the level is initialized for gameplay (in
+// C++ UGameEngine::LoadMap() ).  The class of this GameInfo actor is determined by
+// (in order) either  if specified in the LevelInfo, or the
+// DefaultGame entry in the game's .ini file (in the Engine.Engine section), unless
+// its a network game in which case the DefaultServerGame entry is used.
 //
 //=============================================================================
 class GameInfo extends Info
@@ -49,26 +49,26 @@ function PreBeginPlay()
 {
 }
 
-function bool SetPause( BOOL bPause, PlayerController P )
+function bool SetPause(BOOL bPause, PlayerController P)
 {
 	local int i;
-	if( bPause )
-		Level.Pauser=P;
+	if (bPause)
+		Level.Pauser = P;
 	else
 	{
-		for(i = 0; i < pPlayerList.Length; i++)
+		for (i = 0; i < pPlayerList.Length; i++)
 		{
-			if(pPlayerList[i] != None)
+			if (pPlayerList[i] != None)
 				pPlayerList[i].ResetButtons();
 		}
-		Level.Pauser=None;
+		Level.Pauser = None;
 	}
-	return True;
+	return true;
 }
 
 function bool GetPause()
-{		
-	return Level.Pauser != none;	
+{
+	return Level.Pauser != none;
 }
 
 //------------------------------------------------------------------------------
@@ -77,19 +77,19 @@ function bool GetPause()
 //
 // Grab the next option from a string.
 //
-function bool GrabOption( out string Options, out string Result )
+function bool GrabOption(out string Options, out string Result)
 {
-	if( Left(Options,1)=="?" )
+	if (Left(Options, 1) == "?")
 	{
 		// Get result.
-		Result = Mid(Options,1);
-		if( InStr(Result,"?")>=0 )
-			Result = Left( Result, InStr(Result,"?") );
+		Result = Mid(Options, 1);
+		if (InStr(Result, "?") >= 0)
+			Result = Left(Result, InStr(Result, "?"));
 
 		// Update options.
-		Options = Mid(Options,1);
-		if( InStr(Options,"?")>=0 )
-			Options = Mid( Options, InStr(Options,"?") );
+		Options = Mid(Options, 1);
+		if (InStr(Options, "?") >= 0)
+			Options = Mid(Options, InStr(Options, "?"));
 		else
 			Options = "";
 
@@ -101,12 +101,12 @@ function bool GrabOption( out string Options, out string Result )
 //
 // Break up a key=value pair into its key and value.
 //
-function GetKeyValue( string Pair, out string Key, out string Value )
+function GetKeyValue(string Pair, out string Key, out string Value)
 {
-	if( InStr(Pair,"=")>=0 )
+	if (InStr(Pair, "=") >= 0)
 	{
-		Key   = Left(Pair,InStr(Pair,"="));
-		Value = Mid(Pair,InStr(Pair,"=")+1);
+		Key   = Left(Pair, InStr(Pair, "="));
+		Value = Mid(Pair, InStr(Pair, "=") + 1);
 	}
 	else
 	{
@@ -131,7 +131,7 @@ event PlayerController Login
 	local PlayerController NewPlayer;
 
 	return newPlayer;
-}	
+}
 
 event Setup(int playerID, PlayerController newPlayer)
 {
@@ -143,19 +143,19 @@ event Setup(int playerID, PlayerController newPlayer)
 // Restart a player.
 // Only called to restart dead player
 //
-function RestartPlayer( Controller aPlayer )	
+function RestartPlayer(Controller aPlayer)
 {
 	local NavigationPoint StartSpot;
 
 	/* re-use startspot */
 	StartSpot = aPlayer.StartSpot;
-	if( StartSpot == None )
+	if (StartSpot == None)
 	{
 		log(" Player start not found!!!");
 		return;
-	}	
+	}
 
-	log("Try to restart dead player");	
+	log("Try to restart dead player");
 }
 
 function string GetDefaultPlayerClassName(Controller C)
@@ -190,14 +190,14 @@ function string GetDefaultPlayerClassName(Controller C)
 
 /* Send a player to a URL.
 */
-function SendPlayer( PlayerController aPlayer, string URL )
+function SendPlayer(PlayerController aPlayer, string URL)
 {
-	aPlayer.ClientTravel( URL, TRAVEL_Relative, true );
+	aPlayer.ClientTravel(URL, TRAVEL_Relative, true);
 }
 
 /* Play a teleporting special effect.
 */
-function PlayTeleportEffect( actor Incoming, bool bOut, bool bSound)
+function PlayTeleportEffect(actor Incoming, bool bOut, bool bSound)
 {
 	//Incoming.MakeNoise(1.0);
 }
@@ -209,6 +209,6 @@ cpptext
 
 defaultproperties
 {
-    UseRumble=true
+    UseRumble=True
     PlayerControllerClassName="Engine.PlayerController"
 }

@@ -13,7 +13,7 @@ enum eTriggType
 {
 	TriggType_OnDestroy,
 	TriggType_OnSendUnrealEvent,
-}; 
+};
 
 enum eHackingDiffLevel
 {
@@ -37,7 +37,7 @@ enum ePickupHandPose
 struct native SpawnInfo
 {
 	var() bool			SpawnAlwaysOn;				// True if we want this spawnInfo to always be considered
-    var() class<Actor>	SpawnClass;					// Class name to spawn
+	var() class<Actor>	SpawnClass;					// Class name to spawn
 	var() bool			SpawnOnImpact;				// True if you want the particle to be spawned on hitlocation
 	var() Vector		SpawnOffset;				// Offset local to owner for a spawned object
 	var() float			SpawnAtDamagePercent;		// Min. percentage at which the object will be spawned
@@ -93,7 +93,7 @@ var						EPowerBox	PowerBox;
 var(GODamage)(Electric) bool		bElectricObject;	// Object
 var(GODamage)(Electric) bool		bIgnoreOCP;			// Never ever malfunction
 var(GODamage)(Electric) float		MalfunctionTime;	// How long object will stay in malfunction
-var(GODamage)(Electric) class<ESRA>RepairSRAClass;	
+var(GODamage)(Electric) class<ESRA>RepairSRAClass;
 var(GODamage)(Electric) class<Emitter> SparkExplosion;	// Generic electric explosion
 
 // Propel stuff
@@ -189,7 +189,7 @@ native(1258) final function SendPattern(eGOMsgEvent event, optional Pawn instiga
 
 native(1259) final function SetMalfunctionning(bool bOn);
 
-native(1281) final function SendMessage( eGOMsgEvent Event, optional EGameplayObject Sender );
+native(1281) final function SendMessage(eGOMsgEvent Event, optional EGameplayObject Sender);
 native(1282) final function bool HasPower();
 
 native(1283) final function actor GetFirstTriggeredObject();
@@ -203,26 +203,26 @@ event float GetAttenuationFactor()
 }
 
 // Kept for goggle calling camera switch
-event HudView( bool bIn );
+event HudView(bool bIn);
 
-event GotoStateSafe( name state, name label )
+event GotoStateSafe(name state, name label)
 {
 	GotoState(state, label);
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Prepare object (inventory, alarm and lights)
 //------------------------------------------------------------------------
 function PostBeginPlay()
 {
-	if( bPickable )
+	if (bPickable)
 		InteractionClass = class'EPickupInteraction';
 
 	Super.PostBeginPlay();
 	SetDefaults(); // load default properties
 
-	if ( AmbientPlaySound != None )
+	if (AmbientPlaySound != None)
 	{
 		bOff = false;
 		SwitchState = true;
@@ -230,18 +230,18 @@ function PostBeginPlay()
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Base function for use and fire
 //------------------------------------------------------------------------
 function Use();
 function bool Scope();
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		When an object is picked up on ground
 //------------------------------------------------------------------------
-event bool NotifyPrePickup( Controller Instigator );
-event bool NotifyPickup( Controller Instigator )
+event bool NotifyPrePickup(Controller Instigator);
+event bool NotifyPickup(Controller Instigator)
 {
 	SetOwner(Instigator);
 	GotoState('s_Selected');
@@ -250,7 +250,7 @@ event bool NotifyPickup( Controller Instigator )
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Changes my state and adds object to ChangedActor list IF thrown by player.
 //
 // Input
@@ -258,14 +258,14 @@ event bool NotifyPickup( Controller Instigator )
 //		ThrowVelocity:  Speed applied to object immediately.
 //------------------------------------------------------------------------
 event Throw(Controller Thrower, vector ThrowVelocity)
-{	
+{
 	local vector HitLocation, HitNormal, Extent;
 	local actor HitActor;
 	local coords pos;
 
 	Velocity = ThrowVelocity;
 
-	if(!IsA('EInventoryItem'))
+	if (!IsA('EInventoryItem'))
 		Level.AddTotals(GST_numThrowGO, 1);
 
 	// set instigator for damage
@@ -274,23 +274,23 @@ event Throw(Controller Thrower, vector ThrowVelocity)
 	// Must remove object from hand if it's the current one
 	// Ie. shooting a sec.ammo shouldn't change handitem.
 	// Do it before the gotoState because throwing an inv.item might put the next in queue in pawn's hand
-	if( Epawn(thrower.pawn).handitem == self )
+	if (Epawn(thrower.pawn).handitem == self)
 		Epawn(thrower.pawn).handitem = None;
-	
-	if( Base != None )
+
+	if (Base != None)
 		Base.DetachFromBone(self);
-	
+
 
 	// Set this to prevent throwing object through Actor w/ CollPrim
 	//bCollides = true;
 
-	if(Thrower.bIsPlayer)
+	if (Thrower.bIsPlayer)
 	{
 		Extent.X = CollisionRadius;
 		Extent.Y = CollisionRadius;
 		Extent.Z = CollisionHeight;
 		HitActor = Trace(HitLocation, HitNormal, Location, Thrower.Pawn.Location, Extent, , ETT_AsProj, true);
-		if( HitActor != None )
+		if (HitActor != None)
 			SetLocation(HitLocation);
 	}
 
@@ -298,21 +298,21 @@ event Throw(Controller Thrower, vector ThrowVelocity)
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Send to object when stopped moving (PHYS_None)
 //------------------------------------------------------------------------
 event StoppedMoving()
 {
 	//Log(self@"StoppedMoving");
 
-	if ( ChangeListWhenThrown && ChangeType==AI_CHANGED_FLYING_OBJECT)
+	if (ChangeListWhenThrown && ChangeType == AI_CHANGED_FLYING_OBJECT)
 	{
 		RemoveChangedActor();
 		Level.RemoveFromAllUsersAcknowledgeList(self);
 	}
 
 	// Give default interaction back to object
-	if( bPickable && Interaction == None )
+	if (bPickable && Interaction == None)
 	{
 		//Log(self$" thrown, giving pickup interaction");
 		InteractionClass = class'EPickupInteraction';
@@ -323,12 +323,12 @@ event StoppedMoving()
 }
 
 // From throw begin/end
-function NotifyThrow( bool bStart )
+function NotifyThrow(bool bStart)
 {
 	bHidden = false;
 }
 
-event rotator GetStillRotation( vector HitNormal )
+event rotator GetStillRotation(vector HitNormal)
 {
 	//return FindSlopeRotation(HitNormal, Rotation);
 	local Rotator NewRot;
@@ -342,25 +342,25 @@ function HitFakeBackDrop();
 
 function BaseChange()
 {
-	if( Base == None && 
-		(bUseCollision || default.bUseCollision) && 
-		((ColFlagNPC != ECF_None || default.ColFlagNPC != ECF_None) || (ColFlagPlayer != ECF_None || default.ColFlagPlayer != ECF_None)) )
+	if (Base == None &&
+		(bUseCollision || default.bUseCollision) &&
+		((ColFlagNPC != ECF_None || default.ColFlagNPC != ECF_None) || (ColFlagPlayer != ECF_None || default.ColFlagPlayer != ECF_None)))
 	{
 		bCollides = true;
 		//SetCollision(true);
 		//SetPhysics(PHYS_Falling);
 	}
-	else if(Base != None && Base.bIsPawn && !bAttachViaSkel && bUseCollision)
+	else if (Base != None && Base.bIsPawn && !bAttachViaSkel && bUseCollision)
 	{
 		bCollides = true;
 		SetCollision(true);
 		SetPhysics(PHYS_Falling);
-		SetLocation(Location + vect(0,0,-2));
+		SetLocation(Location + vect(0, 0, -2));
 	}
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Called when this actor has no more HitPoints
 //------------------------------------------------------------------------
 event Destructed()
@@ -374,37 +374,37 @@ event Destructed()
 	SendMessage(GOEV_Destructed);
 	SendPattern(GOEV_Destructed, Instigator);
 
-	PlaySound( AmbientStopSound, SLOT_SFX);
-	if ( IsMasking )
+	PlaySound(AmbientStopSound, SLOT_SFX);
+	if (IsMasking)
 	{
-		PlaySound( MaskingStopLoopSound );
+		PlaySound(MaskingStopLoopSound);
 		PlayMasking = false;
 	}
 
 	StopAllSoundsActor(true);
 
 	// Make all attached object lose their base(this)
-	for( i=0; i<Attached.Length; i=i )
+	for (i = 0; i < Attached.Length; i = i)
 	{
 		//Log(self$" destructed loses attach"@Attached[i]@Attached[i].AttachmentBone);
-		if( Attached[i].bIsGameplayObject && !Attached[i].bAttachViaSkel && Attached[i].bMoveAsProj )
+		if (Attached[i].bIsGameplayObject && !Attached[i].bAttachViaSkel && Attached[i].bMoveAsProj)
 			EGameplayObject(Attached[i]).TakeHit();
 		else
 			i++;
 	}
 
-	if( ExplosionComponent != None )
-    {
+	if (ExplosionComponent != None)
+	{
 		Explode();
-    }
+	}
 
 	//Used to launch destruction sounds so always call...
 	Shatter();
 
 	// if actor has a 100% destroyed mesh, don't destroy it
-	for(i=0; i<DamagedMeshes.Length; i++)
+	for (i = 0; i < DamagedMeshes.Length; i++)
 	{
-		if( DamagedMeshes[i].Percent == 100 )
+		if (DamagedMeshes[i].Percent == 100)
 		{
 			bDestroyWhenDestructed = false;
 			break;
@@ -420,36 +420,36 @@ event Destructed()
 //------------------------------------------------------------------------
 final function Shatter()
 {
-	if ( ShatterSound != None )
+	if (ShatterSound != None)
 	{
-		if ( Instigator != None )
+		if (Instigator != None)
 		{
-			if ( !Instigator.bIsPlayerPawn )
+			if (!Instigator.bIsPlayerPawn)
 				Instigator = Instigator.Instigator;
 
-			if ( !Instigator.bIsPlayerPawn )
-				PlaySound( ShatterSound, SLOT_SFXNoOcc );
+			if (!Instigator.bIsPlayerPawn)
+				PlaySound(ShatterSound, SLOT_SFXNoOcc);
 			else
 			{
-				if ( bBigShatter )
+				if (bBigShatter)
 				{
-					PlaySound( ShatterSound, SLOT_SFXNoOcc, 0.0, FADE_LINEAR, 100.0f, false );
-					MakeNoise(GetSoundRad(100.0f), AI_HEAR_BIG_SHATTER,Location, Instigator,);
+					PlaySound(ShatterSound, SLOT_SFXNoOcc, 0.0, FADE_LINEAR, 100.0f, false);
+					MakeNoise(GetSoundRad(100.0f), AI_HEAR_BIG_SHATTER, Location, Instigator,);
 				}
 				else
-				{			
-					PlaySound( ShatterSound, SLOT_SFXNoOcc, 0.0, FADE_LINEAR, 50.0f, false );
-					MakeNoise(GetSoundRad(50.0f), AI_HEAR_SMALL_SHATTER,Location, Instigator,);
+				{
+					PlaySound(ShatterSound, SLOT_SFXNoOcc, 0.0, FADE_LINEAR, 50.0f, false);
+					MakeNoise(GetSoundRad(50.0f), AI_HEAR_SMALL_SHATTER, Location, Instigator,);
 				}
 			}
 		}
 		else
-			PlaySound( ShatterSound, SLOT_SFXNoOcc );
+			PlaySound(ShatterSound, SLOT_SFXNoOcc);
 	}
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Any explosion should call this.
 //------------------------------------------------------------------------
 final function Explode()
@@ -471,16 +471,16 @@ final event SpawnWaveBlasts()
 	Rot.Pitch = 0;
 	Rot.Roll = 0;
 
-	for(j=0; j<Level.Game.pPlayerList.Length; j++)
+	for (j = 0; j < Level.Game.pPlayerList.Length; j++)
 	{
-		if ( VSize(Level.Game.pPlayerList[j].Pawn.Location - Location) < ExplosionComponent.WaveBlastDistance )
+		if (VSize(Level.Game.pPlayerList[j].Pawn.Location - Location) < ExplosionComponent.WaveBlastDistance)
 		{
 			//Spawn shrapnel!!!
-			for ( i = 0; i<ExplosionComponent.NbWaveBlastObjects; i++ )
+			for (i = 0; i < ExplosionComponent.NbWaveBlastObjects; i++)
 			{
-				CurrBlast = Spawn(class'EWaveBlast', self,,Location);
+				CurrBlast = Spawn(class'EWaveBlast', self, , Location);
 
-				if ( bool(i%2) )
+				if (bool(i % 2))
 				{
 					CurrBlast.ImpactSound = ExplosionComponent.WaveBlastimpactSoundL;
 					CurrBlast.BlastSound = ExplosionComponent.WaveBlastSoundL;
@@ -498,11 +498,11 @@ final event SpawnWaveBlasts()
 				CurrBlast.UseSounds = !Level.Game.pPlayerList[j].bRemote;
 
 				//Calculate direction
-				Dir = Level.Game.pPlayerList[j].Pawn.Location - Location + vect( 0.0, 0.0, 75.0f );
+				Dir = Level.Game.pPlayerList[j].Pawn.Location - Location + vect(0.0, 0.0, 75.0f);
 
-				Mul = (i+2.0f)/2.0f;
-				Sign = pow(-1.0f, (i%2.0f)+2.0f);
-				Rot.Yaw = ( BaseYaw * Mul ) * Sign;
+				Mul = (i + 2.0f) / 2.0f;
+				Sign = pow(-1.0f, (i % 2.0f) + 2.0f);
+				Rot.Yaw = (BaseYaw * Mul) * Sign;
 
 				Dir = Dir >> Rot;
 				Dir = Normal(Dir);
@@ -516,52 +516,52 @@ final event SpawnWaveBlasts()
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Manage take damage
 //------------------------------------------------------------------------
-function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
 	// Hack for GrabTru
-	if(bDontBlockGrabInteract && DamageType != DM_Crush)
+	if (bDontBlockGrabInteract && DamageType != DM_Crush)
 		return; // bDontBlockGrabInteract objects cannot be damage by anything else than explosion or sripted takedamage
 
 	//Log(self$" EGO takes damage["$damage$"] & momentum["$Momentum$"] at HitPoints["$HitPoints$"] from "$EventInstigator@GetStateName());
 	Instigator = EventInstigator;
 
 	// Send takedamage msg
-	if( DamageType != DM_Electrostatic )
+	if (DamageType != DM_Electrostatic)
 	{
 		SendMessage(GOEV_TakeDamage);
 		SendPattern(GOEV_TakeDamage, EventInstigator);
 	}
 
 	// Transfer momentum to soft body
-	Velocity += Momentum * class'EGameplayObject'.default.Mass/Mass;
-	if( Momentum != vect(0,0,0) )
+	Velocity += Momentum * class'EGameplayObject'.default.Mass / Mass;
+	if (Momentum != vect(0, 0, 0))
 		CheckSBOwner(Velocity);
 
 	// Transfer takeDamage to Group
-	if( DamageType != DM_None && LinkedGroup != None )
+	if (DamageType != DM_None && LinkedGroup != None)
 		LinkedGroup.PropagateDamage(HitLocation, HitNormal, Momentum);
 
-	if( DamageType != DM_Electrostatic &&			// Velocity damage only
-		Momentum != Vect(0,0,0) &&													// Pushes on the object
+	if (DamageType != DM_Electrostatic &&			// Velocity damage only
+		Momentum != Vect(0, 0, 0) &&													// Pushes on the object
 		(!bShatterable || (bShatterable && !bDamageable)) &&						// Shatterable will break without moving
 		(bIsProjectile || (bUsePhysic && !(EHkRigidBody(HavokData).hkKeyframed))) && // Only for already thrown object or Havok object
-		!(Base != None && Base.bIsSoftBody) )		// Not on a softbody
+		!(Base != None && Base.bIsSoftBody))		// Not on a softbody
 	{
-		if( TakeHit() )
+		if (TakeHit())
 			ApplyDamageImpulse(DamageType, 0, Momentum, HitLocation);
 	}
 
 	// If no momentum
-	if( (Base == None || !Base.bIsSoftBody) && Physics == PHYS_None )
-		Velocity = vect(0,0,0);
+	if ((Base == None || !Base.bIsSoftBody) && Physics == PHYS_None)
+		Velocity = vect(0, 0, 0);
 
 	// If object is to be destroyed with this damage and not bDestroyOnlyByExplosion only
-	if( bDestroyOnlyByExplosion && 
-		HitPoints - Damage <= 0 && 
-		(DamageType != DM_Crush && DamageType != DM_Fire) )
+	if (bDestroyOnlyByExplosion &&
+		HitPoints - Damage <= 0 &&
+		(DamageType != DM_Crush && DamageType != DM_Fire))
 	{
 		//Log(self$"bDestroyOnlyByExplosion true ignoring destructor damage");
 		Damage = 0;
@@ -570,16 +570,16 @@ function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vecto
 	//
 	// Handle different DamageType
 	//
-	switch( DamageType )
+	switch (DamageType)
 	{
-	case DM_Electrocution:
-		Damage = 0;
-		break;
+		case DM_Electrocution:
+			Damage = 0;
+			break;
 
-	case DM_Electrostatic:
-		Damage = 0;
-		SendInMalfunction();
-		break;
+		case DM_Electrostatic:
+			Damage = 0;
+			SendInMalfunction();
+			break;
 	}
 
 	ProcessDamage(Damage, DamageType, HitLocation, HitNormal);
@@ -589,11 +589,11 @@ function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vecto
 event DebugArrow(vector pt, vector dir, optional int alignment, optional float LifeSpan)
 {
 	local EDebugArrow a;
-	a = spawn(class'EDebugArrow', self,, pt, rotator(dir));
-	if( alignment == 1 )
-		a.SetLocation(a.Location + (Vect(18,0,0)>>a.Rotation));
-	else if( alignment == -1 )
-		a.SetLocation(a.Location - (Vect(18,0,0)>>a.Rotation));
+	a = spawn(class'EDebugArrow', self, , pt, rotator(dir));
+	if (alignment == 1)
+		a.SetLocation(a.Location + (Vect(18, 0, 0) >> a.Rotation));
+	else if (alignment == -1)
+		a.SetLocation(a.Location - (Vect(18, 0, 0) >> a.Rotation));
 	a.LifeSpan = LifeSpan;
 }
 
@@ -604,7 +604,7 @@ event bool TakeHit()
 }
 event SendInMalfunction()
 {
-	if( IsOCPActive() )
+	if (IsOCPActive())
 		Malfunction();
 }
 function Malfunction()
@@ -612,11 +612,11 @@ function Malfunction()
 	GotoState('s_Malfunctioning');
 }
 
-event SetPower( bool bOn );
+event SetPower(bool bOn);
 
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Wrapper around ProcessDamage
 //------------------------------------------------------------------------
 final event DestroyObject()
@@ -627,99 +627,99 @@ final event DestroyObject()
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Generic trigger
 //------------------------------------------------------------------------
-function Trigger( actor Other, pawn EventInstigator,optional  Name EventID  )
+function Trigger(actor Other, pawn EventInstigator, optional  Name EventID)
 {
 	// Pattern specific EventID
-	switch( EventID )
+	switch (EventID)
 	{
 		// Interaction
-	case 'INTERACTION_Toggle':
-		if( Interaction != None )
-			Interaction.SetCollision(!Interaction.bUseCollision);
-		return;
-	case 'INTERACTION_Activate':
-		if( Interaction != None )
-			Interaction.SetCollision(true);
-		return;
-	case 'INTERACTION_Deactivate':
-		if( Interaction != None )
-			Interaction.SetCollision(false);
-		if ( SpeakerSystemMember )
-		{
-			StopAllSoundsActor(false);
-			SpeakerSystemDisabled = true;
-		}
-		return;
+		case 'INTERACTION_Toggle':
+			if (Interaction != None)
+				Interaction.SetCollision(!Interaction.bUseCollision);
+			return;
+		case 'INTERACTION_Activate':
+			if (Interaction != None)
+				Interaction.SetCollision(true);
+			return;
+		case 'INTERACTION_Deactivate':
+			if (Interaction != None)
+				Interaction.SetCollision(false);
+			if (SpeakerSystemMember)
+			{
+				StopAllSoundsActor(false);
+				SpeakerSystemDisabled = true;
+			}
+			return;
 
-		// Other
-	case 'EVENT_Detach':
-		TakeHit();
-		return;
+			// Other
+		case 'EVENT_Detach':
+			TakeHit();
+			return;
 
-	case 'EVENT_Destroy':
-		DestroyObject();
-		return;
+		case 'EVENT_Destroy':
+			DestroyObject();
+			return;
 	}
 
 	// Send Trigger msg
 	SendMessage(GOEV_Trigger);
 
-  	//if( Other != None && Other.IsA('EInteractObject') )
+	//if( Other != None && Other.IsA('EInteractObject') )
 	SendPattern(GOEV_Trigger, EventInstigator);
 
 	//If we have a Dynamic Event to Trigger, do it!
-	if( DynamicEventName != '' && TriggType == TriggType_OnSendUnrealEvent)
+	if (DynamicEventName != '' && TriggType == TriggType_OnSendUnrealEvent)
 	{
 		Level.TriggerDynamicEvent(DynamicEventName);
 	}
 
-	if ( !IsInState('s_Malfunctioning') )
+	if (!IsInState('s_Malfunctioning'))
 	{
-	if( EventID == 'SwitchOff' || 
-		EventID == 'SwitchDestructed' || 
-		(EventID == 'Deactivate' && (InteractionClass == None || InteractionClass.name != 'EComputerInteraction')) || 
-		(EventID == 'Toggle' && SwitchState == true) )
-	{
-		FlushRequests();
+		if (EventID == 'SwitchOff' ||
+			EventID == 'SwitchDestructed' ||
+			(EventID == 'Deactivate' && (InteractionClass == None || InteractionClass.name != 'EComputerInteraction')) ||
+			(EventID == 'Toggle' && SwitchState == true))
+		{
+			FlushRequests();
 
-			if ( TurnOffEvent != None )
-				PlaySound( TurnOffEvent, SLOT_SFX ); 
+			if (TurnOffEvent != None)
+				PlaySound(TurnOffEvent, SLOT_SFX);
 			else
-				PlaySound( AmbientStopSound, SLOT_SFX);
+				PlaySound(AmbientStopSound, SLOT_SFX);
 
-		PlaySound( MaskingStopLoopSound );
-		bInAmbientRange = false;
-		PlayMasking = false;
-		bOff = true;
-		SwitchState = false;
+			PlaySound(MaskingStopLoopSound);
+			bInAmbientRange = false;
+			PlayMasking = false;
+			bOff = true;
+			SwitchState = false;
+		}
+		else if (EventID == 'Activate' || EventID == 'SwitchOn' || (EventID == 'Toggle' && SwitchState == false))
+		{
+			PlaySound(AttackTurnOn, SLOT_SFX);
+			if (bStaticMasking)
+				AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay, GetdBValueFromIntensity(MaskingIntensity), true);
+			else
+				AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay);
+
+			SwitchState = true;
+
+			if (TurnOnEvent == None) //To make sure the ambient sound doesn't restart...
+				bOff = false;
+		}
 	}
-	else if ( EventID == 'Activate' || EventID == 'SwitchOn' || ( EventID == 'Toggle' && SwitchState == false ) )
-	{
-		PlaySound( AttackTurnOn, SLOT_SFX );
-		if ( bStaticMasking )
-			AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay, GetdBValueFromIntensity(MaskingIntensity), true  );
-		else
-			AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay);
-
-		SwitchState = true;
-
-		if ( TurnOnEvent == None ) //To make sure the ambient sound doesn't restart...
-			bOff = false;
-	}
-}
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Push if pushable upon bump
 //------------------------------------------------------------------------
-event HavokBump( actor other, vector hitVelocity, vector hitLocation );
-function Bump( actor Other, optional int Pill );
+event HavokBump(actor other, vector hitVelocity, vector hitLocation);
+function Bump(actor Other, optional int Pill);
 
-event ReceiveMessage( EGameplayObject Sender, EGOMsgEvent Event )
+event ReceiveMessage(EGameplayObject Sender, EGOMsgEvent Event)
 {
 	//Log(self$" MSG RECEIVES == GOEvent["$Event$"] from["$Sender$"]");
 
@@ -727,52 +727,52 @@ event ReceiveMessage( EGameplayObject Sender, EGOMsgEvent Event )
 	SendMessage(Event, Sender);
 }
 
-function Tick( float DeltaTime )
+function Tick(float DeltaTime)
 {
 	Super.Tick(DeltaTime);
 
-	if ( NonMaskingIntervalHigh != 0.0 && MaskingIntervalHigh != 0.0 )
+	if (NonMaskingIntervalHigh != 0.0 && MaskingIntervalHigh != 0.0)
 	{
-		if ( GetStateName() != 's_Off' && bOff == false )
+		if (GetStateName() != 's_Off' && bOff == false)
 			CycleCounter -= DeltaTime;
 
-		if ( CycleCounter <= 0.0f )
+		if (CycleCounter <= 0.0f)
 		{
-			if ( IsMasking )
+			if (IsMasking)
 			{
 				IsMasking = false;
-				if ( NonMaskingIntervalLow != 0.0f )
-					CycleCounter = RandRange( NonMaskingIntervalLow, NonMaskingIntervalHigh );
+				if (NonMaskingIntervalLow != 0.0f)
+					CycleCounter = RandRange(NonMaskingIntervalLow, NonMaskingIntervalHigh);
 				else
 					CycleCounter = NonMaskingIntervalHigh;
 			}
 			else
 			{
 				IsMasking = true;
-				if ( MaskingIntervalLow != 0.0f )
-					CycleCounter = RandRange( MaskingIntervalLow, MaskingIntervalHigh );
+				if (MaskingIntervalLow != 0.0f)
+					CycleCounter = RandRange(MaskingIntervalLow, MaskingIntervalHigh);
 				else
 					CycleCounter = MaskingIntervalHigh;
 			}
 		}
 
-		if ( PlayMasking )
+		if (PlayMasking)
 		{
-			if ( IsMasking && bStopped == true )
+			if (IsMasking && bStopped == true)
 			{
 				bStopped = false;
-				PlaySound( MaskingLoopSound, SLOT_SFX, 0.0f, FADE_LINEAR, GetdBValueFromIntensity(MaskingIntensity), true );
+				PlaySound(MaskingLoopSound, SLOT_SFX, 0.0f, FADE_LINEAR, GetdBValueFromIntensity(MaskingIntensity), true);
 			}
-			else if ( !IsMasking && bStopped == false )
+			else if (!IsMasking && bStopped == false)
 			{
 				bStopped = true;
-				PlaySound( MaskingStopLoopSound, SLOT_SFX );
+				PlaySound(MaskingStopLoopSound, SLOT_SFX);
 			}
 		}
-		else if ( bStopped == false )
-		{	
+		else if (bStopped == false)
+		{
 			bStopped = true;
-			PlaySound( MaskingStopLoopSound, SLOT_SFX );
+			PlaySound(MaskingStopLoopSound, SLOT_SFX);
 		}
 	}
 }
@@ -799,7 +799,7 @@ state s_Flying
 		// NOT USED UNTIL WE FIGURE A SOLUTION
 		//bUsePhysic = true;
 		//log(self@bUsePhysic@bIsProjectile);
-		if( bUsePhysic && !bIsProjectile )
+		if (bUsePhysic && !bIsProjectile)
 		{
 			SetPhysics(PHYS_Havok);
 			return;
@@ -809,18 +809,18 @@ state s_Flying
 		bBounce	= true;
 
 		// Set rotation stuff
-		if( RotationComponent == None )
+		if (RotationComponent == None)
 			RotationComponent = new(Level) class'RotationComponent';
 		RotationComponent.bFixedRotationDir	= true;
-		if (abs(RotationComponent.RotationRate.Pitch)<10000) 
-			RotationComponent.RotationRate.Pitch=10000;
-		if (abs(RotationComponent.RotationRate.Roll)<10000) 
-			RotationComponent.RotationRate.Roll=10000;			
+		if (abs(RotationComponent.RotationRate.Pitch) < 10000)
+			RotationComponent.RotationRate.Pitch = 10000;
+		if (abs(RotationComponent.RotationRate.Roll) < 10000)
+			RotationComponent.RotationRate.Roll = 10000;
 
 		SetCollision(true);
 		SetPhysics(PHYS_Falling);
 
-		if ( ChangeListWhenThrown && Instigator.bIsPlayerPawn )
+		if (ChangeListWhenThrown && Instigator.bIsPlayerPawn)
 		{
 			ChangeType = AI_CHANGED_FLYING_OBJECT;
 			Level.AddChange(self, AI_CHANGED_FLYING_OBJECT);
@@ -834,9 +834,9 @@ state s_Flying
 	}
 	function HitFakeBackDrop()
 	{
-		if( Physics != PHYS_Flying )
+		if (Physics != PHYS_Flying)
 			return;
-		Log(self@"HitFakeBackDrop");
+		Log(self @ "HitFakeBackDrop");
 		Destroy();
 	}
 }
@@ -845,13 +845,13 @@ state s_Flying
 // Hit by an electrostatic bullet
 //------------------------------------------------------------------------
 event ReturnFromMalfunctionning();
-event bool IsOCPActive( optional bool bJammer )
+event bool IsOCPActive(optional bool bJammer)
 {
 	return bElectricObject && bEEVActive && !bIgnoreOCP;
 }
-event OCPEffect( vector pos )
+event OCPEffect(vector pos)
 {
-	spawn(class'XImpactOcp', self,, pos);
+	spawn(class'XImpactOcp', self, , pos);
 }
 
 state s_Malfunctioning
@@ -868,14 +868,14 @@ state s_Malfunctioning
 		SetTimer(0, false);
 		SetMalfunctionning(false);
 	}
-	function bool IsOCPActive( optional bool bJammer )
+	function bool IsOCPActive(optional bool bJammer)
 	{
 		return bJammer;
 	}
 	function SendInMalfunction()
 	{
 		// Re-Set timer to get back to normal state (ReturnFromMalfunctionning())
-		MakeNoise( GetSoundRad(GetdBValueFromIntensity(MalfunctionMaskingIntensity)), AI_HEAR_DISFUNCTION, Location, Instigator );
+		MakeNoise(GetSoundRad(GetdBValueFromIntensity(MalfunctionMaskingIntensity)), AI_HEAR_DISFUNCTION, Location, Instigator);
 		SetTimer(MalfunctionTime, false);
 	}
 	function ReturnFromMalfunctionning()
@@ -883,19 +883,19 @@ state s_Malfunctioning
 		GotoState('');
 	}
 
-	function Tick( float DeltaTime )
+	function Tick(float DeltaTime)
 	{
 		local float DistFromPawnA, DistFromPawnB;
-		local int i,j;
+		local int i, j;
 		local bool bFound;
 		local ZoneInfo ZoneA, ZoneB;
 
-		DistFromPawnA = VSize( Location - Level.Game.pPlayerList[0].Pawn.Location );
+		DistFromPawnA = VSize(Location - Level.Game.pPlayerList[0].Pawn.Location);
 		ZoneA = Level.Game.pPlayerList[0].Pawn.Region.Zone;
 
-		if ( Level.Game.pPlayerList.Length > 1 )
+		if (Level.Game.pPlayerList.Length > 1)
 		{
-			DistFromPawnB = VSize( Location - Level.Game.pPlayerList[1].Pawn.Location );
+			DistFromPawnB = VSize(Location - Level.Game.pPlayerList[1].Pawn.Location);
 			ZoneB = Level.Game.pPlayerList[1].Pawn.Region.Zone;
 		}
 		else
@@ -904,36 +904,36 @@ state s_Malfunctioning
 			ZoneB = ZoneA;
 		}
 
-		if ( PlayMalfuncSounds.Length > 0 )
+		if (PlayMalfuncSounds.Length > 0)
 		{
-			if ( !IsPlaying(PlayMalfuncSounds[0]) && ( AmbientPlayRadius <= 0.0f || DistFromPawnA < ( AmbientPlayRadius * MaskingRadiusMultiplier ) || DistFromPawnB < ( AmbientPlayRadius * MaskingRadiusMultiplier ) ) )
+			if (!IsPlaying(PlayMalfuncSounds[0]) && (AmbientPlayRadius <= 0.0f || DistFromPawnA < (AmbientPlayRadius * MaskingRadiusMultiplier) || DistFromPawnB < (AmbientPlayRadius * MaskingRadiusMultiplier)))
 			{
-				for ( j = 0; j < PlayMalfuncSounds.Length; j++ )
-					PlaySound(PlayMalfuncSounds[j], SLOT_SFX, 0.0f, FADE_LINEAR, GetdBValueFromIntensity(MalfunctionMaskingIntensity), true );
+				for (j = 0; j < PlayMalfuncSounds.Length; j++)
+					PlaySound(PlayMalfuncSounds[j], SLOT_SFX, 0.0f, FADE_LINEAR, GetdBValueFromIntensity(MalfunctionMaskingIntensity), true);
 			}
-			else if ( IsPlaying(PlayMalfuncSounds[0]) && ( ( AmbientStopRadius > 0.0f && DistFromPawnA > ( AmbientStopRadius * MaskingRadiusMultiplier ) && DistFromPawnB > ( AmbientStopRadius * MaskingRadiusMultiplier ) ) || ( m_bPlayIfSameZone && Region.Zone != ZoneA && Region.Zone != ZoneB ) || m_ListOfZoneInfo.Length != 0 ))
+			else if (IsPlaying(PlayMalfuncSounds[0]) && ((AmbientStopRadius > 0.0f && DistFromPawnA > (AmbientStopRadius * MaskingRadiusMultiplier) && DistFromPawnB > (AmbientStopRadius * MaskingRadiusMultiplier)) || (m_bPlayIfSameZone && Region.Zone != ZoneA && Region.Zone != ZoneB) || m_ListOfZoneInfo.Length != 0))
 			{
-				if ( m_ListOfZoneInfo.Length == 0 )
+				if (m_ListOfZoneInfo.Length == 0)
 				{
-					for ( j = 0; j < StopMalfuncSounds.Length; j++ )
+					for (j = 0; j < StopMalfuncSounds.Length; j++)
 						PlaySound(StopMalfuncSounds[j]);
 				}
 				else
 				{
 					bFound = false;
 
-					for ( i = 0; i < m_ListOfZoneInfo.Length ; i++ )
+					for (i = 0; i < m_ListOfZoneInfo.Length ; i++)
 					{
-						if ( ZoneA == m_ListOfZoneInfo[i] || ZoneB == m_ListOfZoneInfo[i] )
+						if (ZoneA == m_ListOfZoneInfo[i] || ZoneB == m_ListOfZoneInfo[i])
 						{
 							bFound = true;
 							break;
 						}
 					}
 
-					if ( !bFound )
+					if (!bFound)
 					{
-						for ( j = 0; j < StopMalfuncSounds.Length; j++ )
+						for (j = 0; j < StopMalfuncSounds.Length; j++)
 							PlaySound(StopMalfuncSounds[j]);
 					}
 				}
@@ -966,7 +966,7 @@ state s_Dying
 
 	function Timer()
 	{
-		if ( !PlayerCanSeeMe() ) 
+		if (!PlayerCanSeeMe())
 			Destroy();
 	}
 }
@@ -982,30 +982,30 @@ state s_Destructed
 	{
 		ResetInteraction();
 		bEEVActive = false;
-		if( bDestroyWhenDestructed )
+		if (bDestroyWhenDestructed)
 			Destroy();
 
 		//Stop all sounds
-		if ( !IsInState('s_Malfunctioning') )
+		if (!IsInState('s_Malfunctioning'))
 		{
-			if ( TurnOffEvent != None )
-				PlaySound( TurnOffEvent, SLOT_SFX );
-			else if ( AmbientStopSound != None )
-				PlaySound( AmbientStopSound, SLOT_SFX);
+			if (TurnOffEvent != None)
+				PlaySound(TurnOffEvent, SLOT_SFX);
+			else if (AmbientStopSound != None)
+				PlaySound(AmbientStopSound, SLOT_SFX);
 		}
 
-		PlaySound( MaskingStopLoopSound );
+		PlaySound(MaskingStopLoopSound);
 		bInAmbientRange = false;
 		PlayMasking = false;
 		bOff = true;
 		SwitchState = false;
 	}
-	function Trigger( actor Other, pawn EventInstigator, optional Name EventID  );
+	function Trigger(actor Other, pawn EventInstigator, optional Name EventID);
 
-	function Tick( float DeltaTime )
+	function Tick(float DeltaTime)
 	{
 		// Reduce heat to 0
-		if( HeatIntensity > 0 )
+		if (HeatIntensity > 0)
 			HeatIntensity -= deltaTime / 10.f/*seconds*/;
 		else
 		{
@@ -1058,7 +1058,7 @@ cpptext
 	virtual void ProcessDamage(INT Damage, const EDamageType &DamageType, const FVector &HitLocation, const FVector &HitNormal);
 	virtual void SetMalfunctionning( UBOOL bOn );
 	virtual void Destructed();
-	
+
 	void ProcessExplode();
 	virtual void ExplosionEffect( AActor *actor, const FLOAT &fDistance, const FVector &incomingDir ){};
 
@@ -1073,7 +1073,7 @@ cpptext
 	virtual BYTE getEEVFlags();
 	virtual BYTE getInvStatic()	{return StaticInvIntensity;}
 	virtual void CustomizeViewPosRot( FVector &relPos, FRotator &relRot ){};
-	
+
 	ESurfaceType GetSurfaceInfo( FVector HitNormal );
 	void GenerateAINoise( USound* Snd, ESurfaceType Surf );
 

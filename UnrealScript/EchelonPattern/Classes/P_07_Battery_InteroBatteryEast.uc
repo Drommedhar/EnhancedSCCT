@@ -12,11 +12,11 @@ var int AlreadySpokeBatteryEast;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanSoldier13')
+        if (P.name == 'ENorthKoreanSoldier13')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    AlreadySpokeBatteryEast=0;
+		bInit = true;
+    AlreadySpokeBatteryEast = 0;
     }
 
 }
@@ -63,10 +63,10 @@ auto state Pattern
 PEDBegin:
 InteroBatteryEast:
     Log("This pattern controls the interrogation of the guard on in the East Battery.");
-    CheckVariables(V07_Battery(Level.VarObject).MissileObjectiveComplete,PEDOT_Equal,1,'AfterMissileAbort');
-    CheckVariables(AlreadySpokeBatteryEast,PEDOT_Equal,1,'RandomBarkBatteryEast');
-    ChangeVariableValue(AlreadySpokeBatteryEast,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    CheckVariables(V07_Battery(Level.VarObject).MissileObjectiveComplete, PEDOT_Equal, 1, 'AfterMissileAbort');
+    CheckVariables(AlreadySpokeBatteryEast, PEDOT_Equal, 1, 'RandomBarkBatteryEast');
+    ChangeVariableValue(AlreadySpokeBatteryEast, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_120_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_120_02Yon', 1, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_120_03Fis', 0, , , 0, false);
@@ -77,7 +77,7 @@ InteroBatteryEast:
 AfterMissileAbort:
     End();
 RandomBarkBatteryEast:
-    JumpRandom('FirstRandomBarkBatteryEast', 0.40, 'SecondRandomBarkBatteryEast', 0.70, 'ThirdRandomBarkBatteryEast', 1.00, , , , ); 
+    JumpRandom('FirstRandomBarkBatteryEast', 0.40, 'SecondRandomBarkBatteryEast', 0.70, 'ThirdRandomBarkBatteryEast', 1.00, , , ,);
     End();
 FirstRandomBarkBatteryEast:
     Speech(Localize("P_07_Battery_InteroBatteryEast", "Speech_0016L", "Localization\\P_07_Battery"), Sound'SCX_Voice_07Battery.Play_INT_07_120_07Yon', 1, 0, , 0, false);

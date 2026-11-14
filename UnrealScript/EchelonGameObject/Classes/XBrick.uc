@@ -2,10 +2,10 @@ class XBrick extends EGameplayObject;
 
 defaultproperties
 {
-    bPickable=true
-    bDamageable=false
-    bIsProjectile=true
-    bUsePhysic=true
+    bPickable=True
+    bDamageable=False
+    bIsProjectile=True
+    bUsePhysic=True
     CollisionHeight=6.0000000
     Begin Object Class=EHkRigidBody Name=EHkRigidBody0
         hkMass=13.000000

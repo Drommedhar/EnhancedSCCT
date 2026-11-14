@@ -65,12 +65,12 @@ var EInteractionManager		IManager;
 var ECoopInteractObject	    shareInteraction;
 var ECoopInteractObject	    reviveInteraction;
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 // Camera info.
 var int ShowFlags;
-var int Misc1,Misc2,Misc3, Misc5, Misc6;
+var int Misc1, Misc2, Misc3, Misc5, Misc6;
 var float Misc4;
 var const int RendMap;
 var bool bEnableSpecular;
@@ -130,7 +130,7 @@ event EnterViewSharing();
 event ExitViewSharing();
 
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // * ATurcotte (MTL) (13 juin 2001)
 // * Purpose : Process Key
 // ***********************************************************************************************
@@ -145,12 +145,12 @@ event bool GameFlowSetPause(bool bPause)
 	// Pause menu fix
 	if (bPause)
 		bWasPaused = IsGamePaused();
-	
+
 	PauseGame(bPause);
 	return bWasPaused;
 }
 
-event bool PauseGame(bool bPause, optional bool bPauseAllSounds );
+event bool PauseGame(bool bPause, optional bool bPauseAllSounds);
 event bool IsGamePaused();
 
 function ResetButtons()
@@ -162,14 +162,14 @@ function ResetButtons()
 }
 
 event PlayerGiven();
-event bool KeyEvent( string Key, EInputAction Action, FLOAT Delta, optional int iKey)
+event bool KeyEvent(string Key, EInputAction Action, FLOAT Delta, optional int iKey)
 {
-    if(myHUD != None)
-	    return myHUD.KeyEvent(Key, Action, Delta);
-    return false;
+	if (myHUD != None)
+		return myHUD.KeyEvent(Key, Action, Delta);
+	return false;
 }
 
-event bool CanAddInteract( EInteractObject IntObj )
+event bool CanAddInteract(EInteractObject IntObj)
 {
 	return false;
 }
@@ -180,7 +180,7 @@ event bool CanPerformCloseInteraction()
 	return false;
 }
 
-event EndMissionCoop( bool bMissionComplete, int iFailureType )
+event EndMissionCoop(bool bMissionComplete, int iFailureType)
 {
 	return;
 }
@@ -188,19 +188,19 @@ event EndMissionCoop( bool bMissionComplete, int iFailureType )
 function UpdateCameraRotation(actor ViewActor);	// handle in EPlayerController
 
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // * ATurcotte (MTL) (13 juin 2001)
 // ***********************************************************************************************
 
-native function string ConsoleCommand( string Command );
+native function string ConsoleCommand(string Command);
 native final function LevelInfo GetEntryLevel();
 native(544) final function ResetKeyboard();
 native final function SetViewTarget(Actor NewViewTarget);
-native event ClientTravel( string URL, ETravelType TravelType, bool bItems );
+native event ClientTravel(string URL, ETravelType TravelType, bool bItems);
 native(546) final function UpdateURL(string NewOption, string NewValue, bool bSaveDefault);
 native final function string GetDefaultURL(string Option);
 // Execute a console command in the context of this player, then forward to Actor.ConsoleCommand.
-native function CopyToClipboard( string Text );
+native function CopyToClipboard(string Text);
 native function string PasteFromClipboard();
 
 // multiplayer
@@ -211,7 +211,7 @@ native(2501) final function PlayerController GetPeerEPC();
 
  Description:   To be able to switch state in c++
 -----------------------------------------------------------------------------*/
-event GotoStateSafe( name State )
+event GotoStateSafe(name State)
 {
 	GotoState(State);
 }
@@ -221,7 +221,7 @@ event PostBeginPlay()
 	Super.PostBeginPlay();
 	DesiredFOV = DefaultFOV;
 	SetViewTarget(self);  // MUST have a view target!
-	if( !bDisableCheat )
+	if (!bDisableCheat)
 	{
 		CheatManager = new CheatClass;
 	}
@@ -254,11 +254,11 @@ function Possess(Pawn aPawn)
 // unpossessed a pawn (not because pawn was killed)
 function UnPossess()
 {
-	if ( Pawn != None )
+	if (Pawn != None)
 	{
 		SetLocation(Pawn.Location);
 		Pawn.UnPossessed();
-		if ( Viewtarget == Pawn )
+		if (Viewtarget == Pawn)
 			SetViewTarget(self);
 	}
 	Pawn = None;
@@ -272,8 +272,8 @@ event Destroyed()
 		Pawn.Died( self, DM_None, Pawn.Location );
 	}*/
 	Super.Destroyed();
-    if(myHud != None)
-	    myHud.Destroy();
+	if (myHud != None)
+		myHud.Destroy();
 }
 
 
@@ -309,17 +309,17 @@ event Destroyed()
 /*function HandleWalking()
 {
 	if ( Pawn != None )
-		Pawn.SetWalking((bRun != 0) || (bDuck != 0)); 
+		Pawn.SetWalking((bRun != 0) || (bDuck != 0));
 }*/
 
 //function SetFOVAngle(float newFOV)
 //{
 //	FOVAngle = newFOV;
 //}
-	 
-function damageAttitudeTo(pawn Other, float Damage, EDamageType DamageType,optional int PillTag) //UBI MODIF - Additional parameter
+
+function damageAttitudeTo(pawn Other, float Damage, EDamageType DamageType, optional int PillTag) //UBI MODIF - Additional parameter
 {
-	if ( (Other != None) && (Other != Pawn) && (Damage > 0) )
+	if ((Other != None) && (Other != Pawn) && (Damage > 0))
 		Enemy = Other;
 }
 
@@ -333,14 +333,14 @@ function damageAttitudeTo(pawn Other, float Damage, EDamageType DamageType,optio
 	ClientTravel( URL, TRAVEL_Relative, true );
 }*/
 
-event bool SetPause( BOOL bPause )
+event bool SetPause(BOOL bPause)
 {
 	return Level.Game.SetPause(bPause, self);
 }
 
 exec function Pause()
 {
-	SetPause(Level.Pauser==None);
+	SetPause(Level.Pauser == None);
 }
 
 /*exec function Suicide()
@@ -360,17 +360,17 @@ function EnterStartState();
 
 function ClientRestart()
 {
-	if ( Pawn == None )
+	if (Pawn == None)
 	{
 		GotoState('WaitingForPawn');
 		return;
 	}
 	Pawn.ClientRestart();
 	SetViewTarget(Pawn);
-	EnterStartState();	
+	EnterStartState();
 }
 
-event PlayerTick( float DeltaTime )
+event PlayerTick(float DeltaTime)
 {
 	PlayerInput.PlayerInput(DeltaTime);
 
@@ -378,18 +378,18 @@ event PlayerTick( float DeltaTime )
 
 	PlayerMove(DeltaTime);
 
-    if(CheatManager!=none && CheatManager.bInVisitorMode)
+	if (CheatManager != none && CheatManager.bInVisitorMode)
 		CheatManager.UpdateVisitorMode(DeltaTime);
 }
 
 function PlayerMove(float DeltaTime);
 
-event PlayerCalcView(out actor ViewActor, out vector CameraLocation, out rotator CameraRotation );
+event PlayerCalcView(out actor ViewActor, out vector CameraLocation, out rotator CameraRotation);
 
 native(547) final function StopRenderWorld(bool b);
 
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // ***********************************************************************************************
 /*event PlayerCalcEye( out vector EyeLocation, out rotator EyeRotation )
 {
@@ -401,7 +401,7 @@ native(547) final function StopRenderWorld(bool b);
 	EyeLocation += X*Pawn.CollisionRadius/2;
 }*/
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 defaultproperties

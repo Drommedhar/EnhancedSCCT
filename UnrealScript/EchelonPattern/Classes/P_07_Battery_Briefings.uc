@@ -11,11 +11,11 @@ class P_07_Battery_Briefings extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,13 +40,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ELambert0')
+        if (P.name == 'ELambert0')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -59,7 +59,7 @@ auto state Pattern
 
 PEDBegin:
     Log("BRIEFINGS");
-    BeginConversation( TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false);
     Speech(Localize("P_07_Battery_Briefings", "Speech_0001L", "Localization\\P_07_Battery"), Sound'SCX_Voice_07Battery.Play_BRF_07_000_01Lam', 1, 0, , 0, false);
     Speech(Localize("P_07_Battery_Briefings", "Speech_0002L", "Localization\\P_07_Battery"), Sound'SCX_Voice_07Battery.Play_BRF_07_000_02Gri', 1, 0, , 0, false);
     Speech(Localize("P_07_Battery_Briefings", "Speech_0003L", "Localization\\P_07_Battery"), Sound'SCX_Voice_07Battery.Play_BRF_07_000_03Red', 1, 0, , 0, false);

@@ -4,18 +4,18 @@ var EDynLight ppLight;
 
 function PostBeginPlay()
 {
-    super.PostBeginPlay();
-   	ppLight = spawn(class'EDynLight', self);
-   	ppLight.SetBase(self);
-   	ppLight.DiffuseRadius=1000;
-    ppLight.LightEffect=LE_EPP_Omni;
-    ppLight.LightSet=LS_Particles;
-    ppLight.LightBrightness=252;
-    ppLight.LightHue=25;
-    ppLight.LightSaturation=3;
-    ppLight.MaxDistance=1000.000000;
+	super.PostBeginPlay();
+	ppLight = spawn(class'EDynLight', self);
+	ppLight.SetBase(self);
+	ppLight.DiffuseRadius = 1000;
+	ppLight.LightEffect = LE_EPP_Omni;
+	ppLight.LightSet = LS_Particles;
+	ppLight.LightBrightness = 252;
+	ppLight.LightHue = 25;
+	ppLight.LightSaturation = 3;
+	ppLight.MaxDistance = 1000.000000;
 
-    PerPixelLightsList[0]=ppLight;
+	PerPixelLightsList[0] = ppLight;
 
 	spawn(class'XExploGazol_A', self).PerPixelLightsList[0] = ppLight;
 }

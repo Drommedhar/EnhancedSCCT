@@ -1,14 +1,14 @@
 //=============================================================================
 // Pawn, the base class of all actors that can be controlled by players or AI.
 //
-// Pawns are the physical representations of players and creatures in a level.  
-// Pawns have a mesh, collision, and physics.  Pawns can take damage, make sounds, 
-// and hold weapons and other inventory.  In short, they are responsible for all 
+// Pawns are the physical representations of players and creatures in a level.
+// Pawns have a mesh, collision, and physics.  Pawns can take damage, make sounds,
+// and hold weapons and other inventory.  In short, they are responsible for all
 // physical interaction between the player or AI and the world.
 //
 // This is a built-in Unreal class and it shouldn't be modified.
 //=============================================================================
-class Pawn extends Actor 
+class Pawn extends Actor
 	abstract
 	native
 	placeable;
@@ -18,14 +18,14 @@ class Pawn extends Actor
 //-----------------------------------------------------------------------------
 // Pawn variables.
 
-const IKCOMP_NOTHING		=0x0000	;
-const IKCOMP_LEFTFEET		=0x0001	;
-const IKCOMP_RIGHTFEET		=0x0002	;
-const IKCOMP_LEFTARM		=0x0004	;
-const IKCOMP_RIGHTARM		=0x0008	;
-const IKCOMP_USEANIMDIFF	=0x0010	;
-const IKCOMP_USEBLENDTO		=0x0020	;
-const IKCOMP_USEWORLDTARGET	=0x0040 ;
+const IKCOMP_NOTHING		= 0x0000	;
+const IKCOMP_LEFTFEET		= 0x0001	;
+const IKCOMP_RIGHTFEET		= 0x0002	;
+const IKCOMP_LEFTARM		= 0x0004	;
+const IKCOMP_RIGHTARM		= 0x0008	;
+const IKCOMP_USEANIMDIFF	= 0x0010	;
+const IKCOMP_USEBLENDTO		= 0x0020	;
+const IKCOMP_USEWORLDTARGET	= 0x0040 ;
 
 var Controller Controller;
 
@@ -89,7 +89,7 @@ var int OldRotYaw;			// used for determining if pawn is turning
 var vector OldAcceleration;
 
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // ***********************************************************************************************
 var				float			LinearSpeed;					// Linear speed for use in physLinear
 var				float			AngularSpeed;					// Angular speed for use in physLinear
@@ -110,7 +110,7 @@ var array<int>      ReachableZones;     // All zones where pawn can go (computed
 
 //Trace calls cached values (to avoid call 2 trace of same type in the same frame
 const RAYSID_NONE		= 0;
-const RAYSID_LEFTFEET	= 1;	
+const RAYSID_LEFTFEET	= 1;
 const RAYSID_RIGHTFEET	= 2;
 const RAYSID_COUNT		= 3;
 
@@ -294,7 +294,7 @@ var     float       mLockUpperChest;
 
 var     float       mHipsRealOrientation;
 
-var     transient float     mHipsRotationDelayAngle; 
+var     transient float     mHipsRotationDelayAngle;
 var     transient float     mLeftHipRotationDelayAngle;
 var     transient float     mRightHipRotationDelayAngle;
 
@@ -331,7 +331,7 @@ var(EPawn)(StopWalk) float disfadeinbase;
 var(EPawn)(StopWalk) float disfadeoutbase;
 
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 
@@ -349,7 +349,7 @@ function PossessedBy(Controller C)
 }
 
 function UnPossessed()
-{	
+{
 	SetOwner(None);
 	Controller = None;
 }
@@ -369,7 +369,7 @@ function UnPossessed()
 
 event float GetHealthPCT()
 {
-	return ( float(Health) / float(default.Health));
+	return (float(Health) / float(default.Health));
 }
 
 function DisplayDebug(Canvas Canvas, out float YL, out float YPos)
@@ -377,66 +377,66 @@ function DisplayDebug(Canvas Canvas, out float YL, out float YPos)
 	local string T;
 	Super.DisplayDebug(Canvas, YL, YPos);
 
-	Canvas.SetDrawColor(255,255,255);
+	Canvas.SetDrawColor(255, 255, 255);
 
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 
 	//T = "Floor "$Floor$" DesiredSpeed "$DesiredSpeed$" Crouched "$bIsCrouched$" Try to uncrouch "$UncrouchTime;
 	Canvas.DrawText(T);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
+	Canvas.SetPos(4, YPos);
 	//Canvas.DrawText("EyeHeight "$Eyeheight$" BaseEyeHeight "$BaseEyeHeight$" Physics Anim "$bPhysicsAnimUpdate);
 	YPos += YL;
-	Canvas.SetPos(4,YPos);
-	Canvas.SetDrawColor(255,0,0);
+	Canvas.SetPos(4, YPos);
+	Canvas.SetDrawColor(255, 0, 0);
 
-	if ( Controller == None )
+	if (Controller == None)
 	{
 		Canvas.DrawText("NO CONTROLLER");
 		YPos += YL;
-		Canvas.SetPos(4,YPos);
+		Canvas.SetPos(4, YPos);
 	}
 	else
-		Controller.DisplayDebug(Canvas,YL,YPos);
+		Controller.DisplayDebug(Canvas, YL, YPos);
 }
-		 		
+
 //***************************************
 // Interface to Pawn's Controller
 
 // return true if controlled by a Player (AI or human)
 function bool IsPlayerPawn()
 {
-	return ( (Controller != None) && Controller.bIsPlayer );
+	return ((Controller != None) && Controller.bIsPlayer);
 }
 
 // return true if controlled by a real live human
 function bool IsHumanControlled()
 {
-	return ( PlayerController(Controller) != None );
+	return (PlayerController(Controller) != None);
 }
 
 function rotator GetViewRotation()
 {
-	if ( Controller == None )
+	if (Controller == None)
 		return Rotation;
 	else
 		return Controller.Rotation;
 }
 
-function SetViewRotation(rotator NewRotation )
+function SetViewRotation(rotator NewRotation)
 {
-	if ( Controller != None )
+	if (Controller != None)
 		Controller.SetRotation(NewRotation);
 }
 
 function bool PressingFire()
 {
-	return ( (Controller != None) && (Controller.bFire != 0) );
+	return ((Controller != None) && (Controller.bFire != 0));
 }
 
 final function bool PressingAltFire()
 {
-	return ( (Controller != None) && (Controller.bAltFire != 0) );
+	return ((Controller != None) && (Controller.bAltFire != 0));
 }
 
 /*function bool LineOfSightTo(actor Other)
@@ -444,9 +444,9 @@ final function bool PressingAltFire()
 	return ( (Controller != None) && Controller.LineOfSightTo(Other) );
 } */
 
-function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 {
-	if ( Controller != None )
+	if (Controller != None)
 		Controller.Trigger(Other, EventInstigator, EventID);
 }
 
@@ -474,16 +474,16 @@ function ShouldCrouch(bool Crouch)
 
 event SetHumanIK(bool in_state)
 {
-	mUseHumanIK=in_state;
+	mUseHumanIK = in_state;
 }
 
 event Force2DIK(bool in_state)
 {
-	mUse2DIK=in_state;
+	mUse2DIK = in_state;
 	if (in_state == false)
 	{
-		mbFeetIKActive=false;	//don't necessarily turn feetik on when 2dik is set to on but turn it off when 2dik is off
-		mbHandIKActive=false;	//don't necessarily turn handik on when 2dik is set to on but turn it off when 2dik is off
+		mbFeetIKActive = false;	//don't necessarily turn feetik on when 2dik is set to on but turn it off when 2dik is off
+		mbHandIKActive = false;	//don't necessarily turn handik on when 2dik is set to on but turn it off when 2dik is off
 	}
 }
 
@@ -519,22 +519,22 @@ function RestartPlayer();
 
 function ClientReStart()
 {
-	Velocity = vect(0,0,0);
-	Acceleration = vect(0,0,0);
+	Velocity = vect(0, 0, 0);
+	Acceleration = vect(0, 0, 0);
 	BaseEyeHeight = Default.BaseEyeHeight;
 	EyeHeight = BaseEyeHeight;
 }
 
 //==============
 // Encroachment
-event bool EncroachingOn( actor Other )
+event bool EncroachingOn(actor Other)
 {
-	if ( (Other.Brush != None) || (Brush(Other) != None) )
+	if ((Other.Brush != None) || (Brush(Other) != None))
 		return true;
-		
-	if ( ((Controller == None) || !Controller.bIsPlayer ) && (Pawn(Other) != None) )
+
+	if (((Controller == None) || !Controller.bIsPlayer) && (Pawn(Other) != None))
 		return true;
-		
+
 	return false;
 }
 
@@ -581,7 +581,7 @@ singular event BaseChange();
 		OldEyeHeight = EyeHeight;
 		EyeHeight = FClamp((EyeHeight - Location.Z + OldZ) * (1 - smooth) + BaseEyeHeight * smooth,
 							-0.5 * CollisionHeight,
-							CollisionHeight + FClamp((OldZ - Location.Z), 0.0, MAXSTEPHEIGHT)); 
+							CollisionHeight + FClamp((OldZ - Location.Z), 0.0, MAXSTEPHEIGHT));
 	}
 	else
 	{
@@ -596,7 +596,7 @@ the offset from the Pawn's location at which to place the camera
 */
 function vector EyePosition()
 {
-	return EyeHeight * vect(0,0,1);
+	return EyeHeight * vect(0, 0, 1);
 }
 
 //=============================================================================
@@ -605,7 +605,7 @@ event Destroyed()
 {
 	/*if ( Shadow != None )
 		Shadow.Destroy();*/
-	if ( Controller != None )
+	if (Controller != None)
 		Controller.PawnDestroyed();
 
 	Super.Destroyed();
@@ -623,20 +623,20 @@ event PreBeginPlay()
 	Super.PreBeginPlay();
 	Instigator = self;
 	//DesiredRotation = Rotation;
-	if ( bDeleteMe )
+	if (bDeleteMe)
 		return;
 
-	if ( DrawScale != Default.Drawscale )
+	if (DrawScale != Default.Drawscale)
 	{
-		SetCollisionSize(CollisionRadius*DrawScale/Default.DrawScale, CollisionHeight*DrawScale/Default.DrawScale);
-		Health = Health * DrawScale/Default.DrawScale;
+		SetCollisionSize(CollisionRadius * DrawScale / Default.DrawScale, CollisionHeight * DrawScale / Default.DrawScale);
+		Health = Health * DrawScale / Default.DrawScale;
 	}
 
-	if ( BaseEyeHeight == 0 )
+	if (BaseEyeHeight == 0)
 		BaseEyeHeight = 0.8 * CollisionHeight;
 	EyeHeight = BaseEyeHeight;
 
-	for( i=0; i<RAYSID_COUNT; ++i )
+	for (i = 0; i < RAYSID_COUNT; ++i)
 	{
 		m_TraceHitLocation[i] = l_vect0;
 		m_TraceHitNormal[i] = l_vect0;
@@ -658,11 +658,11 @@ event PostBeginPlay()
 
 	// automatically add controller to pawns which were placed in level
 	// NOTE: pawns spawned during gameplay are not automatically possessed by a controller
-	if ( Level.bStartup && (Health > 0) /*&& !bDontPossess*/ )
+	if (Level.bStartup && (Health > 0) /*&& !bDontPossess*/)
 	{
-		if ( (ControllerClass != None) && (Controller == None) )
+		if ((ControllerClass != None) && (Controller == None))
 			Controller = spawn(ControllerClass);
-		if ( Controller != None )
+		if (Controller != None)
 			Controller.Possess(self);
 	}
 }
@@ -692,14 +692,14 @@ event PostBeginPlay()
 event Falling()
 {
 	//SetPhysics(PHYS_Falling); //Note - physics changes type to PHYS_Falling by default
-	if ( Controller != None )
+	if (Controller != None)
 		Controller.SetFall();
 }
 
 //=============================================================================
 // Animation interface for controllers
 
-/* PlayXXX() function called by controller to play transient animation actions 
+/* PlayXXX() function called by controller to play transient animation actions
 */
 /*event PlayDying(EDamageType DamageType, vector HitLoc)
 {
@@ -711,7 +711,7 @@ event Falling()
 }*/
 
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // ***********************************************************************************************
 
 native(1321) final function float GetStepDamping();
@@ -744,7 +744,7 @@ native(1379) final function FadeHumanik(float in_fadeto, float in_fadetime);
 native(1380) final function GetBoneChainBlendVal(int in_chain, out float outVal, out float outTime, out float outTarget);
 
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 defaultproperties

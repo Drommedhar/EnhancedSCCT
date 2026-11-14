@@ -12,11 +12,11 @@ var int InterroDone;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDisplaceSoldier20')
+        if (P.name == 'EDisplaceSoldier20')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterroDone=0;
+		bInit = true;
+    InterroDone = 0;
     }
 
 }
@@ -64,9 +64,9 @@ PEDBegin:
     Log("Triggered if player grabs the guard outside the teahouse");
 InterroTeahouse:
     Log("Sam interrogates the guard near the teahouse");
-    CheckFlags(InterroDone,TRUE,'InterroTeahouseLoop');
-    SetFlags(InterroDone,TRUE);
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    CheckFlags(InterroDone, true, 'InterroTeahouseLoop');
+    SetFlags(InterroDone, true);
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_100_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_100_02Ant', 1, , , 0, false);
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_100_03Fis', 0, , , 0, false);
@@ -84,7 +84,7 @@ InterroTeahouse:
     End();
 InterroTeahouseLoop:
     Log("These lines randomly loop at the end of the interrogation if continued");
-    JumpRandom('TeahouseLoopA', 0.50, 'TeahouseLoopB', 1.00, , , , , , ); 
+    JumpRandom('TeahouseLoopA', 0.50, 'TeahouseLoopB', 1.00, , , , , ,);
 TeahouseLoopA:
     Log("");
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_100_14Ant', 1, , , 0, false);

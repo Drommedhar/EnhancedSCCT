@@ -9,11 +9,11 @@ class P_10_Bathhouse_Bombs_Timers extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -60,19 +60,19 @@ StartTimer_Bomb01:
     Log("");
     DisplaySleep(90);
     Sleep(90);
-    SendPatternEvent('P_10_Bathhouse_Bomb_Explosions','BlowBombs');
+    SendPatternEvent('P_10_Bathhouse_Bomb_Explosions', 'BlowBombs');
     End();
 StartTimer_Bomb02:
     Log("");
     DisplaySleep(90);
     Sleep(90);
-    SendPatternEvent('P_10_Bathhouse_Bomb_Explosions','BlowBombs');
+    SendPatternEvent('P_10_Bathhouse_Bomb_Explosions', 'BlowBombs');
     End();
 StartTimer_Bomb03:
     Log("");
     DisplaySleep(90);
     Sleep(90);
-    SendPatternEvent('P_10_Bathhouse_Bomb_Explosions','BlowBombs');
+    SendPatternEvent('P_10_Bathhouse_Bomb_Explosions', 'BlowBombs');
     End();
 StopBombTimerPattern:
     Log("");

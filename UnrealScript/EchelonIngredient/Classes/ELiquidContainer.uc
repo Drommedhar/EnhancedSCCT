@@ -32,16 +32,16 @@ function PostBeginPlay()
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Treatment when a volume informs me its hit
 //------------------------------------------------------------------------
 function ProcessFlaskTrigger(Pawn EventInstigator);
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Calculate hit level in percent on whole object hit surface
 //------------------------------------------------------------------------
-function float GetHitLevel( vector hit_location )
+function float GetHitLevel(vector hit_location)
 {
 	local float hit_level, box_height, box_zero_level;
 	local vector min, max;
@@ -59,38 +59,38 @@ function float GetHitLevel( vector hit_location )
 
 function Destructed()
 {
-	local int i,j;
+	local int i, j;
 
 	//Log(self$" LC Destructed "$Spills.Length);
 
 	Disable('LostChild');
 
 	// Kill all spills
-	for(i=0; i<Spills.Length; i++)
+	for (i = 0; i < Spills.Length; i++)
 	{
 		//Log("0 explicitely destroying"@Spills[i].Spill@Spills[i].Spill.Owner);
 		Spills[i].Spill.Destroy();
 	}
-	Spills.Remove(0,Spills.Length);
+	Spills.Remove(0, Spills.Length);
 
 	// make liquid disappear
-	for( i=0; i<LiquidFlasks.Length; i++ )
+	for (i = 0; i < LiquidFlasks.Length; i++)
 	{
 		//Spawn(class'ESmallFire', self,, LiquidFlasks[i].location);
 
-		LiquidFlasks[i].Emitters[0].FadeOut=true;
-		LiquidFlasks[i].Emitters[0].FadeOutFactor.X=1.0;
-		LiquidFlasks[i].Emitters[0].FadeOutFactor.Y=1.0;
-		LiquidFlasks[i].Emitters[0].FadeOutFactor.Z=1.0;
-		LiquidFlasks[i].Emitters[0].FadeOutFactor.W=1.0;
-		LiquidFlasks[i].Emitters[0].FadeOutStartTime=0.0;
-		LiquidFlasks[i].Emitters[0].LifetimeRange.Min=3.0;
-		LiquidFlasks[i].Emitters[0].LifetimeRange.Max=3.0;
+		LiquidFlasks[i].Emitters[0].FadeOut = true;
+		LiquidFlasks[i].Emitters[0].FadeOutFactor.X = 1.0;
+		LiquidFlasks[i].Emitters[0].FadeOutFactor.Y = 1.0;
+		LiquidFlasks[i].Emitters[0].FadeOutFactor.Z = 1.0;
+		LiquidFlasks[i].Emitters[0].FadeOutFactor.W = 1.0;
+		LiquidFlasks[i].Emitters[0].FadeOutStartTime = 0.0;
+		LiquidFlasks[i].Emitters[0].LifetimeRange.Min = 3.0;
+		LiquidFlasks[i].Emitters[0].LifetimeRange.Max = 3.0;
 
-		for(j=0; j<LiquidFlasks[i].Emitters[0].Particles.Length; j++)
+		for (j = 0; j < LiquidFlasks[i].Emitters[0].Particles.Length; j++)
 		{
-			LiquidFlasks[i].Emitters[0].Particles[j].MaxLifetime=3;
-			LiquidFlasks[i].Emitters[0].Particles[j].Time=0;
+			LiquidFlasks[i].Emitters[0].Particles[j].MaxLifetime = 3;
+			LiquidFlasks[i].Emitters[0].Particles[j].Time = 0;
 		}
 	}
 
@@ -100,9 +100,9 @@ function Destructed()
 function Destroyed()
 {
 	local int i;
-	for( i=0; i<Volumes.Length; i++ )
+	for (i = 0; i < Volumes.Length; i++)
 		Volumes[i].Destroy();
-	Volumes.Remove(0,Volumes.Length);
+	Volumes.Remove(0, Volumes.Length);
 
 	Super.Destroyed();
 }
@@ -117,18 +117,18 @@ auto state s_Normal
 		Disable('Tick');
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
 
-		if( !Other.IsA('EVolumeTrigger') )
+		if (!Other.IsA('EVolumeTrigger'))
 			return;
-		
+
 		ProcessFlaskTrigger(EventInstigator);
 	}
 
-	function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, 
-						 EDamageType DamageType, optional int PillTag )
+	function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum,
+						 EDamageType DamageType, optional int PillTag)
 	{
 		local Rotator			LiquidRotation;
 		local Vector			liquid_dir, traceNormal, traceHit, traceEnd;
@@ -140,8 +140,8 @@ auto state s_Normal
 
 		// If damage comes from an explosion, destroy me!
 		// If damage comes from an Npc .. destroy me!
-		if( (DamageType == DM_Crush || DamageType == DM_Fire) || 
-			(DamageType == DM_None && EventInstigator != None && !EventInstigator.Controller.bIsPlayer) )
+		if ((DamageType == DM_Crush || DamageType == DM_Fire) ||
+			(DamageType == DM_None && EventInstigator != None && !EventInstigator.Controller.bIsPlayer))
 		{
 			// set for damage call
 			Instigator = EventInstigator;
@@ -149,11 +149,11 @@ auto state s_Normal
 			DelayToDestruction = 2.5f * FRand();
 			return;
 		}
-		else if( DamageType == DM_None || (DamageType == DM_Knife && !bShatterable) )
+		else if (DamageType == DM_None || (DamageType == DM_Knife && !bShatterable))
 		{
 			// Check hit z to prevent a spill if no liquid at this level
 			HitLevel = GetHitLevel(HitLocation);
-			if( HitLevel <= LiquidLevelPct )
+			if (HitLevel <= LiquidLevelPct)
 			{
 				//Log("Adding a spill at drum "$HitLevel$"% and drum current "$LiquidLevel$"%");
 
@@ -161,36 +161,36 @@ auto state s_Normal
 				liquid_dir = Normal(HitNormal);
 				liquid_dir.z = 0;
 				LiquidRotation = Rotator(liquid_dir);
-				
+
 				// Spawn spill
-				Spills.Length = Spills.Length+1;
-				Spills[Spills.Length-1].Spill = spawn(SpillEmitterClass, self,, HitLocation, LiquidRotation);
-				Spills[Spills.Length-1].Level = HitLevel;
+				Spills.Length = Spills.Length + 1;
+				Spills[Spills.Length - 1].Spill = spawn(SpillEmitterClass, self, , HitLocation, LiquidRotation);
+				Spills[Spills.Length - 1].Level = HitLevel;
 				// If a texture has been specified, change it
-				if( SpillTexture != None )
-					Spills[Spills.Length-1].Spill.Emitters[0].Material = SpillTexture;
+				if (SpillTexture != None)
+					Spills[Spills.Length - 1].Spill.Emitters[0].Material = SpillTexture;
 
 				// Find flask location and spawn it
-				if( FlaskEmitterClass != None )
+				if (FlaskEmitterClass != None)
 				{
 					LiquidRotation.Pitch -= 9000;
-					traceEnd = HitLocation + (Vect(500,0,0) >> LiquidRotation);
+					traceEnd = HitLocation + (Vect(500, 0, 0) >> LiquidRotation);
 					hitActor = Trace(traceHit, traceNormal, traceEnd, HitLocation, , , ETT_AsProj, true);
-					if( hitActor == None )
-						Log("ERROR : Liquid container could not find a spot for the flask."@vsize(traceend-hitlocation));
+					if (hitActor == None)
+						Log("ERROR : Liquid container could not find a spot for the flask." @ vsize(traceend - hitlocation));
 
 					// be sure to put flask on level geometry
-					if( hitActor.bBSPGeometry && traceNormal == Vect(0,0,1) )
+					if (hitActor.bBSPGeometry && traceNormal == Vect(0, 0, 1))
 					{
 						//Log("traceNormal"@traceNormal@" hitactor"@hitActor);
 
-						LiquidFlasks.Length = LiquidFlasks.Length+1;
-						LiquidFlasks[LiquidFlasks.Length-1] = spawn(FlaskEmitterClass, self,, traceHit+traceNormal);
+						LiquidFlasks.Length = LiquidFlasks.Length + 1;
+						LiquidFlasks[LiquidFlasks.Length - 1] = spawn(FlaskEmitterClass, self, , traceHit + traceNormal);
 						// If a texture has been specified, change it
-						if( FlaskTexture != None )
-							LiquidFlasks[LiquidFlasks.Length-1].Emitters[0].Material = FlaskTexture;
+						if (FlaskTexture != None)
+							LiquidFlasks[LiquidFlasks.Length - 1].Emitters[0].Material = FlaskTexture;
 
-						FlaskVolume = spawn(class'EVolumeTrigger', self,, traceHit+traceNormal);
+						FlaskVolume = spawn(class'EVolumeTrigger', self, , traceHit + traceNormal);
 						FlaskVolume.TriggerType	 = TT_Shoot;
 						FlaskVolume.bHidden		 = false;
 						FlaskVolume.bLiquid		 = true;
@@ -213,22 +213,22 @@ auto state s_Normal
 			}
 		}
 
-		if( DamageType == DM_None || DamageType == DM_Knock )
+		if (DamageType == DM_None || DamageType == DM_Knock)
 		{
-			if ( HitSound.Length > 0 )
+			if (HitSound.Length > 0)
 				PlaySound(HitSound[0], SLOT_SFX);
 
-			if( HitEffectClass != None )
-				Spawn(HitEffectClass,,,HitLocation-Normal(HitLocation-Location));
+			if (HitEffectClass != None)
+				Spawn(HitEffectClass, , , HitLocation - Normal(HitLocation - Location));
 		}
 
 		// Always send TakeDamage event for go msg
-		if( !bDamageable )
+		if (!bDamageable)
 			Damage = 0;
 		Super.TakeDamage(Damage, EventInstigator, HitLocation, HitNormal, Momentum, DamageType);
 	}
 
-	function Tick( float DeltaTime )
+	function Tick(float DeltaTime)
 	{
 		local int	i;
 
@@ -237,13 +237,13 @@ auto state s_Normal
 		LiquidLevelPct = LiquidLevel / 100.f;
 
 		// Destroy spills under liquid level
-		for(i=0; i<Spills.Length; i++)
+		for (i = 0; i < Spills.Length; i++)
 		{
-			if( !Spills[i].IsDying && Spills[i].Level > LiquidLevelPct )
+			if (!Spills[i].IsDying && Spills[i].Level > LiquidLevelPct)
 			{
 				Spills[i].IsDying = true;
 				Spills[i].Spill.GotoState('s_DyingSpill');
-				
+
 				//Log("Spill["$i$"] dying at level="$Spills[i].Level$" and liquid="$LiquidLevel);
 
 				break;
@@ -252,16 +252,16 @@ auto state s_Normal
 		//Log("LiquidLevel"@LiquidLevel);
 	}
 
-	event LostChild( Actor Other )
+	event LostChild(Actor Other)
 	{
 		local int i;
 		//Log(self@" LC lost child"@Other);
-		for(i=0; i<Spills.Length; i++)
+		for (i = 0; i < Spills.Length; i++)
 		{
-			if( Spills[i].Spill == Other && Spills[i].IsDying )
+			if (Spills[i].Spill == Other && Spills[i].IsDying)
 			{
 				//Log("In LostChild Spill["$i$"] destroyed "$Spills[i].IsDying);
-				Spills.Remove(i,1);
+				Spills.Remove(i, 1);
 				return;
 			}
 		}

@@ -23,44 +23,47 @@ function string	GetDescription()
 	return "ScaleBase error";	// should never be called
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	local EPlayerController EPC;
 
-	if(bDisplayOnly)
+	if (bDisplayOnly)
 		return;
 
 	Instigator.Interaction = self;
 
 	EPC = EPlayerController(Instigator);
 
-	if(firstPlayer == None){
+	if (firstPlayer == None)
+	{
 		firstPlayer = EPC;
 		JumpState = 's_ScaleDown';
 		SetCollisionSize(EPC.CollisionRadius * 1.5, EPC.CollisionHeight * 1.5);
 	}
-	else{
+	else
+	{
 		PeerPC = firstPlayer;
 		secondPlayer = EPC;
 		PeerPC.WaitingCoopInteract = true;		// avoid the first player to abort
-		JumpState = 's_ScaleOver';        
+		JumpState = 's_ScaleOver';
 	}
 
 	Super.InitInteract(Instigator);
 }
 
-function Interact( Controller Instigator )
+function Interact(Controller Instigator)
 {
 	Super.Interact(Instigator);
 }
 
 
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	// clear local references
-	if(Instigator == firstPlayer)
+	if (Instigator == firstPlayer)
 		firstPlayer = None;
-	else if (Instigator == secondPlayer){	// terminate coop move
+	else if (Instigator == secondPlayer)
+	{	// terminate coop move
 		secondPlayer = None;
 	}
 	else
@@ -69,35 +72,38 @@ function PostInteract( Controller Instigator )
 	Super.PostInteract(Instigator);
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
-	local vector MovePos, X,Y,Z;
+	local vector MovePos, X, Y, Z;
 	local EPawn InteractEPawn;
 	local float ratio;
 
 	InteractEPawn = EPawn(InteractPawn);
-	if( InteractEPawn == None )
+	if (InteractEPawn == None)
 		return;
 
 	// common stuff
-	GetAxes(Self.Rotation, X,Y,Z);
+	GetAxes(Self.Rotation, X, Y, Z);
 
 	MovePos		= Self.Location;
 	InteractEPawn.m_orientationStart	= InteractPawn.Rotation;
 	InteractEPawn.m_locationStart		= InteractPawn.Location;
 	InteractEPawn.m_orientationEnd		= Rotator(X);
 
-	if( InteractEPawn == firstPlayer.ePawn ){
-		MovePos    -= InteractEPawn.CollisionRadius * X * 0.5; 
+	if (InteractEPawn == firstPlayer.ePawn)
+	{
+		MovePos    -= InteractEPawn.CollisionRadius * X * 0.5;
 		MovePos.Z   = InteractPawn.Location.Z;
 	}
-	else if(InteractEPawn == secondPlayer.ePawn ){
-		ratio = 180.0/360.0;
-		InteractEPawn.m_orientationEnd.Yaw	+= (ratio*65535); // adjust orientation
+	else if (InteractEPawn == secondPlayer.ePawn)
+	{
+		ratio = 180.0 / 360.0;
+		InteractEPawn.m_orientationEnd.Yaw	+= (ratio * 65535); // adjust orientation
 
-		MovePos    += (InteractEPawn.CollisionRadius * 1.5) * X; 
+		MovePos    += (InteractEPawn.CollisionRadius * 1.5) * X;
 	}
-	else{
+	else
+	{
 		log("EScaleInteraction.SetInteractLocation() Error");
 		return;
 	}
@@ -108,6 +114,6 @@ function SetInteractLocation( Pawn InteractPawn )
 defaultproperties
 {
     iPriority=4000
-    bExclusive=false
-    bDirectional=true
+    bExclusive=False
+    bDirectional=True
 }

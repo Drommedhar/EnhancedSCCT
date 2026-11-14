@@ -3,35 +3,35 @@
 //=============================================================================
 class V05_Displace01 extends EVariable;
 
-var int BathroomFlag; 
-var int DeactivationTimer; 
-var int ECWindowIntro; 
-var int ElevatorPower; 
-var int ExecAtWindow; 
-var int FanOff; 
-var int GuardPeeing; 
-var int KOd; 
-var int LaptopAccessed; 
-var int LaptopInHand; 
-var int LaptopLocation; 
-var int LobbyWindowCnv; 
-var int LockerConvo; 
-var int MainServerAccessed; 
-var int MilanCPUAccessed; 
-var int OfficeExecProgress; 
-var int OppOBJComplete; 
-var int OpsConvo; 
-var int PenthouseSecObjComplete; 
-var int PolGrabbed; 
-var int PolSit; 
-var int RadioDestroy; 
-var int Running; 
-var int SamNearLaserMicSeq; 
-var int SecObjComplete; 
-var int ServAlgoRetrieved; 
-var int Treadmill; 
-var int VentComm; 
-var int VIPProximity; 
+var int BathroomFlag;
+var int DeactivationTimer;
+var int ECWindowIntro;
+var int ElevatorPower;
+var int ExecAtWindow;
+var int FanOff;
+var int GuardPeeing;
+var int KOd;
+var int LaptopAccessed;
+var int LaptopInHand;
+var int LaptopLocation;
+var int LobbyWindowCnv;
+var int LockerConvo;
+var int MainServerAccessed;
+var int MilanCPUAccessed;
+var int OfficeExecProgress;
+var int OppOBJComplete;
+var int OpsConvo;
+var int PenthouseSecObjComplete;
+var int PolGrabbed;
+var int PolSit;
+var int RadioDestroy;
+var int Running;
+var int SamNearLaserMicSeq;
+var int SecObjComplete;
+var int ServAlgoRetrieved;
+var int Treadmill;
+var int VentComm;
+var int VIPProximity;
 
 
 // GetLevelVariableValueStrings

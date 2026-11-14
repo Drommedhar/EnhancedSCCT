@@ -17,9 +17,9 @@ function InitInteract(Controller instigator)
 	shittyInterInitInteract(instigator);
 }
 
-function ProcessAxis( Controller C, float aForward, float aStrafe, float XAxis, float YAxis )
+function ProcessAxis(Controller C, float aForward, float aStrafe, float XAxis, float YAxis)
 {
-	if( PLS != None && bHasBeenInitInteracted )
+	if (PLS != None && bHasBeenInitInteracted)
 		PLS.MoveAxis(aForward, aStrafe);
 }
 

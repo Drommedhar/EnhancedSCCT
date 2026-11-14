@@ -1,16 +1,16 @@
 //=============================================================================
 // Object to facilitate properties editing
 //=============================================================================
-//  Animation / Mesh editor object to expose/shuttle only selected editable 
+//  Animation / Mesh editor object to expose/shuttle only selected editable
 //  parameters from UMeshAnim/ UMesh objects back and forth in the editor.
-//  
- 
+//
+
 class MeshEditProps extends Object
 	noexport
 	hidecategories(Object)
-	native;	
+	native;
 
-// abstract, editinlinenew ? 
+// abstract, editinlinenew ?
 
 var(Mesh) vector			 NewScale;
 var(Mesh) vector             NewTranslation;
@@ -36,7 +36,7 @@ var(Skin) Material       Material12;
 var(Skin) Material       Material13;
 var(Skin) Material       Material14;
 var(Skin) Material       Material15;
-  
+
 var(FallBackSkin) Material       FallBackMaterial00;
 var(FallBackSkin) Material       FallBackMaterial01;
 var(FallBackSkin) Material       FallBackMaterial02;
@@ -53,7 +53,7 @@ var(FallBackSkin) Material       FallBackMaterial12;
 var(FallBackSkin) Material       FallBackMaterial13;
 var(FallBackSkin) Material       FallBackMaterial14;
 var(FallBackSkin) Material       FallBackMaterial15;
-  
+
 var(RenderOrder) int    MaterialOrder0;
 var(RenderOrder) int    MaterialOrder1;
 var(RenderOrder) int    MaterialOrder2;
@@ -223,7 +223,7 @@ struct EmotionDef
 {
 	var()	name		EmotionAnimName;
 	var()	float		EmotionPct;
-	var()	bool		EmotionIsPermanentFacial;	
+	var()	bool		EmotionIsPermanentFacial;
 	var()	BYTE		EmotionPriority;
 };
 

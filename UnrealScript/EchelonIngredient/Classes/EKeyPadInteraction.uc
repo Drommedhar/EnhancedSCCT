@@ -3,20 +3,20 @@ class EKeyPadInteraction extends EPopObjectInteraction
 
 var EKeyPad		MyKeyPad;
 
-function LockOwner( bool bLocked )
+function LockOwner(bool bLocked)
 {
-	if( MyKeyPad == None )
+	if (MyKeyPad == None)
 		return;
 
-	if( bLocked )
+	if (bLocked)
 		MyKeyPad.GotoState('s_Use');
-	else if(MyKeyPad.GetStateName()!='s_Malfunctioning')//Will go to s_Idle once Timer of s_Malfunctioning is over
+	else if (MyKeyPad.GetStateName() != 's_Malfunctioning')//Will go to s_Idle once Timer of s_Malfunctioning is over
 		MyKeyPad.GotoState('s_Idle');
 }
 
 function bool CanUseOpenDoorType(eOpenDoorType openType)
 {
-	if(openType==ODT_Normal)
+	if (openType == ODT_Normal)
 		return true;
 
 	return false;
@@ -24,7 +24,7 @@ function bool CanUseOpenDoorType(eOpenDoorType openType)
 
 function EnteringInteraction()
 {
-	if( MyKeyPad != None && InteractionPlayerController != None )
+	if (MyKeyPad != None && InteractionPlayerController != None)
 		MyKeyPad.ShowDoorCode(InteractionPlayerController);
 }
 

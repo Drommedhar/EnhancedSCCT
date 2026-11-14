@@ -12,11 +12,11 @@ var int intergFinished;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    intergFinished=0;
+		bInit = true;
+    intergFinished = 0;
     }
 
 }
@@ -60,8 +60,8 @@ auto state Pattern
 
 PEDBegin:
     Log("P_InterogBodyGuards************************(Comment) Start BodyGuard Interogation");
-    CheckVariables(intergFinished,PEDOT_Equal,1,'RandomSentenceBodyGuard');
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(intergFinished, PEDOT_Equal, 1, 'RandomSentenceBodyGuard');
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_020_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_020_02Dam', 1, , , 0, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_020_03Fis', 0, , , 0, false);
@@ -72,21 +72,21 @@ PEDBegin:
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_020_08Dam', 1, , , 0, false);
     EndConversation(false);
     Log("P_InterogBodyGuards*************************(Comment)**Set Flag Interogation Finished To TRUE");
-    ChangeVariableValue(intergFinished,1,PEDVMT_SetTo);
+    ChangeVariableValue(intergFinished, 1, PEDVMT_SetTo);
     End();
 RandomSentenceBodyGuard:
     Log("P_InterogBodyGuards************************(Label)**RandomSentenceBodyGuard");
-    JumpRandom('FirstRandomSentence', 0.50, 'SecondRandomSentence', 1.00, , , , , , ); 
+    JumpRandom('FirstRandomSentence', 0.50, 'SecondRandomSentence', 1.00, , , , , ,);
     End();
 FirstRandomSentence:
     Log("P_InterogBodyGuards************************(Label)**FirstRandomSentence");
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_020_09Dam', 1, , , 0, false);
     EndConversation(false);
     End();
 SecondRandomSentence:
     Log("P_InterogBodyGuards************************(Label)**SecondRandomSentence");
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_INT_02_020_10Dam', 1, , , 0, false);
     EndConversation(false);
     End();

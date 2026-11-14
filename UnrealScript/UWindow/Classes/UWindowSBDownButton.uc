@@ -7,7 +7,7 @@ var float NextClickTime;
 
 function Created()
 {
-	bNoKeyboard = True;
+	bNoKeyboard = true;
 	Super.Created();
 }
 
@@ -19,7 +19,7 @@ function BeforePaint(Canvas C, float X, float Y)
 function LMouseDown(float X, float Y)
 {
 	Super.LMouseDown(X, Y);
-	if(bDisabled)
+	if (bDisabled)
 		return;
 	UWindowVScrollBar(ParentWindow).Scroll(UWindowVScrollBar(ParentWindow).ScrollAmount);
 	NextClickTime = Root.GetPlayerOwner().Level.TimeSeconds + 0.5;
@@ -27,13 +27,13 @@ function LMouseDown(float X, float Y)
 
 function Tick(float Delta)
 {
-	if(bMouseDown && (NextClickTime > 0) && (NextClickTime < Root.GetPlayerOwner().Level.TimeSeconds))
+	if (bMouseDown && (NextClickTime > 0) && (NextClickTime < Root.GetPlayerOwner().Level.TimeSeconds))
 	{
 		UWindowVScrollBar(ParentWindow).Scroll(UWindowVScrollBar(ParentWindow).ScrollAmount);
 		NextClickTime = Root.GetPlayerOwner().Level.TimeSeconds + 0.1;
 	}
 
-	if(!bMouseDown)
+	if (!bMouseDown)
 	{
 		NextClickTime = 0;
 	}

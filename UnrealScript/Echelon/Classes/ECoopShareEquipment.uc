@@ -17,7 +17,7 @@ function Touch(actor Other);
 function UnTouch(actor Other);
 function Tick(float DeltaTime);
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
 	local vector direction, direction2, X, Y, Z;
 	local EPawn lPawn;
@@ -30,10 +30,10 @@ function SetInteractLocation( Pawn InteractPawn )
 	lPawn.m_orientationStart	= lPawn.Rotation;
 	lPawn.m_orientationEnd		= rotator(direction);
 	lPawn.m_locationStart		= lPawn.Location;
-	if(IsMaster)
+	if (IsMaster)
 	{
 		direction2 = lPawn.Location - PeerPC.Pawn.Location;
-		GetAxes(Rotator(direction2), X,Y,Z);
+		GetAxes(Rotator(direction2), X, Y, Z);
 		lPawn.m_locationEnd			= PeerPC.Pawn.Location + (X * 70);
 	}
 	else
@@ -56,12 +56,12 @@ cpptext
 
 defaultproperties
 {
-    IsMaster=true
+    IsMaster=True
     JumpState="s_coopShareEquipment"
-    MasterAnimation[0]="CoopPassCrAlGv0"
-    MasterAnimation[1]="CoopPassStAlGv0"
-    SlaveAnimation[0]="CoopPassCrAlRv0"
-    SlaveAnimation[1]="CoopPassStAlRv0"
+    MasterAnimation(0)="CoopPassCrAlGv0"
+    MasterAnimation(1)="CoopPassStAlGv0"
+    SlaveAnimation(0)="CoopPassCrAlRv0"
+    SlaveAnimation(1)="CoopPassStAlRv0"
     iPriority=5000
-    bUseCollision=false
+    bUseCollision=False
 }

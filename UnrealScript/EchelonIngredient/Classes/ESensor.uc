@@ -29,7 +29,7 @@ var()(Displacement)	int     PatrolSpeed;            // Patrol Speed - Number of 
 var()(Displacement)	int     RotationVelocity;		// Max speed at which this sensor can rotate on all angles
 var()(Displacement)	int     PatrolAngleStartAngle;            // Patrol Angle in degree (increment for sensor)
 
-var()(Detection)	vector	VisionOffset;			// Offset from headbone bone 
+var()(Detection)	vector	VisionOffset;			// Offset from headbone bone
 var()(Detection)	float   VisibilityConeAngle;
 var()(Detection)	float	VisibilityMaxDistance;
 
@@ -76,7 +76,7 @@ struct native stDPInfo // detected pawn info
 var array<stDPInfo> DetectedActors;		// Already detected pawns are saved and ignored
 
 // Audio
-var	Sound		Sound_Rot_Loop, 
+var	Sound		Sound_Rot_Loop,
 				Sound_Rot_End,
 				SoundAlert,
 				SoundZoom,
@@ -85,7 +85,7 @@ var	Sound		Sound_Rot_Loop,
 var bool		bRotationSoundPlaying;
 var material    BulletMaterial;
 
-native(2090) final function EnteredState( eSensorState newState );
+native(2090) final function EnteredState(eSensorState newState);
 
 function SpawnShellCase();
 
@@ -95,21 +95,21 @@ event float GetHeightFactor()
 	return 0.4;
 }
 
-function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
 
-	switch( EventID )
+	switch (EventID)
 	{
-	case 'Toggle':
-	case 'Deactivate':
-		ChangeListWhenDamaged = false;
-		GotoState('s_Deactivated');
-		break;
+		case 'Toggle':
+		case 'Deactivate':
+			ChangeListWhenDamaged = false;
+			GotoState('s_Deactivated');
+			break;
 
-	case 'CONSOLE_Toggle':
-		GotoState('s_Deactivated');
-		break;
+		case 'CONSOLE_Toggle':
+			GotoState('s_Deactivated');
+			break;
 	}
 }
 
@@ -152,17 +152,17 @@ state s_Alert
 		PlaySound(Sound_Rot_End, SLOT_SFX);
 		bRotationSoundPlaying = false;
 
-		if( !IsPlaying(SoundZoom) )
-			PlaySound(SoundZoom,SLOT_SFX);
+		if (!IsPlaying(SoundZoom))
+			PlaySound(SoundZoom, SLOT_SFX);
 
-		if( !IsPlaying(SoundAlert) )
+		if (!IsPlaying(SoundAlert))
 			PlaySound(SoundAlert, SLOT_SFX);
 	}
 
 	function EndState()
 	{
-		if( !IsPlaying(SoundZoom) )
-			PlaySound(SoundZoom,SLOT_SFX);
+		if (!IsPlaying(SoundZoom))
+			PlaySound(SoundZoom, SLOT_SFX);
 
 		StopSound(SoundAlert);
 	}
@@ -176,7 +176,7 @@ state() s_Test
 	function BeginState()
 	{
 		EnteredState(STATE_WarmUp);
-		fGrower=0.0f;
+		fGrower = 0.0f;
 	}
 }
 
@@ -194,7 +194,7 @@ state s_Malfunctioning
 	function EndState()
 	{
 		Super.EndState();
-		//iNoiseMotion = BitOp(iNoiseMotion, NOISEMOTION_CAMERA_SHAKE, BITOP_CLEAR); 	
+		//iNoiseMotion = BitOp(iNoiseMotion, NOISEMOTION_CAMERA_SHAKE, BITOP_CLEAR);
 	}
 	function ReturnFromMalfunctionning()
 	{
@@ -208,7 +208,7 @@ state s_Malfunctioning
 state() s_Deactivated
 {
 	Ignores TakeDamage, Malfunction;
-    
+
 	function BeginState()
 	{
 		EnteredState(STATE_Deactivated);
@@ -228,17 +228,17 @@ state() s_Deactivated
 		RemoveChangedActor();
 	}
 
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
 
-		switch( EventID )
+		switch (EventID)
 		{
-		case 'Toggle':
-		case 'Activate':
-		case 'CONSOLE_Toggle':
-			GotoState('s_Patrol');
-			break;
+			case 'Toggle':
+			case 'Activate':
+			case 'CONSOLE_Toggle':
+				GotoState('s_Patrol');
+				break;
 		}
 	}
 }

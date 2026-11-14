@@ -22,29 +22,34 @@ native(2327) final function String ToString();
 
 
 //-------------------------------------[Frederic Blais - 23 Apr 2001]-----
-// 
+//
 // Description
 //		Accessor for currently active goal in list (the head).
 //		Is this really necessary?
-// 
+//
 //------------------------------------------------------------------------
-event EGoal GetCurrent(){return pHead;}
+event EGoal GetCurrent()
+{
+	return pHead;
+}
 
 
 
 //---------------------------------------[Frederic Blais - 23 Apr 2001]-----
-// 
+//
 // Description
 //		Uses ShowDebug exec statement to show info for current
 //		ViewTarget
 //
 // Input
-//		Canvas : 
+//		Canvas :
 //		YL : distance between lines
 //		YPos : current y position
-// 
+//
 //------------------------------------------------------------------------
-function DisplayDebug(Canvas Canvas, out float YL, out float YPos){}
+function DisplayDebug(Canvas Canvas, out float YL, out float YPos)
+{
+}
 
 cpptext
 {

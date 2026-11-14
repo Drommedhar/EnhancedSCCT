@@ -23,15 +23,15 @@ var Array<EAIPawn> CurrentNPCs;
 
 //DifferentTimers
 var(Music)(Timers) float BufferFightTimer;
-var(Music)(Timers) float BufferStressTimer;		
+var(Music)(Timers) float BufferStressTimer;
 var(Music)(Timers) float BufferStressHighTimer;
 var(Music)(Timers) float BufferExploTimer;
 var(Music)(Timers) float BufferAIZoneTimer;
 
 //Sound events for music system
-var(Music)(Themes) Sound Start_Explo;			
+var(Music)(Themes) Sound Start_Explo;
 var(Music)(Themes) Sound Start_Stress;
-var(Music)(Themes) Sound Start_StressHigh;			
+var(Music)(Themes) Sound Start_StressHigh;
 var(Music)(Themes) Sound Start_Fight;
 
 var(Music)(Themes) MusicElement Explo_Fight;
@@ -77,7 +77,7 @@ var Actor Next;
 var Actor IdleTransiter;
 var Array<Actor> StressedNPCs;
 
-native(1667) final function bool IsNPCRelevantForMe( EAIPawn Pawn );
+native(1667) final function bool IsNPCRelevantForMe(EAIPawn Pawn);
 
 cpptext
 {
@@ -95,15 +95,15 @@ function PostBeginPlay()
 
 function PlaySafeSound()
 {
-	if(!Level.bMultiplayerMap)
-		EchelonGameInfo(Level.Game).pPlayer.PlaySound( Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Relieved', SLOT_Barks );
+	if (!Level.bMultiplayerMap)
+		EchelonGameInfo(Level.Game).pPlayer.PlaySound(Sound'SCX_Barks_SamOrganic.Play_random_Sam_Org_Relieved', SLOT_Barks);
 }
 
-function PlayMusic( MusicElement CurrMusic, bool bFight, bool ToIdle )
+function PlayMusic(MusicElement CurrMusic, bool bFight, bool ToIdle)
 {
 	local Actor Tmp;
 
-	if ( CurrMusic.EndOfPart )
+	if (CurrMusic.EndOfPart)
 	{
 		//log( "Playing EndOfPart" $CurrMusic.EndOfPartEvent );
 		Current.PlaySound(CurrMusic.EndOfPartEvent, SLOT_Music, 0.0, FADE_LINEAR, GetStartPart(bFight), true);
@@ -112,8 +112,8 @@ function PlayMusic( MusicElement CurrMusic, bool bFight, bool ToIdle )
 	{
 		//log( "Playing StopNGo" );
 		//log("Stop:" $CurrMusic.StopEvent);
-		Current.PlaySound(CurrMusic.StopEvent, SLOT_Music );
-		if ( ToIdle )
+		Current.PlaySound(CurrMusic.StopEvent, SLOT_Music);
+		if (ToIdle)
 		{
 			//log("Go Idle:"$CurrMusic.PlayEvent);
 			IdleTransiter.PlaySound(CurrMusic.PlayEvent, SLOT_Music, 0.0, FADE_LINEAR, GetStartPart(bFight), true);
@@ -121,7 +121,7 @@ function PlayMusic( MusicElement CurrMusic, bool bFight, bool ToIdle )
 		else
 		{
 			//log("Go Normal:"$CurrMusic.PlayEvent);
-			Next.StopAllSoundsActor( false );
+			Next.StopAllSoundsActor(false);
 			Next.PlaySound(CurrMusic.PlayEvent, SLOT_Music, 0.0, FADE_LINEAR, GetStartPart(bFight), true);
 		}
 
@@ -142,13 +142,13 @@ function SwitchExplo()
 	Stop_Explo = Stop_Explo_Alt;
 }
 
-function StartMusic( Sound CurrMusic )
+function StartMusic(Sound CurrMusic)
 {
 	local Actor Tmp;
 
-	Current.StopAllSoundsActor( false );
-	Next.StopAllSoundsActor( false );
-	if ( CurrMusic == Start_Explo )
+	Current.StopAllSoundsActor(false);
+	Next.StopAllSoundsActor(false);
+	if (CurrMusic == Start_Explo)
 		Next.PlaySound(CurrMusic, SLOT_Music, CurrFade, CurrFadeType, GetStartPart(false), true);
 	else
 		Next.PlaySound(CurrMusic, SLOT_Music, 0.0f, FADE_LINEAR, GetStartPart(false), true);
@@ -158,28 +158,28 @@ function StartMusic( Sound CurrMusic )
 	Current = Tmp;
 }
 
-function int GetStartPart( bool bFight )
+function int GetStartPart(bool bFight)
 {
 	local int Part;
 
-	if ( bFight )
-		Part = FIGHT_NBPARTS*LocalFRand();
+	if (bFight)
+		Part = FIGHT_NBPARTS * LocalFRand();
 	else
-		Part = EXPLOA_NBPARTS*LocalFRand();
+		Part = EXPLOA_NBPARTS * LocalFRand();
 
-	if ( Part > 0 )
+	if (Part > 0)
 		Part -= 1;
 
 	return Part;
 }
 
-function SetExplorationMode( bool bOn, float Fade, ESoundFadeType Type, float _Delay )
+function SetExplorationMode(bool bOn, float Fade, ESoundFadeType Type, float _Delay)
 {
-	if ( _Delay == 0.0f )
+	if (_Delay == 0.0f)
 	{
 		ExploOn = bOn;
 
-		if ( ExploOn == false && ExploDelayOn == true )
+		if (ExploOn == false && ExploDelayOn == true)
 		{
 			ExploDelayOn = false;
 		}
@@ -196,32 +196,32 @@ function SetExplorationMode( bool bOn, float Fade, ESoundFadeType Type, float _D
 	CurrFadeType = Type;
 }
 
-function SetFlags( bool Str, bool StrHigh, bool Fight, bool Fisher, bool Switch )
+function SetFlags(bool Str, bool StrHigh, bool Fight, bool Fisher, bool Switch)
 {
 	StressOn = Str;
 	StressHighOn = StrHigh;
 	FightOn = Fight;
 	FisherFight = Fisher;
 
-	if ( Switch )
+	if (Switch)
 		SwitchExplo();
 }
 
 function Tick(float DeltaTime)
 {
-	if ( ExploDelayOn )
+	if (ExploDelayOn)
 	{
-		if ( Level.TimeSeconds > ( StartTime + Delay ) )
+		if (Level.TimeSeconds > (StartTime + Delay))
 		{
 			ExploOn = HoldValue;
 			ExploDelayOn = false;
 		}
 	}
 
-	if ( IdleTransiter == None )
+	if (IdleTransiter == None)
 		IdleTransiter = Level.Game;
 
-	StressedNPCs.Remove( 0, StressedNPCs.Length );
+	StressedNPCs.Remove(0, StressedNPCs.Length);
 }
 
 function CheckIsStressedIsNear()
@@ -230,7 +230,7 @@ function CheckIsStressedIsNear()
 
 	Dist = GetStressedDistance();
 
-	if ( Dist < 1000.0f && Dist > 0.0f )
+	if (Dist < 1000.0f && Dist > 0.0f)
 		CheckForConversationInterruption(true);
 }
 
@@ -244,15 +244,15 @@ function float GetStressedDistance()
 
 	SamPos = EchelonGameInfo(Level.Game).pPlayer.Pawn.Location;
 
-	for ( i=0; i<StressedNPCs.Length; i++ )
+	for (i = 0; i < StressedNPCs.Length; i++)
 	{
-		CurrDist = VSize( StressedNPCs[i].Location - SamPos );
+		CurrDist = VSize(StressedNPCs[i].Location - SamPos);
 
-		if ( CurrDist < LastStressedDist )
+		if (CurrDist < LastStressedDist)
 		{
 			LastStressedDist = CurrDist;
 		}
-	}		
+	}
 
 	return LastStressedDist;
 }
@@ -268,15 +268,15 @@ function float GetClosestDistance()
 
 	SamPos = EchelonGameInfo(Level.Game).pPlayer.Pawn.Location;
 
-	for ( i=0; i<CurrentNPCs.Length; i++ )
+	for (i = 0; i < CurrentNPCs.Length; i++)
 	{
-		CurrDist = VSize( CurrentNPCs[i].Location - SamPos );
+		CurrDist = VSize(CurrentNPCs[i].Location - SamPos);
 
-		if ( CurrDist < FinalDist )
+		if (CurrDist < FinalDist)
 		{
 			FinalDist = CurrDist;
 		}
-	}		
+	}
 
 	return FinalDist;
 }
@@ -288,8 +288,8 @@ event LowerVolume()
 
 event RestoreVolume()
 {
-	Current.ChangeSoundVolume( 0.0f, 2.0f, FADE_POW_5 );
-	Next.ChangeSoundVolume( 0.0f, 2.0f, FADE_POW_5 );
+	Current.ChangeSoundVolume(0.0f, 2.0f, FADE_POW_5);
+	Next.ChangeSoundVolume(0.0f, 2.0f, FADE_POW_5);
 	LowVolume = false;
 }
 
@@ -303,14 +303,14 @@ auto state Idle
 		CheckForConversationContinuation();
 	}
 
-	function Tick( float DeltaTime )
+	function Tick(float DeltaTime)
 	{
 		local int i;
 		local bool bStressA, bStressB, bFight;
 
 		Global.Tick(DeltaTime);
 
-		if ( ExploOn )
+		if (ExploOn)
 		{
 			StartMusic(Start_Explo);
 			CurrFade = 0.0f;
@@ -320,21 +320,21 @@ auto state Idle
 		else
 		{
 			//Scan NPC list to see if we must change state
-			for ( i = 0; i < CurrentNPCs.Length ; i++ )
+			for (i = 0; i < CurrentNPCs.Length ; i++)
 			{
-				if ( CurrentNPCs[i] != None && CurrentNPCs[i].AI != None && CurrentNPCs[i].AI.Pattern != None && CurrentNPCs[i].Health > 0 && CurrentNPCs[i].bIsInert == false )
+				if (CurrentNPCs[i] != None && CurrentNPCs[i].AI != None && CurrentNPCs[i].AI.Pattern != None && CurrentNPCs[i].Health > 0 && CurrentNPCs[i].bIsInert == false)
 				{
-					if ( IsNPCRelevantForMe(CurrentNPCs[i]) )
+					if (IsNPCRelevantForMe(CurrentNPCs[i]))
 					{
-						if ( FightOn && bFight == false && CurrentNPCs[i].AI.Pattern.bInAttack ) // NPC goes in fight mode
+						if (FightOn && bFight == false && CurrentNPCs[i].AI.Pattern.bInAttack) // NPC goes in fight mode
 						{
 							bFight = true;
 						}
-						else if ( StressHighOn && bStressB == false && CurrentNPCs[i].AI.Pattern.bInSearch && CurrentNPCs[i].AI.Pattern.IsStressed() ) // NPC Stress level goes beyond Alert Threshold
+						else if (StressHighOn && bStressB == false && CurrentNPCs[i].AI.Pattern.bInSearch && CurrentNPCs[i].AI.Pattern.IsStressed()) // NPC Stress level goes beyond Alert Threshold
 						{
 							bStressB = true;
 						}
-						else if ( StressOn && bStressA == false && CurrentNPCs[i].AI.Pattern.bInSearch && !CurrentNPCs[i].AI.Pattern.IsStressed() ) // NPC Stress level goes beyond Curious Threshold
+						else if (StressOn && bStressA == false && CurrentNPCs[i].AI.Pattern.bInSearch && !CurrentNPCs[i].AI.Pattern.IsStressed()) // NPC Stress level goes beyond Curious Threshold
 						{
 							bStressA = true;
 						}
@@ -342,30 +342,30 @@ auto state Idle
 				}
 			}
 
-			if ( bFight )
+			if (bFight)
 			{
-				if ( FisherFight )
+				if (FisherFight)
 				{
-					StartMusic( FisherFightMusic );
+					StartMusic(FisherFightMusic);
 					FisherFightLaunched = true;
 				}
 				else
 				{
-					StartMusic( Start_Fight );
-					EchelonGameInfo(Level.Game).pPlayer.PlaySound( P_Fight, SLOT_Music );
+					StartMusic(Start_Fight);
+					EchelonGameInfo(Level.Game).pPlayer.PlaySound(P_Fight, SLOT_Music);
 				}
 				GotoState('s_FightA');
 			}
-			else if ( bStressB )
+			else if (bStressB)
 			{
-				StartMusic( Start_StressHigh );
-				EchelonGameInfo(Level.Game).pPlayer.PlaySound( P_Stress, SLOT_Music );
+				StartMusic(Start_StressHigh);
+				EchelonGameInfo(Level.Game).pPlayer.PlaySound(P_Stress, SLOT_Music);
 				GotoState('s_StressB');
 			}
-			else if ( bStressA )
+			else if (bStressA)
 			{
-				StartMusic( Start_Stress );
-				EchelonGameInfo(Level.Game).pPlayer.PlaySound( P_Stress, SLOT_Music );
+				StartMusic(Start_Stress);
+				EchelonGameInfo(Level.Game).pPlayer.PlaySound(P_Stress, SLOT_Music);
 				GotoState('s_StressA');
 			}
 		}
@@ -377,27 +377,27 @@ state s_ExploA
 	function BeginState()
 	{
 		log(" --------- EMusic in ExploA state --------- ");
-		SetTimer( BufferExploTimer, false );
+		SetTimer(BufferExploTimer, false);
 		CanChangeState = false;
 		StressOrMore = false;
 		LastStressedDist = 10000.0f;
 		CheckForConversationContinuation();
 
-		if ( LowVolume )
+		if (LowVolume)
 			LowerVolume();
 	}
 
 	function EndState()
 	{
 		RestoreVolume();
-        SetTimer(0.f,false);
+		SetTimer(0.f, false);
 	}
 
 	event LowerVolume()
 	{
 		Global.LowerVolume();
-		Current.ChangeSoundVolume( -6.0f, 2.0f, FADE_POW_5 );
-		Next.ChangeSoundVolume( -6.0f, 2.0f, FADE_POW_5 );
+		Current.ChangeSoundVolume(-6.0f, 2.0f, FADE_POW_5);
+		Next.ChangeSoundVolume(-6.0f, 2.0f, FADE_POW_5);
 	}
 
 	function Tick(float DeltaTime)
@@ -408,28 +408,28 @@ state s_ExploA
 
 		Global.Tick(DeltaTime);
 
-		if ( ExploOn == false )
+		if (ExploOn == false)
 		{
-			Current.PlaySound( Stop_Explo, SLOT_Music );
+			Current.PlaySound(Stop_Explo, SLOT_Music);
 			GotoState('Idle');
 		}
 		else
 		{
-			for ( i = 0; i < CurrentNPCs.Length ; i++ )
+			for (i = 0; i < CurrentNPCs.Length ; i++)
 			{
-				if ( CurrentNPCs[i].AI != None && CurrentNPCs[i].AI.Pattern != None && CurrentNPCs[i].Health > 0 && CurrentNPCs[i].bIsInert == false )
+				if (CurrentNPCs[i].AI != None && CurrentNPCs[i].AI.Pattern != None && CurrentNPCs[i].Health > 0 && CurrentNPCs[i].bIsInert == false)
 				{
-					if ( IsNPCRelevantForMe(CurrentNPCs[i]) )
+					if (IsNPCRelevantForMe(CurrentNPCs[i]))
 					{
-						if ( FightOn && bFight == false && CurrentNPCs[i].AI.Pattern.bInAttack ) // NPC goes in fight mode
+						if (FightOn && bFight == false && CurrentNPCs[i].AI.Pattern.bInAttack) // NPC goes in fight mode
 						{
 							bFight = true;
 						}
-						else if ( StressHighOn && bStressB == false && CurrentNPCs[i].AI.Pattern.bInSearch && CurrentNPCs[i].AI.Pattern.IsStressed() ) // NPC Stress level goes beyond Alert Threshold
+						else if (StressHighOn && bStressB == false && CurrentNPCs[i].AI.Pattern.bInSearch && CurrentNPCs[i].AI.Pattern.IsStressed()) // NPC Stress level goes beyond Alert Threshold
 						{
 							bStressB = true;
 						}
-						else if ( StressOn && bStressA == false && CurrentNPCs[i].AI.Pattern.bInSearch && !CurrentNPCs[i].AI.Pattern.IsStressed() ) // NPC Stress level goes beyond Curious Threshold
+						else if (StressOn && bStressA == false && CurrentNPCs[i].AI.Pattern.bInSearch && !CurrentNPCs[i].AI.Pattern.IsStressed()) // NPC Stress level goes beyond Curious Threshold
 						{
 							bStressA = true;
 						}
@@ -437,11 +437,11 @@ state s_ExploA
 				}
 			}
 
-			if ( bFight )
+			if (bFight)
 			{
-				if ( FisherFight )
+				if (FisherFight)
 				{
-					Current.PlaySound( FisherFightMusic, SLOT_Music );
+					Current.PlaySound(FisherFightMusic, SLOT_Music);
 					FisherFightLaunched = true;
 				}
 				else
@@ -451,13 +451,13 @@ state s_ExploA
 				}
 				GotoState('s_FightA');
 			}
-			else if ( bStressB )
+			else if (bStressB)
 			{
 				PlayMusic(Explo_StressHigh, false, false);
-				EchelonGameInfo(Level.Game).pPlayer.PlaySound( P_Stress, SLOT_Music );
+				EchelonGameInfo(Level.Game).pPlayer.PlaySound(P_Stress, SLOT_Music);
 				GotoState('s_StressB');
 			}
-			else if ( bStressA )
+			else if (bStressA)
 			{
 				PlayMusic(Explo_Stress, false, false);
 				EchelonGameInfo(Level.Game).pPlayer.PlaySound(P_Stress, SLOT_Music);
@@ -469,7 +469,7 @@ state s_ExploA
 	function Timer()
 	{
 		ExploOn = false;
-		Current.PlaySound( Stop_Explo, SLOT_Music );
+		Current.PlaySound(Stop_Explo, SLOT_Music);
 		GotoState('Idle');
 	}
 }
@@ -479,25 +479,25 @@ state s_StressA
 	function BeginState()
 	{
 		log(" --------- EMusic in StressA state --------- ");
-		SetTimer( BufferStressTimer, false );
+		SetTimer(BufferStressTimer, false);
 		CanChangeState = false;
 		StressOrMore = true;
 
-		if ( LowVolume )
+		if (LowVolume)
 			LowerVolume();
 	}
 
-    function EndState()
-    {
+	function EndState()
+	{
 		RestoreVolume();
-        SetTimer(0.f,false);
-    }
+		SetTimer(0.f, false);
+	}
 
 	event LowerVolume()
 	{
 		Global.LowerVolume();
-		Current.ChangeSoundVolume( -6.0f, 2.0f, FADE_POW_5 );
-		Next.ChangeSoundVolume( -6.0f, 2.0f, FADE_POW_5 );
+		Current.ChangeSoundVolume(-6.0f, 2.0f, FADE_POW_5);
+		Next.ChangeSoundVolume(-6.0f, 2.0f, FADE_POW_5);
 	}
 
 	function Tick(float DeltaTime)
@@ -508,28 +508,28 @@ state s_StressA
 
 		Global.Tick(DeltaTime);
 
-		for ( i = 0; i < CurrentNPCs.Length ; i++ )
+		for (i = 0; i < CurrentNPCs.Length ; i++)
 		{
-			if ( CurrentNPCs[i].AI != None && CurrentNPCs[i].AI.Pattern != None && CurrentNPCs[i].Health > 0 && CurrentNPCs[i].bIsInert == false )
+			if (CurrentNPCs[i].AI != None && CurrentNPCs[i].AI.Pattern != None && CurrentNPCs[i].Health > 0 && CurrentNPCs[i].bIsInert == false)
 			{
-				if ( IsNPCRelevantForMe(CurrentNPCs[i]) )
+				if (IsNPCRelevantForMe(CurrentNPCs[i]))
 				{
-					if ( FightOn && bFight == false && CurrentNPCs[i].AI.Pattern.bInAttack ) // NPC goes in fight mode
+					if (FightOn && bFight == false && CurrentNPCs[i].AI.Pattern.bInAttack) // NPC goes in fight mode
 					{
 						bFight = true;
 					}
-					else if ( StressHighOn && bStressB == false && CurrentNPCs[i].AI.Pattern.bInSearch && CurrentNPCs[i].AI.Pattern.IsStressed() ) // NPC Stress level goes beyond Alert Threshold
+					else if (StressHighOn && bStressB == false && CurrentNPCs[i].AI.Pattern.bInSearch && CurrentNPCs[i].AI.Pattern.IsStressed()) // NPC Stress level goes beyond Alert Threshold
 					{
 						bStressB = true;
 					}
-					else if ( StressOn && bStressA == false && CurrentNPCs[i].AI.Pattern.bInSearch && !CurrentNPCs[i].AI.Pattern.IsStressed() ) // NPC Stress level goes beyond Curious Threshold
+					else if (StressOn && bStressA == false && CurrentNPCs[i].AI.Pattern.bInSearch && !CurrentNPCs[i].AI.Pattern.IsStressed()) // NPC Stress level goes beyond Curious Threshold
 					{
 						bStressA = true;
 					}
 
-					if ( CurrentNPCs[i].AI.Pattern.bInSearch )
+					if (CurrentNPCs[i].AI.Pattern.bInSearch)
 					{
-						StressedNPCs.Insert(0,1);
+						StressedNPCs.Insert(0, 1);
 						StressedNPCs[0] = CurrentNPCs[i];
 					}
 				}
@@ -538,11 +538,11 @@ state s_StressA
 
 		CheckIsStressedIsNear();
 
-		if ( bFight )
+		if (bFight)
 		{
-			if ( FisherFight )
+			if (FisherFight)
 			{
-				Current.PlaySound( FisherFightMusic, SLOT_Music );
+				Current.PlaySound(FisherFightMusic, SLOT_Music);
 				FisherFightLaunched = true;
 			}
 			else
@@ -552,23 +552,23 @@ state s_StressA
 			}
 			GotoState('s_FightA');
 		}
-		else if ( bStressB )
+		else if (bStressB)
 		{
 			PlayMusic(Stress_StressHigh, false, false);
 			GotoState('s_StressB');
 		}
-		else if ( !bStressA && CanChangeState )
+		else if (!bStressA && CanChangeState)
 		{
 			PlaySafeSound();
 
-			if ( ExploOn == false )
+			if (ExploOn == false)
 			{
-				PlayMusic( Stop_Stress, false, true );
+				PlayMusic(Stop_Stress, false, true);
 				GotoState('Idle');
 			}
 			else
 			{
-				PlayMusic( Stress_Explo, false, false );
+				PlayMusic(Stress_Explo, false, false);
 				GotoState('s_ExploA');
 			}
 		}
@@ -585,25 +585,25 @@ state s_StressB
 	function BeginState()
 	{
 		log(" --------- EMusic in StressB state --------- ");
-		SetTimer( BufferStressHighTimer, false );
+		SetTimer(BufferStressHighTimer, false);
 		CanChangeState = false;
 		StressOrMore = true;
 
-		if ( LowVolume )
+		if (LowVolume)
 			LowerVolume();
 	}
 
-    function EndState()
-    {
+	function EndState()
+	{
 		RestoreVolume();
-        SetTimer(0.f,false);
-    }
+		SetTimer(0.f, false);
+	}
 
 	event LowerVolume()
 	{
 		Global.LowerVolume();
-		Current.ChangeSoundVolume( -6.0f, 2.0f, FADE_POW_5 );
-		Next.ChangeSoundVolume( -6.0f, 2.0f, FADE_POW_5 );
+		Current.ChangeSoundVolume(-6.0f, 2.0f, FADE_POW_5);
+		Next.ChangeSoundVolume(-6.0f, 2.0f, FADE_POW_5);
 	}
 
 	function Tick(float DeltaTime)
@@ -614,28 +614,28 @@ state s_StressB
 
 		Global.Tick(DeltaTime);
 
-		for ( i = 0; i < CurrentNPCs.Length ; i++ )
+		for (i = 0; i < CurrentNPCs.Length ; i++)
 		{
-			if ( CurrentNPCs[i].AI != None && CurrentNPCs[i].AI.Pattern != None && CurrentNPCs[i].Health > 0 && CurrentNPCs[i].bIsInert == false )
+			if (CurrentNPCs[i].AI != None && CurrentNPCs[i].AI.Pattern != None && CurrentNPCs[i].Health > 0 && CurrentNPCs[i].bIsInert == false)
 			{
-				if ( IsNPCRelevantForMe(CurrentNPCs[i]) )
+				if (IsNPCRelevantForMe(CurrentNPCs[i]))
 				{
-					if ( FightOn && bFight == false && CurrentNPCs[i].AI.Pattern.bInAttack ) // NPC goes in fight mode
+					if (FightOn && bFight == false && CurrentNPCs[i].AI.Pattern.bInAttack) // NPC goes in fight mode
 					{
 						bFight = true;
 					}
-					else if ( StressHighOn && bStressB == false && CurrentNPCs[i].AI.Pattern.bInSearch && CurrentNPCs[i].AI.Pattern.IsStressed() ) // NPC Stress level goes beyond Alert Threshold
+					else if (StressHighOn && bStressB == false && CurrentNPCs[i].AI.Pattern.bInSearch && CurrentNPCs[i].AI.Pattern.IsStressed()) // NPC Stress level goes beyond Alert Threshold
 					{
 						bStressB = true;
 					}
-					else if ( StressOn && bStressA == false && CurrentNPCs[i].AI.Pattern.bInSearch && !CurrentNPCs[i].AI.Pattern.IsStressed() ) // NPC Stress level goes beyond Curious Threshold
+					else if (StressOn && bStressA == false && CurrentNPCs[i].AI.Pattern.bInSearch && !CurrentNPCs[i].AI.Pattern.IsStressed()) // NPC Stress level goes beyond Curious Threshold
 					{
 						bStressA = true;
 					}
 
-					if ( CurrentNPCs[i].AI.Pattern.bInSearch )
+					if (CurrentNPCs[i].AI.Pattern.bInSearch)
 					{
-						StressedNPCs.Insert(0,1);
+						StressedNPCs.Insert(0, 1);
 						StressedNPCs[0] = CurrentNPCs[i];
 					}
 				}
@@ -644,11 +644,11 @@ state s_StressB
 
 		CheckIsStressedIsNear();
 
-		if ( bFight )
+		if (bFight)
 		{
-			if ( FisherFight )
+			if (FisherFight)
 			{
-				Current.PlaySound( FisherFightMusic, SLOT_Music );
+				Current.PlaySound(FisherFightMusic, SLOT_Music);
 				FisherFightLaunched = true;
 			}
 			else
@@ -658,17 +658,17 @@ state s_StressB
 			}
 			GotoState('s_FightA');
 		}
-		else if ( bStressA && !bStressB && CanChangeState )
+		else if (bStressA && !bStressB && CanChangeState)
 		{
 			PlayMusic(StressHigh_Stress, false, false);
 			GotoState('s_StressA');
 		}
-		else if ( !bStressA && !bStressB && CanChangeState )
+		else if (!bStressA && !bStressB && CanChangeState)
 		{
-			if ( ExploOn == false )
+			if (ExploOn == false)
 			{
 				PlaySafeSound();
-				PlayMusic( Stop_StressHigh, false, true );
+				PlayMusic(Stop_StressHigh, false, true);
 				GotoState('Idle');
 			}
 			else
@@ -690,27 +690,27 @@ state s_FightA
 	function BeginState()
 	{
 		log(" --------- EMusic in FightA state --------- ");
-		SetTimer( BufferFightTimer, false );
+		SetTimer(BufferFightTimer, false);
 		CanChangeState = false;
 		StressOrMore = true;
 		LastStressedDist = 10000.0f;
 		CheckForConversationInterruption(false);
 
-		if ( LowVolume )
+		if (LowVolume)
 			LowerVolume();
 	}
 
-    function EndState()
-    {
+	function EndState()
+	{
 		RestoreVolume();
-        SetTimer(0.f,false);
-    }
+		SetTimer(0.f, false);
+	}
 
 	event LowerVolume()
 	{
 		Global.LowerVolume();
-		Current.ChangeSoundVolume( -6.0f, 2.0f, FADE_POW_5 );
-		Next.ChangeSoundVolume( -6.0f, 2.0f, FADE_POW_5 );
+		Current.ChangeSoundVolume(-6.0f, 2.0f, FADE_POW_5);
+		Next.ChangeSoundVolume(-6.0f, 2.0f, FADE_POW_5);
 	}
 
 	function Tick(float DeltaTime)
@@ -721,20 +721,20 @@ state s_FightA
 
 		Global.Tick(DeltaTime);
 
-		if ( !CanChangeState && FightOn )
+		if (!CanChangeState && FightOn)
 			return;
 
-		for ( i = 0; i < CurrentNPCs.Length ; i++ )
+		for (i = 0; i < CurrentNPCs.Length ; i++)
 		{
-			if ( CurrentNPCs[i].AI != None && CurrentNPCs[i].AI.Pattern != None && CurrentNPCs[i].Health > 0 && CurrentNPCs[i].bIsInert == false )
+			if (CurrentNPCs[i].AI != None && CurrentNPCs[i].AI.Pattern != None && CurrentNPCs[i].Health > 0 && CurrentNPCs[i].bIsInert == false)
 			{
-				if ( IsNPCRelevantForMe(CurrentNPCs[i]) )
+				if (IsNPCRelevantForMe(CurrentNPCs[i]))
 				{
-					if ( FightOn && bFight == false && CurrentNPCs[i].AI.Pattern.bInAttack ) // NPC goes in fight mode
+					if (FightOn && bFight == false && CurrentNPCs[i].AI.Pattern.bInAttack) // NPC goes in fight mode
 					{
 						bFight = true;
 					}
-					else if ( StressHighOn && bStressB == false && CurrentNPCs[i].AI.Pattern.bInSearch && CurrentNPCs[i].AI.Pattern.IsStressed() ) // NPC Stress level goes beyond Alert Threshold
+					else if (StressHighOn && bStressB == false && CurrentNPCs[i].AI.Pattern.bInSearch && CurrentNPCs[i].AI.Pattern.IsStressed()) // NPC Stress level goes beyond Alert Threshold
 					{
 						bStressB = true;
 					}
@@ -742,35 +742,35 @@ state s_FightA
 			}
 		}
 
-		if ( bStressB == true && bFight == false )
+		if (bStressB == true && bFight == false)
 		{
-			if ( FisherFightLaunched )
+			if (FisherFightLaunched)
 			{
-				Current.PlaySound( StopFisherFightMusic, SLOT_Music );
+				Current.PlaySound(StopFisherFightMusic, SLOT_Music);
 				FisherFightLaunched = false;
 			}
 
-			PlayMusic( Fight_StressHigh, false, false );
+			PlayMusic(Fight_StressHigh, false, false);
 			GotoState('s_StressB');
 		}
-		else if ( bFight == false)
+		else if (bFight == false)
 		{
 			PlaySafeSound();
 
-			if ( FisherFightLaunched )
+			if (FisherFightLaunched)
 			{
-				Current.PlaySound( StopFisherFightMusic, SLOT_Music );
+				Current.PlaySound(StopFisherFightMusic, SLOT_Music);
 				FisherFightLaunched = false;
 			}
 
-			if ( ExploOn == false )
+			if (ExploOn == false)
 			{
-				PlayMusic( Stop_Fight, false, true );
+				PlayMusic(Stop_Fight, false, true);
 				GotoState('Idle');
 			}
 			else
 			{
-				PlayMusic( Fight_Explo, false, false );
+				PlayMusic(Fight_Explo, false, false);
 				GotoState('s_ExploA');
 			}
 		}
@@ -789,9 +789,9 @@ state s_DeadSam
 		log(" --------- EMusic in s_DeadSam state --------- ");
 		ExploDelayOn = false;
 		StressOrMore = false;
-		if ( !FailurePlayed )
+		if (!FailurePlayed)
 		{
-			Current.PlaySound( Sound'SCX_Mus_Common.StopNGo_Death', SLOT_Music );
+			Current.PlaySound(Sound'SCX_Mus_Common.StopNGo_Death', SLOT_Music);
 			FailurePlayed = true;
 		}
 	}
@@ -804,7 +804,7 @@ state s_Success
 		log(" --------- EMusic in s_Success state --------- ");
 		ExploDelayOn = false;
 		StressOrMore = false;
-		Current.PlaySound( Sound'SCX_Mus_Common.StopNGo_Success', SLOT_Music );
+		Current.PlaySound(Sound'SCX_Mus_Common.StopNGo_Success', SLOT_Music);
 	}
 }
 
@@ -815,9 +815,9 @@ state s_Failure
 		log(" --------- EMusic in s_Failure state --------- ");
 		ExploDelayOn = false;
 		StressOrMore = false;
-		if ( !FailurePlayed )
+		if (!FailurePlayed)
 		{
-			Current.PlaySound( Sound'SCX_Mus_Common.StopNGo_Failure', SLOT_Music );
+			Current.PlaySound(Sound'SCX_Mus_Common.StopNGo_Failure', SLOT_Music);
 			FailurePlayed = true;
 		}
 	}
@@ -827,8 +827,8 @@ state s_Revive
 {
 	function BeginState()
 	{
-		Current.StopAllSoundsActor( false );
-		Next.StopAllSoundsActor( false );
+		Current.StopAllSoundsActor(false);
+		Next.StopAllSoundsActor(false);
 	}
 }
 
@@ -846,6 +846,6 @@ defaultproperties
     P_Stress=Sound'SCX_Mus_Common.Play_Mus_Gen_PunchStress'
     FisherFightMusic=Sound'SCX_Mus_Common.Play_SngEndFisherFight'
     StopFisherFightMusic=Sound'SCX_Mus_Common.Stop_SngEndFisherFight'
-    bHidden=true
-    bIgnoreStasis=true
+    bHidden=True
+    bIgnoreStasis=True
 }

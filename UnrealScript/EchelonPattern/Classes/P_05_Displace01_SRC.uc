@@ -11,11 +11,11 @@ class P_05_Displace01_SRC extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,9 +42,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -59,7 +59,7 @@ PEDBegin:
     Log("This pattern manages the various SRC conversations of Displace.");
 SRC_05_000:
     Log("Two guards talk about the Zherkezhi detail");
-    BeginConversation( TR_CONVERSATION, 3, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 3, , , , , , , , , , , , , , true, false);
 SRC_05_000_01:
     Talk(Sound'SCX_Voice_05Displace.Play_SRC_05_000_01Jor', 0, , , 0, false);
 SRC_05_000_02:
@@ -80,11 +80,11 @@ SRC_05_000_08:
     End();
 VIPNear:
     Log("Sam near VIP convo");
-    ChangeVariableValue(V05_Displace01(Level.VarObject).VIPProximity,1,PEDVMT_SetTo);
+    ChangeVariableValue(V05_Displace01(Level.VarObject).VIPProximity, 1, PEDVMT_SetTo);
     End();
 VIPFar:
     Log("Sam not near VIP convo");
-    ChangeVariableValue(V05_Displace01(Level.VarObject).VIPProximity,0,PEDVMT_SetTo);
+    ChangeVariableValue(V05_Displace01(Level.VarObject).VIPProximity, 0, PEDVMT_SetTo);
     End();
 PEDEnd:
     End();

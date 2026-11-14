@@ -10,11 +10,11 @@ var int CurrentAction_Patrol;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,14 +40,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDisplaceBodyguard1')
+        if (P.name == 'EDisplaceBodyguard1')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    CurrentAction_Patrol=12;
+		bInit = true;
+    CurrentAction_Patrol = 12;
     }
 
 }
@@ -63,16 +63,16 @@ StartLightShuttersPatrolPattern:
     Log("This pattern handles the behaviour of the guard patrolling under the opened windows.");
 CheckCurrentState:
     Log("Check the current patrol state of the guard.");
-    CheckVariables(CurrentAction_Patrol,PEDOT_Equal,12,'SetAction_Patrol_12');
-    CheckVariables(CurrentAction_Patrol,PEDOT_Equal,34,'SetAction_Patrol_23');
+    CheckVariables(CurrentAction_Patrol, PEDOT_Equal, 12, 'SetAction_Patrol_12');
+    CheckVariables(CurrentAction_Patrol, PEDOT_Equal, 34, 'SetAction_Patrol_23');
     End();
 SetAction_Patrol_12:
-    Goal_Default( 1, GOAL_Patrol, 'Patrol_12', 9, , , , 'Restaurant_DG_Patrol_12' );
-    ChangeVariableValue(CurrentAction_Patrol,12,PEDVMT_SetTo);
+    Goal_Default(1, GOAL_Patrol, 'Patrol_12', 9, , , , 'Restaurant_DG_Patrol_12');
+    ChangeVariableValue(CurrentAction_Patrol, 12, PEDVMT_SetTo);
     End();
 SetAction_Patrol_34:
-    Goal_Default( 1, GOAL_Patrol, 'Patrol_23', 9, , , , 'Restaurant_DG_Patrol_34' );
-    ChangeVariableValue(CurrentAction_Patrol,34,PEDVMT_SetTo);
+    Goal_Default(1, GOAL_Patrol, 'Patrol_23', 9, , , , 'Restaurant_DG_Patrol_34');
+    ChangeVariableValue(CurrentAction_Patrol, 34, PEDVMT_SetTo);
     End();
 PEDEnd:
     End();

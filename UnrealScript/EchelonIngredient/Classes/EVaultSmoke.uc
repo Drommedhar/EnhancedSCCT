@@ -14,7 +14,7 @@ function PostBeginPlay()
 	//log("rangePerTimer="$rangePerTimer);
 }
 
-function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 {
 	//log("Trigger");
 	Super.Trigger(Other, EventInstigator, EventID);
@@ -27,12 +27,12 @@ function Timer()
 	//Log("Timer: vel now @"@Emitters[0].StartVelocityRange.Y.Max);
 
 	nbTimer++;
-	if( nbTimer > OpenTime )
+	if (nbTimer > OpenTime)
 	{
 		nbTimer = -1;
 		SetTimer(LifetimeAfterOpen, false);
 	}
-	else if( nbTimer == -1 )
+	else if (nbTimer == -1)
 	{
 		//log("Dead");
 		Kill();
@@ -69,7 +69,7 @@ defaultproperties
         LifetimeRange=(Min=15.000000,Max=15.000000)
         StartVelocityRange=(X=(Min=-40.000000,Max=-40.000000),Y=(Min=-15.000000,Max=-15.000000),Z=(Min=-20.000000,Max=-20.000000))
     End Object
-    Emitters[0]=SpriteEmitter'EchelonIngredient.VaultSmoke0'
+    Emitters(0)=SpriteEmitter'EchelonIngredient.VaultSmoke0'
     Begin Object Class=SpriteEmitter Name=VaultSmoke1
         FadeOutStartTime=12.000000
         FadeOut=True
@@ -88,6 +88,6 @@ defaultproperties
         Material=SCX_particle_material'SFX_Tex.smoke.GFX_Smoke_Brighten'
         LifetimeRange=(Min=15.000000,Max=15.000000)
     End Object
-    Emitters[1]=SpriteEmitter'EchelonIngredient.VaultSmoke1'
-    bUnlit=false
+    Emitters(1)=SpriteEmitter'EchelonIngredient.VaultSmoke1'
+    bUnlit=False
 }

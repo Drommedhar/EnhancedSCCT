@@ -1,6 +1,6 @@
 /*************************************************************
 
-Revive another player 
+Revive another player
 
 **************************************************************/
 
@@ -14,7 +14,7 @@ function Touch(actor Other);
 function UnTouch(actor Other);
 function Tick(float DeltaTime);
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
 	local vector peerPelvis, peerSpine, X, Y, Z, PelvisToSpine;
 	local EPawn lPawn;
@@ -31,7 +31,7 @@ function SetInteractLocation( Pawn InteractPawn )
 //	lPawn.m_orientationEnd		= rotator(PelvisToSpine);
 //	lPawn.m_locationEnd			= peerPelvis - X*lPawn.CollisionRadius - Y*lPawn.CollisionRadius ;
 	lPawn.m_orientationEnd = Rotator(PeerPC.Pawn.Location - InteractPawn.Location);
-	lPawn.m_locationEnd = lPawn.m_locationStart; 
+	lPawn.m_locationEnd = lPawn.m_locationStart;
 
 }
 
@@ -48,10 +48,10 @@ cpptext
 
 defaultproperties
 {
-    IsMaster=true
+    IsMaster=True
     JumpState="s_coopRevive"
-    MasterAnimation[0]="CoopHealStNmBg0"
-    MasterAnimation[1]="CoopHealStNmBg0_Alt"
+    MasterAnimation(0)="CoopHealStNmBg0"
+    MasterAnimation(1)="CoopHealStNmBg0_Alt"
     iPriority=5000
-    bUseCollision=false
+    bUseCollision=False
 }

@@ -6,12 +6,12 @@ var UWindowEditControl	EditControl;
 function Created()
 {
 	TextArea = UWindowConsoleTextAreaControl(CreateWindow(class'UWindowConsoleTextAreaControl', 0, 0, WinWidth, WinHeight));
-	EditControl = UWindowEditControl(CreateControl(class'UWindowEditControl', 0, WinHeight-16, WinWidth, 16));
+	EditControl = UWindowEditControl(CreateControl(class'UWindowEditControl', 0, WinHeight - 16, WinWidth, 16));
 	EditControl.SetFont(F_Normal);
 	EditControl.SetValue("Test");
-	EditControl.SetNumericOnly(False);
+	EditControl.SetNumericOnly(false);
 	EditControl.SetMaxLength(400);
-	EditControl.SetHistory(True);
+	EditControl.SetHistory(true);
 	Cursor = Root.NormalCursor;
 }
 
@@ -20,40 +20,40 @@ function Notify(UWindowDialogControl C, byte E)
 	local string s;
 	Super.Notify(C, E);
 
-	switch(E)
+	switch (E)
 	{
-	case DE_EnterPressed:
-		switch(C)
-		{
-		case EditControl:
-			if(EditControl.GetValue() != "")
+		case DE_EnterPressed:
+			switch (C)
 			{
-				s = EditControl.GetValue();
-		
-				Message( "> "$s, 6.0 );
-				EditControl.Clear();
-				if( !Root.ConsoleCommand( s ) )
-					Message( Localize("Errors","Exec","Core"), 6.0 );
+				case EditControl:
+					if (EditControl.GetValue() != "")
+					{
+						s = EditControl.GetValue();
+
+						Message("> " $ s, 6.0);
+						EditControl.Clear();
+						if (!Root.ConsoleCommand(s))
+							Message(Localize("Errors", "Exec", "Core"), 6.0);
+					}
+					break;
 			}
 			break;
-		}
-		break;
-	case DE_WheelUpPressed:
-		switch(C)
-		{
-		case EditControl:
-			TextArea.VertSB.Scroll(-1);
+		case DE_WheelUpPressed:
+			switch (C)
+			{
+				case EditControl:
+					TextArea.VertSB.Scroll(-1);
+					break;
+			}
 			break;
-		}
-		break;
-	case DE_WheelDownPressed:
-		switch(C)
-		{
-		case EditControl:
-			TextArea.VertSB.Scroll(1);
+		case DE_WheelDownPressed:
+			switch (C)
+			{
+				case EditControl:
+					TextArea.VertSB.Scroll(1);
+					break;
+			}
 			break;
-		}
-		break;
 	}
 }
 
@@ -74,10 +74,10 @@ function Paint(Canvas C, float X, float Y)
 	DrawStretchedTexture(C, 0, 0, WinWidth, WinHeight, Texture'BlackTexture');
 }
 
-function Message( coerce string Msg, float MsgLife )
+function Message(coerce string Msg, float MsgLife)
 {
-	Super.Message( Msg, MsgLife );
+	Super.Message(Msg, MsgLife);
 
-	if ( Msg!="" )  
+	if (Msg != "")
 		TextArea.AddText(Msg);
 }

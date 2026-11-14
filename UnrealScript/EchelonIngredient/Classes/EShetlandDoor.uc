@@ -7,10 +7,10 @@ var() name	ShetlandPattern, ShetlandLabel;
 function PostBeginPlay()
 {
 	Super.PostBeginPlay();
-	if( Shetland != None )
+	if (Shetland != None)
 		SetOwner(Shetland);
-	if( ShetlandPlaceHolder != None )
-		ShetlandPlaceHolder.SetLocation(ToWorld(vect(15.696,270.779,0)));
+	if (ShetlandPlaceHolder != None)
+		ShetlandPlaceHolder.SetLocation(ToWorld(vect(15.696, 270.779, 0)));
 }
 
 defaultproperties

@@ -6,7 +6,7 @@ function PostBeginPlay()
 	// set bone names
 	EyeBoneName = 'B Head';
 
-    Super.PostBeginPlay();
+	Super.PostBeginPlay();
 }
 
 

@@ -25,5 +25,5 @@ cpptext
 defaultproperties
 {
     NotifyName="NotifyAction"
-    PlayOnController=true
+    PlayOnController=True
 }

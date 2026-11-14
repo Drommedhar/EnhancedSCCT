@@ -7,10 +7,10 @@
 
 class UDebugRootWindow extends UWindowRootWindow;
 
-var class<UWindowMenuBar> MenuBarClass;				
-var UDebugMenuBar		 MenuBar;					  
+var class<UWindowMenuBar> MenuBarClass;
+var UDebugMenuBar		 MenuBar;
 
-function Created() 
+function Created()
 {
 	Super.Created();
 
@@ -24,7 +24,7 @@ function Created()
 function Resized()
 {
 	Super.Resized();
-	
+
 	MenuBar.WinLeft = 0;;
 	MenuBar.WinTop = 0;
 	MenuBar.WinWidth = WinWidth;;
@@ -34,23 +34,23 @@ function Resized()
 function DoQuitGame()
 {
 	MenuBar.SaveConfig();
-	if ( Root.GetLevel().Game != None )
+	if (Root.GetLevel().Game != None)
 	{
 		Root.GetLevel().Game.SaveConfig();
 	}
 	Super.DoQuitGame();
 }
 
-function bool KeyEvent( out EInputKey Key, out EInputAction Action, FLOAT Delta )
+function bool KeyEvent(out EInputKey Key, out EInputAction Action, FLOAT Delta)
 {
-	if ( (Action == IST_Press) && (Key == IK_Escape) )
+	if ((Action == IST_Press) && (Key == IK_Escape))
 	{
 		bAllowConsole = false;
 		GotoState('UWindows');
 		return true;
 	}
-	
-	return Super.KeyEvent(Key,Action,Delta);
+
+	return Super.KeyEvent(Key, Action, Delta);
 }
 
 state UWindows
@@ -59,18 +59,18 @@ state UWindows
 	{
 		if (!bAllowConsole)
 			MenuBar.ShowWindow();
-			
+
 		Super.BeginState();
-		
+
 	}
-	
+
 	function EndState()
 	{
 		MenuBar.HideWindow();
-		Super.EndState();			
+		Super.EndState();
 	}
 
-}	
+}
 
 defaultproperties
 {

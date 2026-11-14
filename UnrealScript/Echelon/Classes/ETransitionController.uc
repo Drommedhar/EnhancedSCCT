@@ -1,7 +1,7 @@
 //=============================================================================
 // ETransitionController
 //
-//      
+//
 //=============================================================================
 
 class ETransitionController extends Object
@@ -24,7 +24,7 @@ enum eCommandAction
 	ecaCallback,				// Specifies a function to be called when executing the transition.
 	ecaSynchronize,				// Synchronize the transition of 2 objects. One object transition execution is stopped until
 								// the other object is at the synch point.
-	ecaReserveCylinder,			// Reserve a cylinder in space. 
+	ecaReserveCylinder,			// Reserve a cylinder in space.
 	ecaSetCollision				// Toggle the collision vs NPC on/off.
 };
 
@@ -133,7 +133,7 @@ var Array<TransitionCommand>	m_CommandStack;
 var bool						m_bSetPhysics;
 var	bool						m_bInitialized;
 var int							m_ePhysics;
-var	EAIController				m_pOwner; 
+var	EAIController				m_pOwner;
 var vector						m_vRootBonePosition;
 var int							m_iTransitionID;
 var	bool						m_bNoTransition;
@@ -195,20 +195,20 @@ cpptext
 		void	IncrementTransitionCounter();
 }
 
-function DisplayDebug( Canvas Canvas, out float YL, out float YPos )
+function DisplayDebug(Canvas Canvas, out float YL, out float YPos)
 {
 	local string T;
 	local TransitionCommand Command;
 
-	Canvas.SetDrawColor( 255, 255, 255 );
+	Canvas.SetDrawColor(255, 255, 255);
 
 	T = "TransitionController( " $ m_CommandStack.Length $ "Commands ):";
 
-	if( m_CommandStack.Length != 0 )
+	if (m_CommandStack.Length != 0)
 	{
 		Command = m_CommandStack[0];
-		T = T $ "Executing " @ GetEnum( enum'eCommandAction', Command.m_eCommandAction );
+		T = T $ "Executing " @ GetEnum(enum'eCommandAction', Command.m_eCommandAction);
 	}
-	Canvas.DrawText( T, false );
-    YPos += YL;
+	Canvas.DrawText(T, false);
+	YPos += YL;
 }

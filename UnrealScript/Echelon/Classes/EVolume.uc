@@ -5,8 +5,8 @@ class EVolume extends PhysicsVolume
 
 var() enum EProximity
 {
-	PlayerProximity,	
-	NPCProximity,	    
+	PlayerProximity,
+	NPCProximity,
 	PawnProximity
 
 } ProximityType;
@@ -48,27 +48,27 @@ var(FootPrint) int					iDirtynessFactor;
 
 var() Name							PlayCinematicName;
 
-native(1330) final function EVolCheckExplosive( vector explosivePos );
+native(1330) final function EVolCheckExplosive(vector explosivePos);
 
-function CheckExplosive( vector explosivePos )
+function CheckExplosive(vector explosivePos)
 {
 	EVolCheckExplosive(explosivePos);
 }
 
-function bool IsRelevant( actor Other )
+function bool IsRelevant(actor Other)
 {
-	switch( ProximityType )
+	switch (ProximityType)
 	{
 		case PlayerProximity:
 			return Other.bIsPawn && Pawn(Other).IsPlayerPawn();
 		case NPCProximity:
-			return Other.bIsPawn && ( EAIController(Pawn(Other).controller) != None) && ( Other.GetStateName() != 's_Carried' || bDetectCarriedPawn );
+			return Other.bIsPawn && (EAIController(Pawn(Other).controller) != None) && (Other.GetStateName() != 's_Carried' || bDetectCarriedPawn);
 		case PawnProximity:
-			if(Other.GetStateName() != 's_Carried' || bDetectCarriedPawn )
+			if (Other.GetStateName() != 's_Carried' || bDetectCarriedPawn)
 			{
-				if(PawnTrigger != None)
+				if (PawnTrigger != None)
 				{
-					if( PawnTrigger == Other )
+					if (PawnTrigger == Other)
 						return true;
 					else
 						return false;
@@ -91,22 +91,22 @@ function Touch(actor Other)
 
 	Super.Touch(Other);
 
-	if(bIsUseAsATrigger)
+	if (bIsUseAsATrigger)
 	{
-		if(!( (bAlreadyVisited) && (bTriggerOnlyOnce) ))
+		if (!((bAlreadyVisited) && (bTriggerOnlyOnce)))
 		{
-			if(IsRelevant(Other))
+			if (IsRelevant(Other))
 			{
-				if( PatternID != '' && JumpLabel != '' )
-					EchelonLevelInfo(Level).SendPatternEvent( PatternID , JumpLabel , EPawn(Other).Controller );
+				if (PatternID != '' && JumpLabel != '')
+					EchelonLevelInfo(Level).SendPatternEvent(PatternID , JumpLabel , EPawn(Other).Controller);
 				//set visited flag
-				bAlreadyVisited=true;
+				bAlreadyVisited = true;
 			}
 
 			//If we have a Dynamic Event to Trigger, do it!
-			if( DynamicEventName != '' )
+			if (DynamicEventName != '')
 			{
-				bAlreadyVisited=true;
+				bAlreadyVisited = true;
 				Level.TriggerDynamicEvent(DynamicEventName);
 			}
 		}
@@ -115,17 +115,17 @@ function Touch(actor Other)
 	{
 		// make sure not touching through wall
 		Player = Pawn(Other);
-		if( Player != None && Player.Controller != None )
+		if (Player != None && Player.Controller != None)
 		{
 			//be sure it's only the player
-			if( Player.controller.bIsPlayer  )
+			if (Player.controller.bIsPlayer)
 			{
-				if( PlayCinematicName != '' )
+				if (PlayCinematicName != '')
 				{
 					Level.bPlayCinematic = true;
-					for( i = 0 ; i < Level.Cinematics.Length ; i++ )
+					for (i = 0 ; i < Level.Cinematics.Length ; i++)
 					{
-						if( Level.Cinematics[i].ID == PlayCinematicName )
+						if (Level.Cinematics[i].ID == PlayCinematicName)
 						{
 							Level.PlayCinematicNumber = i;
 							break;
@@ -141,26 +141,26 @@ function Touch(actor Other)
 
 	// As soon as cylinder touches, let go of camera and pop message
 	// Perhaps player is dead, always use a valid EPlayerController pointer
-	if( bDyingZone && Other.bIsPlayerPawn )
+	if (bDyingZone && Other.bIsPlayerPawn)
 	{
 		EPC = EPlayerController(Pawn(Other).Controller);
-		if(EPC != None && !EPC.bInvincible)
+		if (EPC != None && !EPC.bInvincible)
 		{
 			bMultiplayer = Level.bMultiplayerMap;
 
-			if(bMultiplayer && ((EPC.GetStateName() == 's_CoopHackRopePrimary') || (EPC.GetStateName() == 's_CoopHangedTargeting')))
+			if (bMultiplayer && ((EPC.GetStateName() == 's_CoopHackRopePrimary') || (EPC.GetStateName() == 's_CoopHangedTargeting')))
 				return; // Dying zone often used to force hangover (LD requirements)
 
-			if ( EPC.Pawn.Health > 0 && !bLiquid )
+			if (EPC.Pawn.Health > 0 && !bLiquid)
 			{
-				if ( !bMultiplayer )
+				if (!bMultiplayer)
 				{
-					if ( !EPC.Pawn.IsPlaying(Sound'FisherVoice.Play_SamFallDeath') )
+					if (!EPC.Pawn.IsPlaying(Sound'FisherVoice.Play_SamFallDeath'))
 						EPC.Pawn.PlaySound(Sound'FisherVoice.Play_SamFallDeath', SLOT_SFX);
 				}
 				else
 				{
-					if ( !EPC.Pawn.IsPlaying(Sound'FisherVoice.Play_CO_FallDeath') )
+					if (!EPC.Pawn.IsPlaying(Sound'FisherVoice.Play_CO_FallDeath'))
 						EPC.Pawn.PlaySound(Sound'FisherVoice.Play_CO_FallDeath', SLOT_SFX);
 				}
 			}
@@ -184,43 +184,43 @@ function UnTouch(actor Other)
 
 	Super.UnTouch(Other);
 
-	if( !bIsUseAsATrigger )
+	if (!bIsUseAsATrigger)
 	{
 		Player = Pawn(Other);
-		if( Player != None && Player.Controller != None )
+		if (Player != None && Player.Controller != None)
 		{
-			if( Player.controller.bIsPlayer  )
+			if (Player.controller.bIsPlayer)
 			{
 				//set the current zone in the player controller
-				if(EPlayerController(Player.controller).CurrentVolume == self)
+				if (EPlayerController(Player.controller).CurrentVolume == self)
 					EPlayerController(Player.controller).CurrentVolume = none;
 			}
 		}
 	}
 }
 
-function PawnEnteredVolume( Pawn P )
+function PawnEnteredVolume(Pawn P)
 {
 	local EPawn ePawn;
 	ePawn = EPawn(P);
 
 	Super.PawnEnteredVolume(P);
 
-	if( ePawn == None )
-		Log(self$" ERROR: Pawn entering volume is not a Pawn!"@P);
+	if (ePawn == None)
+		Log(self $ " ERROR: Pawn entering volume is not a Pawn!" @ P);
 
 	ePawn.SetVolumeZone(true, self);
 }
 
-function PawnLeavingVolume( Pawn P )
+function PawnLeavingVolume(Pawn P)
 {
 	local EPawn ePawn;
 	ePawn = EPawn(P);
 
 	Super.PawnLeavingVolume(P);
 
-	if( ePawn == None )
-		Log(self$" ERROR: Pawn leaving volume is not a Pawn!"@P);
+	if (ePawn == None)
+		Log(self $ " ERROR: Pawn leaving volume is not a Pawn!" @ P);
 
 	ePawn.SetVolumeZone(false, self);
 }

@@ -11,18 +11,18 @@ class P_02_CargoShip_BodyGuards extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         case AI_DEAD:
-            if( TriggerActor == Members[1] )
+            if (TriggerActor == Members[1])
                 EventJump('BodyGuardDeadSetFlagTrue');
             break;
         case AI_UNCONSCIOUS:
-            if( TriggerActor == Members[1] )
+            if (TriggerActor == Members[1])
                 EventJump('BodyGuardDeadSetFlagTrue');
         default:
             break;
@@ -47,15 +47,15 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EDisplaceSoldier1')
+        if (P.name == 'EDisplaceSoldier1')
             Members[1] = P.controller;
-        if(P.name == 'EDisplaceSoldier0')
+        if (P.name == 'EDisplaceSoldier0')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -69,21 +69,21 @@ auto state Pattern
 PEDBegin:
 AlmostEndTheMemorableM:
     Log("P_BodyGuards****************************(Label)******AlmostEndTheMemorableM");
-    BeginConversation( TR_CONVERSATION, 1, , , , , , , , , 1, , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 1, , , , , , , , , 1, , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_SPC_02_010_04Dam', 1, , , 0, false);
     EndConversation(false);
-    SendPatternEvent('MemorableM','LacerdaEighthSpeech');
+    SendPatternEvent('MemorableM', 'LacerdaEighthSpeech');
     End();
 EndTheMemorableM:
     Log("P_BodyGuards****************************(Label)******EndTheMemorableM");
-    BeginConversation( TR_CONVERSATION, 1, , , , , , , , , 2, , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 1, , , , , , , , , 2, , , , , true, false);
     Talk(Sound'SCX_Voice_02CargoShip.Play_SPC_02_010_06Nor', 2, , , 0, false);
     EndConversation(false);
-    SendPatternEvent('MemorableM','LacerdaTenthSpeech');
+    SendPatternEvent('MemorableM', 'LacerdaTenthSpeech');
     End();
 BodyGuardDeadSetFlagTrue:
     Log("P_BodyGuards****************************(Label)******BodyGuardDeadSetFlagTrue");
-    ChangeVariableValue(V02_CargoShip(Level.VarObject).BodyGuardDead,1,PEDVMT_SetTo);
+    ChangeVariableValue(V02_CargoShip(Level.VarObject).BodyGuardDead, 1, PEDVMT_SetTo);
     End();
 PEDEnd:
     End();

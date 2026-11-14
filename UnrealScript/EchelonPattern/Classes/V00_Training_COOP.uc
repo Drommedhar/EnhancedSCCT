@@ -3,11 +3,11 @@
 //=============================================================================
 class V00_Training_COOP extends EVariable;
 
-var int detectlaser; 
-var int doublechecklaser; 
-var int HangOver_Failed; 
-var int standon; 
-var int TomoeNageLasers_Failed; 
+var int detectlaser;
+var int doublechecklaser;
+var int HangOver_Failed;
+var int standon;
+var int TomoeNageLasers_Failed;
 
 
 // GetLevelVariableValueStrings

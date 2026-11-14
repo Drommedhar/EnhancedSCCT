@@ -5,13 +5,13 @@ var float			GlowTime;
 var float			ScaleGlow;
 var bool			Used;
 
-function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
 	EndEvent();
 	Super.TakeDamage(Damage, EventInstigator, HitLocation, HitNormal, Momentum, DamageType, PillTag);
 }
 
-function bool NotifyPickup( Controller Instigator )
+function bool NotifyPickup(Controller Instigator)
 {
 	// Try destroying Flarelight upon pickup if it exists
 	EndEvent();
@@ -20,10 +20,10 @@ function bool NotifyPickup( Controller Instigator )
 
 function EndEvent()
 {
-	if( !Used )
+	if (!Used)
 		return;
 
-	if(Owner!=None)
+	if (Owner != None)
 		EAIController(Owner).NotifyFlareLightOut();
 
 	ObjectState = EObjectState_Off;
@@ -32,24 +32,24 @@ function EndEvent()
 	Light.LightType = LT_None;
 }
 
-function Tick( float DeltaTime )
+function Tick(float DeltaTime)
 {
 	Super.Tick(DeltaTime);
 
-	if( !Used || GlowTime <= 0 )
+	if (!Used || GlowTime <= 0)
 		return;
 
 	GlowTime -= DeltaTime;
 	Light.Region.Zone.SetDynamicPermeating();
 
 	// Last second is fading the light/glow
-	if( GlowTime > 1 )
+	if (GlowTime > 1)
 		return;
 
 	ScaleGlow -= DeltaTime;
 	Light.LightBrightness = ScaleGlow * Light.default.LightBrightness;
 
-	if( ScaleGlow <= 0 )
+	if (ScaleGlow <= 0)
 	{
 		EndEvent();
 		//GotoState('s_Dying');
@@ -62,7 +62,7 @@ state s_Selected
 	{
 		Super.Use();
 
-		if( Used )
+		if (Used)
 			return;
 
 		Used = true;
@@ -70,7 +70,7 @@ state s_Selected
 
 		Light = spawn(class'EDynamicLight', self);
 		Light.SetBase(self);
-		Light.setRelativeLocation(Vect(20,0,20));
+		Light.setRelativeLocation(Vect(20, 0, 20));
 		Light.DiffuseRadius = 400;
 		Light.bForceLightInclusion = true;
 		Light.LightBrightness = 64;
@@ -83,7 +83,7 @@ state s_Inventory
 {
 	function BeginState()
 	{
-		if(AttachmentBone=='')
+		if (AttachmentBone == '')
 		{
 			// Make sure to kill light if it's not thrown
 			EndEvent();
@@ -94,7 +94,7 @@ state s_Inventory
 			//Dont do anything when flare goes into s_Inventory when it was already out.
 			//Flare are only used by NPCs
 			//example of Flare going back to inventory is when
-			//NPC draws one-handed gun and gun becomes current item. 
+			//NPC draws one-handed gun and gun becomes current item.
 			//We don't want effect to stop and flare to become hidden or no collision
 		}
 	}
@@ -102,7 +102,7 @@ state s_Inventory
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_obj.ChemicalFlare.SCX_ChemicalFlare", class'StaticMesh')));
 }
 

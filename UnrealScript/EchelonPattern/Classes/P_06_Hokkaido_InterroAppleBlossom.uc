@@ -12,11 +12,11 @@ var int InterroDone;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterroDone=0;
+		bInit = true;
+    InterroDone = 0;
     }
 
 }
@@ -62,9 +62,9 @@ PEDBegin:
     Log("Triggered if player interrogates the guard in the apple blossom courtyard");
 InterroAppleBlossoms:
     Log("Sam interrogates the guard in the apple blossom courtyard");
-    CheckVariables(InterroDone,PEDOT_Equal,1,'InterroAppleBlossomsLoop');
-    SetFlags(InterroDone,TRUE);
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterroDone, PEDOT_Equal, 1, 'InterroAppleBlossomsLoop');
+    SetFlags(InterroDone, true);
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_080_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_080_02Tol', 1, , , 0, false);
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_080_03Fis', 0, , , 0, false);
@@ -78,7 +78,7 @@ InterroAppleBlossoms:
     End();
 InterroAppleBlossomsLoop:
     Log("These lines randomly loop at the end of the interrogation if continued");
-    JumpRandom('AppleBlossomsLoopA', 0.34, 'AppleBlossomsLoopB', 0.67, 'AppleBlossomsLoopC', 1.00, , , , ); 
+    JumpRandom('AppleBlossomsLoopA', 0.34, 'AppleBlossomsLoopB', 0.67, 'AppleBlossomsLoopC', 1.00, , , ,);
 AppleBlossomsLoopA:
     Log("");
     Talk(Sound'SCX_Voice_06Hokkaido.Play_INT_06_080_10Tol', 1, , , 0, false);

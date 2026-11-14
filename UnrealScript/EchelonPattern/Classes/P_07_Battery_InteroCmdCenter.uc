@@ -12,11 +12,11 @@ var int AlreadySpokeCmdCenter;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanTechnician7')
+        if (P.name == 'ENorthKoreanTechnician7')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    AlreadySpokeCmdCenter=0;
+		bInit = true;
+    AlreadySpokeCmdCenter = 0;
     }
 
 }
@@ -63,9 +63,9 @@ auto state Pattern
 PEDBegin:
 InteroCmdCenter:
     Log("This pattern controls the interogation of the senior technician in the command center.");
-    CheckVariables(AlreadySpokeCmdCenter,PEDOT_Equal,1,'RandomBarkCmdCenter');
-    ChangeVariableValue(AlreadySpokeCmdCenter,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    CheckVariables(AlreadySpokeCmdCenter, PEDOT_Equal, 1, 'RandomBarkCmdCenter');
+    ChangeVariableValue(AlreadySpokeCmdCenter, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_130_02She', 1, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_130_03Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_130_04She', 1, , , 0, false);
@@ -75,7 +75,7 @@ InteroCmdCenter:
     EndConversation(false);
     End();
 RandomBarkCmdCenter:
-    JumpRandom('FirstRandomBarkCmdCenter', 0.50, 'SecondRandomBarkCmdCenter', 1.00, , , , , , ); 
+    JumpRandom('FirstRandomBarkCmdCenter', 0.50, 'SecondRandomBarkCmdCenter', 1.00, , , , , ,);
     End();
 FirstRandomBarkCmdCenter:
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_130_08She', 1, , , 0, false);

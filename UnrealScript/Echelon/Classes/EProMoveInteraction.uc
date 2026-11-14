@@ -15,11 +15,11 @@ function string	GetDescription()
 	return Localize("Interaction", "NpcZone1", "Localization\\HUD");
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	Super.InitInteract(Instigator);
 
-	if(EPlayerController(Instigator) != None)
+	if (EPlayerController(Instigator) != None)
 		EPlayerController(Instigator).ProcessAltFire();
 }
 

@@ -5,9 +5,9 @@ var(Computer)(Laptop) int			MonitorAngle;
 var(Computer)(Laptop) vector		MonitorOffset;
 var(Computer)(Laptop) bool			bBeginClosed;
 
-function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 {
-	if( EventID == 'EVENT_Open' )
+	if (EventID == 'EVENT_Open')
 	{
 		Monitor.SetPhysics(PHYS_Rotating);
 		Monitor.SetBase(self);
@@ -23,29 +23,29 @@ function PostBeginPlay()
 	Super.PostBeginPlay();
 
 	// force spawn monitor
-	if( Monitor == None && MonitorMesh != None )
+	if (Monitor == None && MonitorMesh != None)
 	{
-		Monitor = spawn(class'EGameplayObjectDisplay', self,, ToWorld(MonitorOffset));
+		Monitor = spawn(class'EGameplayObjectDisplay', self, , ToWorld(MonitorOffset));
 		Monitor.SetStaticMesh(MonitorMesh);
 	}
 
-	if( Monitor == None )
+	if (Monitor == None)
 		return;
-	if( MonitorAngle != 0 )
-		RealAngle = 65535/(360/float(MonitorAngle));
+	if (MonitorAngle != 0)
+		RealAngle = 65535 / (360 / float(MonitorAngle));
 
 	Monitor.SetBase(self);
-	Monitor.SetRelativeLocation(Vect(0,0,0));
-	if( bBeginClosed )
-		Monitor.SetRelativeRotation(Rot(0,0,0));
+	Monitor.SetRelativeLocation(Vect(0, 0, 0));
+	if (bBeginClosed)
+		Monitor.SetRelativeRotation(Rot(0, 0, 0));
 	else
-		Monitor.SetRelativeRotation(Rot(1,0,0)*RealAngle);
+		Monitor.SetRelativeRotation(Rot(1, 0, 0) * RealAngle);
 }
 
 defaultproperties
 {
-    bIsLaptop=true
+    bIsLaptop=True
     MalfunctionTime=5.0000000
-    bDestroyWhenDestructed=false
-    bDynSkinOverwrite=true
+    bDestroyWhenDestructed=False
+    bDynSkinOverwrite=True
 }

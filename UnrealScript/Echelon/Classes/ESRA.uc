@@ -11,7 +11,7 @@ var bool					bCurrentlyUsed;
 var EPattern				SRAPattern;
 var class<EPattern>			SRAPatternClass;
 
-var	vector					MoveTo_RelativeLocation; 
+var	vector					MoveTo_RelativeLocation;
 
 var Name                    Entry_AnimName;
 
@@ -43,11 +43,11 @@ public:
 	    	UBOOL   AttachOff();
 			UBOOL	AnimNotify(const AEAIController* poNotifier) const;
 	virtual UBOOL	GetFocus(const AActor** poFocus,
-							 const UBOOL bSecondPart) const; 
+							 const UBOOL bSecondPart) const;
 	virtual UBOOL	GetAttachee(AActor** poAttachee);
-    virtual UBOOL	GetActionLocation(const AEAIController* poUser, 
-                                      FVector* pvecLoc, 
-                                      const UBOOL bSecondAction) const; 
+    virtual UBOOL	GetActionLocation(const AEAIController* poUser,
+                                      FVector* pvecLoc,
+                                      const UBOOL bSecondAction) const;
 
 private:
 			UBOOL	IsVisibleTo(const AEPlayerController* poPC) const;
@@ -57,7 +57,7 @@ private:
 
 
 // Native functions
-native(2305) final function vector GetActionLocation(EAIController PotentialUser, 
+native(2305) final function vector GetActionLocation(EAIController PotentialUser,
 													 optional bool bSecondAction);
 native(2306) final function ApplyImpulse(EAIController Kicker);
 native(2307) final function ReleaseOwnerLock();
@@ -70,7 +70,7 @@ native(2311) final function AnimNotify(EAIController Notifier);
 
 //-------------------------------------[Matthew Clarke - 01 Mar 2004]-----
 // Function : PostBeginPlay
-// 
+//
 // Description : -
 //------------------------------------------------------------------------
 function PostBeginPlay()
@@ -84,7 +84,7 @@ function PostBeginPlay()
 
 //-------------------------------------[Matthew Clarke - 01 Mar 2004]-----
 // Function : Destroyed
-// 
+//
 // Description : -
 //------------------------------------------------------------------------
 function Destroyed()

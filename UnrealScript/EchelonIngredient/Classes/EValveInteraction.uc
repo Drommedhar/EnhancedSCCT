@@ -12,13 +12,13 @@ function InitInteract(Controller Instigator)
 	Instigator.GotoState('s_Valve');
 }
 
-function Interact( Controller Instigator )
+function Interact(Controller Instigator)
 {
 	Owner.Trigger(self, Instigator.pawn);
 	Owner.SetPhysics(PHYS_Rotating);
-	if( Owner.RotationComponent != None )
+	if (Owner.RotationComponent != None)
 	{
-		Owner.RotationComponent.RotationRate.Roll =32767;
+		Owner.RotationComponent.RotationRate.Roll = 32767;
 		Owner.RotationComponent.DesiredRotation.Roll = -16384;
 		Owner.RotationComponent.bRotateToDesired = true;
 	}
@@ -26,9 +26,9 @@ function Interact( Controller Instigator )
 		log("EValveInteraction::Interact Valve has no RotationComponent, allocate one");
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
-	local vector MovePos, X,Y,Z;
+	local vector MovePos, X, Y, Z;
 	local EPawn InteractEPawn;
 	InteractEPawn = EPawn(InteractPawn);
 

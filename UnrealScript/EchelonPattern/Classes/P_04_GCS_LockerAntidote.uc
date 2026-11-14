@@ -9,11 +9,11 @@ class P_04_GCS_LockerAntidote extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -56,7 +56,7 @@ auto state Pattern
 PEDBegin:
 OpenIt:
     Log("Opens the locker door mover");
-    SendUnrealEvent('DoorCasier','Activate');
+    SendUnrealEvent('DoorCasier', 'Activate');
     End();
 PEDEnd:
     End();

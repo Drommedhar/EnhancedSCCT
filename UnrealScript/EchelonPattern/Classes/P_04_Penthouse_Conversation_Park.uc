@@ -11,11 +11,11 @@ class P_04_Penthouse_Conversation_Park extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,13 +40,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EUSNationalGuardSoldier6')
+        if (P.name == 'EUSNationalGuardSoldier6')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -61,7 +61,7 @@ PEDBegin:
     Log("This pattern deals with the dialog in the parkade");
 Dial_Parkade:
     Log("***************************** Dial in the parkade is launched *********************");
-    BeginConversation( TR_HEADQUARTER, 4, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_HEADQUARTER, 4, , , , , , , , , , , , , , true, false);
     Jump('voiture');
     Speech(Localize("P_04_Penthouse_Conversation_Park", "Speech_0002L", "Localization\\P_04_Penthouse"), Sound'SCX_Voice_04Penthouse.Play_CNV_04_000_04Dav', 1, 0, , 0, false);
     Speech(Localize("P_04_Penthouse_Conversation_Park", "Speech_0004L", "Localization\\P_04_Penthouse"), Sound'SCX_Voice_04Penthouse.Play_CNV_04_010_01Joh', 1, 0, , 0, false);

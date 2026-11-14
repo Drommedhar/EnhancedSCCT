@@ -24,7 +24,7 @@ cpptext
 				return col_(i);
 			else if (col_(i).surfType == SURFACE_Generic)
 				t = &col_(i);
-				
+
 		return *t;
 	}
 }

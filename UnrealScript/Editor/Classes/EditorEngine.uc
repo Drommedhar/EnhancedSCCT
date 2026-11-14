@@ -72,7 +72,7 @@ var(RotationGrid) config rotator RotGridSize;
 var(Advanced) config bool UseSizingBox;
 var(Advanced) config bool UseAxisIndicator;
 // ***********************************************************************************************
-// * BEGIN UBI MODIF 
+// * BEGIN UBI MODIF
 // * dchabot (23 nov. 2001)
 // ***********************************************************************************************
 var(Advanced) config bool UseTagDisplay;
@@ -93,7 +93,7 @@ var bool hasEnabled;
 var bool hasDisabled;
 var byte SoundDevMode;
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // * dchabot (23 nov. 2001)
 // ***********************************************************************************************
 var(Advanced) config float FovAngleDegrees;
@@ -116,6 +116,6 @@ defaultproperties
     TexPropCube=StaticMesh'Editor.TexPropCube'
     TexPropSphere=StaticMesh'Editor.TexPropSphere'
     GridSize=(X=16.0000000,Y=16.0000000,Z=16.0000000)
-    ShowNavMarkers=true
+    ShowNavMarkers=True
     PatrolIdxRelatedToSelectedEInfoPoint=-1
 }

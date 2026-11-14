@@ -9,11 +9,11 @@ class P_04_Penthouse_Animation_NG_Wait extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         case AI_DEAD:
             EventJump('End');
@@ -44,13 +44,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EUSNationalGuardSoldier1')
+        if (P.name == 'EUSNationalGuardSoldier1')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -65,45 +65,45 @@ PEDBegin:
     Log("This Label deals with the wait animations of David");
 Anim_david:
     Log("*********************** Looping animations of david ***********************");
-    ResetGoals( 1, '' );
+    ResetGoals(1, '');
 wait:
-    Goal_Default( 1, GOAL_Wait, 'WaitBuffer', 2, Vect(10951.759766,32.483032,-74.000000), , 'leon', , 'WaitStNmFd1', , 10, MOVE_NotSpecified, , MOVE_NotSpecified, 0.2 );
-    WaitForGoal(GOAL_Wait,1,,'WaitBuffer');
-    JumpRandom('Random_1', 0.50, 'Random_2', 1.00, , , , , , ); 
+    Goal_Default(1, GOAL_Wait, 'WaitBuffer', 2, Vect(10951.759766, 32.483032, -74.000000), , 'leon', , 'WaitStNmFd1', , 10, MOVE_NotSpecified, , MOVE_NotSpecified, 0.2);
+    WaitForGoal(GOAL_Wait, 1, , 'WaitBuffer');
+    JumpRandom('Random_1', 0.50, 'Random_2', 1.00, , , , , ,);
 Random_1:
     Log("");
-    JumpRandom('Anim1', 0.10, 'Anim2', 0.20, 'Anim3', 0.60, 'Anim4', 1.00, , ); 
+    JumpRandom('Anim1', 0.10, 'Anim2', 0.20, 'Anim3', 0.60, 'Anim4', 1.00, ,);
 Anim1:
-    Goal_Set( 1, GOAL_Anim, 'Anim1', 1, , , , , 'WaitStNmFd1_cough', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    WaitForGoal(GOAL_Anim,1,,'Anim1');
+    Goal_Set(1, GOAL_Anim, 'Anim1', 1, , , , , 'WaitStNmFd1_cough', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    WaitForGoal(GOAL_Anim, 1, , 'Anim1');
     Jump('wait');
 Anim2:
-    Goal_Set( 1, GOAL_Anim, 'Anim2', 1, , , , , 'WaitStNmFd1_odeur', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    WaitForGoal(GOAL_Wait,1,,'Anim2');
+    Goal_Set(1, GOAL_Anim, 'Anim2', 1, , , , , 'WaitStNmFd1_odeur', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    WaitForGoal(GOAL_Wait, 1, , 'Anim2');
     Jump('wait');
 Anim3:
-    Goal_Set( 1, GOAL_Anim, 'Anim3', 1, , , , , 'WaitStNmFd1_rub_eyes', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    WaitForGoal(GOAL_Wait,1,,'Anim3');
+    Goal_Set(1, GOAL_Anim, 'Anim3', 1, , , , , 'WaitStNmFd1_rub_eyes', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    WaitForGoal(GOAL_Wait, 1, , 'Anim3');
     Jump('wait');
 Anim4:
-    Goal_Set( 1, GOAL_Anim, 'Anim4', 1, , , , , 'WaitStNmFd1_scratch', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    WaitForGoal(GOAL_Anim,1,,'Anim4');
+    Goal_Set(1, GOAL_Anim, 'Anim4', 1, , , , , 'WaitStNmFd1_scratch', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    WaitForGoal(GOAL_Anim, 1, , 'Anim4');
     Jump('wait');
     End();
 Random_2:
     Log("");
-    JumpRandom('Anim5', 0.45, 'Anim6', 0.90, 'anim7', 1.00, , , , ); 
+    JumpRandom('Anim5', 0.45, 'Anim6', 0.90, 'anim7', 1.00, , , ,);
 Anim5:
-    Goal_Set( 1, GOAL_Anim, 'Anim5', 1, , , , , 'WaitStNmFd1_wipe_forehead', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    WaitForGoal(GOAL_Anim,1,,'Anim5');
+    Goal_Set(1, GOAL_Anim, 'Anim5', 1, , , , , 'WaitStNmFd1_wipe_forehead', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    WaitForGoal(GOAL_Anim, 1, , 'Anim5');
     Jump('wait');
 Anim6:
-    Goal_Set( 1, GOAL_Anim, 'Anim6', 1, , , , , 'WaitStNrFd1_sleep', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    WaitForGoal(GOAL_Wait,1,,'Anim6');
+    Goal_Set(1, GOAL_Anim, 'Anim6', 1, , , , , 'WaitStNrFd1_sleep', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    WaitForGoal(GOAL_Wait, 1, , 'Anim6');
     Jump('wait');
 anim7:
-    Goal_Set( 1, GOAL_Anim, 'Anim7', 1, , , , , 'WaitStNrFd1_sneeze', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false );
-    WaitForGoal(GOAL_Anim,1,,'Anim7');
+    Goal_Set(1, GOAL_Anim, 'Anim7', 1, , , , , 'WaitStNrFd1_sneeze', false, , , , , false, true, , false, , , , None, 1, , 0.2, , , false);
+    WaitForGoal(GOAL_Anim, 1, , 'Anim7');
     Jump('wait');
 End:
     End();

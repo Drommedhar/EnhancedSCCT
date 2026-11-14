@@ -27,7 +27,7 @@ var() bool bRenderInEEV;
 var(Heat) editinlineuse Material HeatMaterial;
 
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 defaultproperties

@@ -15,8 +15,8 @@ var() byte Brightness, Hue, Saturation;
 defaultproperties
 {
     VolumeHeight=1.0000000
-    bRenderBase=true
-    bDistanceAmplify=true
+    bRenderBase=True
+    bDistanceAmplify=True
     Brightness=255
     Saturation=255
 }

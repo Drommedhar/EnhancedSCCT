@@ -11,11 +11,11 @@ class P_04_GCS_ConvEnding extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,15 +40,15 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanElite7')
+        if (P.name == 'ENorthKoreanElite7')
             Members[1] = P.controller;
-        if(P.name == 'ENorthKoreanElite6')
+        if (P.name == 'ENorthKoreanElite6')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -62,9 +62,9 @@ auto state Pattern
 PEDBegin:
 EndingConversation:
     Log("2 Npc talk at the end of the map.");
-    JumpRandom('VariantA', 0.50, 'VariantB', 1.00, , , , , , ); 
+    JumpRandom('VariantA', 0.50, 'VariantB', 1.00, , , , , ,);
 VariantA:
-    BeginConversation( TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_54GSC.Play_CNV_54_040_01Wen', 1, , , 0, false);
     Talk(Sound'SCX_Voice_54GSC.Play_CNV_54_040_02Yua', 1, , , 0, false);
     Talk(Sound'SCX_Voice_54GSC.Play_CNV_54_040_03Wen', 1, , , 0, false);
@@ -73,7 +73,7 @@ VariantA:
     EndConversation(false);
     End();
 VariantB:
-    BeginConversation( TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_54GSC.Play_CNV_54_040_06Wen', 1, , , 0, false);
     Talk(Sound'SCX_Voice_54GSC.Play_CNV_54_040_07Yua', 1, , , 0, false);
     Talk(Sound'SCX_Voice_54GSC.Play_CNV_54_040_08Wen', 1, , , 0, false);

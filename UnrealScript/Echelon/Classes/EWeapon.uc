@@ -86,14 +86,18 @@ var bool					PlayClickSound;
 
 native(1050) final function FireWeapon();
 native(1051) final function AltFireWeapon();
-native(1052) final function AddAmmo( eBulletType BulletType, optional int nbClip, optional int nbAmmo );
+native(1052) final function AddAmmo(eBulletType BulletType, optional int nbClip, optional int nbAmmo);
 native(1053) final function ReloadAmmo();
-native(1054) final function TransitionCallback( EPlayerController.ePawnTransition eTransition, bool bStart );
+native(1054) final function TransitionCallback(EPlayerController.ePawnTransition eTransition, bool bStart);
 native(1055) final function RefreshMuzzleFlash();
 native(1056) final function bool FireEffectsNecessary();
 
-event AnimEnd( int Channel ){}
-function ForceReload () {}
+event AnimEnd(int Channel)
+{
+}
+function ForceReload ()
+{
+}
 //------------------------------------------------------------------------
 // Description
 //		Kill old Controller variable -- if it was in the old Controller's
@@ -106,64 +110,64 @@ function ResetController()
 //Percentage of ammo in the pool
 function float GetAmmoRatio()
 {
-	local float A,B,ratio;
+	local float A, B, ratio;
 	A = FLOAT(AmmoPool.ClipAmmo);
 	B = FLOAT(AmmoPool.ClipCapacity);
-	ratio = A/B;
+	ratio = A / B;
 	return ratio;
 }
 
 
-function bool NotifyPickup( Controller Instigator )
+function bool NotifyPickup(Controller Instigator)
 {
 	Super.NotifyPickup(Instigator);
-	
+
 	return false;
 }
 
-event ResetAttachment( EWeaponAttachment Attachment, vector AttachmentOffset )
+event ResetAttachment(EWeaponAttachment Attachment, vector AttachmentOffset)
 {
 	//Log("ResetAttachment"@Attachment@AttachmentOffset);
-	if( Attachment == None )
+	if (Attachment == None)
 		return;
 
 	Attachment.SetBase(self);
 	//if( AttachmentOffset == Vect(0,0,0) )
 	//	Log(self$" WARNING: ResetAttachment called with invalid offset");
 	Attachment.SetRelativeLocation(AttachmentOffset);
-	Attachment.SetRelativeRotation(rot(0,0,0));
+	Attachment.SetRelativeRotation(rot(0, 0, 0));
 	Attachment.bHidden = false;
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Shouldn't add any weapon except for AIController
 //------------------------------------------------------------------------
-function bool CanAddThisItem( EInventoryItem ItemToAdd )
+function bool CanAddThisItem(EInventoryItem ItemToAdd)
 {
 	return Owner != None && !Controller(Owner).bIsPlayer;
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Pulling the trigger
 //------------------------------------------------------------------------
 event Fire()
 {
-	if( AmmoPool.ClipAmmo == 0 )
+	if (AmmoPool.ClipAmmo == 0)
 	{
-		if( eROFMode == ROF_Single )
+		if (eROFMode == ROF_Single)
 		{
-			if( AmmoPool.TotalAmmo > AmmoPool.ClipAmmo )
+			if (AmmoPool.TotalAmmo > AmmoPool.ClipAmmo)
 			{
 				PlaySound(ClickSound, SLOT_SFX);
 				Reload();
 			}
 			else
 			{
-				if ( Controller(Owner).bIsPlayer )
+				if (Controller(Owner).bIsPlayer)
 				{
-					if ( PlayClickSound )
+					if (PlayClickSound)
 					{
 						PlaySound(ClickSound, SLOT_SFX);
 						PlayClickSound = false;
@@ -173,11 +177,11 @@ event Fire()
 				OutOfAmmo();
 			}
 		}
-		else if ( Controller(Owner).bIsPlayer && PlayEmptySound )
+		else if (Controller(Owner).bIsPlayer && PlayEmptySound)
 		{
 			PlayEmptySound = false;
 			PlaySound(EmptySound, SLOT_SFX);
-			if ( PlayClickSound )
+			if (PlayClickSound)
 			{
 				PlaySound(ClickSound, SLOT_SFX);
 				PlayClickSound = false;
@@ -194,18 +198,18 @@ event bool ReloadAttach();
 function bool Reload()
 {
 	//Log("Reload"@Controller@Controller.MayReload()@AmmoPool.ClipAmmo@AmmoPool.ClipCapacity@AmmoPool.TotalAmmo > AmmoPool.ClipAmmo);
-	if( Controller != None && 
+	if (Controller != None &&
 		Controller.MayReload() &&						// Can actually reload
 		AmmoPool.ClipAmmo < AmmoPool.ClipCapacity &&	// Clip not full
-		AmmoPool.TotalAmmo > AmmoPool.ClipAmmo )		// There's bullet left
+		AmmoPool.TotalAmmo > AmmoPool.ClipAmmo)		// There's bullet left
 	{
 		GotoState('s_Reloading');
 		return true;
 	}
 }
 
-function StepReload( int Step );
-function StepSwitchAttach( int Step );
+function StepReload(int Step);
+function StepSwitchAttach(int Step);
 
 function OutOfAmmo()
 {
@@ -218,29 +222,29 @@ function OutOfAmmo()
 /////////////////////////////////////////////////////////////////////////
 function bool SwitchROF()
 {
-	switch( eROFMode )
+	switch (eROFMode)
 	{
-	case ROF_Single : eROFMode = ROF_Burst; return true;
-	case ROF_Burst : eROFMode = ROF_Auto; return true;
-	case ROF_Auto :	eROFMode = ROF_Single; return true;
+		case ROF_Single : eROFMode = ROF_Burst; return true;
+		case ROF_Burst : eROFMode = ROF_Auto; return true;
+		case ROF_Auto :	eROFMode = ROF_Single; return true;
 	}
 }
 
-event bool IsROFModeAvailable( eRateOfFireMode rof )
+event bool IsROFModeAvailable(eRateOfFireMode rof)
 {
-    return true;
+	return true;
 }
 
 function int GetNbBulletsFromROF()
 {
-	switch( eROFMode )
+	switch (eROFMode)
 	{
-	case ROF_Single : 
-		return 1;
-	case ROF_Burst : 
-		return Min(3, AmmoPool.ClipAmmo);
-	case ROF_Auto :
-		return AmmoPool.ClipAmmo;
+		case ROF_Single :
+			return 1;
+		case ROF_Burst :
+			return Min(3, AmmoPool.ClipAmmo);
+		case ROF_Auto :
+			return AmmoPool.ClipAmmo;
 	}
 }
 
@@ -254,7 +258,7 @@ state s_Flying
 	function BeginState()
 	{
 		Super.BeginState();
-		
+
 		bBounce				= false;
 		//bFixedRotationDir	= false;
 		//bRotateToDesired	= true;
@@ -262,7 +266,7 @@ state s_Flying
 		//DesiredRotation		= Rot(0,0,16383); // Should be floor normal
 	}
 
-	function Landed( vector HitNormal )
+	function Landed(vector HitNormal)
 	{
 		StoppedMoving();
 	}
@@ -289,13 +293,13 @@ state s_Inventory
 	function BeginState()
 	{
 		Super.BeginState();
-		if( Magazine != None )
+		if (Magazine != None)
 			Magazine.bHidden = bHidden;
 	}
 	function EndState()
 	{
 		Super.EndState();
-		if( Magazine != None )
+		if (Magazine != None)
 			Magazine.bHidden = bHidden;
 	}
 }
@@ -312,7 +316,7 @@ state s_Selected
 		PlayClickSound = true;
 
 		// if holding trigger and in more-than-one-bullet mode, continue firing
-		if( AmmoPool.ClipAmmo == 0 && eROFMode != ROF_Single && Controller.Pawn.PressingFire() )
+		if (AmmoPool.ClipAmmo == 0 && eROFMode != ROF_Single && Controller.Pawn.PressingFire())
 			Fire();
 	}
 
@@ -321,29 +325,29 @@ state s_Selected
 		ReloadAmmo();
 	}
 
-	event AnimEnd( int Channel )
+	event AnimEnd(int Channel)
 	{
-		if( !Controller.bIsPlayer )
+		if (!Controller.bIsPlayer)
 		{
 			// Change clip
-			if( Channel == 69 )
+			if (Channel == 69)
 				ReloadAmmo();
-		}	
+		}
 	}
 
 	// Never allow change in Firing mode when pulling trigger. No override of this in sub-class
 	function bool SwitchROF()
 	{
-		if( Controller.Pawn.PressingFire() )
+		if (Controller.Pawn.PressingFire())
 			return false;
-		
+
 		return Global.SwitchROF();
 	}
 
 	// Overrides EGameplayObject Use()
 	function Use()
 	{
-		Fire(); 
+		Fire();
 	}
 	function AltFire()
 	{
@@ -351,19 +355,19 @@ state s_Selected
 	}
 
 	// I hate to do this . but need to know when trigger is released
-	function Tick( float DeltaTime )
+	function Tick(float DeltaTime)
 	{
-        Super.Tick(DeltaTime);
+		Super.Tick(DeltaTime);
 
-		if(Controller==None)
+		if (Controller == None)
 			return;
 
-		if(eROFMode != ROF_Single || !Controller.bIsPlayer)
+		if (eROFMode != ROF_Single || !Controller.bIsPlayer)
 		{
-			if( BulletsToFire == 0 && AmmoPool.ClipAmmo == 0 && AmmoPool.TotalAmmo > 0 && 
-				!Controller.Pawn.PressingFire() )
+			if (BulletsToFire == 0 && AmmoPool.ClipAmmo == 0 && AmmoPool.TotalAmmo > 0 &&
+				!Controller.Pawn.PressingFire())
 			{
-				if ( PlayClickSound && Controller.MayReload() )
+				if (PlayClickSound && Controller.MayReload())
 				{
 					PlaySound(ClickSound, SLOT_SFX);
 					PlayClickSound = false;
@@ -371,8 +375,8 @@ state s_Selected
 				Reload();
 			}
 		}
-	
-		if ( !Controller.Pawn.PressingFire() )
+
+		if (!Controller.Pawn.PressingFire())
 			PlayEmptySound = true;
 	}
 }
@@ -389,12 +393,12 @@ state s_Reloading
 		// Check if Controller can go into states to play animation
 		Controller.NotifyReloading();
 
-		if(Controller(owner).pawn.IsPlaying(FireAutomaticSound))
+		if (Controller(owner).pawn.IsPlaying(FireAutomaticSound))
 			Controller(owner).pawn.PlaySound(FireAutomaticEndSound, SLOT_SFXNoOcc);
-		else if ( IsPlaying(FireAutomaticSound) )
+		else if (IsPlaying(FireAutomaticSound))
 			PlaySound(FireAutomaticEndSound, SLOT_SFXNoOcc);
 
-		if( !Controller.bIsPlayer )
+		if (!Controller.bIsPlayer)
 			PlaySound(ReloadSound, SLOT_SFXNoOcc);
 	}
 
@@ -411,35 +415,35 @@ state s_Reloading
 		Sheathed();
 	}
 
-	event AnimEnd( int Channel )
+	event AnimEnd(int Channel)
 	{
 		// Change clip
-		if( Channel == 69 )
+		if (Channel == 69)
 			ReloadAmmo();
 		Sheathed();
 	}
 
-	function StepReload( int Step )
+	function StepReload(int Step)
 	{
-		if( Magazine == None )
+		if (Magazine == None)
 			return;
-		switch( Step )
+		switch (Step)
 		{
-		case 1 :
-			EPawn(Controller.Pawn).AttachToBone(Magazine, MagazineTag);
-			Magazine.SetRelativeLocation(vect(0,0,0));
-			Magazine.SetRelativeRotation(rot(0,0,0));
-			break;
-		case 2 :
-			Magazine.bHidden = true;
-			break;
-		case 3 :
-			Magazine.bHidden = false;
-			break;
-		case 4 :
-			EPawn(Controller.Pawn).DetachFromBone(Magazine);
-			ResetAttachment(Magazine, Magazine.AttachOffset);
-			break;
+			case 1 :
+				EPawn(Controller.Pawn).AttachToBone(Magazine, MagazineTag);
+				Magazine.SetRelativeLocation(vect(0, 0, 0));
+				Magazine.SetRelativeRotation(rot(0, 0, 0));
+				break;
+			case 2 :
+				Magazine.bHidden = true;
+				break;
+			case 3 :
+				Magazine.bHidden = false;
+				break;
+			case 4 :
+				EPawn(Controller.Pawn).DetachFromBone(Magazine);
+				ResetAttachment(Magazine, Magazine.AttachOffset);
+				break;
 		}
 	}
 }
@@ -457,22 +461,22 @@ state s_Firing
 
 		PlayEmptySound = false;
 
-		switch( eROFMode )
+		switch (eROFMode)
 		{
-		case ROF_Single : 
-			if ( Controller.bIsPlayer )
-				Controller(owner).pawn.PlaySound(FireSingleShotSound, SLOT_SFXNoOcc, 0.0f, FADE_LINEAR, FireNoiseLevel );
-			else
-				PlaySound( FireSingleShotSound, SLOT_SFXNoOcc );
-			break;
-		case ROF_Burst :
-			break;
-		case ROF_Auto :	
-			if ( Controller.bIsPlayer )
-				Controller(owner).pawn.PlaySound(FireAutomaticSound, SLOT_SFXNoOcc, 0.0f, FADE_LINEAR, FireNoiseLevel );
-			else
-				PlaySound( FireAutomaticSound, SLOT_SFXNoOcc );
-			break;
+			case ROF_Single :
+				if (Controller.bIsPlayer)
+					Controller(owner).pawn.PlaySound(FireSingleShotSound, SLOT_SFXNoOcc, 0.0f, FADE_LINEAR, FireNoiseLevel);
+				else
+					PlaySound(FireSingleShotSound, SLOT_SFXNoOcc);
+				break;
+			case ROF_Burst :
+				break;
+			case ROF_Auto :
+				if (Controller.bIsPlayer)
+					Controller(owner).pawn.PlaySound(FireAutomaticSound, SLOT_SFXNoOcc, 0.0f, FADE_LINEAR, FireNoiseLevel);
+				else
+					PlaySound(FireAutomaticSound, SLOT_SFXNoOcc);
+				break;
 		}
 
 		FireOneBullet(true);
@@ -480,18 +484,18 @@ state s_Firing
 
 	function EndState()
 	{
-		SetTimer(0.f,false);
+		SetTimer(0.f, false);
 
-		if(Controller(owner).pawn.IsPlaying(FireAutomaticSound))
+		if (Controller(owner).pawn.IsPlaying(FireAutomaticSound))
 			Controller(owner).pawn.PlaySound(FireAutomaticEndSound, SLOT_SFXNoOcc);
-		else if ( IsPlaying(FireAutomaticSound) )
+		else if (IsPlaying(FireAutomaticSound))
 			PlaySound(FireAutomaticEndSound, SLOT_SFXNoOcc);
 	}
 
 	function Timer()
 	{
 		// if no more bullets OR mode auto and released trigger
-		if( BulletsToFire == 0 || ( (eROFMode==ROF_Auto || !Controller.bIsPlayer) && !Controller.Pawn.PressingFire()) )
+		if (BulletsToFire == 0 || ((eROFMode == ROF_Auto || !Controller.bIsPlayer) && !Controller.Pawn.PressingFire()))
 		{
 			GotoState('s_Selected');
 		}
@@ -501,42 +505,42 @@ state s_Firing
 		}
 	}
 
-	function FireOneBullet( bool bFirstBullet )
+	function FireOneBullet(bool bFirstBullet)
 	{
 		local vector muzzlePos;
 		//local int idxEmitter;
-		muzzlePos=toworld(MuzzleOffset);
+		muzzlePos = toworld(MuzzleOffset);
 
 		// Shoot a bullet now
 		FireWeapon();
 
-		MakeNoise( GetSoundRad(FireNoiseLevel), AI_HEAR_GUNFIRE, Location, Controller.Pawn );
-		
-		if(FireEffectsNecessary())
+		MakeNoise(GetSoundRad(FireNoiseLevel), AI_HEAR_GUNFIRE, Location, Controller.Pawn);
+
+		if (FireEffectsNecessary())
 		{
 			// Muzzle flash effect
-			if(MuzzleFlash!=None)
+			if (MuzzleFlash != None)
 			{
-				if(!Controller.bIsPlayer && eROFMode==ROF_Single)
+				if (!Controller.bIsPlayer && eROFMode == ROF_Single)
 					MuzzleFlash.Flash(0.05);
 				else
 					MuzzleFlash.Flash();
 			}
-			
+
 			// fire effect necessary?
-			if(FireEffect!=None && Controller.bIsPlayer)
+			if (FireEffect != None && Controller.bIsPlayer)
 			{
 				// spawn fire effect if necessary
-				if(FireEffectInstance==None)
+				if (FireEffectInstance == None)
 				{
-					FireEffectInstance=spawn(FireEffect, self, , muzzlePos);
-					FireEffectInstance.AutoDestroy=false;
+					FireEffectInstance = spawn(FireEffect, self, , muzzlePos);
+					FireEffectInstance.AutoDestroy = false;
 					//for(idxEmitter=0; idxEmitter<FireEffectInstance.Emitters.Length; ++idxEmitter)
 					//	FireEffectInstance.Emitters[idxEmitter].AutoDestroy=false;
 				}
 
 				// move the fire effect, reset
-				if(eROFMode==ROF_Single || FRand()>0.5)
+				if (eROFMode == ROF_Single || FRand() > 0.5)
 				{
 					FireEffectInstance.SetLocation(muzzlePos, true);
 					FireEffectInstance.SetRotation(Rotation);
@@ -546,7 +550,7 @@ state s_Firing
 		}
 
 		// Set timer to come back or for next bullet
-		SetTimer(RateOfFire,false);
+		SetTimer(RateOfFire, false);
 	}
 }
 
@@ -554,9 +558,9 @@ state s_Dying
 {
 	function BeginState()
 	{
-		if(owner!=None && Controller(owner).pawn.IsPlaying(FireAutomaticSound))
+		if (owner != None && Controller(owner).pawn.IsPlaying(FireAutomaticSound))
 			Controller(owner).pawn.PlaySound(FireAutomaticEndSound, SLOT_SFXNoOcc);
-		else if ( IsPlaying(FireAutomaticSound) )
+		else if (IsPlaying(FireAutomaticSound))
 			PlaySound(FireAutomaticEndSound, SLOT_SFXNoOcc);
 
 		Super.BeginState();
@@ -580,7 +584,7 @@ cpptext
 	virtual void AltFireWeapon();
 	virtual void AltFireRecoil(){};
 	void RefreshMuzzleFlash();
-	void SpawnWallHit( const AActor *hitActor, const FVector &hitLocation, const FVector &hitNormal, 
+	void SpawnWallHit( const AActor *hitActor, const FVector &hitLocation, const FVector &hitNormal,
 					   const FVector &hitDir, UMaterial *material, UBOOL bSlient = false );
 	void TraceOneShot( APawn *instigator, FVector endTrace, FVector startTrace, FsBulletInfo bulletInfo, INT recursionLevel );
 	virtual void AddAmmo( eBulletType bulletType, INT nbClip=0, INT nbAmmo=0 );

@@ -1,6 +1,6 @@
 class XLightningCloud extends ELightning
-    //dependson(ELightning)
-    ;
+	//dependson(ELightning)
+	;
 
 defaultproperties
 {

@@ -13,11 +13,11 @@ var int Interro_MMC_opened_Played;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -46,11 +46,11 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    Interro_MMC_closed_Played=0;
-    Interro_MMC_opened_Played=0;
+		bInit = true;
+    Interro_MMC_closed_Played = 0;
+    Interro_MMC_opened_Played = 0;
     }
 
 }
@@ -66,9 +66,9 @@ PEDBegin:
 Garden_Tech_Interro_MCC_opened:
     Log("");
     Log("(Interro_Garden_Tech) => Triggered if the MCC is STILL accessible // Trigger once only");
-    CheckVariables(Interro_MMC_opened_Played,PEDOT_Equal,1,'Garden_Tech_Interro_Random');
-    ChangeVariableValue(Interro_MMC_opened_Played,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(Interro_MMC_opened_Played, PEDOT_Equal, 1, 'Garden_Tech_Interro_Random');
+    ChangeVariableValue(Interro_MMC_opened_Played, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_08Seoul1.Play_INT_08_020_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_08Seoul1.Play_INT_08_020_02Qin', 1, , , 0, false);
     Talk(Sound'SCX_Voice_08Seoul1.Play_INT_08_020_03Fis', 0, , , 0, false);
@@ -78,7 +78,7 @@ Garden_Tech_Interro_MCC_opened:
     End();
     Log("Random Barks");
 Garden_Tech_Interro_Random:
-    JumpRandom('Garden_Tech_Interro_RND_01', 0.50, 'Garden_Tech_Interro_RND_02', 1.00, , , , , , ); 
+    JumpRandom('Garden_Tech_Interro_RND_01', 0.50, 'Garden_Tech_Interro_RND_02', 1.00, , , , , ,);
     End();
 Garden_Tech_Interro_RND_01:
     Talk(Sound'SCX_Voice_08Seoul1.Play_INT_08_020_12Qin', 1, , , 0, false);

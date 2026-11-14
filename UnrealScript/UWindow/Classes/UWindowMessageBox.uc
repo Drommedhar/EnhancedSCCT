@@ -20,14 +20,14 @@ function BeforePaint(Canvas C, float X, float Y)
 {
 	local Region R;
 
-	if(!bSetupSize)
+	if (!bSetupSize)
 	{
-		SetSize(200, WinHeight);		
+		SetSize(200, WinHeight);
 		R = LookAndFeel.FW_GetClientArea(Self);
 		SetSize(200, (WinHeight - R.H) + UWindowMessageBoxCW(ClientArea).GetHeight(C));
 		WinLeft = int((Root.WinWidth - WinWidth) / 2);
 		WinTop = int((Root.WinHeight - WinHeight) / 2);
-		bSetupSize = True;
+		bSetupSize = true;
 	}
 
 	Super.BeforePaint(C, X, Y);
@@ -37,18 +37,18 @@ function AfterPaint(Canvas C, float X, float Y)
 {
 	Super.AfterPaint(C, X, Y);
 
-	if(TimeOut != 0)
+	if (TimeOut != 0)
 	{
 		FrameCount++;
-		
-		if(FrameCount >= 5)
+
+		if (FrameCount >= 5)
 		{
 			TimeOutTime = GetEntryLevel().TimeSeconds + TimeOut;
 			TimeOut = 0;
 		}
 	}
 
-	if(TimeOutTime != 0 && GetEntryLevel().TimeSeconds > TimeOutTime)
+	if (TimeOutTime != 0 && GetEntryLevel().TimeSeconds > TimeOutTime)
 	{
 		TimeOutTime = 0;
 		Close();

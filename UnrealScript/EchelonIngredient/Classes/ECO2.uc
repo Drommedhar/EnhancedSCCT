@@ -10,38 +10,15 @@ state s_RayTracing
 
 		EmittingDir = Vector(Rotation);
 
-		ForEach VisibleCollidingActors(class'EPawn', P, SprayDistance,,, true)
+		ForEach VisibleCollidingActors(class'EPawn', P, SprayDistance, , , true)
 		{
 			PawnDir = Normal(P.Location - Location);
 			DotP = EmittingDir Dot PawnDir;
 			//log(P@DotP);
-			if( DotP > 0.5 )
-				{
-				P.TakeDamage(SprayDamage, InstigatorPawn, P.Location, Vect(0,0,0), Vect(0,0,0), DamageType);
-				///if(!isTrophycouted)
-				//{
-				
-				//if(EAIController( P.Controller).Pattern != None && EAIController( P.Controller).Pattern.bInSearch)
-				//{	
-				//	log("$$$$$$ TROPHY_Bronze_Not_Today  ECO2 Pattern++2"$EAIController( P.Controller).Pattern.bInSearch);
-					
-				//	if( EAIController( P.Controller).GoalList.pHead.eType == GOAL_Follow ||
-				//	EAIController( P.Controller).GoalList.pHead.eType == GOAL_Anim   ||
-				//	EAIController( P.Controller).GoalList.pHead.eType == GOAL_MoveTo )
-				//	{  
-				//		isTrophycouted = true;
-				//		Log("TAKE DAMAGE          ECO2 --------------->>>>>>>>>>>>>>>>>"$EAIController(P.Controller).GoalList.pHead.eType);
-				//		//TROPHY SYSTEM	
-				//		log("$$$$$$ TROPHY_Bronze_Not_Today ECO2 count++2");
-				//		TrophyObj = new class'TrophyNative';
-				//		TrophyObj.StepUpCount(TROPHY_Bronze_Not_Today);	 	
-				//	}	
-				//}
-		
-																
-				//}
-				
-				}
+			if (DotP > 0.5)
+			{
+				P.TakeDamage(SprayDamage, InstigatorPawn, P.Location, Vect(0, 0, 0), Vect(0, 0, 0), DamageType);
+			}
 		}
 	}
 }

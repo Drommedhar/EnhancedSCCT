@@ -33,101 +33,109 @@ function Paint(Canvas C, float X, float Y)
 {
 	C.Font = Root.Fonts[Font];
 
-	if(bDisabled) {
-		if(DisabledTexture != None)
+	if (bDisabled)
+	{
+		if (DisabledTexture != None)
 		{
-			if(bUseRegion)
-				DrawStretchedTextureSegment( C, ImageX, ImageY, DisabledRegion.W*RegionScale, DisabledRegion.H*RegionScale, 
-											DisabledRegion.X, DisabledRegion.Y, 
-											DisabledRegion.W, DisabledRegion.H, DisabledTexture );
-			else if(bStretched)
-				DrawStretchedTexture( C, ImageX, ImageY, WinWidth, WinHeight, DisabledTexture );
+			if (bUseRegion)
+				DrawStretchedTextureSegment(C, ImageX, ImageY, DisabledRegion.W * RegionScale, DisabledRegion.H * RegionScale,
+											DisabledRegion.X, DisabledRegion.Y,
+											DisabledRegion.W, DisabledRegion.H, DisabledTexture);
+			else if (bStretched)
+				DrawStretchedTexture(C, ImageX, ImageY, WinWidth, WinHeight, DisabledTexture);
 			else
-				DrawClippedTexture( C, ImageX, ImageY, DisabledTexture);
+				DrawClippedTexture(C, ImageX, ImageY, DisabledTexture);
 		}
-	} else {
-		if(bMouseDown)
+	}
+	else
+	{
+		if (bMouseDown)
 		{
-			if(DownTexture != None)
+			if (DownTexture != None)
 			{
-				if(bUseRegion)
-					DrawStretchedTextureSegment( C, ImageX, ImageY, DownRegion.W*RegionScale, DownRegion.H*RegionScale, 
-												DownRegion.X, DownRegion.Y, 
-												DownRegion.W, DownRegion.H, DownTexture );
-				else if(bStretched)
-					DrawStretchedTexture( C, ImageX, ImageY, WinWidth, WinHeight, DownTexture );
+				if (bUseRegion)
+					DrawStretchedTextureSegment(C, ImageX, ImageY, DownRegion.W * RegionScale, DownRegion.H * RegionScale,
+												DownRegion.X, DownRegion.Y,
+												DownRegion.W, DownRegion.H, DownTexture);
+				else if (bStretched)
+					DrawStretchedTexture(C, ImageX, ImageY, WinWidth, WinHeight, DownTexture);
 				else
-					DrawClippedTexture( C, ImageX, ImageY, DownTexture);
+					DrawClippedTexture(C, ImageX, ImageY, DownTexture);
 			}
-		} else {
-			if(MouseIsOver()) {
-				if(OverTexture != None)
+		}
+		else
+		{
+			if (MouseIsOver())
+			{
+				if (OverTexture != None)
 				{
-					if(bUseRegion)
-						DrawStretchedTextureSegment( C, ImageX, ImageY, OverRegion.W*RegionScale, OverRegion.H*RegionScale, 
-													OverRegion.X, OverRegion.Y, 
-													OverRegion.W, OverRegion.H, OverTexture );
-					else if(bStretched)
-						DrawStretchedTexture( C, ImageX, ImageY, WinWidth, WinHeight, OverTexture );
+					if (bUseRegion)
+						DrawStretchedTextureSegment(C, ImageX, ImageY, OverRegion.W * RegionScale, OverRegion.H * RegionScale,
+													OverRegion.X, OverRegion.Y,
+													OverRegion.W, OverRegion.H, OverTexture);
+					else if (bStretched)
+						DrawStretchedTexture(C, ImageX, ImageY, WinWidth, WinHeight, OverTexture);
 					else
-						DrawClippedTexture( C, ImageX, ImageY, OverTexture);
+						DrawClippedTexture(C, ImageX, ImageY, OverTexture);
 				}
-			} else {
-				if(UpTexture != None)
+			}
+			else
+			{
+				if (UpTexture != None)
 				{
-					if(bUseRegion)
-						DrawStretchedTextureSegment( C, ImageX, ImageY, UpRegion.W*RegionScale, UpRegion.H*RegionScale, 
-													UpRegion.X, UpRegion.Y, 
-													UpRegion.W, UpRegion.H, UpTexture );
-					else if(bStretched)
-						DrawStretchedTexture( C, ImageX, ImageY, WinWidth, WinHeight, UpTexture );
+					if (bUseRegion)
+						DrawStretchedTextureSegment(C, ImageX, ImageY, UpRegion.W * RegionScale, UpRegion.H * RegionScale,
+													UpRegion.X, UpRegion.Y,
+													UpRegion.W, UpRegion.H, UpTexture);
+					else if (bStretched)
+						DrawStretchedTexture(C, ImageX, ImageY, WinWidth, WinHeight, UpTexture);
 					else
-						DrawClippedTexture( C, ImageX, ImageY, UpTexture);
+						DrawClippedTexture(C, ImageX, ImageY, UpTexture);
 				}
 			}
 		}
 	}
 
-	if(Text != "")
+	if (Text != "")
 	{
-		C.DrawColor=TextColor;
-		ClipText(C, TextX, TextY, Text, True);
-		C.SetDrawColor(255,255,255);
+		C.DrawColor = TextColor;
+		ClipText(C, TextX, TextY, Text, true);
+		C.SetDrawColor(255, 255, 255);
 	}
 }
 
 function MouseLeave()
 {
 	Super.MouseLeave();
-	if(ToolTipString != "") ToolTip("");
+	if (ToolTipString != "") ToolTip("");
 }
 
 function MouseEnter()
 {
 	Super.MouseEnter();
-	if(ToolTipString != "") ToolTip(ToolTipString);
+	if (ToolTipString != "") ToolTip(ToolTipString);
 	if (!bDisabled && (OverSound != None))
 		GetPlayerOwner().Pawn.PlaySound(OverSound, SLOT_Interface);
 }
 
-function Click(float X, float Y) 
+function Click(float X, float Y)
 {
 	Notify(DE_Click);
 	if (!bDisabled && (DownSound != None))
 		GetPlayerOwner().Pawn.PlaySound(DownSound, SLOT_Interface);
 }
 
-function DoubleClick(float X, float Y) 
+function DoubleClick(float X, float Y)
 {
 	Notify(DE_DoubleClick);
 }
 
-function RClick(float X, float Y) 
+function RClick(float X, float Y)
 {
 	Notify(DE_RClick);
 }
 
-function MClick(float X, float Y) 
+function MClick(float X, float Y)
 {
 	Notify(DE_MClick);
 }
@@ -140,19 +148,19 @@ function KeyDown(int Key, float X, float Y)
 
 	switch (Key)
 	{
-	case P.Player.Console.EInputKey.IK_Space:
-		LMouseDown(X, Y);
-		LMouseUp(X, Y);
-		break;
-	default:
-		Super.KeyDown(Key, X, Y);
-		break;
+		case P.Player.Console.EInputKey.IK_Space:
+			LMouseDown(X, Y);
+			LMouseUp(X, Y);
+			break;
+		default:
+			Super.KeyDown(Key, X, Y);
+			break;
 	}
 }
 
 defaultproperties
 {
-    bIgnoreLDoubleClick=true
-    bIgnoreMDoubleClick=true
-    bIgnoreRDoubleClick=true
+    bIgnoreLDoubleClick=True
+    bIgnoreMDoubleClick=True
+    bIgnoreRDoubleClick=True
 }

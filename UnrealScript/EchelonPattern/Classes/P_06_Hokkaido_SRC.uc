@@ -11,11 +11,11 @@ class P_06_Hokkaido_SRC extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,9 +42,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -59,7 +59,7 @@ PEDBegin:
     Log("This pattern handles all of the SRCs in the map");
 SRC_06_000:
     Log("Two guards have a conversation about their stock portfolios.");
-    BeginConversation( TR_CONVERSATION, 1, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 1, , , , , , , , , , , , , , true, false);
     Speech(Localize("P_06_Hokkaido_SRC", "Speech_0001L", "Localization\\P_06_Hokkaido"), Sound'SCX_Voice_06Hokkaido.Play_SRC_06_000_01Wen', 1, 0, , 0, false);
     Speech(Localize("P_06_Hokkaido_SRC", "Speech_0002L", "Localization\\P_06_Hokkaido"), Sound'SCX_Voice_06Hokkaido.Play_SRC_06_000_02Ana', 1, 0, , 0, false);
     Speech(Localize("P_06_Hokkaido_SRC", "Speech_0003L", "Localization\\P_06_Hokkaido"), Sound'SCX_Voice_06Hokkaido.Play_SRC_06_000_03Wen', 1, 0, , 0, false);
@@ -75,7 +75,7 @@ SRC_06_000:
     End();
 SRC_06_010:
     Log("Two guards have a conversation about baseball");
-    BeginConversation( TR_CONVERSATION, 1, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 1, , , , , , , , , , , , , , true, false);
     Speech(Localize("P_06_Hokkaido_SRC", "Speech_0012L", "Localization\\P_06_Hokkaido"), Sound'SCX_Voice_06Hokkaido.Play_SRC_06_010_01Zar', 1, 0, , 0, false);
     Speech(Localize("P_06_Hokkaido_SRC", "Speech_0013L", "Localization\\P_06_Hokkaido"), Sound'SCX_Voice_06Hokkaido.Play_SRC_06_010_02Pau', 1, 0, , 0, false);
     Speech(Localize("P_06_Hokkaido_SRC", "Speech_0014L", "Localization\\P_06_Hokkaido"), Sound'SCX_Voice_06Hokkaido.Play_SRC_06_010_03Zar', 1, 0, , 0, false);
@@ -89,7 +89,7 @@ SRC_06_010:
     End();
 SRC_06_020:
     Log("Two guards have a conversation about the astronauts");
-    BeginConversation( TR_CONVERSATION, 1, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 1, , , , , , , , , , , , , , true, false);
     Speech(Localize("P_06_Hokkaido_SRC", "Speech_0021L", "Localization\\P_06_Hokkaido"), Sound'SCX_Voice_06Hokkaido.Play_SRC_06_020_01Jas', 1, 0, , 0, false);
     Speech(Localize("P_06_Hokkaido_SRC", "Speech_0022L", "Localization\\P_06_Hokkaido"), Sound'SCX_Voice_06Hokkaido.Play_SRC_06_020_02Max', 1, 0, , 0, false);
     Speech(Localize("P_06_Hokkaido_SRC", "Speech_0023L", "Localization\\P_06_Hokkaido"), Sound'SCX_Voice_06Hokkaido.Play_SRC_06_020_03Jas', 1, 0, , 0, false);

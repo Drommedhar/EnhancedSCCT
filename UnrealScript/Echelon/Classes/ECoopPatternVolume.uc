@@ -2,8 +2,8 @@ class ECoopPatternVolume extends PhysicsVolume;
 
 var(TriggerMode) enum _PatternVolumeTriggerMode
 {
-	AlwaysBoth,	
-	ByDistance,	
+	AlwaysBoth,
+	ByDistance,
 } PatternVolumeTriggerMode;
 
 var(PatternInfo) bool bTriggerOnce;
@@ -26,13 +26,13 @@ function Touch(actor Other)
 	local vector Delta;
 
 	P = Pawn(Other);
-	if( P == None  )
+	if (P == None)
 		return;
 
-	if(!P.bIsPlayerPawn)
+	if (!P.bIsPlayerPawn)
 		return;
 
-	if(bTriggerOnce && bTriggered)
+	if (bTriggerOnce && bTriggered)
 	{
 		log("Already triggered");
 		return;
@@ -40,20 +40,20 @@ function Touch(actor Other)
 
 	EPC = ECoopPlayerController(P.Controller);
 
-	if( (EPC != None) && (PatternID != '') && (JumpLabel != ''))
+	if ((EPC != None) && (PatternID != '') && (JumpLabel != ''))
 	{
-        Level.SendPatternEvent( PatternID , JumpLabel , P.Controller );
+		Level.SendPatternEvent(PatternID , JumpLabel , P.Controller);
 		bTriggered = true;
 
-		if(PatternVolumeTriggerMode == AlwaysBoth)
-			Level.SendPatternEvent( PatternID , JumpLabel , EPC.GetPeerEPC() );
-		else if(PatternVolumeTriggerMode == ByDistance)
+		if (PatternVolumeTriggerMode == AlwaysBoth)
+			Level.SendPatternEvent(PatternID , JumpLabel , EPC.GetPeerEPC());
+		else if (PatternVolumeTriggerMode == ByDistance)
 		{
 			peerEPC = ECoopPlayerController(EPC.GetPeerEPC());
 			Delta = EPC.Pawn.Location - peerEPC.Pawn.Location;
 			Delta.Z = 0; // 2D
-			if(VSize(Delta) < MaxDistance)
-				Level.SendPatternEvent( PatternID , JumpLabel , peerEPC);
+			if (VSize(Delta) < MaxDistance)
+				Level.SendPatternEvent(PatternID , JumpLabel , peerEPC);
 		}
 	}
 }

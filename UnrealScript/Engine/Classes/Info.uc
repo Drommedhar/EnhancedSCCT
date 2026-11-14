@@ -3,10 +3,10 @@
 //=============================================================================
 class Info extends Actor
 	abstract
-	hidecategories(Movement,Collision,Lighting,LightColor,Force)
+	hidecategories(Movement, Collision, Lighting, LightColor, Force)
 	native;
 
 defaultproperties
 {
-    bHidden=true
+    bHidden=True
 }

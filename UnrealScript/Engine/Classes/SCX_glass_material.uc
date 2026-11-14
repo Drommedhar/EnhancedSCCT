@@ -5,7 +5,7 @@ class SCX_glass_material extends RenderedMaterial
 struct native SCX_glass_material_state
 {
 	var   int  pad;
-    var() byte Alpha;
+	var() byte Alpha;
 	var() byte SpecularExponentMapFactor;
 	var() byte SpecularExponentLevel;
 	var() byte SpecularMaskMapFactor;

@@ -20,11 +20,11 @@ function Paint(Canvas C, float X, float Y)
 
 function LMouseUp(float X, float Y)
 {
-	if(!bDisabled)
-	{	
+	if (!bDisabled)
+	{
 		bChecked = !bChecked;
 		Notify(DE_Change);
 	}
-	
+
 	Super.LMouseUp(X, Y);
 }

@@ -8,18 +8,18 @@ var (Limits) float		fLeft;
 var bool				fromTop;
 var float				fLength;			// sets by ECoopInteractionDispatch
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	local EPlayerController EPC;
 
-	if(bDisplayOnly)
+	if (bDisplayOnly)
 		return;
 
 	Instigator.Interaction = self;
 
 	EPC = EPlayerController(Instigator);
 
-	if(CoopExitInteraction == None)
+	if (CoopExitInteraction == None)
 		CoopExitInteraction = EPC.spawn(class'ECoopExitInteraction', EPC);
 
 	EPC.Imanager.AddInteractionObj(CoopExitInteraction);
@@ -27,23 +27,23 @@ function InitInteract( Controller Instigator )
 	Rope = ERapelRopeActor(EPC.RapelRope);
 
 	// Create Rope
-	if(Rope == None)
+	if (Rope == None)
 		Rope = Spawn(class'ERapelRopeActor', self);
 
 	Super.InitInteract(Instigator);
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
-	local vector X,Y,Z;
+	local vector X, Y, Z;
 	local EPawn InteractEPawn;
 
 	InteractEPawn = EPawn(InteractPawn);
-	if( InteractEPawn == None )
+	if (InteractEPawn == None)
 		return;
 
 	// common stuff
-	GetAxes(Self.Rotation, X,Y,Z);
+	GetAxes(Self.Rotation, X, Y, Z);
 
 	InteractEPawn.m_orientationStart	= InteractPawn.Rotation;
 	InteractEPawn.m_locationStart		= InteractPawn.Location;
@@ -70,6 +70,6 @@ defaultproperties
     fLength=450.0000000
     JumpState="s_CoopRplBtmInit"
     iPriority=4000
-    bExclusive=false
-    bDirectional=true
+    bExclusive=False
+    bDirectional=True
 }

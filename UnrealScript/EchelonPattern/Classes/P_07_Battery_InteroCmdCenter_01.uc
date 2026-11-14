@@ -12,11 +12,11 @@ var int AlreadySpokeCmdCenter_01;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanSoldier17')
+        if (P.name == 'ENorthKoreanSoldier17')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    AlreadySpokeCmdCenter_01=0;
+		bInit = true;
+    AlreadySpokeCmdCenter_01 = 0;
     }
 
 }
@@ -63,9 +63,9 @@ auto state Pattern
 PEDBegin:
 InteroCmdCenter_01:
     Log("This pattern controls the interogation of the guard in the command center.");
-    CheckVariables(AlreadySpokeCmdCenter_01,PEDOT_Equal,1,'RandomBarkCmdCenter_01');
-    ChangeVariableValue(AlreadySpokeCmdCenter_01,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    CheckVariables(AlreadySpokeCmdCenter_01, PEDOT_Equal, 1, 'RandomBarkCmdCenter_01');
+    ChangeVariableValue(AlreadySpokeCmdCenter_01, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_140_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_140_02Jun', 1, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_140_03Fis', 0, , , 0, false);
@@ -82,7 +82,7 @@ InteroCmdCenter_01:
     EndConversation(false);
     End();
 RandomBarkCmdCenter_01:
-    JumpRandom('FirstRandomBarkCmdCenter_01', 0.50, 'SecondRandomBarkCmdCenter_01', 1.00, , , , , , ); 
+    JumpRandom('FirstRandomBarkCmdCenter_01', 0.50, 'SecondRandomBarkCmdCenter_01', 1.00, , , , , ,);
     End();
 FirstRandomBarkCmdCenter_01:
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_140_14Jun', 1, , , 0, false);

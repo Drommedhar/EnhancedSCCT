@@ -20,11 +20,11 @@ var int ThirdMic;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -60,18 +60,18 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    FirstMic=0;
-    MicADone=0;
-    MicBDone=0;
-    MicCDone=0;
-    MicDDone=0;
-    MicEDone=0;
-    MicFDone=0;
-    SecondMic=0;
-    ThirdMic=0;
+		bInit = true;
+    FirstMic = 0;
+    MicADone = 0;
+    MicBDone = 0;
+    MicCDone = 0;
+    MicDDone = 0;
+    MicEDone = 0;
+    MicFDone = 0;
+    SecondMic = 0;
+    ThirdMic = 0;
     }
 
 }
@@ -86,66 +86,66 @@ PEDBegin:
     Log("This pattern sets a flag for every microphones Sam is retreiving and when they've been all retreive, it completes the objective");
 MicA:
     Log("First microphone has been retreived");
-    SetFlags(MicADone,TRUE);
+    SetFlags(MicADone, true);
     Jump('MicTracking');
     End();
 MicB:
     Log("Second microphone has been retreived");
-    SetFlags(MicBDone,TRUE);
+    SetFlags(MicBDone, true);
     Jump('MicTracking');
     End();
 MicC:
     Log("Third microphone has been retreived");
-    SetFlags(MicCDone,TRUE);
+    SetFlags(MicCDone, true);
     Jump('MicTracking');
     End();
 MicD:
     Log("Fourth microphone has been retreived");
-    SetFlags(MicDDone,TRUE);
+    SetFlags(MicDDone, true);
     Jump('MicTracking');
     End();
 MicE:
     Log("Fifth microphone has been retreived");
-    SetFlags(MicEDone,TRUE);
+    SetFlags(MicEDone, true);
     Jump('MicTracking');
     End();
 MicF:
     Log("Sixth microphone has been retreived");
-    SetFlags(MicFDone,TRUE);
+    SetFlags(MicFDone, true);
     Jump('MicTracking');
     End();
 MicTracking:
     Log("Checks if 1 of the microphones have been retreived and launch the according comm");
-    CheckVariables(ThirdMic,PEDOT_Equal,1,'CheckIfMicObjDone');
-    CheckVariables(FirstMic,PEDOT_Equal,1,'CheckSecondMic');
-    SetFlags(FirstMic,TRUE);
-    SendPatternEvent('Comms','FirstMicDone');
+    CheckVariables(ThirdMic, PEDOT_Equal, 1, 'CheckIfMicObjDone');
+    CheckVariables(FirstMic, PEDOT_Equal, 1, 'CheckSecondMic');
+    SetFlags(FirstMic, true);
+    SendPatternEvent('Comms', 'FirstMicDone');
     End();
 CheckSecondMic:
     Log("Checks if half the microphones have been retreived");
-    CheckVariables(SecondMic,PEDOT_Equal,1,'HalfMic');
-    SetFlags(SecondMic,TRUE);
-    BeginConversation( TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, true );
+    CheckVariables(SecondMic, PEDOT_Equal, 1, 'HalfMic');
+    SetFlags(SecondMic, true);
+    BeginConversation(TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, true);
     Talk(Sound'SCX_Barks_Sam.Play_random_Sam_Sit_ObjDone', 0, , , 0, false);
     EndConversation(false);
     End();
 HalfMic:
     Log("If half of the mics have been retreived");
-    SetFlags(ThirdMic,TRUE);
-    SendPatternEvent('Comms','HalfMicDone');
+    SetFlags(ThirdMic, true);
+    SendPatternEvent('Comms', 'HalfMicDone');
     End();
 CheckIfMicObjDone:
     Log("Checks if all the microphones have been retreived, if not, stop the pattern, else, objective completed");
-    CheckFlags(MicADone,FALSE,'NotCompleted');
-    CheckFlags(MicBDone,FALSE,'NotCompleted');
-    CheckFlags(MicCDone,FALSE,'NotCompleted');
-    CheckFlags(MicDDone,FALSE,'NotCompleted');
-    CheckFlags(MicEDone,FALSE,'NotCompleted');
-    CheckFlags(MicFDone,FALSE,'NotCompleted');
-    SendPatternEvent('Obj','MicCompleted');
+    CheckFlags(MicADone, false, 'NotCompleted');
+    CheckFlags(MicBDone, false, 'NotCompleted');
+    CheckFlags(MicCDone, false, 'NotCompleted');
+    CheckFlags(MicDDone, false, 'NotCompleted');
+    CheckFlags(MicEDone, false, 'NotCompleted');
+    CheckFlags(MicFDone, false, 'NotCompleted');
+    SendPatternEvent('Obj', 'MicCompleted');
     End();
 NotCompleted:
-    BeginConversation( TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, true );
+    BeginConversation(TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, true);
     Talk(Sound'SCX_Barks_Sam.Play_random_Sam_Sit_ObjDone', 0, , , 0, false);
     EndConversation(false);
     End();

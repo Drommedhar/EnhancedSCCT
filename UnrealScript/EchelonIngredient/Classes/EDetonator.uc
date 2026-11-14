@@ -76,41 +76,43 @@ var		Sound					CutWireSound,
 // High res stuff
 var		bool					bHighRes;
 var		EGameplayObject			HighResLaser;
-var		EDetonator				LinkedHighRes, 
+var		EDetonator				LinkedHighRes,
 								LinkedLowRes;
 var		array<StaticMesh>		HighResMeshes;
 
 const NUM_WIRES					= 4;
 const UNSELECTED_WIRE			= -1;
 
-state s_Use{}
+state s_Use
+{
+}
 
 auto state s_Idle
 {
 	function BeginState()
 	{
 		Super.BeginState();
-		SetTimer( 1.0f, true );
+		SetTimer(1.0f, true);
 	}
 
 	function EndState()
 	{
 		Super.EndState();
-		SetTimer( 0.0f, false );
+		SetTimer(0.0f, false);
 	}
 
 	function Timer()
 	{
-		if ( !bHighRes )
-			PlaySound( Sound'Coop_GCS_SFX.Play_Sfx_C04_BombBip', SLOT_SFX );
+		if (!bHighRes)
+			PlaySound(Sound'Coop_GCS_SFX.Play_Sfx_C04_BombBip', SLOT_SFX);
 	}
 }
 
 native(2800) final function Detonate();
 
-function ReceiveMessage( EGameplayObject Sender, EGOMsgEvent Event )
+function ReceiveMessage(EGameplayObject Sender, EGOMsgEvent Event)
 {
-	if( Sender == LinkedSensor && Event == GOEV_Detection )
+	if (Sender == LinkedSensor && Event == GOEV_Detection)
 		Detonate();
 
 	// Try to pass msg to owner
@@ -119,36 +121,36 @@ function ReceiveMessage( EGameplayObject Sender, EGOMsgEvent Event )
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 	{
 		SetStaticMesh(StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_detonator_low_GCS", class'StaticMesh')));
 
-		HighResMeshes[0]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_detonator_NYC_GCS", class'StaticMesh'));
-		HighResMeshes[1]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_laser_high_GCS", class'StaticMesh'));
-		HighResMeshes[2]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_solid_wire_01_GCS", class'StaticMesh'));
-		HighResMeshes[3]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_solid_wire_02_GCS", class'StaticMesh'));
-		HighResMeshes[4]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_solid_wire_03_GCS", class'StaticMesh'));
-		HighResMeshes[5]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_solid_wire_04_GCS", class'StaticMesh'));
-		HighResMeshes[6]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_cut_wire_01_GCS", class'StaticMesh'));
-		HighResMeshes[7]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_cut_wire_02_GCS", class'StaticMesh'));
-		HighResMeshes[8]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_cut_wire_03_GCS", class'StaticMesh'));
-		HighResMeshes[9]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_cut_wire_04_GCS", class'StaticMesh'));
-		HighResMeshes[10]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_00_GCS", class'StaticMesh'));
-		HighResMeshes[11]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_01_GCS", class'StaticMesh'));
-		HighResMeshes[12]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_02_GCS", class'StaticMesh'));
-		HighResMeshes[13]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_03_GCS", class'StaticMesh'));
-		HighResMeshes[14]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_04_GCS", class'StaticMesh'));
-		HighResMeshes[15]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_05_GCS", class'StaticMesh'));
-		HighResMeshes[16]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_06_GCS", class'StaticMesh'));
-		HighResMeshes[17]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_07_GCS", class'StaticMesh'));
-		HighResMeshes[18]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_08_GCS", class'StaticMesh'));
-		HighResMeshes[19]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_09_GCS", class'StaticMesh'));
-		HighResMeshes[20]=StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_column_GCS", class'StaticMesh'));
+		HighResMeshes[0] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_detonator_NYC_GCS", class'StaticMesh'));
+		HighResMeshes[1] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_laser_high_GCS", class'StaticMesh'));
+		HighResMeshes[2] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_solid_wire_01_GCS", class'StaticMesh'));
+		HighResMeshes[3] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_solid_wire_02_GCS", class'StaticMesh'));
+		HighResMeshes[4] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_solid_wire_03_GCS", class'StaticMesh'));
+		HighResMeshes[5] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_solid_wire_04_GCS", class'StaticMesh'));
+		HighResMeshes[6] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_cut_wire_01_GCS", class'StaticMesh'));
+		HighResMeshes[7] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_cut_wire_02_GCS", class'StaticMesh'));
+		HighResMeshes[8] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_cut_wire_03_GCS", class'StaticMesh'));
+		HighResMeshes[9] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_cut_wire_04_GCS", class'StaticMesh'));
+		HighResMeshes[10] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_00_GCS", class'StaticMesh'));
+		HighResMeshes[11] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_01_GCS", class'StaticMesh'));
+		HighResMeshes[12] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_02_GCS", class'StaticMesh'));
+		HighResMeshes[13] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_03_GCS", class'StaticMesh'));
+		HighResMeshes[14] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_04_GCS", class'StaticMesh'));
+		HighResMeshes[15] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_05_GCS", class'StaticMesh'));
+		HighResMeshes[16] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_06_GCS", class'StaticMesh'));
+		HighResMeshes[17] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_07_GCS", class'StaticMesh'));
+		HighResMeshes[18] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_08_GCS", class'StaticMesh'));
+		HighResMeshes[19] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_digit_09_GCS", class'StaticMesh'));
+		HighResMeshes[20] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.GCS_Detonator.detnr_LCD_column_GCS", class'StaticMesh'));
 
-		redLaserMaterial=Material(DynamicLoadObject("Ingredients_tex.LaserSensor.LaserBeam_red", class'Material'));
+		redLaserMaterial = Material(DynamicLoadObject("Ingredients_tex.LaserSensor.LaserBeam_red", class'Material'));
 	}
 	//if( selMaterial == None )
-		selMaterial=Material(DynamicLoadObject("IngredientsCoop_Tex.GCS_Detonator.detnr_Selected_GL_NYC", class'Material'));
+	selMaterial = Material(DynamicLoadObject("IngredientsCoop_Tex.GCS_Detonator.detnr_Selected_GL_NYC", class'Material'));
 }
 
 
@@ -192,8 +194,8 @@ defaultproperties
     CutWireSound=Sound'Coop_GCS_SFX.Play_Bomb_CutW'
     BeepSecSound=Sound'Coop_GCS_SFX.Play_Bomb_BipSec'
     BeepLastSound=Sound'Coop_GCS_SFX.Play_Bomb_BipFinExplo'
-    bElectricObject=true
-    bDestroyWhenDestructed=false
+    bElectricObject=True
+    bDestroyWhenDestructed=False
     HeatIntensity=0.2000000
     InteractionClass=Class'EchelonIngredient.EDetonatorInteraction'
 }

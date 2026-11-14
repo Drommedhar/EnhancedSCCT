@@ -18,6 +18,6 @@ class ClipMarker extends Keypoint
 
 defaultproperties
 {
-    bEdShouldSnap=true
+    bEdShouldSnap=True
     Texture=Texture'Engine.S_ClipMarker'
 }

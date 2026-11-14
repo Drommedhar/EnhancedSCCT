@@ -18,17 +18,17 @@ var bool	bInUse;
 
 auto state s_initial
 {
-	function Tick( float Other )
+	function Tick(float Other)
 	{
 		local INT iSoundNb;
 
 		NbTicks++;
 
-		if ( NbTicks > 1 )
+		if (NbTicks > 1)
 		{
 			if (m_StartSounds.Length != 0)
 			{
-				for(iSoundNb = 0; iSoundNb < m_StartSounds.Length; iSoundNb++)
+				for (iSoundNb = 0; iSoundNb < m_StartSounds.Length; iSoundNb++)
 				{
 					//Play sounds
 					PlaySound(m_StartSounds[iSoundNb], SLOT_Ambient);
@@ -37,19 +37,19 @@ auto state s_initial
 
 			SetReverbEffect(Region.Zone.ReverbEffect);
 
-			if ( EZoneInfo(Region.Zone).StartExploMusicWhenEntering )
+			if (EZoneInfo(Region.Zone).StartExploMusicWhenEntering)
 			{
-				if(EchelonLevelInfo(Level).MusicObj != None)
-					EchelonLevelInfo(Level).MusicObj.SetExplorationMode( true, EZoneInfo(Region.Zone).FadeInExplo, EZoneInfo(Region.Zone).FadeInType, EZoneInfo(Region.Zone).MusicDelay );
+				if (EchelonLevelInfo(Level).MusicObj != None)
+					EchelonLevelInfo(Level).MusicObj.SetExplorationMode(true, EZoneInfo(Region.Zone).FadeInExplo, EZoneInfo(Region.Zone).FadeInType, EZoneInfo(Region.Zone).MusicDelay);
 			}
-			else if ( EZoneInfo(Region.Zone).StopExploMusicWhenEntering )
+			else if (EZoneInfo(Region.Zone).StopExploMusicWhenEntering)
 			{
-				if(EchelonLevelInfo(Level).MusicObj != None)
-					EchelonLevelInfo(Level).MusicObj.SetExplorationMode( false, 0.0f, FADE_LINEAR, EZoneInfo(Region.Zone).MusicDelay );
+				if (EchelonLevelInfo(Level).MusicObj != None)
+					EchelonLevelInfo(Level).MusicObj.SetExplorationMode(false, 0.0f, FADE_LINEAR, EZoneInfo(Region.Zone).MusicDelay);
 			}
 
-			if(EchelonLevelInfo(Level).MusicObj != None)
-				EchelonLevelInfo(Level).MusicObj.SetFlags( EZoneInfo(Region.Zone).PlayStress, EZoneInfo(Region.Zone).PlayStressHigh, EZoneInfo(Region.Zone).PlayFight, EZoneInfo(Region.Zone).PlayFisherFight, EZoneInfo(Region.Zone).SwitchExplorationMusics );
+			if (EchelonLevelInfo(Level).MusicObj != None)
+				EchelonLevelInfo(Level).MusicObj.SetFlags(EZoneInfo(Region.Zone).PlayStress, EZoneInfo(Region.Zone).PlayStressHigh, EZoneInfo(Region.Zone).PlayFight, EZoneInfo(Region.Zone).PlayFisherFight, EZoneInfo(Region.Zone).SwitchExplorationMusics);
 
 			Disable('Tick');
 		}
@@ -58,12 +58,12 @@ auto state s_initial
 
 function SendInitialPattern()
 {
-	EchelonLevelInfo(Level).SendPatternEvent( PatternID , JumpLabel );
+	EchelonLevelInfo(Level).SendPatternEvent(PatternID , JumpLabel);
 }
 
 defaultproperties
 {
     UnconsciousTimer=5.0000000
-    bFindBaseOnBuild=false
-    bStatic=false
+    bFindBaseOnBuild=False
+    bStatic=False
 }

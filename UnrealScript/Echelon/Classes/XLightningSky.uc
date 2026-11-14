@@ -1,6 +1,6 @@
 class XLightningSky extends ELightning
-    //dependson(ELightning)
-    ;
+	//dependson(ELightning)
+	;
 
 defaultproperties
 {

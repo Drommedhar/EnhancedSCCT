@@ -12,11 +12,11 @@ var int TalkedOnceCapturers;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    TalkedOnceCapturers=0;
+		bInit = true;
+    TalkedOnceCapturers = 0;
     }
 
 }
@@ -62,9 +62,9 @@ PEDBegin:
     Log("This pattern deals with Sam interrogating one of the guards who held him captive. Sam taunts them, gives back pain.");
 MilestoneInterroCapturers:
     Log("Start of the interro pattern of one of the guard holding Sam captive.");
-    CheckVariables(TalkedOnceCapturers,PEDOT_Equal,1,'JumpRandomInterroCapturers');
-    ChangeVariableValue(TalkedOnceCapturers,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false );
+    CheckVariables(TalkedOnceCapturers, PEDOT_Equal, 1, 'JumpRandomInterroCapturers');
+    ChangeVariableValue(TalkedOnceCapturers, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 3, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_060_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_060_02Fuj', 1, , , 0, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_INT_11_060_03Fis', 0, , , 0, false);
@@ -77,7 +77,7 @@ MilestoneInterroCapturers:
     End();
 JumpRandomInterroCapturers:
     Log("Where patterns are sent to jump to random line.");
-    JumpRandom('RandomBInterroCapturers', 0.50, 'RandomCInterroCapturers', 1.00, , , , , , ); 
+    JumpRandom('RandomBInterroCapturers', 0.50, 'RandomCInterroCapturers', 1.00, , , , , ,);
     End();
 RandomBInterroCapturers:
     Log("Second random line of capturers interro.");

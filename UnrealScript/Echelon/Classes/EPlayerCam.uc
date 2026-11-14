@@ -115,9 +115,9 @@ function bool CalcView(actor ViewActor, out vector CameraLocation, out rotator C
 
 function Hit(int strenght, int fadeOut, optional bool noRumble)
 {
-	if(!noRumble)
+	if (!noRumble)
 	{
-        EPlayerController(Owner).RumbleShake(0.1, 1.0, 0.0); //will shake all player controller rumbler
+		EPlayerController(Owner).RumbleShake(0.1, 1.0, 0.0); //will shake all player controller rumbler
 	}
 	m_hitRoll = strenght;
 	m_hitFadeOut = fadeOut;
@@ -125,7 +125,7 @@ function Hit(int strenght, int fadeOut, optional bool noRumble)
 
 function Tilt(int strenght, int speed, int fadeOut, optional bool noRumble)
 {
-	if(!noRumble)
+	if (!noRumble)
 	{
 		EPlayerController(Owner).RumbleShake(0.3, 0.75, 0.0); //will shake all player controller rumbler
 	}
@@ -205,7 +205,7 @@ auto state s_Following
 		local vector p;
 		local rotator r;
 		// Always update cam pos/rot when switching mode - for streaming
-		if( m_EPC != None )
+		if (m_EPC != None)
 		{
 			CalcView(m_EPC.ViewTarget, p, r);
 			UpdateRotation(m_EPC.ViewTarget);
@@ -250,7 +250,7 @@ state s_Offset extends s_Fixed
 		Super.BeginState();
 		m_offsetPos.X = m_offsetX;
 		m_offsetPos.Y = 0;
-		m_offsetRot = Rot(0,0,0);
+		m_offsetRot = Rot(0, 0, 0);
 	}
 
 	function UpdateRotation(actor ViewActor)
@@ -295,5 +295,5 @@ defaultproperties
     m_minCrouchZ=-50.0000000
     m_offsetYaw=4500
     m_offsetPitch=4500
-    bHidden=true
+    bHidden=True
 }

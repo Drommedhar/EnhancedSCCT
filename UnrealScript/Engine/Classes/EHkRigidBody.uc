@@ -32,7 +32,7 @@ var()	float	hkExtraRadius;
 var()	vector	hkCenterOfMass;
 var()   bool	hkActive;				// is the body to start moving?
 var()   bool	hkKeyframed;			// transform taken from Unreal when Actor moves? Use this mode for Movers etc.
-var()   bool    hkStabilizedInertia;	// false by default, but you can use this special Inertia computation mode 
+var()   bool    hkStabilizedInertia;	// false by default, but you can use this special Inertia computation mode
 										// for more unstable configurations like long thin objects
 
 var()(SimpleShape) eHavokShapeType	hkShapeType;
@@ -60,6 +60,6 @@ defaultproperties
     hkRestitution=0.4000000
     hkAngularDamping=0.0500000
     hkExtraRadius=3.0000000
-    hkActive=true
+    hkActive=True
     hkShapeSize=(X=10.0000000,Y=10.0000000,Z=10.0000000)
 }

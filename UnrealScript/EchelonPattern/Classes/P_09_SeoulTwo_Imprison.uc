@@ -11,22 +11,22 @@ var int yeung_out;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         case AI_DEAD:
-            if( TriggerActor == Members[2] )
+            if (TriggerActor == Members[2])
                 EventJump('seung_out');
-            else if( TriggerActor == Members[1] )
+            else if (TriggerActor == Members[1])
                 EventJump('yueng_out');
             break;
         case AI_UNCONSCIOUS:
-            if( TriggerActor == Members[2] )
+            if (TriggerActor == Members[2])
                 EventJump('seung_out');
-            else if( TriggerActor == Members[1] )
+            else if (TriggerActor == Members[1])
                 EventJump('yueng_out');
         default:
             break;
@@ -53,21 +53,21 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanSoldier13')
+        if (P.name == 'ENorthKoreanSoldier13')
             Members[1] = P.controller;
-        if(P.name == 'ENorthKoreanSoldier12')
+        if (P.name == 'ENorthKoreanSoldier12')
             Members[2] = P.controller;
-        if(P.name == 'ENorthKoreanSoldier11')
+        if (P.name == 'ENorthKoreanSoldier11')
             Members[3] = P.controller;
-        if(P.name == 'ESouthKoreanSoldier5')
+        if (P.name == 'ESouthKoreanSoldier5')
             Members[4] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    seung_out=0;
-    yeung_out=0;
+		bInit = true;
+    seung_out = 0;
+    yeung_out = 0;
     }
 
 }

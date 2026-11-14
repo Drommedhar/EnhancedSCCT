@@ -9,11 +9,11 @@ class P_03_Chemical_Main extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -56,13 +56,13 @@ auto state Pattern
 PEDBegin:
 Main:
     Log("This pattern handles the main start logic of the map.");
-    SendPatternEvent('P_03_Chemical_Objectives','StartMapInitialObjectives');
-    SendPatternEvent('P_03_Chemical_Communications','COM_MapStart');
-    SendPatternEvent('P_03_Chemical_AlarmCheck','NumberOneAlarmCheck');
+    SendPatternEvent('P_03_Chemical_Objectives', 'StartMapInitialObjectives');
+    SendPatternEvent('P_03_Chemical_Communications', 'COM_MapStart');
+    SendPatternEvent('P_03_Chemical_AlarmCheck', 'NumberOneAlarmCheck');
     SendUnrealEvent('ECoopInteractVolume_OperationRoomTrap');
     SendUnrealEvent('EAIVolume_MissileBoat_ExtractionPoint');
-    SendUnrealEvent('ESwitchObject_SiloB_SwitchUp','INTERACTION_Deactivate');
-    SendUnrealEvent('ESwitchObject_SiloB_SwitchDown','INTERACTION_Deactivate');
+    SendUnrealEvent('ESwitchObject_SiloB_SwitchUp', 'INTERACTION_Deactivate');
+    SendUnrealEvent('ESwitchObject_SiloB_SwitchDown', 'INTERACTION_Deactivate');
     End();
 PEDEnd:
     End();

@@ -15,10 +15,10 @@ function PostBeginPlay()
 
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Called from Interaction when button is pushed
 //------------------------------------------------------------------------
-function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 {
 	Super.Trigger(Other, EventInstigator, EventID);
 
@@ -27,7 +27,7 @@ function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
 	//	EchelonGameInfo(Level.game).pPlayer.SendTransmissionMessage(Localize("Transmission", "ElevatorPower", "Localization\\HUD"), TR_NONE);
 
 	Button.Push(false);
-	if( ControllerPanel.HasPower() )
+	if (ControllerPanel.HasPower())
 		Button.Skins[0] = selMaterial;
 
 	// call elevator on this floor
@@ -35,22 +35,22 @@ function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
 }
 
 //------------------------------------------------------------------------
-// Description		
+// Description
 //		Called from Panel when elevator is at current button floor
 //------------------------------------------------------------------------
-function UnTrigger( Actor Other, Pawn EventInstigator )
+function UnTrigger(Actor Other, Pawn EventInstigator)
 {
 	Button.Skins[0] = None;
 }
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 	{
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_Obj.KeyLift.SCX_KeyElev_Ext", class'StaticMesh')));
-		selMaterial=Material(DynamicLoadObject("Ingredients_Tex.KeyLift.SCX_KeyLift_sel", class'Material'));
+		selMaterial = Material(DynamicLoadObject("Ingredients_Tex.KeyLift.SCX_KeyLift_sel", class'Material'));
 	}
-	if(Button != None)
+	if (Button != None)
 		Button.SetStaticMesh(StaticMesh'Ingredients_Obj.KeyLift.SCX_KeyElevPad_Ext_Call');
 }
 
@@ -61,6 +61,6 @@ cpptext
 
 defaultproperties
 {
-    bDamageable=false
+    bDamageable=False
     InteractionClass=Class'EchelonIngredient.ECallElevatorInteraction'
 }

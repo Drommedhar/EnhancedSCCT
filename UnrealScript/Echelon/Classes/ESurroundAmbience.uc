@@ -13,17 +13,17 @@ var array<EBaseDoor> RegisteredDoors;
 var array<EAmbianceSplitter> RegisteredAS;
 var ESoundOccluderType AmbiancePreset;
 
-native(1628) final function PlayOn4Speakers( Sound S1, Sound S2, Sound S3, Sound S4 );
+native(1628) final function PlayOn4Speakers(Sound S1, Sound S2, Sound S3, Sound S4);
 
-function PlayOneShot( Sound OneShot, Actor Act )
+function PlayOneShot(Sound OneShot, Actor Act)
 {
-	if ( !Act.bRemote )
-		Act.PlaySound( OneShot, SLOT_40Amb );
+	if (!Act.bRemote)
+		Act.PlaySound(OneShot, SLOT_40Amb);
 }
 
-function PlayOnFourSpeakers( Sound S1, Sound S2, Sound S3, Sound S4 )
+function PlayOnFourSpeakers(Sound S1, Sound S2, Sound S3, Sound S4)
 {
-	PlayOn4Speakers( S1, S2, S3, S4 );
+	PlayOn4Speakers(S1, S2, S3, S4);
 }
 
 cpptext
@@ -42,5 +42,5 @@ cpptext
 
 defaultproperties
 {
-    bHidden=true
+    bHidden=True
 }

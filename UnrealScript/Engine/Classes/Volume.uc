@@ -20,21 +20,21 @@ native function bool Encompasses(Actor Other); // returns true if center of acto
 // ***********************************************************************************************
 final native (1551) function bool EncompLoc(Vector _Loc); // returns true if Loc is within volume
 // ***********************************************************************************************
-// * END UBI MODIF 
+// * END UBI MODIF
 // ***********************************************************************************************
 
 function PostBeginPlay()
 {
 	Super.PostBeginPlay();
-	if ( (AssociatedActorTag != '') && (AssociatedActorTag != 'None') )
-		ForEach AllActors(class'Actor',AssociatedActor, AssociatedActorTag)
+	if ((AssociatedActorTag != '') && (AssociatedActorTag != 'None'))
+		ForEach AllActors(class'Actor', AssociatedActor, AssociatedActorTag)
 			break;
 }
-	
+
 function SetAssociatedActor(Actor Other)
 {
 	AssociatedActor = Other;
-	if ( AssociatedActor != None )
+	if (AssociatedActor != None)
 		GotoState('AssociatedTouch');
 	else
 		GotoState('');
@@ -42,12 +42,12 @@ function SetAssociatedActor(Actor Other)
 
 State AssociatedTouch
 {
-	event touch( Actor Other )
+	event touch(Actor Other)
 	{
 		AssociatedActor.touch(Other);
 	}
 
-	event untouch( Actor Other )
+	event untouch(Actor Other)
 	{
 		AssociatedActor.untouch(Other);
 	}
@@ -56,6 +56,6 @@ State AssociatedTouch
 defaultproperties
 {
     LocationName="unspecified"
-    bIsVolume=true
-    bUseCollision=true
+    bIsVolume=True
+    bUseCollision=True
 }

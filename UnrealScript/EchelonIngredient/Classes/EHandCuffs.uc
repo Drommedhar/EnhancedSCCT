@@ -5,8 +5,8 @@ var()(LockPick) stPickLockInfo	PickLockSetting;
 
 event SetDefaults()
 {
-    Super.SetDefaults();
-	if(Mesh == None || Mesh.Name == 'g_o')
+	Super.SetDefaults();
+	if (Mesh == None || Mesh.Name == 'g_o')
 		SetMesh(Mesh(DynamicLoadObject("Ingredients_skel.HandCuffs", class'SkeletalMesh')));
 }
 

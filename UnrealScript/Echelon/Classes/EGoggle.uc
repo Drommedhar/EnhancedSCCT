@@ -51,9 +51,9 @@ var int						currentCamera;
 var int						LastUsedCamera;
 const						NO_SELECTED_CAM = -1;
 
-native(1030) final function AddCam( EGameplayObject cam );
-native(1031) final function RemoveCam( EGameplayObject cam );
-native(1032) final function SwitchCam( eCamAction eAction );
+native(1030) final function AddCam(EGameplayObject cam);
+native(1031) final function RemoveCam(EGameplayObject cam);
+native(1032) final function SwitchCam(eCamAction eAction);
 native(1033) final function bool IsInCamMode();
 native(1034) final function bool HasAvailableCam();
 
@@ -74,12 +74,12 @@ function bool CanToggle()
 
 // Called from PlayerController
 // Wrapper for alias in User.ini
-function bool SwitchMode( optional float i, optional eForceSwitch eFS )
+function bool SwitchMode(optional float i, optional eForceSwitch eFS)
 {
-	GogLog("SwitchMode CanToggle:"$CanToggle()$" force:"$GetEnum(enum'eForceSwitch',eFS));
+	GogLog("SwitchMode CanToggle:" $ CanToggle() $ " force:" $ GetEnum(enum'eForceSwitch', eFS));
 
 	// Make sure to allow force switch before
-	if( eSwitch == eForce_None && eFS != eForce_None )
+	if (eSwitch == eForce_None && eFS != eForce_None)
 	{
 		eSwitch = eFS;
 		SwitchVisionMode(CurrentMode);
@@ -87,30 +87,30 @@ function bool SwitchMode( optional float i, optional eForceSwitch eFS )
 	}
 
 	// Prevent overlapping animation, wait for channel being available
-	if( !CanToggle() )
+	if (!CanToggle())
 		return false;
 
-	switch( i )
+	switch (i)
 	{
-	case SWITCH_EEV:
-		SwitchVisionMode(REN_EEVision);
-		break;
+		case SWITCH_EEV:
+			SwitchVisionMode(REN_EEVision);
+			break;
 
-	case SWITCH_Night:
-		SwitchVisionMode(REN_NightVision);
-		break;
+		case SWITCH_Night:
+			SwitchVisionMode(REN_NightVision);
+			break;
 
-	case SWITCH_Thermal:
-		SwitchVisionMode(REN_ThermalVision);
-		break;
+		case SWITCH_Thermal:
+			SwitchVisionMode(REN_ThermalVision);
+			break;
 
-	case SWITCH_GoggleDown_NormalREN:
-		SwitchVisionMode(REN_DynLight);
-		break;
+		case SWITCH_GoggleDown_NormalREN:
+			SwitchVisionMode(REN_DynLight);
+			break;
 
-	case SWITCH_GoggleUp:
-		ForceGoggleUp();
-		break;
+		case SWITCH_GoggleUp:
+			ForceGoggleUp();
+			break;
 	}
 
 	return true;
@@ -123,49 +123,49 @@ function float GetTargetSwitch()
 
 	switch (TargetMode)
 	{
-	case REN_EEVision:
-		fTargetSwitch = SWITCH_EEV;
-	break;
+		case REN_EEVision:
+			fTargetSwitch = SWITCH_EEV;
+			break;
 
-	case REN_NightVision:
-		fTargetSwitch = SWITCH_Night;
-	break;
+		case REN_NightVision:
+			fTargetSwitch = SWITCH_Night;
+			break;
 
-	case REN_ThermalVision:
-		fTargetSwitch = SWITCH_Thermal;
-	break;
+		case REN_ThermalVision:
+			fTargetSwitch = SWITCH_Thermal;
+			break;
 
-	default:
-		if (GetStateName() == 'GoggleUp')
-			fTargetSwitch = SWITCH_GoggleUp;
-		else
-			fTargetSwitch = SWITCH_GoggleDown_NormalREN;
-	break;
+		default:
+			if (GetStateName() == 'GoggleUp')
+				fTargetSwitch = SWITCH_GoggleUp;
+			else
+				fTargetSwitch = SWITCH_GoggleDown_NormalREN;
+			break;
 	}
 
 	return fTargetSwitch;
 }
 
-function SwitchVisionMode( int NewMode )
+function SwitchVisionMode(int NewMode)
 {
-	GogLog("  SwitchVisionMode NewMode"@NewMode);
+	GogLog("  SwitchVisionMode NewMode" @ NewMode);
 
 	// Quick taping the same mode cancels it and makes you come back to DynLight mode
-	if( CurrentMode != NewMode || eSwitch != eForce_None )
+	if (CurrentMode != NewMode || eSwitch != eForce_None)
 		TargetMode = NewMode;
 	else
 		TargetMode = REN_DynLight;
 
 	// Make the actual switch
-	switch( NewMode )
+	switch (NewMode)
 	{
-	case SWITCH_Night:
-		Level.AddTotals(GST_numNightVision, 1);
-		break;
+		case SWITCH_Night:
+			Level.AddTotals(GST_numNightVision, 1);
+			break;
 
-	case SWITCH_Thermal:
-		Level.AddTotals(GST_numThermalVision, 1);
-		break;
+		case SWITCH_Thermal:
+			Level.AddTotals(GST_numThermalVision, 1);
+			break;
 	}
 
 	SwitchGoggle();
@@ -177,10 +177,10 @@ function ForceGoggleUp()
 {
 	GogLog("ForceGoggleUp");
 	// Nothing if already off
-	if( CurrentMode == REN_DynLight && GetStateName() == 'GoggleUp' )
+	if (CurrentMode == REN_DynLight && GetStateName() == 'GoggleUp')
 	{
 		// May have just began switch animation
-		if( TargetMode != CurrentMode )
+		if (TargetMode != CurrentMode)
 			EPC.ePawn.AnimBlendToAlpha(EPC.ePawn.OBJECT_OVERRIDE_CHANNEL, 0, 0.1);
 		return;
 	}
@@ -200,7 +200,7 @@ function ForceGoggleUp()
 function ForceGoggleDown()
 {
 	GogLog("ForceGoggleDown");
-	if( CurrentMode != REN_DynLight )
+	if (CurrentMode != REN_DynLight)
 		return;
 
 	// Force going down
@@ -212,7 +212,7 @@ function ForceGoggleDown()
 function SynchGoggleStatus()
 {
 	GogLog("SynchGoggleStatus");
-	if( CurrentMode != REN_DynLight )
+	if (CurrentMode != REN_DynLight)
 		return;
 
 	GotoState('GoggleUp');
@@ -226,7 +226,7 @@ function Activate()
 	EPC.SetCameraMode(EPC, CurrentMode);
 
 	// Send activated msg
-	if( eMove != eGoggleMove_Up && eSwitch == eForce_In )
+	if (eMove != eGoggleMove_Up && eSwitch == eForce_In)
 	{
 		GogLog("Goggle::NotifyGoggleActivated");
 		EPC.NotifyGoggleActivated();
@@ -236,7 +236,7 @@ function Activate()
 	eSwitch = eForce_None;
 }
 
-function GogLog( coerce string s )
+function GogLog(coerce string s)
 {
 	//log(s@" EPC "$EPC.Name$"--- CurrentMode["$CurrentMode$"] TargetMode["$TargetMode$"] Move["$GetEnum(enum'eGoggleMovement',eMove)$"] Force["$GetEnum(enum'eForceSwitch',eSwitch)$"] State:"$GetStateName());
 }
@@ -251,14 +251,14 @@ auto state GoggleUp
 		GogLog("  Goggle::UpState::Switchgoggle");
 
 		//log("	*Play anim goggle down");
-		if( EPC.CanSwitchGoggleManually() )
+		if (EPC.CanSwitchGoggleManually())
 		{
-			EPC.ePawn.BlendAnimOverCurrent('Goglcraldn0',0, 'B L Clavicle',,,EPC.ePawn.OBJECT_OVERRIDE_CHANNEL);
+			EPC.ePawn.BlendAnimOverCurrent('Goglcraldn0', 0, 'B L Clavicle', , , EPC.ePawn.OBJECT_OVERRIDE_CHANNEL);
 			EPC.ePawn.AnimBlendToAlpha(EPC.ePawn.OBJECT_OVERRIDE_CHANNEL, 1, 0.3);
 		}
 		else
 		{
-			EPC.ePawn.BlendAnimOverCurrent('Goglstaldn2',0, 'B Head',/*rate*/,/*tween*/,EPC.ePawn.OBJECT_OVERRIDE_CHANNEL);
+			EPC.ePawn.BlendAnimOverCurrent('Goglstaldn2', 0, 'B Head', /*rate*/, /*tween*/, EPC.ePawn.OBJECT_OVERRIDE_CHANNEL);
 			EPC.ePawn.AnimBlendToAlpha(EPC.ePawn.OBJECT_OVERRIDE_CHANNEL, 1, 0.15);
 		}
 	}
@@ -272,7 +272,7 @@ auto state GoggleUp
 	function Up()
 	{
 		GogLog("  Goggle::UpState::Up");
-		if( CurrentMode != TargetMode || eSwitch == eForce_In )
+		if (CurrentMode != TargetMode || eSwitch == eForce_In)
 		{
 			GogLog("	Goggle::UpState::Up to DownState");
 			GotoState('GoggleDown');
@@ -286,13 +286,13 @@ state GoggleDown
 	{
 		local int speed;
 		GogLog("  Goggle::DownState::BeginState");
-		if( EPC.CanSwitchGoggleManually() )
+		if (EPC.CanSwitchGoggleManually())
 			speed = 4;
 		else
 			speed = 10;
 
 		// move goggle bone down on the eyes
-		EPC.ePawn.SetBoneRotation('BF NVGoggles',Rot(0,0,-4000),,speed,,0.01);
+		EPC.ePawn.SetBoneRotation('BF NVGoggles', Rot(0, 0, -4000), , speed, , 0.01);
 
 		// Set movement mode
 		eMove = eGoggleMove_Down;
@@ -305,13 +305,13 @@ state GoggleDown
 	{
 		local int speed;
 		GogLog("  Goggle::DownState::EndState");
-		if( EPC.CanSwitchGoggleManually() )
+		if (EPC.CanSwitchGoggleManually())
 			speed = 5;
 		else
 			speed = 30;
 
 		// move goggles up on the head
-		EPC.ePawn.SetBoneRotation('BF NVGoggles',Rot(0,0,-4000),,,speed,1);
+		EPC.ePawn.SetBoneRotation('BF NVGoggles', Rot(0, 0, -4000), , , speed, 1);
 
 		// Set movement mode
 		eMove = eGoggleMove_Up;
@@ -321,21 +321,21 @@ state GoggleDown
 
 	function SwitchGoggle()
 	{
-		GogLog("  Goggle::DownState::Switchgoggle CanSwitch"@EPC.CanSwitchGoggleUp());
+		GogLog("  Goggle::DownState::Switchgoggle CanSwitch" @ EPC.CanSwitchGoggleUp());
 
 		// Pull goggle up
 		// OR do everything but keep them down for EEV
-		if( TargetMode == REN_DynLight && EPC.CanSwitchGoggleUp() )
+		if (TargetMode == REN_DynLight && EPC.CanSwitchGoggleUp())
 		{
 			GogLog("      Play anim goggle up");
-			if( EPC.CanSwitchGoggleManually() )
+			if (EPC.CanSwitchGoggleManually())
 			{
-				EPC.ePawn.BlendAnimOverCurrent('Goglcraldn0',0, 'B L Clavicle',,,EPC.ePawn.OBJECT_OVERRIDE_CHANNEL,true);
+				EPC.ePawn.BlendAnimOverCurrent('Goglcraldn0', 0, 'B L Clavicle', , , EPC.ePawn.OBJECT_OVERRIDE_CHANNEL, true);
 				EPC.ePawn.AnimBlendToAlpha(EPC.ePawn.OBJECT_OVERRIDE_CHANNEL, 1, 0.3);
 			}
 			else
 			{
-				EPC.ePawn.BlendAnimOverCurrent('Goglstaldn2',0, 'B Head',/*rate*/,/*tween*/,EPC.ePawn.OBJECT_OVERRIDE_CHANNEL, true);
+				EPC.ePawn.BlendAnimOverCurrent('Goglstaldn2', 0, 'B Head', /*rate*/, /*tween*/, EPC.ePawn.OBJECT_OVERRIDE_CHANNEL, true);
 				EPC.ePawn.AnimBlendToAlpha(EPC.ePawn.OBJECT_OVERRIDE_CHANNEL, 1, 0.15);
 			}
 		}
@@ -355,7 +355,7 @@ state GoggleDown
 		// switch to new mode
 		Activate();
 
-		if( eMove != eGoggleMove_Down )
+		if (eMove != eGoggleMove_Down)
 		{
 			GogLog("      Goggle::DownState::Down To UPState");
 			GotoState('GoggleUp');
@@ -363,7 +363,7 @@ state GoggleDown
 		else
 		{
 			eMove = eGoggleMove_None;
-			
+
 			EPC.ePawn.PlaySound(Sound'FisherEquipement.Play_GoggleRun', SLOT_Interface);
 		}
 	}
@@ -383,5 +383,5 @@ cpptext
 defaultproperties
 {
     CurrentMode=5
-    bHidden=true
+    bHidden=True
 }

@@ -36,34 +36,34 @@ var bool				bRealTrigger;
 var Material			GreenGlass;
 var eMotionLightState	eLightState;
 
-function TurnLight( eMotionLightState state )
+function TurnLight(eMotionLightState state)
 {
 	eLightState = state;
-	switch( eLightState )
+	switch (eLightState)
 	{
-	case EMOTIONSTATE_Off:
-		Skins[1] = None;
-		break;
-	case EMOTIONSTATE_On:
-		Skins[1] = EchelonLevelInfo(Level).Led_Red_ON;
-		break;
-	case EMOTIONSTATE_OnDetected:
-		Skins[1] = GreenGlass;
-		break;
+		case EMOTIONSTATE_Off:
+			Skins[1] = None;
+			break;
+		case EMOTIONSTATE_On:
+			Skins[1] = EchelonLevelInfo(Level).Led_Red_ON;
+			break;
+		case EMOTIONSTATE_OnDetected:
+			Skins[1] = GreenGlass;
+			break;
 	}
 }
 
 event Detection()
 {
-	GotoState(,'Detection');
+	GotoState(, 'Detection');
 }
 
 auto state() s_On
 {
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
-		if( EventID == 'EVENT_OpenDoors' )
+		if (EventID == 'EVENT_OpenDoors')
 		{
 			// Fake a trigger from patterns
 			bRealTrigger = true;
@@ -88,15 +88,15 @@ state() s_Off
 		Super.BeginState();
 		TurnLight(EMOTIONSTATE_Off);
 	}
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
-		if( EventID == 'Activate' )
+		if (EventID == 'Activate')
 			Detection();
 	}
 
 Begin:
-	if( DeactivationTime <= 0 )
+	if (DeactivationTime <= 0)
 		Stop;
 	Sleep(DeactivationTime);
 	GotoState('s_On');
@@ -105,10 +105,10 @@ Begin:
 event SetDefaults()
 {
 	Super.SetDefaults();
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_obj.MotionDetector.SCX_MotionDetector", class'StaticMesh')));
-	if(GreenGlass == None)
-		GreenGlass = Material(DynamicLoadObject("Ingredients_Tex.MotionDetector.SCX_MotionDetector_Glass_Green", class'Material')); 
+	if (GreenGlass == None)
+		GreenGlass = Material(DynamicLoadObject("Ingredients_Tex.MotionDetector.SCX_MotionDetector_Glass_Green", class'Material'));
 }
 
 cpptext

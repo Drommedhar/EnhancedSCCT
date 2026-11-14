@@ -12,11 +12,11 @@ var int ChuInterro;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanColonel0')
+        if (P.name == 'ENorthKoreanColonel0')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    ChuInterro=0;
+		bInit = true;
+    ChuInterro = 0;
     }
 
 }
@@ -63,24 +63,24 @@ auto state Pattern
 PEDBegin:
 CaughtChu:
     Log("Chu gets interrogated.");
-    CheckVariables(ChuInterro,PEDOT_Equal,0,'ChuSayOne');
-    CheckVariables(ChuInterro,PEDOT_Equal,1,'ChuSayTwo');
-    CheckVariables(ChuInterro,PEDOT_Equal,2,'ChuSayNoMore');
+    CheckVariables(ChuInterro, PEDOT_Equal, 0, 'ChuSayOne');
+    CheckVariables(ChuInterro, PEDOT_Equal, 1, 'ChuSayTwo');
+    CheckVariables(ChuInterro, PEDOT_Equal, 2, 'ChuSayNoMore');
 ChuSayOne:
     Log("Chu FIRST Interro");
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_54GSC.Play_INT_54_000_01Chu', 1, , , 0, false);
     EndConversation(false);
-    ChangeVariableValue(ChuInterro,1,PEDVMT_SetTo);
+    ChangeVariableValue(ChuInterro, 1, PEDVMT_SetTo);
     End();
 ChuSayTwo:
     Log("ChuSayTwo");
     Talk(Sound'SCX_Voice_54GSC.Play_INT_54_000_02Chu', 1, , , 0, false);
     EndConversation(false);
-    ChangeVariableValue(ChuInterro,2,PEDVMT_SetTo);
-    AddNote( "Localization\\P_04_GCS", "P_04_GCS_InterroChu", "Note_0006L");
-    SendUnrealEvent('LockerRoomKeypad','EVENT_ShowCode');
-    SendPatternEvent('P_04_GCS_Communications','InterroCHUDone');
+    ChangeVariableValue(ChuInterro, 2, PEDVMT_SetTo);
+    AddNote("Localization\\P_04_GCS", "P_04_GCS_InterroChu", "Note_0006L");
+    SendUnrealEvent('LockerRoomKeypad', 'EVENT_ShowCode');
+    SendPatternEvent('P_04_GCS_Communications', 'InterroCHUDone');
 ChuSayNoMore:
     End();
 PEDEnd:

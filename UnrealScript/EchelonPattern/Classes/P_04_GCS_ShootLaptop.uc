@@ -10,11 +10,11 @@ var int LaptopDestroyed;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,14 +40,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanSoldier3')
+        if (P.name == 'ENorthKoreanSoldier3')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    LaptopDestroyed=0;
+		bInit = true;
+    LaptopDestroyed = 0;
     }
 
 }
@@ -61,17 +61,17 @@ auto state Pattern
 PEDBegin:
 ShootTheLaptop:
     Log("A Npc Shoots the Laptop in the train Reparation area.");
-    CheckVariables(LaptopDestroyed,PEDOT_Equal,0,'ShootTheLaptop');
-    CheckVariables(LaptopDestroyed,PEDOT_Equal,1,'LaptopAlreadyDestroyed');
+    CheckVariables(LaptopDestroyed, PEDOT_Equal, 0, 'ShootTheLaptop');
+    CheckVariables(LaptopDestroyed, PEDOT_Equal, 1, 'LaptopAlreadyDestroyed');
 KillTheLaptop:
-    Goal_Set( 1, GOAL_Shoot, '223', 1, , , , , , , 3, MOVE_StandJog, , , , , , , TRUE );
-    WaitForGoal(GOAL_Shoot,1,'LaptopAlreadyDestroyed','223');
+    Goal_Set(1, GOAL_Shoot, '223', 1, , , , , , , 3, MOVE_StandJog, , , , , , , true);
+    WaitForGoal(GOAL_Shoot, 1, 'LaptopAlreadyDestroyed', '223');
     End();
 LaptopAlreadyDestroyed:
     End();
 LaptopBoom:
     Log("laptop is destroyed");
-    ChangeVariableValue(LaptopDestroyed,1,PEDVMT_SetTo);
+    ChangeVariableValue(LaptopDestroyed, 1, PEDVMT_SetTo);
     End();
 PEDEnd:
     End();

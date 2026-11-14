@@ -3,8 +3,8 @@ class ECoopInteractVolume extends PhysicsVolume
 
 var(CoopInfo) enum _CoopInteraction
 {
-	DualRappellingUpStart,	
-	DualRappellingUpFinish,	
+	DualRappellingUpStart,
+	DualRappellingUpFinish,
 	HangoverWithRope,
 	ClimbOnTeammateShoulders
 } CoopInteraction;
@@ -41,18 +41,18 @@ function Touch(actor Other)
 	local ECoopPlayerController EPC;
 
 	P = Pawn(Other);
-	if( P == None  )
+	if (P == None)
 		return;
 
-	if(!P.bIsPlayerPawn)
+	if (!P.bIsPlayerPawn)
 		return;
 
 	EPC = ECoopPlayerController(P.Controller);
-	if( (EPC != None) && (EPC.InteractionDispatcher != None) )
+	if ((EPC != None) && (EPC.InteractionDispatcher != None))
 	{
 		EPC.InteractionDispatcher.CoopVolume = self;
 		EPC.InteractionDispatcher.InteractionPlayerController = EPC;
-		if(EPC.InteractionDispatcher.IsAvailable())
+		if (EPC.InteractionDispatcher.IsAvailable())
 			EPC.InteractionDispatcher.Touch(Other);
 		else
 			Self.UnTouch(Other);
@@ -65,59 +65,59 @@ function UnTouch(actor Other)
 	local ECoopPlayerController EPC;
 
 	P = Pawn(Other);
-	if( P == None )
+	if (P == None)
 		return;
 
-	if( !P.bIsPlayerPawn )
+	if (!P.bIsPlayerPawn)
 		return;
 
 	EPC = ECoopPlayerController(P.Controller);
-	if( (EPC != None) && (EPC.InteractionDispatcher != None) )
+	if ((EPC != None) && (EPC.InteractionDispatcher != None))
 	{
 		EPC.InteractionDispatcher.UnTouch(Other);
 	}
 }
 
 
-function PawnEnteredVolume( Pawn P )
+function PawnEnteredVolume(Pawn P)
 {
 	local ECoopPlayerController EPC;
 
 	// add coop interaction dispatcher
 	Super.PawnEnteredVolume(P);
 
-	if(!P.bIsPlayerPawn)
+	if (!P.bIsPlayerPawn)
 		return;
 
 	EPC = ECoopPlayerController(P.Controller);
 
-	if(EPC != None)
+	if (EPC != None)
 	{
-		Log(self$"Pawn entering ECoopInteractVolume: "$P);
+		Log(self $ "Pawn entering ECoopInteractVolume: " $ P);
 
-		EPC.InteractionDispatcher = spawn(class'ECoopInteractDispatch', EPC,,P.Location, Self.Rotation);
+		EPC.InteractionDispatcher = spawn(class'ECoopInteractDispatch', EPC, , P.Location, Self.Rotation);
 		EPC.InteractionDispatcher.CoopVolume = self;
 	}
 }
 
-function PawnLeavingVolume( Pawn P )
+function PawnLeavingVolume(Pawn P)
 {
 	local ECoopPlayerController EPC;
 
 	// remove coop interaction dispatcher
 	Super.PawnLeavingVolume(P);
 
-	if(!P.bIsPlayerPawn)
+	if (!P.bIsPlayerPawn)
 		return;
 
 	EPC = ECoopPlayerController(P.Controller);
 
-	if(EPC != None)
+	if (EPC != None)
 	{
-		Log(self$"Pawn leaving ECoopInteractVolume: "$P);
+		Log(self $ "Pawn leaving ECoopInteractVolume: " $ P);
 
 		EPC.ExitFromContextualAction();
-		if(EPC.InteractionDispatcher != None)
+		if (EPC.InteractionDispatcher != None)
 		{
 			EPC.InteractionDispatcher.ShutdownInteraction();
 			EPC.InteractionDispatcher.Destroy();

@@ -27,16 +27,16 @@ var		Sound			RandomBoost;
 function Timer()
 {
 	DestroyObject();
-	PlaySound( Sound'SCX_DestroyableObject.Play_Sfx_Cargo_Explosion_1', SLOT_SFXNoOcc );
+	PlaySound(Sound'SCX_DestroyableObject.Play_Sfx_Cargo_Explosion_1', SLOT_SFXNoOcc);
 }
 
-function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 {
-	if( Other == GrenadeDetector )
+	if (Other == GrenadeDetector)
 	{
 		GrenadeDetector.SetCollision(false);
 		GrenadeDetector = None;
-		SetTimer(2.0f,false);
+		SetTimer(2.0f, false);
 	}
 	else
 		Super.Trigger(Other, EventInstigator, EventID);
@@ -44,28 +44,28 @@ function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 	{
 		SetStaticMesh(StaticMesh(DynamicLoadObject("08_SeoulOne_OBJ.Vehicules.Tank86IFV_SE1", class'StaticMesh')));
 		SetCollisionPrim(StaticMesh(DynamicLoadObject("08_SeoulOne_OBJ.Vehicules.Tank86IFV_SE1_COL", class'StaticMesh')));
 	}
 
-	if(HatchInfo.PartMesh == None)
+	if (HatchInfo.PartMesh == None)
 	{
-		HatchInfo.PartMesh=StaticMesh(DynamicLoadObject("08_SeoulOne_OBJ.Vehicules.Tank86IFVTurret_SE1", class'StaticMesh'));
-		HatchInfo.PartCollMesh=StaticMesh(DynamicLoadObject("08_SeoulOne_OBJ.Vehicules.Tank86IFVTurret_SE1_COL", class'StaticMesh'));
-		HatchInfo.PartTranslation=vect(32,0,192);
+		HatchInfo.PartMesh = StaticMesh(DynamicLoadObject("08_SeoulOne_OBJ.Vehicules.Tank86IFVTurret_SE1", class'StaticMesh'));
+		HatchInfo.PartCollMesh = StaticMesh(DynamicLoadObject("08_SeoulOne_OBJ.Vehicules.Tank86IFVTurret_SE1_COL", class'StaticMesh'));
+		HatchInfo.PartTranslation = vect(32, 0, 192);
 	}
 
-	if(CannonInfo.PartMesh == None)
+	if (CannonInfo.PartMesh == None)
 	{
-		CannonInfo.PartMesh=StaticMesh(DynamicLoadObject("08_SeoulOne_OBJ.Vehicules.Tank86IFVGat_SE1", class'StaticMesh'));
-		CannonInfo.PartCollMesh=StaticMesh(DynamicLoadObject("08_SeoulOne_OBJ.Vehicules.Tank86IFVGat_SE1_COL", class'StaticMesh'));
-		CannonInfo.PartTranslation=vect(113,-3,2);
+		CannonInfo.PartMesh = StaticMesh(DynamicLoadObject("08_SeoulOne_OBJ.Vehicules.Tank86IFVGat_SE1", class'StaticMesh'));
+		CannonInfo.PartCollMesh = StaticMesh(DynamicLoadObject("08_SeoulOne_OBJ.Vehicules.Tank86IFVGat_SE1_COL", class'StaticMesh'));
+		CannonInfo.PartTranslation = vect(113, -3, 2);
 	}
 
-	if(MuzzleMesh == None)
-		MuzzleMesh=StaticMesh(DynamicLoadObject("Ingredients_obj.Sfx.MuzzleFlash_Shotgun_SFX", class'StaticMesh'));
+	if (MuzzleMesh == None)
+		MuzzleMesh = StaticMesh(DynamicLoadObject("Ingredients_obj.Sfx.MuzzleFlash_Shotgun_SFX", class'StaticMesh'));
 }
 
 cpptext

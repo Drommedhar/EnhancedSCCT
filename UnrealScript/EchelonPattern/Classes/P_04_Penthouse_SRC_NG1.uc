@@ -11,11 +11,11 @@ class P_04_Penthouse_SRC_NG1 extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,15 +40,15 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EUSNationalGuardSoldier3')
+        if (P.name == 'EUSNationalGuardSoldier3')
             Members[1] = P.controller;
-        if(P.name == 'EUSNationalGuardSoldier2')
+        if (P.name == 'EUSNationalGuardSoldier2')
             Members[2] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -63,7 +63,7 @@ PEDBegin:
     Log("This pattern deals with a side routine conversation between 2 National guards");
 SRC_astronaut:
     Log("************************** SRC about astraunots is launched ********************");
-    BeginConversation( TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false );
+    BeginConversation(TR_CONVERSATION, 4, , , , , , , , , , , , , , true, false);
     Speech(Localize("P_04_Penthouse_SRC_NG1", "Speech_0001L", "Localization\\P_04_Penthouse"), Sound'SCX_Voice_04Penthouse.Play_SRC_04_010_01Jor', 1, 0, , 0, false);
     Speech(Localize("P_04_Penthouse_SRC_NG1", "Speech_0002L", "Localization\\P_04_Penthouse"), Sound'SCX_Voice_04Penthouse.Play_SRC_04_010_02Laz', 2, 0, , 0, false);
     Speech(Localize("P_04_Penthouse_SRC_NG1", "Speech_0003L", "Localization\\P_04_Penthouse"), Sound'SCX_Voice_04Penthouse.Play_SRC_04_010_03Jor', 1, 0, , 0, false);

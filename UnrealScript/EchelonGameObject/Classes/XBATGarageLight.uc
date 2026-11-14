@@ -1,4 +1,4 @@
- class XBATGarageLight extends EGameplayObjectLight;
+class XBATGarageLight extends EGameplayObjectLight;
 
 defaultproperties
 {

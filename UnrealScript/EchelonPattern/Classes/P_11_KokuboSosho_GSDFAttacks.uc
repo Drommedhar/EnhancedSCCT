@@ -11,11 +11,11 @@ class P_11_KokuboSosho_GSDFAttacks extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,13 +40,13 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'EAIGenericNPC43')
+        if (P.name == 'EAIGenericNPC43')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -61,14 +61,14 @@ PEDBegin:
     Log("This pattern handles the overheard battle between the GSDF and the ISDF.");
 MilestoneGSDFAttacks:
     Log("Start of the GSDF pattern.");
-    ChangeVariableValue(V11_KokuboSosho(Level.VarObject).GSDFaccessed,1,PEDVMT_SetTo);
-    DisableMessages(TRUE, TRUE);
+    ChangeVariableValue(V11_KokuboSosho(Level.VarObject).GSDFaccessed, 1, PEDVMT_SetTo);
+    DisableMessages(true, true);
     Sleep(5);
-    RemoveObjectiveFromMission("Laptop",PSOS_Completed);
-    BeginConversation( TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false );
+    RemoveObjectiveFromMission("Laptop", PSOS_Completed);
+    BeginConversation(TR_HEADQUARTER, 1, , , , , , , , , , , , , , true, false);
     Talk(Sound'SCX_Voice_11KokuboSosho.Play_Seq_SPC_11_010', 1, , , 0, false);
     EndConversation(false);
-    SendPatternEvent('War','MilestoneBWarRoomEvent');
+    SendPatternEvent('War', 'MilestoneBWarRoomEvent');
     End();
 SearchLightThis:
     Log("SearchLightThis");

@@ -9,10 +9,10 @@ function Created()
 	local Color C;
 
 	Super.Created();
-	
-	EditBox = UWindowEditBox(CreateWindow(class'UWindowEditBox', 0, 0, WinWidth, WinHeight)); 
+
+	EditBox = UWindowEditBox(CreateWindow(class'UWindowEditBox', 0, 0, WinWidth, WinHeight));
 	EditBox.NotifyOwner = Self;
-	EditBox.bSelectOnFocus = True;
+	EditBox.bSelectOnFocus = true;
 
 	EditBoxWidth = WinWidth / 2;
 
@@ -57,7 +57,7 @@ function string GetValue()
 
 function SetValue(string NewValue)
 {
-	EditBox.SetValue(NewValue);	
+	EditBox.SetValue(NewValue);
 }
 
 function SetMaxLength(int MaxLength)

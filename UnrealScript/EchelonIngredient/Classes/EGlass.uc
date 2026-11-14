@@ -3,15 +3,15 @@ class EGlass extends EGameplayObject
 
 var(Glass) int ImpactResistance;
 
-function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag )
+function TakeDamage(int Damage, Pawn EventInstigator, vector HitLocation, vector HitNormal, vector Momentum, EDamageType DamageType, optional int PillTag)
 {
 	// Hack for human punch
-	if( DamageType == DM_Crush && Damage == 5 ) // KEEP IN SYNCH WITH EPlayerController::PunhcThrough
+	if (DamageType == DM_Crush && Damage == 5) // KEEP IN SYNCH WITH EPlayerController::PunhcThrough
 		Damage = HitPoints;
 
 	// Set this for the breakemitter
 	Velocity = Momentum;
-	if( DamageType != DM_None )
+	if (DamageType != DM_None)
 		Momentum /= 10.f;
 
 	// if max hit or bad luck
@@ -21,12 +21,12 @@ function TakeDamage( int Damage, Pawn EventInstigator, vector HitLocation, vecto
 function Destructed()
 {
 	// Removed any attached object
-	// Double loop needed because the Go gets detach in falling physics, 
+	// Double loop needed because the Go gets detach in falling physics,
 	//    thus messing with the array while looping
-	while( Attached.Length > 0 )
+	while (Attached.Length > 0)
 	{
 		//Log(self$" broken loses attach"@Attached[i]);
-		if( Attached[0].bIsGameplayObject )
+		if (Attached[0].bIsGameplayObject)
 			EGameplayObject(Attached[0]).TakeHit();
 		else
 			Attached[0].SetBase(None);

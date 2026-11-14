@@ -3,28 +3,28 @@
 //=============================================================================
 class VGame extends EVariable;
 
-var int BankSecondaryObjDone; 
-var int BathhouseSecondaryObjDone; 
-var int CargoShipSecondaryObjDone; 
-var int g00VisitA; 
-var int g00VisitB; 
-var int g00VisitC; 
-var int g01SndObjDone; 
-var int g02SndObjDone; 
-var int g03SndObjDone; 
-var int g04SndObjDone; 
-var int g05SndObjDone; 
-var int g06SndObjDone; 
-var int g07SndObjDone; 
-var int g08OppObjDone; 
-var int g08SndObjDone; 
-var int g09SndObjDone; 
-var int g10SndObjDone; 
-var int GameVar1; 
-var int GameVar2; 
-var int GameVar3; 
-var int GameVar4; 
-var int SecondaryObjBumped; 
+var int BankSecondaryObjDone;
+var int BathhouseSecondaryObjDone;
+var int CargoShipSecondaryObjDone;
+var int g00VisitA;
+var int g00VisitB;
+var int g00VisitC;
+var int g01SndObjDone;
+var int g02SndObjDone;
+var int g03SndObjDone;
+var int g04SndObjDone;
+var int g05SndObjDone;
+var int g06SndObjDone;
+var int g07SndObjDone;
+var int g08OppObjDone;
+var int g08SndObjDone;
+var int g09SndObjDone;
+var int g10SndObjDone;
+var int GameVar1;
+var int GameVar2;
+var int GameVar3;
+var int GameVar4;
+var int SecondaryObjBumped;
 
 
 // GetGameVariableValueStrings

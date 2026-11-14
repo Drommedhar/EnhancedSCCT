@@ -8,7 +8,7 @@ var const EGlobalMissionManager pGMM;
 
 enum EAttachType
 {
-    EAttachType_None,
+	EAttachType_None,
 	EAttachType_Standard,
 	EAttachType_Launcher,
 	EAttachType_Sniper,
@@ -17,12 +17,12 @@ enum EAttachType
 
 enum ELOADOUTTYPE
 {
-    ELOADOUTTYPE_DEFAULT,
-	ELOADOUTTYPE_STEALTH,          
-	ELOADOUTTYPE_ASSAULT,          
+	ELOADOUTTYPE_DEFAULT,
+	ELOADOUTTYPE_STEALTH,
+	ELOADOUTTYPE_ASSAULT,
 	ELOADOUTTYPE_HOST,             // Multiplayer
 	ELOADOUTTYPE_CLIENT,           // Multiplayer
-    ELOADOUTTYPE_HOST_ELITE,       // Multiplayer elite
+	ELOADOUTTYPE_HOST_ELITE,       // Multiplayer elite
 	ELOADOUTTYPE_CLIENT_ELITE,     // Multiplayer elite
 };
 
@@ -112,16 +112,16 @@ var float					m_fCountdown;
 // DATAS
 enum EDOCUMENTTYPE
 {
-    EDOCTYPENONE,
+	EDOCTYPENONE,
 	EDOCTYPEEMAIL,
-    EDOCTYPESOUND,
-    EDOCTYPEIMAGE,
+	EDOCTYPESOUND,
+	EDOCTYPEIMAGE,
 };
 
 struct native SDOCUMENT
 {
-    var EDocumentType       m_eDocType;     // Document type
-    var Object              m_objContent;   // Document content
+	var EDocumentType       m_eDocType;     // Document type
+	var Object              m_objContent;   // Document content
 	var string				m_szLocation;   // Where document has been found?
 	var string				m_szFrom;       // From who document has been transfered.
 	var string				m_szFile;       // Document filename
@@ -134,7 +134,7 @@ enum eSpecialEvent
 	SPECIALEVENT_NONE,
 	SPECIALEVENT_NOTEBOOK,
 	SPECIALEVENT_GOAL,
-    SPECIALEVENT_RECON
+	SPECIALEVENT_RECON
 };
 
 struct native eCOMMUNICATION
@@ -155,66 +155,66 @@ var string                  m_szMessage;
 var bool                    m_bObjectivesChanged;
 var bool                    m_bNotesChanged;
 
-native(1000) final function AddStats( eMMStatAction action, actor reference );
-native(1001) final function SetupPlayer( EPlayerController Epc );
-native(1002) final function ObjectiveAdd( string package, string section, string key, string ID, ePSObjectiveType type, int ratingpt, optional ePSObjectiveRule rule, optional float TimeLimit, optional int ObjectivePriority, optional string detailkey );
-native(1003) final function ObjectiveRemove( byte id, ePSObjectiveStatus Status);
+native(1000) final function AddStats(eMMStatAction action, actor reference);
+native(1001) final function SetupPlayer(EPlayerController Epc);
+native(1002) final function ObjectiveAdd(string package, string section, string key, string ID, ePSObjectiveType type, int ratingpt, optional ePSObjectiveRule rule, optional float TimeLimit, optional int ObjectivePriority, optional string detailkey);
+native(1003) final function ObjectiveRemove(byte id, ePSObjectiveStatus Status);
 native(1004) final function RetrieveEquipmentSetup(string szMapName);
-function give( EPawn pawn, int nb, string c , bool bLoading)
+function give(EPawn pawn, int nb, string c , bool bLoading)
 {
 	local class<EInventoryItem> ItemClass;
 	local int i;
-    
-    if(nb == 0)
-        return;
 
-    if(bLoading)
-    {
-	    ItemClass = class<EInventoryItem>(DynamicLoadObject(c, class'Class'));
-        if(ItemClass == None)
-            Log("[EMISSIONMANAGER] Fail to LOADOBJECT: "@c);
-    }
-    else
-    {
-        ItemClass = class<EInventoryItem>(FindObject(c, class'Class'));
-        if(ItemClass == None)
-            Log("[EMISSIONMANAGER] Fail to FINDOBJECT: "@c);
-    }
-    
-	for( i=1; i<=nb; i++ )
+	if (nb == 0)
+		return;
+
+	if (bLoading)
+	{
+		ItemClass = class<EInventoryItem>(DynamicLoadObject(c, class'Class'));
+		if (ItemClass == None)
+			Log("[EMISSIONMANAGER] Fail to LOADOBJECT: " @ c);
+	}
+	else
+	{
+		ItemClass = class<EInventoryItem>(FindObject(c, class'Class'));
+		if (ItemClass == None)
+			Log("[EMISSIONMANAGER] Fail to FINDOBJECT: " @ c);
+	}
+
+	for (i = 1; i <= nb; i++)
 		pawn.DynInitialInventory[pawn.DynInitialInventory.length] = ItemClass;
 }
-event InitInventory( EPawn pawn,  bool bLoading)
-{	
-    if(AttachLauncher != 0)
-    {
-        // Default
-		if( pawn.Level.m_eMissionDifficulty != EMISSIONDIFFICULTY_ELITE ) // Joshua - Solo Elite
-        	give(pawn, 1, "EchelonIngredient.EStickyCamera", bLoading);
+event InitInventory(EPawn pawn,  bool bLoading)
+{
+	if (AttachLauncher != 0)
+	{
+		// Default
+		if (pawn.Level.m_eMissionDifficulty != EMISSIONDIFFICULTY_ELITE) // Joshua - Solo Elite
+			give(pawn, 1, "EchelonIngredient.EStickyCamera", bLoading);
 
-	    give(pawn, StickyCamera, "EchelonIngredient.EStickyCamera", bLoading);
-	    give(pawn, StickyShocker, "EchelonIngredient.EStickyShocker", bLoading);
-	    give(pawn, GazGrenade, "EchelonIngredient.EGazGrenade", bLoading);
-	    give(pawn, RingAirfoilRound, "EchelonIngredient.ERingAirfoilRound", bLoading);
-    }
-    give(pawn, FragGrenade, "EchelonIngredient.EFragGrenade", bLoading);
+		give(pawn, StickyCamera, "EchelonIngredient.EStickyCamera", bLoading);
+		give(pawn, StickyShocker, "EchelonIngredient.EStickyShocker", bLoading);
+		give(pawn, GazGrenade, "EchelonIngredient.EGazGrenade", bLoading);
+		give(pawn, RingAirfoilRound, "EchelonIngredient.ERingAirfoilRound", bLoading);
+	}
+	give(pawn, FragGrenade, "EchelonIngredient.EFragGrenade", bLoading);
 	give(pawn, FlashGrenade, "EchelonIngredient.EFlashGrenade", bLoading);
 	give(pawn, SmokeGrenade, "EchelonIngredient.ESmokeGrenade", bLoading);
 	give(pawn, Wallmine, "EchelonIngredient.EWallMine", bLoading);
 
-    // TOCHANGE if the loadout is moved into PreGame
-	if(pawn.Level.bMultiplayerMap)
+	// TOCHANGE if the loadout is moved into PreGame
+	if (pawn.Level.bMultiplayerMap)
 		give(pawn, 1, "EchelonIngredient.EReviveSyringe", bLoading);
 }
-function PreFillInventory( EPawn pawn )
+function PreFillInventory(EPawn pawn)
 {
 	// Overwite inventory mission name when needed
-    if(m_szInventoryMapName == "")
-        m_szInventoryMapName = (EchelonLevelInfo(m_EPC.Level)).GetCurrentMapName();
+	if (m_szInventoryMapName == "")
+		m_szInventoryMapName = (EchelonLevelInfo(m_EPC.Level)).GetCurrentMapName();
 
-    // Overwrite default inventory with mission custom equipment
+	// Overwrite default inventory with mission custom equipment
 	RetrieveEquipmentSetup(m_szInventoryMapName);
-	
+
 	InitInventory(pawn, true);
 }
 
@@ -234,7 +234,7 @@ cpptext
 	void AddDocument( EDOCUMENTTYPE eDocType, const UObject* pContent, const FString &from, const FString &file);
 
 	void AddCommunication(AActor* pOwner, eTransmissionType eType, const TCHAR* szText, USound* pSound, eSpecialEvent eEvent,const TCHAR* szSpecialText);
-	void* GetCommunication();	
+	void* GetCommunication();
 	void RemoveCommunication();
 
     FString GetMessage();
@@ -259,13 +259,13 @@ cpptext
 defaultproperties
 {
     m_iInventoryLimitation=-1
-    StatActionMalus[0]=0
-    StatActionMalus[1]=-1
-    StatActionMalus[2]=-2
-    StatActionMalus[3]=0
-    StatActionMalus[4]=-5
-    StatActionMalus[5]=-25
-    StatActionMalus[6]=-5
-    StatActionMalus[7]=-3
-    StatActionMalus[8]=-5
+    StatActionMalus(0)=0
+    StatActionMalus(1)=-1
+    StatActionMalus(2)=-2
+    StatActionMalus(3)=0
+    StatActionMalus(4)=-5
+    StatActionMalus(5)=-25
+    StatActionMalus(6)=-5
+    StatActionMalus(7)=-3
+    StatActionMalus(8)=-5
 }

@@ -34,5 +34,5 @@ defaultproperties
     fDetonationTimer=-1.0000000
     fDetonationMinRadius=200.0000000
     fDetonationMaxRadius=1000.0000000
-    bDirectional=true
+    bDirectional=True
 }

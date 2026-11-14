@@ -3,7 +3,7 @@ class ESlidingDoorInteraction extends EDoorInteraction
 
 function bool CanUseOpenDoorType(eOpenDoorType openType)
 {
-	if(openType==ODT_Normal || openType==ODT_Cautious)
+	if (openType == ODT_Normal || openType == ODT_Cautious)
 		return true;
 
 	return false;

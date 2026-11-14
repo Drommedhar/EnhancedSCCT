@@ -13,9 +13,9 @@ var() byte SpecularExponentLevel;
 var() byte SpecularMaskMapFactor;
 var() byte SpecularMaskLevel;
 var(MaskWeight) byte SpecularMaskMapFactorR,
-				     SpecularMaskMapFactorG,
-				     SpecularMaskMapFactorB,
-				     SpecularMaskExpMapFactorA;
+					 SpecularMaskMapFactorG,
+					 SpecularMaskMapFactorB,
+					 SpecularMaskExpMapFactorA;
 var(SpecularColor) byte SpecularBrightness, SpecularHue, SpecularSaturation;
 
 defaultproperties

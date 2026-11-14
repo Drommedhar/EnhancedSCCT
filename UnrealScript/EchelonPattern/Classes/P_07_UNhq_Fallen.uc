@@ -5,9 +5,9 @@ class P_07_UNhq_Fallen extends EPattern;
 
 function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-	if(!bDisableMessages)
+	if (!bDisableMessages)
 	{
-		switch(Event.EventType)
+		switch (Event.EventType)
 		{
 			default:
 				break;
@@ -30,7 +30,7 @@ function InitPattern()
 	foreach DynamicActors(Class'Engine.Pawn', P)
 	{
 	}
-	if(!bInit)
+	if (!bInit)
 	{
 		bInit = true;
 	}

@@ -13,14 +13,15 @@ var bool					bInverted;
 const MISSILE_NB_WIRES = 4;
 
 auto state s_Idle
-{}
+{
+}
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 	{
 		SetStaticMesh(StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.missile.MidRes_MissileBody", class'StaticMesh')));
-		selMaterial=SCX_glow_material(DynamicLoadObject("IngredientsCoop_Tex.Missile.MissileGreenSelection_CHB", class'SCX_glow_material'));
+		selMaterial = SCX_glow_material(DynamicLoadObject("IngredientsCoop_Tex.Missile.MissileGreenSelection_CHB", class'SCX_glow_material'));
 
 		WireMeshes.Insert(0, 8);
 		WireMeshes[0] = StaticMesh(DynamicLoadObject("IngredientsCoop_Obj.missile.MidRes_Wire1", class'StaticMesh'));
@@ -49,7 +50,7 @@ cpptext
 defaultproperties
 {
     CutWireSound=Sound'Coop_GCS_SFX.Play_Bomb_CutW'
-    bElectricObject=true
-    bUseCollision=false
+    bElectricObject=True
+    bUseCollision=False
     HeatIntensity=0.3000000
 }

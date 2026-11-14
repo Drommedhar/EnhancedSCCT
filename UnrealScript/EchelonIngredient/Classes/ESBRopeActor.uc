@@ -1,6 +1,6 @@
 class ESBRopeActor extends ESoftBodyActor native placeable;
 
-#exec OBJ LOAD FILE=..\textures\Ingredients_Tex.utx 
+#exec OBJ LOAD FILE=..\textures\Ingredients_Tex.utx
 
 var(SBRope) float		scaleU;
 var(SBRope) float		lengthV;
@@ -32,7 +32,7 @@ defaultproperties
     prevLength=10.0000000
     prevNbSide=5
     nbNormalizeIter=8
-    pillsTest=true
+    pillsTest=True
     CollisionRadius=2.0000000
     Texture=SCX_basic_material'Ingredients_Tex.Object.Rope_BASIC'
 }

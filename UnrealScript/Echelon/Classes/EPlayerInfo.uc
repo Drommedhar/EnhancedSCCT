@@ -1,7 +1,7 @@
 //=============================================================================
 // EPlayerInfo : profile info
 //=============================================================================
-class EPlayerInfo extends Actor 
+class EPlayerInfo extends Actor
 	native;
 
 //LPSEGUIN: For PC, this structure will only be used for data that needs to be know by the
@@ -26,5 +26,5 @@ var byte PlayerID;
 
 defaultproperties
 {
-    bHidden=true
+    bHidden=True
 }

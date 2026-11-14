@@ -14,5 +14,5 @@ cpptext
 
 defaultproperties
 {
-    bExclusive=false
+    bExclusive=False
 }

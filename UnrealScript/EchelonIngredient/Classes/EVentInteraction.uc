@@ -17,18 +17,18 @@ function PostBeginPlay()
 {
 	Super.PostBeginPlay();
 
-	if ( Vent == none )
+	if (Vent == none)
 		GetVent();
 
 	SetCollisionSize(20, 130);
 }
 
-function StartOcclusionManagement( float time, bool bIn )
+function StartOcclusionManagement(float time, bool bIn)
 {
-	if ( Vent == none )
+	if (Vent == none)
 		GetVent();
 
-	if ( Vent.LinkedDynOccluder != None )
+	if (Vent.LinkedDynOccluder != None)
 	{
 		IsEntering = bIn;
 		DynOccTransitionTime = time;
@@ -40,7 +40,7 @@ function StartOcclusionManagement( float time, bool bIn )
 event GetVent()
 {
 	Vent = EVent(Owner);
-	if( Vent == None )
+	if (Vent == None)
 		Log("EVentInteraction problem with Owner");
 }
 
@@ -50,9 +50,9 @@ function string	GetDescription()
 
 	EPC = EPlayerController(InteractionPlayerController);
 
-	if(EPC != None && EPC.IsInState('s_Vent'))
+	if (EPC != None && EPC.IsInState('s_Vent'))
 	{
-		if((Vector(EPC.Pawn.Rotation) dot Vector(Vent.Rotation)) > 0.0)
+		if ((Vector(EPC.Pawn.Rotation) dot Vector(Vent.Rotation)) > 0.0)
 			return Localize("Interaction", "ExitBack", "Localization\\HUD");
 		else
 			return Localize("Interaction", "ExitFront", "Localization\\HUD");
@@ -61,7 +61,7 @@ function string	GetDescription()
 		return Localize("Interaction", "EnterCrawlSpace", "Localization\\HUD");
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	local EInteractObject Obj;
 	local EPlayerController EPC;
@@ -69,33 +69,33 @@ function InitInteract( Controller Instigator )
 
 	EPC = EPlayerController(InteractionPlayerController);
 
-	if ( Vent == none )
+	if (Vent == none)
 		GetVent();
 
 	// Make pawn interact
 	Instigator.Interaction = self;
 
-	if(EPC.IsInState('s_Vent'))
+	if (EPC.IsInState('s_Vent'))
 	{
 		EPC.bInTransition = true;
 		EPC.KillPawnSpeed();
 
-		if(!EPC.m_GECanGoBackward && ((Vector(EPC.Pawn.Rotation) dot Vector(Vent.Rotation)) > 0.0))
+		if (!EPC.m_GECanGoBackward && ((Vector(EPC.Pawn.Rotation) dot Vector(Vent.Rotation)) > 0.0))
 		{
 			EPC.m_SMInTrans = Vent.EntranceHeight == VENT_Low; // only for Low
 
 			testPos = vect(-72.0, 0.0, 0.0);
-			switch(Vent.EntranceHeight)
+			switch (Vent.EntranceHeight)
 			{
-			case VENT_Low:
-				EPC.JumpLabel = 'VentStLoBg0';
-				break;
-			case VENT_Med:
-				EPC.JumpLabel = 'VentStMdBg0';
-				break;
-			case VENT_High:
-				EPC.JumpLabel = 'VentStHiBg0';
-				break;
+				case VENT_Low:
+					EPC.JumpLabel = 'VentStLoBg0';
+					break;
+				case VENT_Med:
+					EPC.JumpLabel = 'VentStMdBg0';
+					break;
+				case VENT_High:
+					EPC.JumpLabel = 'VentStHiBg0';
+					break;
 			}
 			Instigator.GotoState(, 'OutBack');
 		}
@@ -103,19 +103,19 @@ function InitInteract( Controller Instigator )
 		{
 			EPC.m_SMInTrans = Vent.EntranceHeight == VENT_Low; // only for Low
 			testPos = vect(72.0, 0.0, 0.0);
-			if(EPC.m_GECanGoForward)
+			if (EPC.m_GECanGoForward)
 				Log("ERROR OUT VENT");
-			switch(Vent.EntranceHeight)
+			switch (Vent.EntranceHeight)
 			{
-			case VENT_Low:
-				EPC.JumpLabel = 'VentPrLoEd0';
-				break;
-			case VENT_Med:
-				EPC.JumpLabel = 'VentPrMdEd0';
-				break;
-			case VENT_High:
-				EPC.JumpLabel = 'VentPrHiEd0';
-				break;
+				case VENT_Low:
+					EPC.JumpLabel = 'VentPrLoEd0';
+					break;
+				case VENT_Med:
+					EPC.JumpLabel = 'VentPrMdEd0';
+					break;
+				case VENT_High:
+					EPC.JumpLabel = 'VentPrHiEd0';
+					break;
 			}
 			Instigator.GotoState(, 'OutFront');
 		}
@@ -129,28 +129,28 @@ function InitInteract( Controller Instigator )
 		EPC.Pawn.m_locationEnd.Z += EPC.Pawn.ProneHeight;
 		EPC.Pawn.m_locationEnd.Z += 1.15; //cylinder don't touch the ground...minor adjustment
 
-		ForEach EPC.ePawn.TouchingActors( class'EInteractObject', Obj)
+		ForEach EPC.ePawn.TouchingActors(class'EInteractObject', Obj)
 			Obj.StartOcclusionManagement(1.5f, false);
 	}
 	else
 	{
-		switch(Vent.EntranceHeight)
+		switch (Vent.EntranceHeight)
 		{
-		case VENT_Low:
-			EPC.Pawn.Crouch(false);
-			EPC.Pawn.bWantsToCrouch = true;
-			EPC.JumpLabel = 'VentStLoBg0';
-			break;
-		case VENT_Med:
-			EPC.Pawn.UnCrouch(false);
-			EPC.Pawn.bWantsToCrouch = false;
-			EPC.JumpLabel = 'VentStMdBg0';
-			break;
-		case VENT_High:
-			EPC.Pawn.UnCrouch(false);
-			EPC.Pawn.bWantsToCrouch = false;
-			EPC.JumpLabel = 'VentStHiBg0';
-			break;
+			case VENT_Low:
+				EPC.Pawn.Crouch(false);
+				EPC.Pawn.bWantsToCrouch = true;
+				EPC.JumpLabel = 'VentStLoBg0';
+				break;
+			case VENT_Med:
+				EPC.Pawn.UnCrouch(false);
+				EPC.Pawn.bWantsToCrouch = false;
+				EPC.JumpLabel = 'VentStMdBg0';
+				break;
+			case VENT_High:
+				EPC.Pawn.UnCrouch(false);
+				EPC.Pawn.bWantsToCrouch = false;
+				EPC.JumpLabel = 'VentStHiBg0';
+				break;
 		}
 
 		//Send AI Scripted Pattern when exiting the vent
@@ -161,25 +161,25 @@ function InitInteract( Controller Instigator )
 	}
 }
 
-function Tick ( float DeltaTime )
+function Tick (float DeltaTime)
 {
-	if ( UpdateVent )
+	if (UpdateVent)
 	{
 		CurrTime += DeltaTime;
 
-		if ( IsEntering )
+		if (IsEntering)
 		{
-			if ( CurrTime <= DynOccTransitionTime )
+			if (CurrTime <= DynOccTransitionTime)
 			{
-				Vent.SetOpeningFactor(1.0f - (CurrTime/DynOccTransitionTime));
+				Vent.SetOpeningFactor(1.0f - (CurrTime / DynOccTransitionTime));
 			}
-			else if ( CurrTime > DynOccTransitionTime && CurrTime < DynOccTransitionTime * 1.05f )
+			else if (CurrTime > DynOccTransitionTime && CurrTime < DynOccTransitionTime * 1.05f)
 			{
 				Vent.SetOpeningFactor(0.0f);
 			}
-			else if ( CurrTime < DynOccTransitionTime * 2.05f )
+			else if (CurrTime < DynOccTransitionTime * 2.05f)
 			{
-				Vent.SetOpeningFactor( ( CurrTime - DynOccTransitionTime * 1.05f ) / DynOccTransitionTime );
+				Vent.SetOpeningFactor((CurrTime - DynOccTransitionTime * 1.05f) / DynOccTransitionTime);
 			}
 			else
 			{
@@ -189,9 +189,9 @@ function Tick ( float DeltaTime )
 		}
 		else
 		{
-			if ( CurrTime <= DynOccTransitionTime )
+			if (CurrTime <= DynOccTransitionTime)
 			{
-				Vent.SetOpeningFactor(CurrTime/DynOccTransitionTime);
+				Vent.SetOpeningFactor(CurrTime / DynOccTransitionTime);
 			}
 			else
 			{
@@ -202,27 +202,27 @@ function Tick ( float DeltaTime )
 	}
 }
 
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	Super.PostInteract(Instigator);
-	if(!Level.bMultiplayerMap || bGoingOut)
+	if (!Level.bMultiplayerMap || bGoingOut)
 		Instigator.Interaction = None;
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
-	local vector MovePos, X,Y,Z;
+	local vector MovePos, X, Y, Z;
 	local EPawn InteractEPawn;
 	local vector HitLocation, HitNormal;
 
-	if ( Vent == none )
+	if (Vent == none)
 		GetVent();
 
 	InteractEPawn = EPawn(InteractPawn);
-	if( InteractEPawn == None )
+	if (InteractEPawn == None)
 		return;
 
-	GetAxes(Vent.Rotation, X,Y,Z);
+	GetAxes(Vent.Rotation, X, Y, Z);
 
 	MovePos		= Vent.Location;
 	MovePos    -= (InteractEPawn.CollisionRadius + 1.0) * X;

@@ -11,27 +11,27 @@ var   bool		bForceNoImage;
 var   bool		NoTurnOnSound;
 var	  bool		bAdTexActive;
 
-function ChangeDisplay( optional Material newMaterial, optional bool bClear, optional bool bAdTex )
+function ChangeDisplay(optional Material newMaterial, optional bool bClear, optional bool bAdTex)
 {
 	//log("*** Global ChangeDisplay mat:"$newMaterial$" clear:"$bClear$" BackupScreenMaterial:"$BackupScreenMaterial$" bForceNoImage:"$bForceNoImage);
 	bAdTexActive = bAdTex;
-	if( bClear )
+	if (bClear)
 	{
-		if( DefaultScreenMaterial != None )
+		if (DefaultScreenMaterial != None)
 			Skins[ScreenMaterialIndex] = DefaultScreenMaterial;
 		else
 			Skins.Remove(0, Skins.Length);
 	}
-	if( bForceNoImage )
+	if (bForceNoImage)
 		Skins[ScreenMaterialIndex] = OffMaterial;
-	else if( newMaterial != None )
+	else if (newMaterial != None)
 		Skins[ScreenMaterialIndex] = newMaterial;
 	//log("Global ChangeDisplay mat:"$newMaterial$" clear:"$bClear$" BackupScreenMaterial:"$BackupScreenMaterial);
 }
 
-function ChangeMalfunctionEVENT( name eventID )
+function ChangeMalfunctionEVENT(name eventID)
 {
-	if( eventID == 'EVENT_Malfunction' )
+	if (eventID == 'EVENT_Malfunction')
 	{
 		DefaultScreenMaterial = MalfunctionMaterial;
 		ChangeDisplay(, true);
@@ -44,31 +44,31 @@ auto state() s_DisplayOn
 	{
 		//log(self@"s_DisplayOn");
 		TurnOn(AI_CHANGED_LIGHT_SWITCHED);
-		
+
 		// Reset display (maybe to backup material)
 		//log("BeginOn current:"$Skins[ScreenMaterialIndex]$" BackupScreenMaterial:"$BackupScreenMaterial);
-		ChangeDisplay(BackupScreenMaterial, BackupScreenMaterial==None);
+		ChangeDisplay(BackupScreenMaterial, BackupScreenMaterial == None);
 		BackupScreenMaterial = None;
 
-		if ( !NoTurnOnSound )
+		if (!NoTurnOnSound)
 		{
-			PlaySound( AttackTurnOn, SLOT_SFX );
-			if ( bStaticMasking )
-				AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay, GetdBValueFromIntensity(MaskingIntensity), true  );
+			PlaySound(AttackTurnOn, SLOT_SFX);
+			if (bStaticMasking)
+				AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay, GetdBValueFromIntensity(MaskingIntensity), true);
 			else
 				AddSoundRequest(TurnOnEvent, SLOT_SFX, AttackDelay);
 		}
 
 		SwitchState = true;
 
-		if ( TurnOnEvent == None ) //To make sure the ambient sound doesn't restart...
+		if (TurnOnEvent == None) //To make sure the ambient sound doesn't restart...
 			bOff = false;
 	}
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
 		ChangeMalfunctionEVENT(EventID);
-		if( EventID == '' || EventID == 'Deactivate' || EventID == 'Toggle' )
+		if (EventID == '' || EventID == 'Deactivate' || EventID == 'Toggle')
 			GotoState('s_DisplayOff');
 	}
 }
@@ -82,36 +82,36 @@ state() s_DisplayOff
 		//log(self@"s_DisplayOff");
 		TurnOff(AI_CHANGED_LIGHT_SWITCHED);
 		//log("BeginOff current:"$Skins[ScreenMaterialIndex]$" BackupScreenMaterial:"$BackupScreenMaterial);
-		if( Skins.Length > ScreenMaterialIndex )
+		if (Skins.Length > ScreenMaterialIndex)
 			BackupScreenMaterial = Skins[ScreenMaterialIndex];
 		ChangeDisplay(OffMaterial);
 
 		FlushRequests();
 
-		if ( TurnOffEvent != None )
-			PlaySound( TurnOffEvent, SLOT_SFX );
+		if (TurnOffEvent != None)
+			PlaySound(TurnOffEvent, SLOT_SFX);
 		else
-			PlaySound( AmbientStopSound, SLOT_SFX);
+			PlaySound(AmbientStopSound, SLOT_SFX);
 
-		PlaySound( MaskingStopLoopSound );
+		PlaySound(MaskingStopLoopSound);
 		bInAmbientRange = false;
 		PlayMasking = false;
 		bOff = true;
 		SwitchState = false;
 	}
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
 		ChangeMalfunctionEVENT(EventID);
-		if( EventID == '' || EventID == 'Activate' || EventID == 'Toggle' )
+		if (EventID == '' || EventID == 'Activate' || EventID == 'Toggle')
 			GotoState('s_DisplayOn');
 	}
 
-	function ChangeDisplay( optional Material newMaterial, optional bool bClear, optional bool bAdTex )
+	function ChangeDisplay(optional Material newMaterial, optional bool bClear, optional bool bAdTex)
 	{
 		//log("*** OFF ChangeDisplay:"$newMaterial$" clear:"$bClear$" BackupScreenMaterial:"$BackupScreenMaterial);
 		Global.ChangeDisplay(OffMaterial);
-		if( newMaterial != OffMaterial || bClear )
+		if (newMaterial != OffMaterial || bClear)
 			BackupScreenMaterial = newMaterial;
 		//log("OFF ChangeDisplay:"$newMaterial$" clear:"$bClear$" BackupScreenMaterial:"$BackupScreenMaterial);
 	}
@@ -130,19 +130,19 @@ state s_Malfunctioning
 		Super.TurnOn(type, EventInstigator);
 		ChangeDisplay(MalfunctionMaterial);
 	}
-	function TurnOff( AIEventType type, optional pawn EventInstigator )
+	function TurnOff(AIEventType type, optional pawn EventInstigator)
 	{
 		Super.TurnOff(type, EventInstigator);
 		ChangeDisplay(OffMaterial);
 	}
-	function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+	function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 	{
 		Super.Trigger(Other, EventInstigator, EventID);
 		ChangeMalfunctionEVENT(EventID);
 	}
 	function ReturnFromMalfunctionning()
 	{
-		if ( DontStopAmbientWhenMalfunc && (TurnOnEvent == AmbientPlaySound) )
+		if (DontStopAmbientWhenMalfunc && (TurnOnEvent == AmbientPlaySound))
 			NoTurnOnSound = true;
 
 		GotoState('s_DisplayOn');
@@ -155,12 +155,12 @@ state s_Destructed
 	{
 		//log(self@"s_Destructed");
 		// TurnOff called in Super::BeginState()
-		if( !bUseStateAsDamaged )
+		if (!bUseStateAsDamaged)
 			ChangeDisplay(OffMaterial);
 		else
 		{
 			DefaultScreenMaterial = None;
-			ChangeDisplay(,true);
+			ChangeDisplay(, true);
 		}
 		Super.BeginState();
 	}
@@ -170,14 +170,14 @@ cpptext
 {
 	virtual void PostBeginPlay();
 	virtual UBOOL CollectTextures(TArray<UTexture*> &tex, const FZoneBits *_zonebits);
-	
-	 virtual bool HasAdvertisement() 
+
+	 virtual bool HasAdvertisement()
     {
-        if (AdSystemData && bAdTexActive) 
+        if (AdSystemData && bAdTexActive)
         {
 			return true;
         }
-        
+
 		return false;
     }
 }
@@ -186,8 +186,8 @@ defaultproperties
 {
     ScreenMaterialIndex=1
     OffMaterial=SCX_basic_material'Ingredients_Tex.Sfx.SCX_Default_Black'
-    bUseOwnerPower=false
+    bUseOwnerPower=False
     MalfunctionTime=10.0000000
-    bDynSkinOverwrite=true
+    bDynSkinOverwrite=True
     InteractionClass=Class'EchelonIngredient.ETriggerInteraction'
 }

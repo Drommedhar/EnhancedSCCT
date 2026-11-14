@@ -2,7 +2,7 @@
 // Emitter: An Unreal Emitter Actor.
 //=============================================================================
 class Emitter extends Actor
-	hideCategories(EchelonModifier,Havok,Interaction,LightList,Sound,Surface)
+	hideCategories(EchelonModifier, Havok, Interaction, LightList, Sound, Surface)
 	native
 	placeable;
 
@@ -43,26 +43,26 @@ native function Reset();
 function PostBeginPlay()
 {
 	local int i;
-	for( i=0; i<Emitters.Length; i++ )
+	for (i = 0; i < Emitters.Length; i++)
 	{
-		if( Emitters[i] != None )
+		if (Emitters[i] != None)
 		{
 			Emitters[i].InitialTimeRange.Min = Min(Emitters[i].InitialTimeRange.Min, Emitters[i].LifetimeRange.Min);
 			Emitters[i].InitialTimeRange.Max = Min(Emitters[i].InitialTimeRange.Max, Emitters[i].LifetimeRange.Max);
 		}
 	}
-	
+
 	Super.PostBeginPlay();
 }
 
-function Trigger( Actor Other, Pawn EventInstigator, optional Name EventID )
+function Trigger(Actor Other, Pawn EventInstigator, optional Name EventID)
 {
 	local int i;
-	for( i=0; i<Emitters.Length; i++ )
+	for (i = 0; i < Emitters.Length; i++)
 	{
-		if( Emitters[i] != None )
+		if (Emitters[i] != None)
 		{
-			if( EventID == 'Toggle' )
+			if (EventID == 'Toggle')
 			{
 				Emitters[i].RespawnDeadParticles = !Emitters[i].RespawnDeadParticles;
 				Emitters[i].AutoReset = Emitters[i].RespawnDeadParticles;

@@ -1,5 +1,5 @@
 class EObjectiveInteraction extends EInteractObject
-	hideCategories(CollFlag,Display,DL,EchelonHeat,Havok,Object,Sound,Surface,Wind)
+	hideCategories(CollFlag, Display, DL, EchelonHeat, Havok, Object, Sound, Surface, Wind)
 	native
 	abstract
 	placeable;
@@ -7,7 +7,7 @@ class EObjectiveInteraction extends EInteractObject
 var(Objective)(TriggerPattern) Name			PatternID;//Id of the pattern to trigger
 var(Objective)(TriggerPattern) Name			JumpLabel;//Label to jump to when the pattern is triggered
 
-function Trigger( actor Other, pawn EventInstigator, optional Name EventID )
+function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 {
 	SetCollision(!bUseCollision);
 }

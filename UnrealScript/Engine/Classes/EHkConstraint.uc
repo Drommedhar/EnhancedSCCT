@@ -2,12 +2,12 @@
 // Some constraints use only a sub set of the given data.
 // The constraint is between hkAttachedActorA and option hkAttachedActorB.
 // You can also specify option sub parts of the actors by name. The subparts
-// are only taken into account if the Mesh of the attached actor is skeletal 
+// are only taken into account if the Mesh of the attached actor is skeletal
 // and the Physics of the attached Actor is PHYS_HavokSkeletal. In that way
 // you can constrain ragdolls together, or to other rigid bodies or the world.
 
 class EHkConstraint extends Actor
-	hideCategories(Advanced,CollFlag,Collision,Display,DL,EchelonHeat,EchelonModifier,Havok,Interaction,LightList,Object,Sound,Surface,Wind)
+	hideCategories(Advanced, CollFlag, Collision, Display, DL, EchelonHeat, EchelonModifier, Havok, Interaction, LightList, Object, Sound, Surface, Wind)
 	abstract
 	placeable
 	native;
@@ -49,7 +49,7 @@ cpptext
 }
 
 var transient notextexport const HavokPointer hkConstraintPtr;
-var transient const bool hkInitCalled; 
+var transient const bool hkInitCalled;
 
 // Actors joined effected by this constraint (could be NULL for 'World')
 var(HavokConstraint) Actor hkAttachedActorA; // may be a sub system, like a skeletal mesh. If so, the subpoart name will be used.
@@ -58,7 +58,7 @@ var(HavokConstraint) Actor hkAttachedActorB; // may be a sub system, like a skel
 var(HavokConstraint) name hkAttachedSubPartB;			// usually a bone name
 
 // Disable collision between joined objects. Will attempt to make a system group for them (fast filter) and will fall back to pairwise (slow) if there
-// are too many system groups used (>32K) 
+// are too many system groups used (>32K)
 var(HavokConstraint) bool bDisableCollisions;
 
 // Breakable constraints
@@ -94,11 +94,11 @@ var(HavokConstraint) vector LocalPerpAxisB;				// Secondary (perpendicular to Pr
 // Call this function when you change an updatable parameter (limits, positions, etc)
 native(2030) final function UpdateConstraintDetails();
 
-function Trigger( actor Other, pawn EventInstigator, optional Name EventID  )
+function Trigger(actor Other, pawn EventInstigator, optional Name EventID)
 {
-	log("Constraint trigger"@Other@EventID);
+	log("Constraint trigger" @ Other @ EventID);
 	//if( EventID == 'Break' )
-		Destroy();
+	Destroy();
 }
 
 defaultproperties

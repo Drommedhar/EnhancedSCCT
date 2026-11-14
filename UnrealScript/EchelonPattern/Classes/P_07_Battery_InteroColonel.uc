@@ -12,11 +12,11 @@ var int AlreadySpokeColonel;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -42,14 +42,14 @@ function InitPattern()
 
     ForEach DynamicActors(class'Pawn', P)
     {
-        if(P.name == 'ENorthKoreanColonel0')
+        if (P.name == 'ENorthKoreanColonel0')
             Members[1] = P.controller;
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    AlreadySpokeColonel=0;
+		bInit = true;
+    AlreadySpokeColonel = 0;
     }
 
 }
@@ -63,9 +63,9 @@ auto state Pattern
 PEDBegin:
 InteroColonel:
     Log("This interogation will complete Sam secondary objective.");
-    CheckVariables(AlreadySpokeColonel,PEDOT_Equal,1,'RandomBarkColonel');
-    BeginConversation( TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false );
-    ChangeVariableValue(AlreadySpokeColonel,1,PEDVMT_SetTo);
+    CheckVariables(AlreadySpokeColonel, PEDOT_Equal, 1, 'RandomBarkColonel');
+    BeginConversation(TR_INTERROGATION, 1, , , , , , , , , , , , , , true, false);
+    ChangeVariableValue(AlreadySpokeColonel, 1, PEDVMT_SetTo);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_000_01Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_000_02Kwa', 1, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_000_03Fis', 0, , , 0, false);
@@ -77,13 +77,13 @@ InteroColonel:
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_000_09Fis', 0, , , 0, false);
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_000_10Kwa', 1, , , 0, false);
     EndConversation(false);
-    RemoveObjectiveFromMission("2",PSOS_Completed);
-    SendPatternEvent('Communications','AfterInteroColonel');
+    RemoveObjectiveFromMission("2", PSOS_Completed);
+    SendPatternEvent('Communications', 'AfterInteroColonel');
     Sleep(1);
     End();
     Log("RANDOM BARKS");
 RandomBarkColonel:
-    JumpRandom('FirstRandomBarkColonel', 0.50, 'SecondRandomBarkColonel', 1.00, , , , , , ); 
+    JumpRandom('FirstRandomBarkColonel', 0.50, 'SecondRandomBarkColonel', 1.00, , , , , ,);
     End();
 FirstRandomBarkColonel:
     Talk(Sound'SCX_Voice_07Battery.Play_INT_07_000_11Kwa', 1, , , 0, false);

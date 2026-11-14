@@ -12,11 +12,11 @@ var int InterroComplete;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -44,10 +44,10 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
-    InterroComplete=0;
+		bInit = true;
+    InterroComplete = 0;
     }
 
 }
@@ -62,9 +62,9 @@ PEDBegin:
     Log("This pattern manages the interrogation of the RD lounge techs");
 BeginInterroRDLounge:
     Log("Triggered if Sam grabs one of the infrasound techs");
-    CheckVariables(InterroComplete,PEDOT_Equal,1,'LoopRandom');
-    ChangeVariableValue(InterroComplete,1,PEDVMT_SetTo);
-    BeginConversation( TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false );
+    CheckVariables(InterroComplete, PEDOT_Equal, 1, 'LoopRandom');
+    ChangeVariableValue(InterroComplete, 1, PEDVMT_SetTo);
+    BeginConversation(TR_INTERROGATION, 2, , , , , , , , , , , , , , true, false);
 INT_05_010_01:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_010_01Fis', 0, , , 0, false);
 INT_05_010_02:
@@ -80,11 +80,11 @@ INT_05_010_06:
 INT_05_010_07:
     Talk(Sound'SCX_Voice_05Displace.Play_INT_05_010_07Fis', 0, , , 0, false);
     EndConversation(false);
-    AddNote( "Localization\\P_05_Displace01", "P_05_Displace01_InterroRDLounge", "Note_0016L");
+    AddNote("Localization\\P_05_Displace01", "P_05_Displace01_InterroRDLounge", "Note_0016L");
     End();
 LoopRandom:
     Log("Once the main interro is heard this dispactches to random lines");
-    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , , ); 
+    JumpRandom('Alt1', 0.50, 'Alt2', 1.00, , , , , ,);
     End();
 Alt1:
     Log("Alternative line 1");

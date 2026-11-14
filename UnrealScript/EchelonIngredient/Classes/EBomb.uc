@@ -4,7 +4,7 @@ var() float	DefuseTime;				// Defusal looping animation time
 
 event SetDefaults()
 {
-	if(StaticMesh == None || StaticMesh.Name == 'g_o')
+	if (StaticMesh == None || StaticMesh.Name == 'g_o')
 		SetStaticMesh(StaticMesh(DynamicLoadObject("Ingredients_Obj.AlarmLight.SCX_AlarmLight", class'StaticMesh')));
 }
 

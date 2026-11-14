@@ -14,11 +14,11 @@ function Tick(float DeltaTime)
 {
 	local EPlayerController epc;
 
-	if(bActive)
+	if (bActive)
 	{
 		epc = EPlayerController(Owner);
 
-		if( epc.CanAddInteract(self) )
+		if (epc.CanAddInteract(self))
 			epc.IManager.AddInteractionObj(Self);
 		else
 			epc.IManager.RemoveInteractionObj(Self);
@@ -30,7 +30,7 @@ function bool IsAvailable()
 	return true;
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	EPlayerController(Instigator).JumpLabel = Instigator.GetStateName();
 	ECoopPlayerController(Instigator).bViewSharing = true;
@@ -40,7 +40,7 @@ function InitInteract( Controller Instigator )
 defaultproperties
 {
     iPriority=11000
-    bExclusive=false
-    bIgnoreStasis=true
-    bUseCollision=false
+    bExclusive=False
+    bIgnoreStasis=True
+    bUseCollision=False
 }

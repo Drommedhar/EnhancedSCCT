@@ -12,21 +12,21 @@ public:
 	virtual	UBOOL	IsAvailable(AEAIController* poController) const;
 
 private:
-	virtual UBOOL	GetActionLocation(const AEAIController* poUser, 
+	virtual UBOOL	GetActionLocation(const AEAIController* poUser,
 									  FVector* pvecLoc,
-									  const UBOOL bSecondLocation) const;	
+									  const UBOOL bSecondLocation) const;
 }
 
 //-------------------------------------[Matthew Clarke - 13 Apr 2004]-----
 // Function : PostBeginPlay
-// 
+//
 // Description : -
 //------------------------------------------------------------------------
 function PostBeginPlay()
 {
-    Super.PostBeginPlay();
+	Super.PostBeginPlay();
 
-    ElectroGO = EGameplayObject(Owner);
+	ElectroGO = EGameplayObject(Owner);
 }
 
 defaultproperties

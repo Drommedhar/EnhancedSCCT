@@ -24,21 +24,23 @@ function string	GetDescription()
 	return "ECoopHoistBase error";		// should be never called
 }
 
-function InitInteract( Controller Instigator )
+function InitInteract(Controller Instigator)
 {
 	local EPlayerController EPC;
 
-	if(bDisplayOnly)
+	if (bDisplayOnly)
 		return;
 
 	Instigator.Interaction = self;
 
 	EPC = EPlayerController(Instigator);
 
-	if(firstPlayer == None){
+	if (firstPlayer == None)
+	{
 		firstPlayer = EPC;
 	}
-	else{
+	else
+	{
 		PeerPC = firstPlayer;
 		secondPlayer = EPC;
 	}
@@ -46,18 +48,19 @@ function InitInteract( Controller Instigator )
 	Super.InitInteract(Instigator);
 }
 
-function Interact( Controller Instigator )
+function Interact(Controller Instigator)
 {
 	Super.Interact(Instigator);
 }
 
 
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	// clear local references
-	if(Instigator == firstPlayer)
+	if (Instigator == firstPlayer)
 		firstPlayer = None;
-	else if (Instigator == secondPlayer){	// terminate coop move
+	else if (Instigator == secondPlayer)
+	{	// terminate coop move
 		secondPlayer = None;
 	}
 	else
@@ -69,6 +72,6 @@ function PostInteract( Controller Instigator )
 defaultproperties
 {
     iPriority=4000
-    bExclusive=false
-    bDirectional=true
+    bExclusive=False
+    bDirectional=True
 }

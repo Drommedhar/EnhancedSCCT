@@ -18,18 +18,18 @@ function InitInteract(Controller Instigator)
 	EPC.m_Elongation = RO.Location.Z - RO.RappellingHeight;
 
 	// Set max Up direction for rappelling, Can't use bsp trace for there's windows in the way
-	if( Instigator.bIsPlayer )
-		EPC.m_RapelEdgeZ = Owner.ToWorld(Owner.CollisionHeight*Vect(0,0,-1)).Z;
+	if (Instigator.bIsPlayer)
+		EPC.m_RapelEdgeZ = Owner.ToWorld(Owner.CollisionHeight * Vect(0, 0, -1)).Z;
 
 	// Make pawn interact
 	Instigator.Interaction = self;
 	Instigator.GotoState('s_Rappelling', 'FromTop');
 
 	// Create Rope
-	if(RO.Rope == None)
+	if (RO.Rope == None)
 		RO.Rope = Spawn(class'ERapelRopeActor', RO);
 
-	if(RO.Rope != None)
+	if (RO.Rope != None)
 	{
 		EPC.RapelRope = RO.Rope;
 	}
@@ -37,7 +37,7 @@ function InitInteract(Controller Instigator)
 	Owner.Trigger(self, Instigator.pawn);
 }
 
-function PostInteract( Controller Instigator )
+function PostInteract(Controller Instigator)
 {
 	// reset interaction
 	Instigator.Interaction = None;
@@ -45,13 +45,13 @@ function PostInteract( Controller Instigator )
 	Owner.ColFlagPlayer = ECF_Block;
 }
 
-function SetInteractLocation( Pawn InteractPawn )
+function SetInteractLocation(Pawn InteractPawn)
 {
 	local EPawn		ePawn;
 	local Vector	DestPos;
 
 	ePawn = EPawn(InteractPawn);
-	if( ePawn == None )
+	if (ePawn == None)
 		return;
 
 	DestPos		= Owner.ToWorld(tmpVect((ePawn.CollisionRadius + Owner.CollisionRadius + 1), 0, 0));
@@ -59,7 +59,7 @@ function SetInteractLocation( Pawn InteractPawn )
 
 	ePawn.m_locationStart	= ePawn.Location;
 	ePawn.m_locationEnd		= DestPos;
-	ePawn.m_orientationStart= ePawn.Rotation;
+	ePawn.m_orientationStart = ePawn.Rotation;
 	ePawn.m_orientationEnd	= Rotation + rot(0, 32768, 0);
 }
 

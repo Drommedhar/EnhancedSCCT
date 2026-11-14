@@ -3,24 +3,24 @@
 //=============================================================================
 class V07_Battery extends EVariable;
 
-var int AbortCodesObtained; 
-var int BaseOnRedAlert; 
-var int BIOSObjectiveComplete; 
-var int DoorCodeInterogation; 
-var int FoundFirstLog; 
-var int FoundLastLog; 
-var int FoundSecondLog; 
-var int FoundThirdLog; 
-var int InsertionCommFinished; 
-var int LauncherPanelOpen; 
-var int MissileAHacked; 
-var int MissileBHacked; 
-var int MissileObjectiveComplete; 
-var int PassedThroughTimerCheckpoint; 
-var int SamEscaped; 
-var int SamHeardCriticalSpeech; 
-var int SamInsideVolume; 
-var int TimerHasBegun; 
+var int AbortCodesObtained;
+var int BaseOnRedAlert;
+var int BIOSObjectiveComplete;
+var int DoorCodeInterogation;
+var int FoundFirstLog;
+var int FoundLastLog;
+var int FoundSecondLog;
+var int FoundThirdLog;
+var int InsertionCommFinished;
+var int LauncherPanelOpen;
+var int MissileAHacked;
+var int MissileBHacked;
+var int MissileObjectiveComplete;
+var int PassedThroughTimerCheckpoint;
+var int SamEscaped;
+var int SamHeardCriticalSpeech;
+var int SamInsideVolume;
+var int TimerHasBegun;
 
 
 // GetLevelVariableValueStrings

@@ -11,16 +11,16 @@ function PostBeginPlay()
 	// Setup emitter light
 	ppLight = spawn(class'EDynLight', self);
 	ppLight.SetBase(self);
-	ppLight.FlickerMinIntensity=77;
-	ppLight.LightEffect=LE_EPP_Omni;
-	ppLight.LightSet=LS_Particles;
-	ppLight.LightBrightness=71;
-	ppLight.LightHue=16;
-	ppLight.LightSaturation=153;
+	ppLight.FlickerMinIntensity = 77;
+	ppLight.LightEffect = LE_EPP_Omni;
+	ppLight.LightSet = LS_Particles;
+	ppLight.LightBrightness = 71;
+	ppLight.LightHue = 16;
+	ppLight.LightSaturation = 153;
 	PerPixelLightsList[0] = ppLight;
 }
 
-function StartTimer( actor t, float secs )
+function StartTimer(actor t, float secs)
 {
 	Timee = t;
 	SetTimer(secs, false);

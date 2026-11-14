@@ -9,11 +9,11 @@ class P_04_GCS_AlarmCheck extends EPattern;
 
 // EVENTS //////////////////////////////////////////////////////////////////////
 
-function EventCallBack(EAIEvent Event,Actor TriggerActor)
+function EventCallBack(EAIEvent Event, Actor TriggerActor)
 {
-    if(!bDisableMessages)
+    if (!bDisableMessages)
     {
-        switch(Event.EventType)
+        switch (Event.EventType)
         {
         default:
             break;
@@ -40,9 +40,9 @@ function InitPattern()
     {
     }
 
-    if( !bInit )
+    if (!bInit)
     {
-		bInit=TRUE;
+		bInit = true;
     }
 
 }
@@ -58,48 +58,48 @@ PEDBegin:
 NumberOneAlarmCheck:
     Log("Checks if alarm one is sounded");
     Sleep(3);
-    CheckAlertLevel(0,'CommOneAlarmCheck');
+    CheckAlertLevel(0, 'CommOneAlarmCheck');
     Jump('NumberOneAlarmCheck');
     End();
 CommOneAlarmCheck:
     Log("Launches alarm comm one.");
-    PopUpMessage( "Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "POPUPMESSAGE_0001", false, false);
+    PopUpMessage("Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "POPUPMESSAGE_0001", false, false);
     Jump('NumberTwoAlarmCheck');
     End();
 NumberTwoAlarmCheck:
     Log("Checks if alarm two is sounded");
     Sleep(3);
-    CheckAlertLevel(1,'CommTwoAlarmCheck');
+    CheckAlertLevel(1, 'CommTwoAlarmCheck');
     Jump('NumberTwoAlarmCheck');
     End();
 CommTwoAlarmCheck:
     Log("Launches alarm comm two.");
-    PopUpMessage( "Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "POPUPMESSAGE_0003", false, false);
-    AddNote( "Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "Note_0007L");
+    PopUpMessage("Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "POPUPMESSAGE_0003", false, false);
+    AddNote("Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "Note_0007L");
     Jump('NumberThreeAlarmCheck');
     End();
 NumberThreeAlarmCheck:
     Log("Checks if alarm three is sounded");
     Sleep(3);
-    CheckAlertLevel(2,'CommThreeAlarmCheck');
+    CheckAlertLevel(2, 'CommThreeAlarmCheck');
     Jump('NumberThreeAlarmCheck');
     End();
 CommThreeAlarmCheck:
     Log("Launches alarm comm three.");
-    PopUpMessage( "Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "POPUPMESSAGE_0004", false, false);
-    AddNote( "Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "Note_0008L");
+    PopUpMessage("Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "POPUPMESSAGE_0004", false, false);
+    AddNote("Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "Note_0008L");
     Jump('NumberFourAlarmCheck');
     End();
 NumberFourAlarmCheck:
     Log("Checks if alarm four is sounded");
     Sleep(3);
-    CheckAlertLevel(3,'CommFourAlarmCheck');
+    CheckAlertLevel(3, 'CommFourAlarmCheck');
     Jump('NumberFourAlarmCheck');
     End();
 CommFourAlarmCheck:
     Log("Launches alarm comm four.");
-    PopUpMessage( "Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "POPUPMESSAGE_0005", false, false);
-    AddNote( "Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "Note_0009L");
+    PopUpMessage("Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "POPUPMESSAGE_0005", false, false);
+    AddNote("Localization\\P_04_GCS", "P_04_GCS_AlarmCheck", "Note_0009L");
     End();
 TheEnd:
     End();

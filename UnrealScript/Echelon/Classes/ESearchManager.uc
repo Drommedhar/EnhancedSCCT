@@ -1,5 +1,5 @@
 class ESearchManager extends Object
-    native;
+	native;
 
 struct native SetA
 {
@@ -14,12 +14,12 @@ struct native SetA
 
 var EAIController		AI;							// pointer to Owner AI
 var Array<EInfoPoint>	SearchPointList;			// current list of potentially valid search points
- 
+
 var Array<SetA>			SelectedTriangles;			// Triangles we already step on (for current search)
 var Array<SetA>			VisionFailed;
 var Array<SetA>			VisionSucceed;
 var Array<SetA>			SortedFlyDist;
-						
+
 var Array<Vector>		LastMoveLocations;
 
 var int					CurrentStep;
