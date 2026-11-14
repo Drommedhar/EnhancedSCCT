@@ -14,6 +14,7 @@ namespace
     constexpr ptrdiff_t Viewport_Actor       = 0x30;
     constexpr ptrdiff_t Viewport_Canvas      = 0x58;    // what MasterProcessPostRender passes as the canvas
     constexpr ptrdiff_t Canvas_CanvasUtil    = 0x80;
+    constexpr ptrdiff_t CanvasUtil_Queued    = 0x1C;    // what Flush tests before drawing anything
     constexpr ptrdiff_t PlayerController_HUD = 0x474;   // myHUD
 
     constexpr size_t UObject_ProcessEvent = 4;
@@ -91,12 +92,16 @@ namespace
 
         struct { void* Canvas; } parms{ canvas };
 
+        auto canvasUtil = At<void*>(canvas, Canvas_CanvasUtil);
+        auto queued     = canvasUtil ? At<int32_t>(canvasUtil, CanvasUtil_Queued) : 0;
+
         auto vtable = *static_cast<ProcessEvent_t**>(hud);
         vtable[UObject_ProcessEvent](hud, function, &parms, nullptr);
 
         // The loading screen presents without flushing the canvas, so the text would stay batched through the
-        // load and be flushed next frame against a texture the load has freed.
-        if (auto canvasUtil = At<void*>(canvas, Canvas_CanvasUtil))
+        // load and be flushed next frame against a texture the load has freed. Only flush what the HUD added, 
+        // since an older batch might already contain a freed texture from before the mission restart.
+        if (canvasUtil && At<int32_t>(canvasUtil, CanvasUtil_Queued) != queued)
             g_flush(canvasUtil, 1);
     }
 
