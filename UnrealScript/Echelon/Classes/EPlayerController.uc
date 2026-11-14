@@ -1255,6 +1255,13 @@ event Possess(Pawn aPawn)
 
 	MISSION.PreFillInventory(ePawn);
 
+	// Joshua - Solo Elite
+	if (Level.m_eMissionDifficulty == EMISSIONDIFFICULTY_ELITE)
+	{
+		bDisableCheat = true;
+		CheatManager = None;
+	}
+
 	Super.Possess(aPawn);
 
 	//
@@ -1589,11 +1596,17 @@ exec function HideNotes()
 exec function FreezePawns()
 {
 	local EPawn P;
-	
+
+	// If cheats are disabled, return
+	if( bDisableCheat )
+	{
+		return;
+	}
+
 	ForEach DynamicActors(class'EPawn', P)
 	{
 		if(!P.bIsPlayerPawn)
-			P.bDisableAI = true; 
+			P.bDisableAI = true;
 	}
 }
 
@@ -1608,12 +1621,12 @@ exec function Invincible()
 
 	local int i;
 
-	// if cheats are disabled, return
-//	if( bDisableCheat )
-//	{
-//		return;
-//	}
-	
+	// If cheats are disabled, return
+	if( bDisableCheat )
+	{
+		return;
+	}
+
 	for(i=0; i<Level.Game.pPlayerList.Length; i++)
 	{
 		EPlayerController(Level.Game.pPlayerList[i]).bInvincible = !EPlayerController(Level.Game.pPlayerList[i]).bInvincible;
@@ -1627,15 +1640,16 @@ exec function Invincible()
 
 exec function Health()
 {
-	// if cheats are disabled, return
-//	if( bDisableCheat )
-//	{
-//		return;
-//	}
+	// If cheats are disabled, return
+	if( bDisableCheat )
+	{
+		return;
+	}
 
 	if( ePawn.Health > 0 )
 		ePawn.Health = ePawn.InitialHealth;
 }
+
 /*
 exec function StopTimer()
 {
@@ -1645,11 +1659,11 @@ exec function StopTimer()
 */
 exec function Ammo()
 {
-	// if cheats are disabled, return
-//	if( bDisableCheat )
-//	{
-//		return;
-//	}
+	// If cheats are disabled, return
+	if( bDisableCheat )
+	{
+		return;
+	}
 
 	if( MainGun != None )
 		MainGun.AmmoPool.ClipAmmo = MainGun.AmmoPool.ClipCapacity;
@@ -1659,7 +1673,7 @@ exec function Ammo()
 
 exec function KillSam()
 {
-	// if cheats are disabled, return
+	// If cheats are disabled, return
 	if( bDisableCheat )
 	{
 		return;

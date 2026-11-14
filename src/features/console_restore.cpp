@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "config.hpp"
+#include "elite_difficulty.hpp"
 #include "feature.hpp"
 #include "scct_globals.hpp"
 
@@ -119,7 +120,7 @@ namespace
         auto client = self ? FieldAt(self, IMaster_Client) : nullptr;
         auto console = self ? FieldAt(self, IMaster_Console) : nullptr;
 
-        if (client && IsNetSession(FieldAt(client, Client_Engine)))
+        if (client && (IsNetSession(FieldAt(client, Client_Engine)) || EliteDifficulty_IsElite()))
         {
             if (!console)
                 return g_masterProcessKeyEvent.unsafe_fastcall<int>(self, nullptr, key, action, delta, viewport);
@@ -157,10 +158,10 @@ FEATURE(PostInit, ConsoleRestore)
     if (!bEnableConsole)
         return;
 
-    auto masterProcessKeyEvent = hook::pattern("51 8A 44 24 08 56 57 8B 7C 24 18 57"); // 10A0C6A0
-    auto addInteraction        = hook::pattern("83 EC 14 8B 44 24 18 53 56 57 33 FF"); // 10A468D0
-    auto fnameCtor             = hook::pattern("83 EC 44 A1 ? ? ? ? 55 8B 6C 24 4C 85 ED 56"); // 10CD4790
-    auto findFunction          = hook::pattern("8B 41 0C 56 8B 74 24 08 8B D6 83 E2 7F"); // 10CD7B30
+    auto masterProcessKeyEvent = hook::pattern("51 8A 44 24 08 56 57 8B 7C 24 18 57");
+    auto addInteraction        = hook::pattern("83 EC 14 8B 44 24 18 53 56 57 33 FF");
+    auto fnameCtor             = hook::pattern("83 EC 44 A1 ? ? ? ? 55 8B 6C 24 4C 85 ED 56");
+    auto findFunction          = hook::pattern("8B 41 0C 56 8B 74 24 08 8B D6 83 E2 7F");
 
     for (auto [what, pattern] : { std::pair{ "MasterProcessKeyEvent", &masterProcessKeyEvent },
                                   std::pair{ "AddInteraction", &addInteraction },
