@@ -111,9 +111,15 @@ bool FPSLimit_Set(int32_t fps)
     return true;
 }
 
+bool EditorLaunchRequested();
+
 FEATURE(PreInit, FPSLimit)
 {
+    // The editor caps its own frame rate in UnrealEd.ini, so the stock 100 fps wait goes too
+    const bool editor = EditorLaunchRequested();
     int32_t fps = nFPSLimit;
+    if (editor)
+        fps = 0;
 
     // Loads MinDelta, then MaxDelta
     auto pattern = hook::pattern("8B 15 ? ? ? ? A1 ? ? ? ? 89 54 24 10 89 44 24 18"); // 1090BF4E
@@ -139,7 +145,9 @@ FEATURE(PreInit, FPSLimit)
         return;
     }
 
-    if (fps < 0)
+    if (editor)
+        spdlog::info("FPSLimit: off under the editor, its Max FPS caps the frame rate");
+    else if (fps < 0)
         spdlog::info("FPSLimit: frame rate capped {} under the monitor refresh rate", RefreshMargin);
     else if (fps)
         spdlog::info("FPSLimit: frame rate capped at {} (minimum frame time {:.6f} s)", fps, g_minDelta);
