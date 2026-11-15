@@ -77,6 +77,8 @@
     <ClCompile Include="src\features\eax_dsound.cpp" />
     <ClCompile Include="src\features\editor_launch.cpp" />
     <ClCompile Include="src\features\elite_difficulty.cpp" />
+    <ClCompile Include="src\features\menu_version.cpp" />
+    <ClCompile Include="src\features\net_version.cpp" />
     <ClCompile Include="src\features\normalize_movement.cpp" />
     <ClCompile Include="src\features\session_attributes.cpp" />
     <ClCompile Include="src\features\ucc_launch.cpp" />
