@@ -741,7 +741,10 @@ namespace
     int __fastcall CauseInputEvent_Hook(void* self, void* edx, int key, int action, float delta)
     {
         const bool padKey = (key >= IK_DPadUp && key <= IK_DPadRight) || (key >= IK_AnalogUp && key <= IK_Joy16);
-        if (action == IST_Press && !padKey && !s_feedingMapKey)
+        // Set before the game acts on the press, which may be the press that opens a menu
+        if (action == IST_Press && padKey)
+            s_padInUse = true;
+        else if (action == IST_Press && !s_feedingMapKey)
             s_padInUse = false;
 
         return g_causeInputEvent.thiscall<int>(self, key, action, delta);

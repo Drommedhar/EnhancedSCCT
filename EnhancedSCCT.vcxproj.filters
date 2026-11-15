@@ -162,6 +162,9 @@
     <ClCompile Include="src\features\advanced_page.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\quick_inventory_xbox.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\anim_tween.cpp">
       <Filter>features</Filter>
     </ClCompile>
