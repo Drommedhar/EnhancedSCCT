@@ -127,8 +127,9 @@ namespace
         if (listener && !onMap && (code == VK_UP || code == VK_DOWN))
             At<uint8_t>(listener, Listener_ArrowKey) = 1;
 
-        // Enter on an item of a page; opening a page plays its own select in PushPage_Hook
-        bool select = code == VK_RETURN && menus && !onMap && !g_isTop(menus, "P_Opsat");
+        // Enter on an item of a page; opening a page plays its own select in PushPage_Hook, and a goal plays the
+        // listener's own
+        bool select = code == VK_RETURN && menus && !onMap && !g_isTop(menus, "P_Opsat") && !g_isTop(menus, "P_Goals");
         s_opened = false;
         char handled = g_opsatKey.thiscall<char>(self, area, record);
 
