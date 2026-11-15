@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "config.hpp"
 #include "feature.hpp"
 #include "scct_globals.hpp"
 
@@ -12,6 +13,8 @@
 
 static constexpr bool bWidescreenHUD = true;
 
+static Config::Value nXboxTeammateHUD("HUD", "XboxTeammateHUD", 0);
+
 namespace
 {
     uintptr_t g_renderer       = 0;   // magma's render state
@@ -23,6 +26,13 @@ namespace
     constexpr ptrdiff_t Element_Type     = 0x08;         // per-type object
     constexpr ptrdiff_t Element_Visible  = 0x18;         // bit 0
     constexpr size_t    Type_GetBounds   = 4;
+    constexpr ptrdiff_t Type_Frame       = 0x04;         // current frame, read on every draw
+    constexpr ptrdiff_t Type_Area        = 0x1C;         // area instance: the area it shows
+    constexpr ptrdiff_t Type_Material    = 0x2C;         // image
+    constexpr size_t    Type_ImageSize   = 0x34;
+    constexpr ptrdiff_t Frame_Place      = 0x08;         // int16 x y, or left right top bottom
+    constexpr ptrdiff_t Frame_TilingU    = 0x14;         // image, float
+    constexpr size_t    Frame_ImageSize  = 0x24;
 
     // Renderer: depth of the position stack in the first byte, then 12-byte entries whose page
     // position (two int16) is at +8, so the top one's is at depth * 12.
@@ -208,6 +218,40 @@ namespace
         { "P_SavingScreen",       SavingRules },
         { "P_SavingScreen1",      SavingRules },
     };
+
+    // Xbox Live and System Link show the teammate's panel and its two icons at the bottom left. PC's
+    // margins differ and its timer sits there, so the panel goes on PC's left margin, above the timer.
+    struct TeammatePlace
+    {
+        uint32_t id;
+        size_t   count;
+        int16_t  stock[4];
+        int16_t  xbox[4];
+    };
+
+    constexpr uint32_t P_hudCoop = Crc32("P_hudCoop");
+
+    constexpr TeammatePlace TeammatePlaces[] =
+    {
+        { Crc32("A_Info_teamate"),    2, { 385, -363 },        { -18, -8 } },
+        { Crc32("A_icon_coopaction"), 2, { 390, 67 },          { 225, 422 } },
+        { Crc32("I_Talking"),         4, { 394, 420, 52, 65 }, { 223, 249, 407, 420 } },
+    };
+
+    // Xbox's teammate bar repeats hud_stealthbar_scroll, 30.25 segments over 138 units. hud_PC.mgm carries the
+    // material on a hidden image, I_TeammateLifeXbox. The game sizes meter_life from fond_life's width but
+    // never touches its tiling, so the segments are kept at Xbox's spacing here.
+    constexpr uint32_t A_Info_teamate  = Crc32("A_Info_teamate");
+    constexpr uint32_t FondLife        = Crc32("fond_life");
+    constexpr uint32_t MeterLife       = Crc32("meter_life");
+    constexpr uint32_t XboxBarMaterial = Crc32("I_TeammateLifeXbox");
+    constexpr int16_t  StockBar[2]     = { 45, 230 };
+    constexpr int16_t  XboxBar[2]      = { 62, 212 };   // Xbox's inset from the panel's inner edges
+    constexpr float    XboxSegmentsPerUnit = 30.25f / 138.0f;
+
+    using FindChild_t = uint8_t*(__thiscall*)(void* page, uint32_t id);
+    FindChild_t g_findChild = nullptr;
+    bool g_teammateWarned = false;
 
     // Keep enough slack to avoid pulling a one-unit page border into a panel
     constexpr int EdgeSlack = 2;
@@ -459,6 +503,76 @@ namespace
         return Anchor::Fill;
     }
 
+    bool IsTeammatePlace(uint32_t id)
+    {
+        return std::any_of(std::begin(TeammatePlaces), std::end(TeammatePlaces), [id](const auto& place) { return place.id == id; });
+    }
+
+    uint8_t* TypeOf(uint8_t* element)
+    {
+        auto type = element ? At<uint8_t*>(element, Element_Type) : nullptr;
+        return type && scct::IsReadable(type, Type_ImageSize) ? type : nullptr;
+    }
+
+    uint8_t* FrameOf(uint8_t* type)
+    {
+        auto frame = type ? At<uint8_t*>(type, Type_Frame) : nullptr;
+        return frame && scct::IsReadable(frame, Frame_ImageSize) ? frame : nullptr;
+    }
+
+    void XboxTeammateBar(uint8_t* page)
+    {
+        auto material = TypeOf(g_findChild(page, XboxBarMaterial));
+        auto instance = TypeOf(g_findChild(page, A_Info_teamate));
+        auto area     = instance ? At<uint8_t*>(instance, Type_Area) : nullptr;
+        auto fond     = area ? TypeOf(g_findChild(area, FondLife)) : nullptr;
+        auto meter    = area ? TypeOf(g_findChild(area, MeterLife)) : nullptr;
+        auto fondFrame  = FrameOf(fond);
+        auto meterFrame = FrameOf(meter);
+        if (!material || !fondFrame || !meterFrame)
+            return;
+
+        auto fondX  = reinterpret_cast<int16_t*>(fondFrame + Frame_Place);
+        auto meterX = reinterpret_cast<int16_t*>(meterFrame + Frame_Place);
+        if (std::equal(fondX, fondX + 2, StockBar))
+            std::copy_n(XboxBar, 2, fondX);
+        if (meterX[0] == StockBar[0])
+            meterX[0] = XboxBar[0] + 1;
+
+        if (!std::equal(fondX, fondX + 2, XboxBar) || meterX[0] != XboxBar[0] + 1)
+        {
+            if (!g_teammateWarned)
+                spdlog::error("WidescreenHUD: teammate life bar is not at its stock place, left as it is");
+            g_teammateWarned = true;
+            return;
+        }
+
+        At<void*>(fond, Type_Material)  = At<void*>(material, Type_Material);
+        At<void*>(meter, Type_Material) = At<void*>(material, Type_Material);
+        At<float>(fondFrame, Frame_TilingU)  = (XboxBar[1] - XboxBar[0]) * XboxSegmentsPerUnit;
+        At<float>(meterFrame, Frame_TilingU) = std::max(meterX[1] - meterX[0], 0) * XboxSegmentsPerUnit;
+    }
+
+    // Checked before every draw, in case the page rebuilds its current frame from the keyframes
+    void PlaceTeammate(uint8_t* page)
+    {
+        for (const auto& place : TeammatePlaces)
+        {
+            auto frame = FrameOf(TypeOf(g_findChild(page, place.id)));
+            if (!frame)
+                continue;
+
+            auto values = reinterpret_cast<int16_t*>(frame + Frame_Place);
+            if (std::equal(values, values + place.count, place.stock))
+                std::copy_n(place.xbox, place.count, values);
+            else if (!std::equal(values, values + place.count, place.xbox) && !g_teammateWarned)
+            {
+                g_teammateWarned = true;
+                spdlog::error("WidescreenHUD: teammate panel element {:08X} is not at its stock place, left where it is", place.id);
+            }
+        }
+    }
+
     void __fastcall DrawChildren_Hook(uint8_t* container)
     {
         if (At<uintptr_t>(container, 0) != g_pageVTable)
@@ -475,6 +589,10 @@ namespace
 
         if (At<uint32_t>(container, Page_Id) == BlackSidesPage)
             ClearSides();
+        if (nXboxTeammateHUD && At<uint32_t>(container, Page_Id) == P_hudCoop)
+            PlaceTeammate(container);
+        if (nXboxTeammateHUD == 2 && At<uint32_t>(container, Page_Id) == P_hudCoop)
+            XboxTeammateBar(container);
         Apply(Anchor::Center);
 
         if (g_draw.page && (g_draw.page->others == Anchor::Left || g_draw.page->others == Anchor::Right))
@@ -497,6 +615,8 @@ namespace
         Anchor anchor = g_draw.framed ? Anchor::Center : g_draw.page->others;
         if (!g_draw.framed && !FindRule(*g_draw.page, At<uint32_t>(element, Element_Id), anchor) && g_draw.split)
             anchor = ByHalf(element);
+        if (nXboxTeammateHUD && g_draw.page->id == P_hudCoop && IsTeammatePlace(At<uint32_t>(element, Element_Id)))
+            anchor = Anchor::Left;
 
         if (anchor == Anchor::Frame)
         {
@@ -659,10 +779,11 @@ FEATURE(PreInit, WidescreenHUD)
     auto renderer     = hook::pattern("A1 ? ? ? ? 8B B0 80 00 00 00 85 F6"); // 10ADAB26
     auto pageCtor     = hook::pattern("C7 06 ? ? ? ? 89 46 38 89 46 3C 89 46 40 89 46 48"); // 10D32A76
     auto areaInstCtor = hook::pattern("C7 06 ? ? ? ? 74 35 8B 47 04 3B C3 74 1C"); // 10D5B76D
+    auto findChild    = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 04"); // 10D30670
 
     for (auto pattern : { &widthReads, &widthMove, &imageRect, &imageOffset, &textScale, &textOffsetA, &textOffsetB,
                           &drawChildren, &elementDraw, &cursor, &cursorDraw, &scopeBlur, &movieFill, &loadBar,
-                          &renderer, &pageCtor, &areaInstCtor })
+                          &renderer, &pageCtor, &areaInstCtor, &findChild })
     {
         if (pattern->size() != 1)
         {
@@ -706,6 +827,7 @@ FEATURE(PreInit, WidescreenHUD)
     g_renderer       = *renderer.get_first<uintptr_t>(1);
     g_pageVTable     = *pageCtor.get_first<uintptr_t>(2);
     g_areaInstVTable = *areaInstCtor.get_first<uintptr_t>(2);
+    g_findChild      = reinterpret_cast<FindChild_t>(findChild.get_first(0));
 
     auto scale  = reinterpret_cast<uintptr_t>(&g_widthScale);
     auto text   = reinterpret_cast<uintptr_t>(&g_textScale);
@@ -750,4 +872,6 @@ FEATURE(PreInit, WidescreenHUD)
     g_cursorDraw       = safetyhook::create_inline(cursorDraw.get_first(0), reinterpret_cast<void*>(CursorDraw_Hook));
 
     spdlog::info("WidescreenHUD: menus and HUD kept at 4:3, HUD boxes moved to the screen's sides");
+    if (nXboxTeammateHUD)
+        spdlog::info("WidescreenHUD: co-op teammate panel at the bottom left{}", nXboxTeammateHUD == 2 ? ", with Xbox's life bar" : "");
 }
