@@ -205,6 +205,10 @@ function ForceGoggleDown()
 
 	// Force going down
 	GotoState('GoggleDown');
+
+	// Joshua - Clears the movement state to prevent the activation sound
+	// from playing again when moving the goggles up
+	eMove = eGoggleMove_None;
 }
 
 // Basically for EEV out
@@ -343,8 +347,13 @@ state GoggleDown
 		else
 		{
 			GogLog("      just activate");
+			// Joshua - Goggles are down with no vision mode on (forced down by the EEV),
+			// so this is a goggle activate, not a switch
+			if (CurrentMode == REN_DynLight)
+				EPC.ePawn.PlaySound(Sound'FisherEquipement.Play_GoggleRun', SLOT_Interface);
+			else
+				EPC.ePawn.PlaySound(Sound'Interface.Play_FisherSwitchGoggle', SLOT_Interface);
 			Activate();
-			EPC.ePawn.PlaySound(Sound'Interface.Play_FisherSwitchGoggle', SLOT_Interface);
 		}
 	}
 
