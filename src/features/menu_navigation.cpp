@@ -8,6 +8,7 @@ constexpr bool bMenuNavigation = true;
 
 namespace
 {
+    constexpr int IK_LeftMouse  = 0x01;
     constexpr int IK_RightMouse = 0x02;
     constexpr int IK_Escape     = 0x1B;
     constexpr int IK_DPadUp     = 0x97;
@@ -16,6 +17,8 @@ namespace
     constexpr int IK_DPadRight  = 0x9A;
     constexpr int IK_Joy2       = 0xC9;   // B
     constexpr int IK_Joy8       = 0xCF;   // Back
+    constexpr int IK_MouseX     = 0xE4;
+    constexpr int IK_MouseY     = 0xE5;
 
     constexpr ptrdiff_t Interaction_Menus   = 0x40;
     constexpr ptrdiff_t Page_Id             = 0x14;
@@ -39,6 +42,8 @@ namespace
 
     constexpr uint32_t P_Pause = Crc32("P_Pause");
     constexpr uint32_t P_Opsat = Crc32("P_Opsat");
+    constexpr uint32_t P_hud     = Crc32("P_hud");
+    constexpr uint32_t P_hudCoop = Crc32("P_hudCoop");
 
     struct MenuKey { int key; int menuKey; };
     constexpr MenuKey kAdded[] = {
@@ -53,6 +58,9 @@ namespace
     SafetyHookInline g_fillMenuKeys{};
     SafetyHookInline g_pressState{};
     SafetyHookInline g_releaseState{};
+    SafetyHookInline g_axis{};
+    SafetyHookInline g_mouseMove{};
+    bool s_hudMouseMove = false;
     int* g_menuKeys = nullptr;
 
     using Context_t   = void*(__thiscall*)(void* menus);
@@ -65,6 +73,11 @@ namespace
     uint8_t* s_pressPage[256]{};
     bool     s_swallowRelease[256]{};
     bool     s_rightClickStock = false;
+
+    bool BytesAre(uintptr_t at, std::initializer_list<uint8_t> expected)
+    {
+        return std::equal(expected.begin(), expected.end(), reinterpret_cast<const uint8_t*>(at));
+    }
 
     bool IsBackKey(int key)
     {
@@ -101,6 +114,38 @@ namespace
         return false;
     }
 
+    bool HudOnTop(void* interaction)
+    {
+        auto page = TopPage(interaction);
+        auto id   = page ? *reinterpret_cast<uint32_t*>(page + Page_Id) : 0;
+        return id == P_hud || id == P_hudCoop;
+    }
+
+    // The HUD has no cursor, but a left click still hit-tests wherever the hidden one was last left, which can
+    // pick an item from the interaction list
+    bool IsHudClick(void* interaction, int key)
+    {
+        return key == IK_LeftMouse && HudOnTop(interaction);
+    }
+
+    // Mouse movement also moves the hidden cursor over the HUD, and hovering an interaction highlights it. The
+    // axis handler also feeds the camera, so only its last step, which stores the cursor and hit-tests, is skipped.
+    char __fastcall Axis_Hook(void* self, void*, int key, float delta)
+    {
+        s_hudMouseMove = (key == IK_MouseX || key == IK_MouseY) && HudOnTop(self);
+        char result = g_axis.thiscall<char>(self, key, delta);
+        s_hudMouseMove = false;
+        return result;
+    }
+
+    char __fastcall MouseMove_Hook(void* self, void*, void* event)
+    {
+        if (s_hudMouseMove)
+            return 0;
+
+        return g_mouseMove.thiscall<char>(self, event);
+    }
+
     // The menus take mouse buttons as clicks on whatever is under the cursor, never through the key table
     int RightClickAsEscape(int key)
     {
@@ -109,6 +154,9 @@ namespace
 
     char __fastcall PressState_Hook(void* self, void*, int key, float delta)
     {
+        if (IsHudClick(self, key))
+            return 0;
+
         if (!IsBackKey(key))
             return g_pressState.thiscall<char>(self, key, delta);
 
@@ -138,6 +186,9 @@ namespace
     // (Back opens the OPSAT) or leave one, and the new page would take the release as Escape
     char __fastcall ReleaseState_Hook(void* self, void*, int key, float delta)
     {
+        if (IsHudClick(self, key))
+            return 0;
+
         if (!IsBackKey(key))
             return g_releaseState.thiscall<char>(self, key, delta);
 
@@ -209,4 +260,24 @@ FEATURE(PreInit, MenuNavigation)
     g_releaseState = safetyhook::create_inline(releaseState.get_first(0), reinterpret_cast<void*>(ReleaseState_Hook));
     spdlog::info("MenuNavigation: back-key hooks at {:08X} / {:08X} {}", reinterpret_cast<uintptr_t>(pressState.get_first(0)),
         reinterpret_cast<uintptr_t>(releaseState.get_first(0)), g_pressState && g_releaseState ? "installed" : "FAILED");
+
+    auto axis = hook::pattern("83 EC 2C 55 57 8B F9 8B 6F 40 85 ED 0F 84 35 02 00 00 56 8B CD E8 ? ? ? ? 8B F0 85 F6 89 74 24 18 0F 84 1E 02 00 00");
+    if (axis.size() != 1)
+    {
+        spdlog::error("MenuNavigation: axis pattern not found, the mouse still moves the hidden cursor over the HUD");
+        return;
+    }
+
+    // Byte-identical to the menus' click functions beside it, so it is taken from the axis handler's own call
+    auto mouseMove = injector::GetBranchDestination(axis.get_first(0x240)).as_int();
+    if (!BytesAre(mouseMove, { 0x8B, 0x51, 0x04, 0x85, 0xD2, 0x56, 0x8B, 0x74, 0x24, 0x08, 0x8B, 0x46, 0x04, 0x89, 0x41, 0x16 }))
+    {
+        spdlog::error("MenuNavigation: mouse move at {:08X} is not the expected code, the hidden cursor still moves over the HUD", mouseMove);
+        return;
+    }
+
+    g_axis      = safetyhook::create_inline(axis.get_first(0), reinterpret_cast<void*>(Axis_Hook));
+    g_mouseMove = safetyhook::create_inline(reinterpret_cast<void*>(mouseMove), reinterpret_cast<void*>(MouseMove_Hook));
+    spdlog::info("MenuNavigation: axis hooks at {:08X} / {:08X} {}", reinterpret_cast<uintptr_t>(axis.get_first(0)), mouseMove,
+        g_axis && g_mouseMove ? "installed" : "FAILED");
 }

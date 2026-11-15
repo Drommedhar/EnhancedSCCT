@@ -6,12 +6,14 @@
 #include <optional>
 #include <random>
 
-// Co-op saves that outlive the session.
+// Co-op saves that are persistent after disconnecting from the session.
+//
 // The host's pause screen now has a Save Game option which opens P_CoopSaveGame, each game saves into its profile's Coop\Save, with a
 // sidecar naming the map, difficulty, mode, role, teammate and id.
+//
 // Create Game now has a Progress option like the Xbox version which opens P_CoopLoadGame. Load hosts the save and the session carries its id.
 // Each game attaches its own file to the launch, so the level starts from the save.
-
+//
 // Both pages are second instances of the stock Load Game / Save Game handlers.
 
 constexpr bool bCoopSaves = true;
