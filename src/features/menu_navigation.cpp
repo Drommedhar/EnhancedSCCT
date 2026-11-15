@@ -130,10 +130,10 @@ namespace
 
     // Mouse movement also moves the hidden cursor over the HUD, and hovering an interaction highlights it. The
     // axis handler also feeds the camera, so only its last step, which stores the cursor and hit-tests, is skipped.
-    char __fastcall Axis_Hook(void* self, void*, int key, float delta)
+    int __fastcall Axis_Hook(void* self, void*, int key, float delta)
     {
         s_hudMouseMove = (key == IK_MouseX || key == IK_MouseY) && HudOnTop(self);
-        char result = g_axis.thiscall<char>(self, key, delta);
+        int result = g_axis.thiscall<int>(self, key, delta);
         s_hudMouseMove = false;
         return result;
     }
@@ -152,13 +152,13 @@ namespace
         return key == IK_RightMouse ? IK_Escape : key;
     }
 
-    char __fastcall PressState_Hook(void* self, void*, int key, float delta)
+    int __fastcall PressState_Hook(void* self, void*, int key, float delta)
     {
         if (IsHudClick(self, key))
             return 0;
 
         if (!IsBackKey(key))
-            return g_pressState.thiscall<char>(self, key, delta);
+            return g_pressState.thiscall<int>(self, key, delta);
 
         auto page = TopPage(self);
         s_pressPage[key] = page;
@@ -166,7 +166,7 @@ namespace
         if (key == IK_RightMouse && OpsatOpen(self))
         {
             s_rightClickStock = true;
-            return g_pressState.thiscall<char>(self, key, delta);
+            return g_pressState.thiscall<int>(self, key, delta);
         }
         if (key == IK_RightMouse)
             s_rightClickStock = false;
@@ -179,18 +179,18 @@ namespace
             return 1;
         }
 
-        return g_pressState.thiscall<char>(self, RightClickAsEscape(key), delta);
+        return g_pressState.thiscall<int>(self, RightClickAsEscape(key), delta);
     }
 
     // The release goes to the menus only if the page it was pressed on is still on top: a press can open a menu
     // (Back opens the OPSAT) or leave one, and the new page would take the release as Escape
-    char __fastcall ReleaseState_Hook(void* self, void*, int key, float delta)
+    int __fastcall ReleaseState_Hook(void* self, void*, int key, float delta)
     {
         if (IsHudClick(self, key))
             return 0;
 
         if (!IsBackKey(key))
-            return g_releaseState.thiscall<char>(self, key, delta);
+            return g_releaseState.thiscall<int>(self, key, delta);
 
         if (s_swallowRelease[key])
         {
@@ -201,13 +201,13 @@ namespace
         if (key == IK_RightMouse && s_rightClickStock)
         {
             s_rightClickStock = false;
-            return g_releaseState.thiscall<char>(self, key, delta);
+            return g_releaseState.thiscall<int>(self, key, delta);
         }
 
         if (TopPage(self) != s_pressPage[key])
             return 0;
 
-        return g_releaseState.thiscall<char>(self, RightClickAsEscape(key), delta);
+        return g_releaseState.thiscall<int>(self, RightClickAsEscape(key), delta);
     }
 
     void FillMenuKeys_Hook()

@@ -133,6 +133,8 @@ namespace
         { "A_timer",                Anchor::Left },
         { "A_Communications",       Anchor::Left },
         { "A_Chat",                 Anchor::Left },
+        { "panel",                  Anchor::Left },
+        { "panel_right",            Anchor::Right },
     };
 
     constexpr Rule EevRules[] =
@@ -140,6 +142,8 @@ namespace
         { "A_goggles",              Anchor::Stretch },
         { "A_timer",                Anchor::Left },
         { "A_Communications",       Anchor::Left },
+        { "panel",                  Anchor::Left },
+        { "panel_right",            Anchor::Right },
     };
 
     // Saving and shader caching stretch the bar to the screen edges.
@@ -155,6 +159,8 @@ namespace
         { "A_timer",                Anchor::Left },
         { "A_Communications",       Anchor::Left },
         { "A_Chat",                 Anchor::Left },
+        { "panel",                  Anchor::Left },
+        { "panel_right",            Anchor::Right },
     };
 
     constexpr Rule CamControlRules[] =
@@ -173,6 +179,8 @@ namespace
     constexpr Rule OpsatRules[] =
     {
         { "A_goggles",              Anchor::Stretch },
+        { "panel",                  Anchor::Left },
+        { "panel_right",            Anchor::Right },
     };
 
     struct PageRules

@@ -5,6 +5,7 @@
 #include "scct_globals.hpp"
 #include "sdl_controller.hpp"
 #include "menu_cursor.hpp"
+#include "button_prompts.hpp"
 
 #include <cmath>
 
@@ -595,6 +596,7 @@ namespace
         FeedAxis(vp, IK_JoyV, ry);
 
         const bool onMap = LocalPlayerOnMap(vp);
+        const bool onCamera = ButtonPrompts_OnStickyCamera();
 
         // OPSAT Map: no menu directions from the stick (the menu has nothing to move to, and thuds)
         FeedAnalogDirections(vp, onMap ? 0.0f : ly, onMap ? 0.0f : lx);
@@ -613,6 +615,8 @@ namespace
                 down = false;
             else if (onMap && b.sdl == SDL_GAMEPAD_BUTTON_WEST)
                 down = SDL_GetGamepadButton(s_pad, SDL_GAMEPAD_BUTTON_SOUTH);
+            else if (onCamera && (b.sdl == SDL_GAMEPAD_BUTTON_NORTH || b.sdl == SDL_GAMEPAD_BUTTON_WEST))
+                down = false;
 
             FeedDigital(vp, b.key, down);
         }
@@ -624,12 +628,16 @@ namespace
 
         // OPSAT Map: LT / RT hold the zone keys (back / forward), and the right stick holds AltFire's Joy16
         // (bRightButtonDown) while it turns; a trigger nudges the stick, so that gate is never repeated
-        FeedDigital(vp, JoyKey(kTriggerRightJoy), rtDown && !onMap);
-        FeedDigital(vp, JoyKey(kTriggerLeftJoy),  onMap ? (rx != 0.0f || ry != 0.0f) : ltDown);
+        // Sticky camera: Y releases the gas and X makes the noise, as on Xbox, through Fire's Joy15 and AltFire's Joy16
+        const bool fire    = onCamera ? SDL_GetGamepadButton(s_pad, SDL_GAMEPAD_BUTTON_NORTH) : rtDown && !onMap;
+        const bool altFire = onCamera ? SDL_GetGamepadButton(s_pad, SDL_GAMEPAD_BUTTON_WEST) : ltDown;
+        FeedDigital(vp, JoyKey(kTriggerRightJoy), fire);
+        FeedDigital(vp, JoyKey(kTriggerLeftJoy),  onMap ? (rx != 0.0f || ry != 0.0f) : altFire);
         if (onMap)
             ClearRepeat(vp, JoyKey(kTriggerLeftJoy));
-        FeedMapKey(vp, s_mapPrevious, onMap && ltDown);
-        FeedMapKey(vp, s_mapNext, onMap && rtDown);
+        // Sticky camera: LT / RT are the previous / next camera, which the camera reads the other way round from the map
+        FeedMapKey(vp, s_mapPrevious, (onMap && ltDown) || (onCamera && rtDown));
+        FeedMapKey(vp, s_mapNext, (onMap && rtDown) || (onCamera && ltDown));
 
         bool used = lx != 0.0f || ly != 0.0f || rx != 0.0f || ry != 0.0f || rt >= fTriggerThreshold || lt >= fTriggerThreshold;
         for (const auto& b : kButtons)
@@ -781,6 +789,7 @@ namespace
         }
 
         MenuCursor_Update(s_lastPadInput);
+        ButtonPrompts_Update(At<uintptr_t>(self, 0) == g_viewportVtable ? At<void*>(self, Viewport_Actor) : nullptr);
 
         // Feed before the original so its trailing GetKeyState sweep sees our held keys
         g_updateInput.fastcall<void>(self, edx, reset);
