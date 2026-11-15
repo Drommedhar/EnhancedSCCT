@@ -9210,6 +9210,14 @@ state s_OpticCable extends s_InteractWithObject
 
 begin:
 	bIsPlaying = false;
+	// Joshua - Crouches before moving, like s_BreakLock, to avoid snapping into AWalkCrouch with no tween from ForceWaitingPose
+	if (!ePawn.bIsCrouched)
+	{
+		ePawn.bWantsToCrouch = true;
+		ePawn.Crouch(false);
+		ePawn.PlayWait(0, 0);
+		Sleep(0.2);	//give time to crouch down
+	}
 	Interaction.SetInteractLocation(ePawn);
 	ePawn.SetPhysics(PHYS_Linear);
 	if (ePawn.bIsCrouched)
