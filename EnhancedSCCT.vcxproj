@@ -48,7 +48,9 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(ProjectDir)external\SDL3;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>user32.lib;advapi32.lib;version.lib;bcrypt.lib;gdi32.lib;winmm.lib;imm32.lib;ole32.lib;oleaut32.lib;uuid.lib;setupapi.lib;shell32.lib;cfgmgr32.lib;ws2_32.lib;iphlpapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>user32.lib;advapi32.lib;version.lib;bcrypt.lib;gdi32.lib;winmm.lib;imm32.lib;ole32.lib;oleaut32.lib;uuid.lib;setupapi.lib;shell32.lib;cfgmgr32.lib;ws2_32.lib;iphlpapi.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- SDL3-static.lib links GameInput.dll, which Windows 7 doesn't have, dllmain.cpp handles it missing -->
+      <DelayLoadDLLs>GameInput.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
