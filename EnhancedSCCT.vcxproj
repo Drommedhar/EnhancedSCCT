@@ -130,6 +130,7 @@
     <ClCompile Include="src\features\button_prompts.cpp" />
     <ClCompile Include="src\features\anim_tween.cpp" />
     <ClCompile Include="src\features\shader_cache.cpp" />
+    <ClCompile Include="src\features\skip_empty_briefing.cpp" />
     <ClCompile Include="src\features\skip_intro.cpp" />
     <ClCompile Include="src\features\smaa.cpp" />
     <ClCompile Include="src\features\softbody_tick.cpp" />

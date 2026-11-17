@@ -177,6 +177,9 @@
     <ClCompile Include="src\features\randomize_lockpick.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\skip_empty_briefing.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\skip_intro.cpp">
       <Filter>features</Filter>
     </ClCompile>
