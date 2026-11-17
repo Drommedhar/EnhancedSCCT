@@ -213,6 +213,9 @@
     <ClCompile Include="src\features\bink_resolution.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\briefing_names.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\video_skip.cpp">
       <Filter>features</Filter>
     </ClCompile>
