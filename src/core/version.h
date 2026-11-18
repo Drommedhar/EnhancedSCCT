@@ -10,9 +10,10 @@
 #define VERSION_MINOR    0
 #define VERSION_REVISION ""
 
-// Host and client versions must match to see and join each other's games. Retail used 0.
+// Host and client versions must match to see and join each other's games. Retail 1.05 used 105, so
+// anything from 200 up is for Enhanced; 0 leaves the game's own number alone.
 // Bump only when a build is no longer co-op compatible with the previous one.
-#define NET_VERSION      1
+#define NET_VERSION      200
 
 #define STRINGIFY_(x)   #x
 #define STRINGIFY(x)    STRINGIFY_(x)

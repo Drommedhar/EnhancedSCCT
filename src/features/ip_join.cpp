@@ -46,7 +46,7 @@ namespace
     constexpr ptrdiff_t List_ItemsEnd       = 0x70;
     constexpr size_t    List_ItemSize       = 0x3C;
     constexpr ptrdiff_t Item_Session        = 0x1C;
-    constexpr ptrdiff_t Session_Version     = 0x44C;  // the host's co-op version
+    constexpr ptrdiff_t Session_Version     = 0x44C;  // the host's co-op version, big-endian
     constexpr ptrdiff_t Session_Address     = 0x4B8;  // wide, the address the host announced
 
     constexpr int      SearchesFinished = 2;          // the listener's state once a search has filled the list
@@ -301,11 +301,11 @@ namespace
         g_listSelect(Field<void*>(lan, Lan_List), row, 0, 0);
         const bool joining = g_joinSelected(lan, 1);
         const auto session = Field<uint8_t*>(Field<uint8_t*>(Field<uint8_t*>(lan, Lan_List), List_ItemsBegin) + row * List_ItemSize, Item_Session);
-        const uint32_t version = Field<uint32_t>(session, Session_Version);
+        const uint32_t version = _byteswap_ulong(Field<uint32_t>(session, Session_Version));
         if (!joining)
         {
             ShowJoining(lan, false);
-            if (version != NET_VERSION)
+            if (NET_VERSION != 0 && version != NET_VERSION)
                 ShowMessage(Field<void*>(lan, Handler_Menus), Text(L"LOBBY", L"LobbyErrorWrongGameVersion", GamePackage), host);
         }
         spdlog::info("IpJoin: {} is row {} (version {}); join {}", host, row, version, joining ? "started" : "refused");
