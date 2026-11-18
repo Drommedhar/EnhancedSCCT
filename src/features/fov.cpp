@@ -63,7 +63,7 @@ FEATURE(PreInit, FOV)
         return;
 
     // The FOV store, then the UpdateMatrices call that is hooked
-    auto pattern = hook::pattern("89 93 48 02 00 00 E8 ? ? ? ? 5F 5E 5D 8B C3 5B 83 C4 6C"); // 10AC29A1
+    auto pattern = hook::pattern("89 93 48 02 00 00 E8 ? ? ? ? 5F 5E 5D 8B C3 5B 83 C4 6C");
     if (pattern.size() != 1)
     {
         spdlog::error("FOV: pattern not found, not installed");

@@ -23,7 +23,7 @@ FEATURE(PreInit, TextureAnimRate)
     if (!bTextureAnimRate)
         return;
 
-    auto tick = hook::pattern("D9 44 24 10 D8 86 B4 00 00 00 D8 54 24 08 D9 96 B4 00 00 00 DF E0 F6 C4 05 7B 5A D8 5C 24 04 8B CE DF E0 F6 C4 05 7A 19 8B 06 FF 90 04 01 00 00 C7 86 B4 00 00 00 00 00 00 00 5E 83 C4 08 C2 04 00 8B 16 FF 92 04 01 00 00 D9 86 B4 00 00 00 D8 64 24 04 D9 96 B4 00 00 00 D8 5C 24 04 DF E0 F6 C4 41 75 13 8B 44 24 04"); // 109755C6
+    auto tick = hook::pattern("D9 44 24 10 D8 86 B4 00 00 00 D8 54 24 08 D9 96 B4 00 00 00 DF E0 F6 C4 05 7B 5A D8 5C 24 04 8B CE DF E0 F6 C4 05 7A 19 8B 06 FF 90 04 01 00 00 C7 86 B4 00 00 00 00 00 00 00 5E 83 C4 08 C2 04 00 8B 16 FF 92 04 01 00 00 D9 86 B4 00 00 00 D8 64 24 04 D9 96 B4 00 00 00 D8 5C 24 04 DF E0 F6 C4 41 75 13 8B 44 24 04");
     if (tick.size() != 1)
     {
         spdlog::error("TextureAnimRate: pattern not found, not installed");

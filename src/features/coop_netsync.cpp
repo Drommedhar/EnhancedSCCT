@@ -180,8 +180,8 @@ namespace
         if constexpr (!AllowZeroInputDelayFrames)
             return;
 
-        auto atStart  = hook::pattern("B8 01 00 00 00 8B 56 5C 8D 44 02 01"); // 10DF39C7
-        auto perFrame = hook::pattern("B9 01 00 00 00 74 02 8B C8 8B 46 5C"); // 10DF405D
+        auto atStart  = hook::pattern("B8 01 00 00 00 8B 56 5C 8D 44 02 01");
+        auto perFrame = hook::pattern("B9 01 00 00 00 74 02 8B C8 8B 46 5C");
         if (atStart.size() != 1 || perFrame.size() != 1)
         {
             spdlog::error("CoopNetSync: pattern not found, one-frame minimum left alone");
@@ -204,7 +204,7 @@ namespace
             return;
 
         // GetNetDeltaTime, then the padding the replacement grows into
-        auto pattern = hook::pattern("51 E8 ? ? ? ? 8B 40 7C 85 C0 89 04 24 DB 04 24 7D 06 D8 05 ? ? ? ? D8 3D ? ? ? ? 59 C3 CC CC CC CC CC CC CC CC CC CC CC CC"); // 1095CED0
+        auto pattern = hook::pattern("51 E8 ? ? ? ? 8B 40 7C 85 C0 89 04 24 DB 04 24 7D 06 D8 05 ? ? ? ? D8 3D ? ? ? ? 59 C3 CC CC CC CC CC CC CC CC CC CC CC CC");
         if (pattern.size() != 1)
         {
             spdlog::error("CoopNetSync: pattern not found, delta left alone");

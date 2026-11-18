@@ -844,7 +844,7 @@ uint16_t VoiceChat_Port()
 bool VoiceChat_InstallPromotionHook()
 {
     // Ends before 10964838, which UPnP hooks first
-    auto pattern = hook::pattern("8B 0D ? ? ? ? 89 B9 B0 00 00 00 8D 8C 24 8C 00 00 00"); // 10964825
+    auto pattern = hook::pattern("8B 0D ? ? ? ? 89 B9 B0 00 00 00 8D 8C 24 8C 00 00 00");
     if (pattern.size() != 1)
     {
         spdlog::error("VoiceChat: pattern not found, a promoted host will have no voice");

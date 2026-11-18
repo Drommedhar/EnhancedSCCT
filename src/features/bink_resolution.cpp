@@ -37,9 +37,9 @@ namespace
 
 FEATURE(PreInit, BinkResolution)
 {
-    auto dynamicCreate = hook::pattern("6A 16 68 00 02 00 00 6A 01 68 E0 01 00 00 68 80 02 00 00"); // 10C861F7, 10C8C00C, 10CA412B
-    auto managedCreate = hook::pattern("6A 15 6A 00 6A 01 68 E0 01 00 00 68 80 02 00 00"); // 10C86214, 10C8C029, 10CA4148
-    auto scale = hook::pattern("D8 0D ? ? ? ? 8B 0E 83 EC 08 85 C9 D9 5C 24 04 DB 06 7D 06 D8 05 ? ? ? ? D8 0D ? ? ? ? 8B 54 24 18 8B 44 24 24 8D 4C 24 30 D9 1C 24"); // 10C86498
+    auto dynamicCreate = hook::pattern("6A 16 68 00 02 00 00 6A 01 68 E0 01 00 00 68 80 02 00 00");
+    auto managedCreate = hook::pattern("6A 15 6A 00 6A 01 68 E0 01 00 00 68 80 02 00 00");
+    auto scale = hook::pattern("D8 0D ? ? ? ? 8B 0E 83 EC 08 85 C9 D9 5C 24 04 DB 06 7D 06 D8 05 ? ? ? ? D8 0D ? ? ? ? 8B 54 24 18 8B 44 24 24 8D 4C 24 30 D9 1C 24");
     if (dynamicCreate.size() != RenderPaths || managedCreate.size() != RenderPaths || scale.size() != 1)
     {
         spdlog::error("BinkResolution: pattern not found, not installed");

@@ -26,7 +26,7 @@ FEATURE(PreInit, SkipIntro)
     if (!bSkipIntro)
     {
         // Each begins with PUSH 0, PlayVideo's skippable argument: the logos at +0, the ESRB at +0x25
-        auto videos = hook::pattern("6A 00 50 8B CE FF 52 18 A1 ? ? ? ? 85 C0 A1 ? ? ? ? 75 05 B8 ? ? ? ? 8B 16 6A 01 6A 01 6A 00 6A 01 6A 00"); // 10A777DA
+        auto videos = hook::pattern("6A 00 50 8B CE FF 52 18 A1 ? ? ? ? 85 C0 A1 ? ? ? ? 75 05 B8 ? ? ? ? 8B 16 6A 01 6A 01 6A 00 6A 01 6A 00");
         if (videos.size() != 1)
         {
             spdlog::error("SkipIntro: pattern not found, logos and ESRB left unskippable");
@@ -39,7 +39,7 @@ FEATURE(PreInit, SkipIntro)
         return;
     }
 
-    auto armIntro = hook::pattern("83 8B CC 01 00 00 10 8B 0D ? ? ? ? 56 8D 54 24 74 52 BF 01 00 00 00"); // 10A44726
+    auto armIntro = hook::pattern("83 8B CC 01 00 00 10 8B 0D ? ? ? ? 56 8D 54 24 74 52 BF 01 00 00 00");
     if (armIntro.size() != 1)
     {
         spdlog::error("SkipIntro: pattern not found, not installed");

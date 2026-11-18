@@ -122,7 +122,7 @@ FEATURE(PreInit, FPSLimit)
         fps = 0;
 
     // Loads MinDelta, then MaxDelta
-    auto pattern = hook::pattern("8B 15 ? ? ? ? A1 ? ? ? ? 89 54 24 10 89 44 24 18"); // 1090BF4E
+    auto pattern = hook::pattern("8B 15 ? ? ? ? A1 ? ? ? ? 89 54 24 10 89 44 24 18");
     if (pattern.size() != 1)
     {
         spdlog::error("FPSLimit: pattern not found, frame cap not changed");

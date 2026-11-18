@@ -156,9 +156,9 @@ FEATURE(PreInit, MouseLook)
     if (!bMouseLook)
         return;
 
-    auto gain = hook::pattern("50 8B CE E8 ? ? ? ? 8B 8E 98 11 00 00 8B 91 88 04 00 00 8B 42 2C 50 D9 5C 24 28 E8 ? ? ? ? D8 4C 24 28 D9 44 24 14 83 C4 04 D8 C9 D9 5C 24 10"); // 10C094DC
-    auto turn = hook::pattern("D8 8E 7C 12 00 00 D8 8F 5C 07 00 00 E8 ? ? ? ? D8 4C 24 14 8B D8 89 5C 24 24 D8 8E 80 12 00 00 D8 8F 5C 07 00 00 D9 E0 E8 ? ? ? ? D9 86 90 12 00 00 8B 7C 24 30 8B 54 24 2C"); // 10C09778
-    auto look = hook::pattern("83 EC 40 53 55 56 8B F1 8B 86 9C 11 00 00 05 F4 00 00 00 8B 08 8B 50 04 8B 40 08 89 44 24 3C 8A 86 94 11 00 00 3C 1A"); // 10C09330
+    auto gain = hook::pattern("50 8B CE E8 ? ? ? ? 8B 8E 98 11 00 00 8B 91 88 04 00 00 8B 42 2C 50 D9 5C 24 28 E8 ? ? ? ? D8 4C 24 28 D9 44 24 14 83 C4 04 D8 C9 D9 5C 24 10");
+    auto turn = hook::pattern("D8 8E 7C 12 00 00 D8 8F 5C 07 00 00 E8 ? ? ? ? D8 4C 24 14 8B D8 89 5C 24 24 D8 8E 80 12 00 00 D8 8F 5C 07 00 00 D9 E0 E8 ? ? ? ? D9 86 90 12 00 00 8B 7C 24 30 8B 54 24 2C");
+    auto look = hook::pattern("83 EC 40 53 55 56 8B F1 8B 86 9C 11 00 00 05 F4 00 00 00 8B 08 8B 50 04 8B 40 08 89 44 24 3C 8A 86 94 11 00 00 3C 1A");
     if (gain.size() != 1 || turn.size() != 1 || look.size() != 1)
     {
         spdlog::error("MouseLook: pattern not found, not installed");

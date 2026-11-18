@@ -68,7 +68,7 @@ namespace
 
 FEATURE(PostInit, ScriptLog)
 {
-    auto glogStore = hook::pattern("8B 4D 14 8B 55 18 8B 45 1C 89 0D ? ? ? ?"); // 10CD074C, appInit
+    auto glogStore = hook::pattern("8B 4D 14 8B 55 18 8B 45 1C 89 0D ? ? ? ?");
     if (glogStore.size() != 1)
     {
         spdlog::error("ScriptLog: GLog not found, not installed");

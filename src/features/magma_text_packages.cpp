@@ -57,7 +57,7 @@ FEATURE(PreInit, MagmaTextPackages)
         return;
 
     // thiscall(owner, dir, file), RET 0C
-    auto loadPackage = hook::pattern("8B 51 40 83 EC 34 53 56 33 C0 85 D2"); // 10ADCEA0
+    auto loadPackage = hook::pattern("8B 51 40 83 EC 34 53 56 33 C0 85 D2");
     if (loadPackage.size() != 1)
     {
         spdlog::error("MagmaTextPackages: pattern not found, menus load only .mgb");

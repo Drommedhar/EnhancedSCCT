@@ -56,7 +56,7 @@ FEATURE(PostInit, UccLaunch)
         TerminateProcess(GetCurrentProcess(), 7);
     }
 
-    auto pattern = hook::pattern("A1 ? ? ? ? 6A 00 BB 01 00 00 00 53"); // 10926474
+    auto pattern = hook::pattern("A1 ? ? ? ? 6A 00 BB 01 00 00 00 53");
     if (pattern.size() != 1)
     {
         spdlog::error("UccLaunch: pattern for the MOV EAX after the last native registration not found - exiting with 5");

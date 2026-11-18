@@ -96,8 +96,8 @@ FEATURE(PreInit, ControllerRumble)
     if (!bEnableRumble)
         return;
 
-    auto viewportCtor   = hook::pattern("C7 06 ? ? ? ? C7 46 28 ? ? ? ? C7 46 2C ? ? ? ? 89 9E F4 01 00 00 88 9E 84 02 00 00"); // 10CC6925
-    auto rumbleModeCtor = hook::pattern("C7 06 ? ? ? ? E8 ? ? ? ? 8B 86 1C 08 00 00 8D BE 18 08 00 00"); // 10BD2C55
+    auto viewportCtor   = hook::pattern("C7 06 ? ? ? ? C7 46 28 ? ? ? ? C7 46 2C ? ? ? ? 89 9E F4 01 00 00 88 9E 84 02 00 00");
+    auto rumbleModeCtor = hook::pattern("C7 06 ? ? ? ? E8 ? ? ? ? 8B 86 1C 08 00 00 8D BE 18 08 00 00");
     if (viewportCtor.size() != 1 || rumbleModeCtor.size() != 1)
     {
         spdlog::error("ControllerRumble: pattern not found, rumble not routed");
@@ -129,7 +129,7 @@ FEATURE(PostInit, RumbleConfig)
     // The vtable is the exe's own
     auto exe    = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto exeEnd = exe + reinterpret_cast<IMAGE_NT_HEADERS*>(exe + reinterpret_cast<IMAGE_DOS_HEADER*>(exe)->e_lfanew)->OptionalHeader.SizeOfImage;
-    auto fstringCtor = hook::pattern("53 56 8B 74 24 0C 66 83 3E 00 8B D9"); // 1090BA00
+    auto fstringCtor = hook::pattern("53 56 8B 74 24 0C 66 83 3E 00 8B D9");
     if (!vtable || reinterpret_cast<uintptr_t>(vtable) < exe || reinterpret_cast<uintptr_t>(vtable) >= exeEnd ||
         fstringCtor.size() != 1)
     {

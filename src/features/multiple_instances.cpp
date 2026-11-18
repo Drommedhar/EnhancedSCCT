@@ -28,7 +28,7 @@ FEATURE(PreInit, AllowMultipleInstances)
         return;
 
     // InitEngine exits when its mutex already exists. Only that check is patched.
-    auto pattern = hook::pattern("FF 15 ? ? ? ? 2D B7 00 00 00 F7 D8 1B C0 40 89 85 C4 FD FF FF 74 37"); // 10921820
+    auto pattern = hook::pattern("FF 15 ? ? ? ? 2D B7 00 00 00 F7 D8 1B C0 40 89 85 C4 FD FF FF 74 37");
     if (pattern.size() != 1)
     {
         spdlog::error("AllowMultipleInstances: pattern not found, not installed");

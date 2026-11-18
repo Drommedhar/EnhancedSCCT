@@ -424,8 +424,8 @@ FEATURE(PreInit, DirectConnect)
 {
     const std::string& target = sDirectConnect;
     // The LAN query port, 9100, as the network library's discovery constructor 10DC3A40 reads it
-    auto queryPort = hook::pattern("66 8B 0D ? ? ? ? 66 89 4E 18 A0 ? ? ? ? 84 C0 74 0C 8B CE E8 ? ? ? ? 89 46 1C EB 07 C7 46 1C 00 00 00 00"); // 10DC3AC9
-    auto joinSession = hook::pattern("55 8B EC 83 E4 F8 81 EC 14 02 00 00 A1 ? ? ? ? 8B 0D ? ? ? ? 53 56 8B 75 08 89 84 24 18 02 00 00"); // 1095FEE0
+    auto queryPort = hook::pattern("66 8B 0D ? ? ? ? 66 89 4E 18 A0 ? ? ? ? 84 C0 74 0C 8B CE E8 ? ? ? ? 89 46 1C EB 07 C7 46 1C 00 00 00 00");
+    auto joinSession = hook::pattern("55 8B EC 83 E4 F8 81 EC 14 02 00 00 A1 ? ? ? ? 8B 0D ? ? ? ? 53 56 8B 75 08 89 84 24 18 02 00 00");
     if (queryPort.size() != 1)
     {
         spdlog::error("DirectConnect: pattern not found, not installed");

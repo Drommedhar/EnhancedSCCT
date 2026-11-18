@@ -108,11 +108,11 @@ FEATURE(PreInit, SessionAttributes)
     if (!bSessionAttributes)
         return;
 
-    auto publish      = hook::pattern("83 EC 2C E8 ? ? ? ? 85 C0 75 04 83 C4 2C C3 56 8B 74 24 34 8B 86 50 04 00 00 50"); // 10960080
-    auto receive      = hook::pattern("55 8B EC 83 E4 F8 81 EC 2C 01 00 00 A1 ? ? ? ? 53 56 8B 75 08 57 8B CE 89 84 24 34 01 00 00 E8"); // 1095D250
-    auto setAttribute = hook::pattern("55 57 8B 7C 24 0C 85 FF 8B E9 75 07 5F 32 C0 5D C2 08 00 56 8B 74 24 14 85 F6 75 08"); // 10D8AE30
-    auto getAttribute = hook::pattern("8B 44 24 04 85 C0 57 8B F9 75 06 32 C0 5F C2 0C 00 56 8B 74 24 10 85 F6 74 4E"); // 10D89EF0
-    auto parse        = hook::pattern("81 EC 00 04 00 00 53 55 8B D9 8B 43 28 8B 48 04 56 8D 73 24 51 8B CE E8 ? ? ? ? 8B 46 04 89 40 04 8B 46 04 C7 46 08 00 00 00 00"); // 10D8B050
+    auto publish      = hook::pattern("83 EC 2C E8 ? ? ? ? 85 C0 75 04 83 C4 2C C3 56 8B 74 24 34 8B 86 50 04 00 00 50");
+    auto receive      = hook::pattern("55 8B EC 83 E4 F8 81 EC 2C 01 00 00 A1 ? ? ? ? 53 56 8B 75 08 57 8B CE 89 84 24 34 01 00 00 E8");
+    auto setAttribute = hook::pattern("55 57 8B 7C 24 0C 85 FF 8B E9 75 07 5F 32 C0 5D C2 08 00 56 8B 74 24 14 85 F6 75 08");
+    auto getAttribute = hook::pattern("8B 44 24 04 85 C0 57 8B F9 75 06 32 C0 5F C2 0C 00 56 8B 74 24 10 85 F6 74 4E");
+    auto parse        = hook::pattern("81 EC 00 04 00 00 53 55 8B D9 8B 43 28 8B 48 04 56 8D 73 24 51 8B CE E8 ? ? ? ? 8B 46 04 89 40 04 8B 46 04 C7 46 08 00 00 00 00");
     if (publish.size() != 1 || receive.size() != 1 || setAttribute.size() != 1 || getAttribute.size() != 1 || parse.size() != 1)
     {
         spdlog::error("SessionAttributes: pattern not found, co-op settings are not shared");

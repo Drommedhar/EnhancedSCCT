@@ -770,24 +770,24 @@ FEATURE(PreInit, WidescreenHUD)
     if (!bWidescreenHUD)
         return;
 
-    auto widthReads   = hook::pattern("D9 05 ? ? ? ? A1 ? ? ? ? D8 C9 83 C4 08 83 C0 4C D9 5C 24 28 8B 4C 24 28 D9 05 ? ? ? ? D8 4C 24 10 D9 5C 24 2C"); // 10ADAC39
-    auto widthMove    = hook::pattern("A1 ? ? ? ? 83 C2 4C 89 02 89 4C 24 34"); // 10ADACA5
-    auto imageRect    = hook::pattern("0F 84 ? ? ? ? 0F BF 4C 24 44 0F BF 7C 24 46"); // 10ADAD58
-    auto imageOffset  = hook::pattern("D8 0D ? ? ? ? D8 25 ? ? ? ? D9 05 ? ? ? ? D8 88 ? ? ? ? D8 0D ? ? ? ? DE C1 D9 98 ? ? ? ? DB 44 24 28 89 54 24 28"); // 10ADADB8
-    auto textScale    = hook::pattern("D8 3D ? ? ? ? D9 5C 24 68 DB 44 24 6C"); // 10B149CE
-    auto textOffsetA  = hook::pattern("D8 25 ? ? ? ? D9 44 24 24 D8 4C 24 68"); // 10B14BAD
-    auto textOffsetB  = hook::pattern("D8 25 ? ? ? ? D9 44 24 68 D8 4D 38 D8 0D ? ? ? ? 8B 7C 24 28 8B 74 24 14"); // 10B14C8C
-    auto drawChildren = hook::pattern("57 8B F9 F6 47 20 02 74 1D 8B 47 0C"); // 10D30840
-    auto elementDraw  = hook::pattern("57 8B F9 F6 47 18 01 74 62 8B 47 14"); // 10D36CD0
-    auto cursor       = hook::pattern("8B 86 98 03 00 00 F6 C4 04 0F 84 ? ? ? ? DB 44 24 10 8B 4C 24 18 51 55 D8 7C 24 20 51 DA 4C 24 50 D9 1C 24 E8 ? ? ? ? 8B 96 CC 03 00 00 D9 96 C8 03 00 00"); // 10A0ED34
-    auto cursorDraw   = hook::pattern("83 EC 18 56 8B F1 8B 4E 48 85 C9 74 78"); // 10D31C60, thiscall(position*)
-    auto scopeBlur    = hook::pattern("83 EC 60 56 8B F1 8B 8E A4 01 00 00"); // 10C9A640
-    auto movieFill    = hook::pattern("7A 25 D9 05 ? ? ? ? D9 44 24 08 DA E9 DF E0"); // 10C863F5
-    auto loadBar      = hook::pattern("DB 86 8C 00 00 00 8B 4F 4C 8B 11 6A 00 D8 0D ? ? ? ? 6A 00 DB 86 90 00 00 00 56 D8 0D ? ? ? ? D9 C1 D8 0D ? ? ? ? D9 5C 24 1C D9 C9"); // 10A3D909
-    auto renderer     = hook::pattern("A1 ? ? ? ? 8B B0 80 00 00 00 85 F6"); // 10ADAB26
-    auto pageCtor     = hook::pattern("C7 06 ? ? ? ? 89 46 38 89 46 3C 89 46 40 89 46 48"); // 10D32A76
-    auto areaInstCtor = hook::pattern("C7 06 ? ? ? ? 74 35 8B 47 04 3B C3 74 1C"); // 10D5B76D
-    auto findChild    = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 04"); // 10D30670
+    auto widthReads   = hook::pattern("D9 05 ? ? ? ? A1 ? ? ? ? D8 C9 83 C4 08 83 C0 4C D9 5C 24 28 8B 4C 24 28 D9 05 ? ? ? ? D8 4C 24 10 D9 5C 24 2C");
+    auto widthMove    = hook::pattern("A1 ? ? ? ? 83 C2 4C 89 02 89 4C 24 34");
+    auto imageRect    = hook::pattern("0F 84 ? ? ? ? 0F BF 4C 24 44 0F BF 7C 24 46");
+    auto imageOffset  = hook::pattern("D8 0D ? ? ? ? D8 25 ? ? ? ? D9 05 ? ? ? ? D8 88 ? ? ? ? D8 0D ? ? ? ? DE C1 D9 98 ? ? ? ? DB 44 24 28 89 54 24 28");
+    auto textScale    = hook::pattern("D8 3D ? ? ? ? D9 5C 24 68 DB 44 24 6C");
+    auto textOffsetA  = hook::pattern("D8 25 ? ? ? ? D9 44 24 24 D8 4C 24 68");
+    auto textOffsetB  = hook::pattern("D8 25 ? ? ? ? D9 44 24 68 D8 4D 38 D8 0D ? ? ? ? 8B 7C 24 28 8B 74 24 14");
+    auto drawChildren = hook::pattern("57 8B F9 F6 47 20 02 74 1D 8B 47 0C");
+    auto elementDraw  = hook::pattern("57 8B F9 F6 47 18 01 74 62 8B 47 14");
+    auto cursor       = hook::pattern("8B 86 98 03 00 00 F6 C4 04 0F 84 ? ? ? ? DB 44 24 10 8B 4C 24 18 51 55 D8 7C 24 20 51 DA 4C 24 50 D9 1C 24 E8 ? ? ? ? 8B 96 CC 03 00 00 D9 96 C8 03 00 00");
+    auto cursorDraw   = hook::pattern("83 EC 18 56 8B F1 8B 4E 48 85 C9 74 78");
+    auto scopeBlur    = hook::pattern("83 EC 60 56 8B F1 8B 8E A4 01 00 00");
+    auto movieFill    = hook::pattern("7A 25 D9 05 ? ? ? ? D9 44 24 08 DA E9 DF E0");
+    auto loadBar      = hook::pattern("DB 86 8C 00 00 00 8B 4F 4C 8B 11 6A 00 D8 0D ? ? ? ? 6A 00 DB 86 90 00 00 00 56 D8 0D ? ? ? ? D9 C1 D8 0D ? ? ? ? D9 5C 24 1C D9 C9");
+    auto renderer     = hook::pattern("A1 ? ? ? ? 8B B0 80 00 00 00 85 F6");
+    auto pageCtor     = hook::pattern("C7 06 ? ? ? ? 89 46 38 89 46 3C 89 46 40 89 46 48");
+    auto areaInstCtor = hook::pattern("C7 06 ? ? ? ? 74 35 8B 47 04 3B C3 74 1C");
+    auto findChild    = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 04");
 
     for (auto pattern : { &widthReads, &widthMove, &imageRect, &imageOffset, &textScale, &textOffsetA, &textOffsetB,
                           &drawChildren, &elementDraw, &cursor, &cursorDraw, &scopeBlur, &movieFill, &loadBar,

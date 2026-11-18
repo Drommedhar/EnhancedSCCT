@@ -136,7 +136,7 @@ FEATURE(PreInit, CameraShake)
     if (!bCameraShake)
         return;
 
-    auto apply = hook::pattern("81 EC 64 01 00 00 53 55 8B D9 8B 83 4C 12 00 00 56 8B B4 24 80 01 00 00 33 ED 3B C5 57"); // 10C083D0
+    auto apply = hook::pattern("81 EC 64 01 00 00 53 55 8B D9 8B 83 4C 12 00 00 56 8B B4 24 80 01 00 00 33 ED 3B C5 57");
     if (apply.size() != 1)
     {
         spdlog::error("CameraShake: pattern not found, not installed");

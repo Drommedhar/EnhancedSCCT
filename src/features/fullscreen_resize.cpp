@@ -26,7 +26,7 @@ FEATURE(PreInit, FullscreenResize)
     if (!bFullscreenResize)
         return;
 
-    auto pattern = hook::pattern("8B 4E 60 8B 29 8B 16 8B CE 6A 00 FF 92 90 00 00 00 8B 4E 60 50 53 57 56 FF 55 68 8B 06"); // 10CC3AE0
+    auto pattern = hook::pattern("8B 4E 60 8B 29 8B 16 8B CE 6A 00 FF 92 90 00 00 00 8B 4E 60 50 53 57 56 FF 55 68 8B 06");
     if (pattern.size() != 1)
     {
         spdlog::error("FullscreenResize: pattern not found, not installed");

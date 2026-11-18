@@ -91,7 +91,7 @@ FEATURE(PreInit, FastMoverTick)
     if (!bFastMoverTick)
         return;
 
-    auto physMovingBrush = hook::pattern("81 EC AC 00 00 00 53 55 56 8B F1 8D 86 E8 00 00 00 8B 08 8B 50 04 8B 40 08 89 44 24 20 0F B6 86 B7 02 00 00"); // 10A7FB50
+    auto physMovingBrush = hook::pattern("81 EC AC 00 00 00 53 55 56 8B F1 8D 86 E8 00 00 00 8B 08 8B 50 04 8B 40 08 89 44 24 20 0F B6 86 B7 02 00 00");
     if (physMovingBrush.size() != 1)
     {
         spdlog::error("FastMoverTick: pattern not found, not installed");

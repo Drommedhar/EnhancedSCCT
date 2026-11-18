@@ -34,7 +34,7 @@ FEATURE(PreInit, SafeMode)
     if (!bDisableSafeMode)
         return;
 
-    auto pattern = hook::pattern("FF 50 4C 85 C0 74 58 66 89 BC 24 18 02 00 00"); // 1090162A
+    auto pattern = hook::pattern("FF 50 4C 85 C0 74 58 66 89 BC 24 18 02 00 00");
     if (pattern.size() != 1)
     {
         spdlog::error("SafeMode: pattern not found, not disabled");

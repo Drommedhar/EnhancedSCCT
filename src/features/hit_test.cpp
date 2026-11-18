@@ -342,12 +342,12 @@ FEATURE(PreInit, HitTest)
         return;
     }
 
-    auto pushHit    = hook::pattern("83 EC 0C 53 55 8B E9 8B 85 A4 01 00 00"); // 10C9B6E0
-    auto popHit     = hook::pattern("83 EC 20 53 55 56 8B E9 8B 85 A4 01 00 00"); // 10C92BA0
-    auto unlock     = hook::pattern("56 8B F1 8B 4C 24 08 8B 81 40 03 00 00"); // 10C7FA20
-    auto setRes     = hook::pattern("A1 ? ? ? ? 81 EC 80 00 00 00 85 C0"); // 10C8B860
-    auto arrayAdd   = hook::pattern("8B 44 24 04 56 8B F1 57 8B 7E 04 8D 0C 07 3B 4E 08 89 4E 04 7E 29"); // 10967100
-    auto popRemove  = hook::pattern("E8 ? ? ? ? 5F 5E 5D 5B 83 C4 20 C2 0C 00"); // 10C92EDF
+    auto pushHit    = hook::pattern("83 EC 0C 53 55 8B E9 8B 85 A4 01 00 00");
+    auto popHit     = hook::pattern("83 EC 20 53 55 56 8B E9 8B 85 A4 01 00 00");
+    auto unlock     = hook::pattern("56 8B F1 8B 4C 24 08 8B 81 40 03 00 00");
+    auto setRes     = hook::pattern("A1 ? ? ? ? 81 EC 80 00 00 00 85 C0");
+    auto arrayAdd   = hook::pattern("8B 44 24 04 56 8B F1 57 8B 7E 04 8D 0C 07 3B 4E 08 89 4E 04 7E 29");
+    auto popRemove  = hook::pattern("E8 ? ? ? ? 5F 5E 5D 5B 83 C4 20 C2 0C 00");
     // SetRes first: outside the editor DisplayMode has already hooked it
     if (setRes.size() != 1 || pushHit.size() != 1 || popHit.size() != 1 || unlock.size() != 1 ||
         arrayAdd.size() != 1 || popRemove.size() != 1)

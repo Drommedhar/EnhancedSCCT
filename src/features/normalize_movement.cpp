@@ -74,7 +74,7 @@ namespace
 FEATURE(PostInit, NormalizeMovement)
 {
     // execUndefined, what every unregistered slot holds
-    auto execUndefined = hook::pattern("8B 44 24 04 8B 48 0C 0F B6 51 FF 52"); // 10CED8F0
+    auto execUndefined = hook::pattern("8B 44 24 04 8B 48 0C 0F B6 51 FF 52");
     if (execUndefined.size() != 1)
     {
         spdlog::error("NormalizeMovement: pattern not found; NormalizeMovement not registered");

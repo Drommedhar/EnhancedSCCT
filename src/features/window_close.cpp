@@ -32,8 +32,8 @@ FEATURE(PreInit, WindowClose)
     if (!CloseWindowOnly)
         return;
 
-    auto close      = hook::pattern("83 F8 10 75 5D A1 ? ? ? ? 85 C0 74 2A 8B 16 8B CE FF 92 D8 00 00 00"); // 1090E1E9
-    auto sysCommand = hook::pattern("3D 12 01 00 00 0F 85 ? ? ? ? A1 ? ? ? ? 85 C0 75 2A 81 FB 60 F0 00 00 75 22"); // 1090E8C9
+    auto close      = hook::pattern("83 F8 10 75 5D A1 ? ? ? ? 85 C0 74 2A 8B 16 8B CE FF 92 D8 00 00 00");
+    auto sysCommand = hook::pattern("3D 12 01 00 00 0F 85 ? ? ? ? A1 ? ? ? ? 85 C0 75 2A 81 FB 60 F0 00 00 75 22");
     if (close.size() != 1 || sysCommand.size() != 1)
     {
         spdlog::error("WindowClose: pattern not found, not installed");

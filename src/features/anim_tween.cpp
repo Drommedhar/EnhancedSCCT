@@ -139,7 +139,7 @@ FEATURE(PreInit, AnimTween)
     if (!bAnimTween)
         return;
 
-    auto buildPose = hook::pattern("81 EC E0 02 00 00 53 55 56 8B E9 8B 45 58 33 F6 3B C6 57 89 B4 24 8C 00 00 00"); // 109F5240
+    auto buildPose = hook::pattern("81 EC E0 02 00 00 53 55 56 8B E9 8B 45 58 33 F6 3B C6 57 89 B4 24 8C 00 00 00");
     if (buildPose.size() != 1)
     {
         spdlog::error("AnimTween: pattern not found, not installed");

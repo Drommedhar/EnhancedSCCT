@@ -109,8 +109,8 @@ FEATURE(PreInit, MenuCursor)
     if (!bMenuCursor)
         return;
 
-    auto attachCursor = hook::pattern("51 8B 01 56 68 ? ? ? ? FF 50 34 8D 4C 24 04 68 ? ? ? ? 51 8B F0 E8 ? ? ? ? 8B 00 83 C4 08 50 8B CE E8 ? ? ? ? 85 C0 5E 74 10 8B 4C 24 08"); // 10AD5CB0
-    auto findArea     = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 14"); // 10D21780
+    auto attachCursor = hook::pattern("51 8B 01 56 68 ? ? ? ? FF 50 34 8D 4C 24 04 68 ? ? ? ? 51 8B F0 E8 ? ? ? ? 8B 00 83 C4 08 50 8B CE E8 ? ? ? ? 85 C0 5E 74 10 8B 4C 24 08");
+    auto findArea     = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 14");
     if (attachCursor.size() != 1 || findArea.size() != 1)
     {
         spdlog::error("MenuCursor: pattern not found, the cursor always shows");

@@ -174,7 +174,7 @@ namespace
 
 bool VoiceChat_InstallPushToTalk()
 {
-    auto pattern = hook::pattern("51 8B 41 0C 85 C0 76 04 48 89 41 0C"); // 10AE73A0
+    auto pattern = hook::pattern("51 8B 41 0C 85 C0 76 04 48 89 41 0C");
     if (pattern.size() != 1)
     {
         spdlog::error("VoiceChat: pattern not found, push to talk not installed");

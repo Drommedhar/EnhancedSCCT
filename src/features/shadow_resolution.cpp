@@ -388,9 +388,9 @@ namespace
 
 FEATURE(PreInit, ShadowResolution)
 {
-    auto setSize    = hook::pattern("8B 44 24 04 8B 54 24 08 89 81 BC 4C 00 00 89 91 C0 4C 00 00"); // 10C7F590, thiscall(W, H)
-    auto create     = hook::pattern("56 8B F1 8A 86 62 4C 00 00 84 C0 8B 86 3C 4D 00 00"); // 10C818B0, thiscall()
-    auto applyLevel = hook::pattern("53 8B D9 8B 43 14 8B 48 04 85 C9 56"); // 10B607D0, thiscall(handler, level), RET 4
+    auto setSize    = hook::pattern("8B 44 24 04 8B 54 24 08 89 81 BC 4C 00 00 89 91 C0 4C 00 00");
+    auto create     = hook::pattern("56 8B F1 8A 86 62 4C 00 00 84 C0 8B 86 3C 4D 00 00");
+    auto applyLevel = hook::pattern("53 8B D9 8B 43 14 8B 48 04 85 C9 56");
     if (setSize.size() != 1 || create.size() != 1 || applyLevel.size() != 1)
     {
         spdlog::error("ShadowResolution: pattern not found, not installed");

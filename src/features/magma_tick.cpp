@@ -38,7 +38,7 @@ FEATURE(PreInit, MagmaTick)
         return;
 
     // SCMagmaInteraction::ProcessTick: seconds * 1000, then EAX = ftol of it at +0x0F
-    auto pattern = hook::pattern("D9 44 24 08 D8 0D ? ? ? ? E8 ? ? ? ? 50 8B CE E8 ? ? ? ? 8B C8 E8 ? ? ? ? 8B 4C 24 08 8B 06 51 8B CE"); // 10A0DAE8
+    auto pattern = hook::pattern("D9 44 24 08 D8 0D ? ? ? ? E8 ? ? ? ? 50 8B CE E8 ? ? ? ? 8B C8 E8 ? ? ? ? 8B 4C 24 08 8B 06 51 8B CE");
     if (pattern.size() != 1)
     {
         spdlog::error("MagmaTick: pattern not found, menus keep whole-millisecond ticks");

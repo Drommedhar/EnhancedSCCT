@@ -177,8 +177,8 @@ FEATURE(PreInit, SoftBodyTick)
     if (!bSoftBodyTick)
         return;
 
-    auto tick = hook::pattern("8B 41 58 85 C0 74 24 D9 05 ? ? ? ? 8B 40 78 D8 81 70 01 00 00 D8 98 30 04 00 00"); // 10A4B480
-    auto update = hook::pattern("83 EC 40 53 56 8B D9 8B 4B 58 8B 01 57 8D 54 24 0C 52 FF 90 EC 00 00 00 8D 93 BC 01 00 00 8B F0 8B FA B9 10 00 00 00 8D 44 24 0C F3 A5 50 8B CA E8 ? ? ? ? 8B F0 8D BB 7C 01 00 00 B9 10 00 00 00 F3 A5 8B 4B 58 8B 51 78 D9 82 5C 07 00 00"); // 10A4EDA0
+    auto tick = hook::pattern("8B 41 58 85 C0 74 24 D9 05 ? ? ? ? 8B 40 78 D8 81 70 01 00 00 D8 98 30 04 00 00");
+    auto update = hook::pattern("83 EC 40 53 56 8B D9 8B 4B 58 8B 01 57 8D 54 24 0C 52 FF 90 EC 00 00 00 8D 93 BC 01 00 00 8B F0 8B FA B9 10 00 00 00 8D 44 24 0C F3 A5 50 8B CA E8 ? ? ? ? 8B F0 8D BB 7C 01 00 00 B9 10 00 00 00 F3 A5 8B 4B 58 8B 51 78 D9 82 5C 07 00 00");
     if (tick.size() != 1 || update.size() != 1)
     {
         spdlog::error("SoftBodyTick: pattern not found, not installed");

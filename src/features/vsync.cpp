@@ -27,8 +27,8 @@ FEATURE(PreInit, VSync)
     if (!bVSyncSetting)
         return;
 
-    auto tests         = hook::pattern("3B EB 89 86 2C 4D 00 00 74 23 39 9E C0 40 00 00 75 17 38 9E 4F 4D 00 00 75 0F 38 9E 38 4D 00 00 75 07 B8 00 00 00 80"); // 10CA3DB8
-    auto storeInterval = hook::pattern("89 86 30 4D 00 00 8B 86 40 4D 00 00"); // 10CA3DF9
+    auto tests         = hook::pattern("3B EB 89 86 2C 4D 00 00 74 23 39 9E C0 40 00 00 75 17 38 9E 4F 4D 00 00 75 0F 38 9E 38 4D 00 00 75 07 B8 00 00 00 80");
+    auto storeInterval = hook::pattern("89 86 30 4D 00 00 8B 86 40 4D 00 00");
     if (tests.size() != 1 || storeInterval.size() != 1)
     {
         spdlog::error("VSync: pattern not found, the Vertical Sync setting left as default");
