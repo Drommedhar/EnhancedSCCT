@@ -17,16 +17,42 @@ namespace
         return list;
     }
 
+    // The script compiler (-ucc) ends the process before the engine starts, so it uses none of the game patches.
+    bool SkippedForCompiler(const char* name)
+    {
+        static const bool compiling = []
+        {
+            std::wstring line(GetCommandLineW());
+            std::transform(line.begin(), line.end(), line.begin(), ::towlower);
+            return line.find(L" -ucc") != std::wstring::npos;
+        }();
+        if (!compiling)
+            return false;
+        for (auto kept : { "SafeMode", "UmdExtractedFiles", "UmdLooseFirst" })
+            if (!strcmp(name, kept))
+                return false;
+        return true;
+    }
+
     void Run(Phase phase)
     {
+        int skipped = 0;
         for (auto& entry : List())
         {
             if (entry.phase != phase)
                 continue;
 
+            if (phase == Phase::PreInit && SkippedForCompiler(entry.name))
+            {
+                skipped++;
+                continue;
+            }
+
             spdlog::info("Feature: {}", entry.name);
             entry.fn();
         }
+        if (skipped)
+            spdlog::info("Features: -ucc on the command line, {} PreInit features the compiler does not use were skipped", skipped);
     }
 
     using ConfigFactory = void* (__cdecl*)();
