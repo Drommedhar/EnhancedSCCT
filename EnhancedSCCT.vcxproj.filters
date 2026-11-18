@@ -294,6 +294,9 @@
     <ClCompile Include="src\features\normalize_movement.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\steam_invites.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\session_attributes.cpp">
       <Filter>features</Filter>
     </ClCompile>

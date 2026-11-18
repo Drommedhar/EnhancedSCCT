@@ -2,6 +2,8 @@
 #include "feature.hpp"
 #include "scct_globals.hpp"
 #include "direct_connect.hpp"
+#include "ip_join.hpp"
+#include "menu_navigation.hpp"
 #include "version.h"
 
 #include <optional>
@@ -46,10 +48,13 @@ namespace
     constexpr ptrdiff_t List_ItemsEnd       = 0x70;
     constexpr size_t    List_ItemSize       = 0x3C;
     constexpr ptrdiff_t Item_Session        = 0x1C;
+    constexpr ptrdiff_t Menus_MoviePlayer   = 0xC8;   // the background movie every menu page shares
+    constexpr ptrdiff_t GameMode_MovieStarted = 0x54; // bool
     constexpr ptrdiff_t Session_Version     = 0x44C;  // the host's co-op version, big-endian
     constexpr ptrdiff_t Session_Address     = 0x4B8;  // wide, the address the host announced
 
     constexpr int      SearchesFinished = 2;          // the listener's state once a search has filled the list
+    constexpr int      JoinFinished     = 4;          // and once a join has, either way
     constexpr uint16_t InputLimit       = 63;         // host names as well as addresses, as in online_PC.mgm
     constexpr int      MaxSearches      = 3;          // the first may have been sent before the address was set
     constexpr ULONGLONG TimeoutMs       = 20000;
@@ -77,6 +82,7 @@ namespace
     constexpr const wchar_t* Package     = L"Localization\\Enhanced";
     constexpr const wchar_t* GamePackage = L"Localization\\PreGame_PC";
     constexpr const wchar_t* MenusPackage = L"Localization\\PreGameMenus";
+    constexpr const wchar_t* CoopMovie    = L"back_menu_PC_Coop.bik";
 
     // VC7.1 std::wstring, as the game's magma controls hold text
     struct GameWString
@@ -106,6 +112,11 @@ namespace
     using Found_t        = void(__thiscall*)(void* self, int state);
     using StartSearch_t  = bool(__thiscall*)(void* lan);
     using JoinSelected_t = bool(__thiscall*)(void* lan, int unknown);
+    using NetworkUp_t    = int(__thiscall*)(void* lan);
+    using LoadProfile_t  = bool(__thiscall*)(void* gameMode);
+    using PlayMovie_t    = void(__thiscall*)(void* player, GameFString* name, int unknown1, int unknown2, int unknown3, int unknown4);
+    using AttachMovie_t  = void(__thiscall*)(void* player, void* page);
+    using Joined_t       = int(__cdecl*)();
     using FindArea_t     = void*(__thiscall*)(void* package, uint32_t id);
     using FindChild_t    = uint8_t*(__thiscall*)(void* page, uint32_t id);
     using ListSelect_t   = bool(__thiscall*)(void* list, int index, int unknown1, int unknown2);
@@ -139,6 +150,16 @@ namespace
     uint8_t* g_lan = nullptr;            // the Games List handler that opened it
     std::optional<Search> g_search;
 
+    std::mutex  g_requestLock;
+    std::string g_request;               // a join asked for from outside the menus, started by the Games List tick
+
+    uint8_t*  g_gamesList = nullptr;     // the Games List handler while the front-end menus are loaded
+    uint8_t*  g_gameMode = nullptr;      // and GAME MODE's
+    Initialise_t g_gameModeInitialise = nullptr;
+    Action_t     g_gameModeUninitialise = nullptr;
+    uint32_t* g_onlineFlag = nullptr;    // 0 for LAN, as COOP's LAN choice sets it
+    bool      g_hiddenJoin = false;      // the join in progress was started from GAME MODE, past the COOP pages
+
     FindChild_t    g_findChild = nullptr;
     FindArea_t     g_findArea = nullptr;
     SetLocalized_t g_setLocalized = nullptr;
@@ -148,6 +169,12 @@ namespace
     Found_t        g_found = nullptr;
     StartSearch_t  g_startSearch = nullptr;    // what REFRESH does
     JoinSelected_t g_joinSelected = nullptr;
+    NetworkUp_t    g_networkUp = nullptr;
+    LoadProfile_t  g_loadProfile = nullptr;     // what SOLO and COOP do first
+    PlayMovie_t    g_playMovie = nullptr;
+    AttachMovie_t  g_attachMovie = nullptr;
+    Joined_t       g_joined = nullptr;          // what the listener checks before showing the lobby
+    const uint32_t* g_networkState = nullptr;   // the network library's state; 1, 3 and 5 refuse a join
     Ctor_t         g_promptCtor = nullptr;
     EditSetText_t  g_editSetText = nullptr;
     ShowProgress_t g_showProgress = nullptr;
@@ -270,9 +297,16 @@ namespace
     {
         const Search search = *g_search;
         g_search.reset();
+        g_hiddenJoin = false;
         ShowJoining(search.lan, false);
         spdlog::info("IpJoin: {} not found after {} searches ({})", search.host, search.searches, why);
         ShowMessage(Field<void*>(search.lan, Handler_Menus), Text(L"IPJoin", L"NotFound"), search.host);
+    }
+
+    bool NetworkBusy()
+    {
+        const uint32_t state = g_networkState ? *g_networkState : 0;
+        return state == 1 || state == 3 || state == 5;
     }
 
     void Step()
@@ -284,6 +318,10 @@ namespace
                 GiveUp("timed out");
             return;
         }
+
+        // The network library only takes a join once it has left its busy states, a little after the search reports
+        if (NetworkBusy() && GetTickCount64() - search.since < TimeoutMs)
+            return;
 
         search.finished = false;
         const int row = HostRow(search.lan);
@@ -298,17 +336,18 @@ namespace
         uint8_t* lan = search.lan;
         const std::string host = search.host;
         g_search.reset();
-        g_listSelect(Field<void*>(lan, Lan_List), row, 0, 0);
-        const bool joining = g_joinSelected(lan, 1);
+        // Read before joining, which empties the list
         const auto session = Field<uint8_t*>(Field<uint8_t*>(Field<uint8_t*>(lan, Lan_List), List_ItemsBegin) + row * List_ItemSize, Item_Session);
         const uint32_t version = _byteswap_ulong(Field<uint32_t>(session, Session_Version));
-        if (!joining)
-        {
-            ShowJoining(lan, false);
-            if (NET_VERSION != 0 && version != NET_VERSION)
-                ShowMessage(Field<void*>(lan, Handler_Menus), Text(L"LOBBY", L"LobbyErrorWrongGameVersion", GamePackage), host);
-        }
-        spdlog::info("IpJoin: {} is row {} (version {}); join {}", host, row, version, joining ? "started" : "refused");
+        g_listSelect(Field<void*>(lan, Lan_List), row, 0, 0);
+        // The join shows its own progress, or its own error box, which ours would be left behind
+        ShowJoining(lan, false);
+        const bool joining = g_joinSelected(lan, 1);
+        g_hiddenJoin = g_hiddenJoin && joining;
+        if (!joining && NET_VERSION != 0 && version != NET_VERSION)
+            ShowMessage(Field<void*>(lan, Handler_Menus), Text(L"LOBBY", L"LobbyErrorWrongGameVersion", GamePackage), host);
+        spdlog::info("IpJoin: {} is row {} (version {}, network state {}); join {}", host, row, version,
+                     g_networkState ? static_cast<int>(*g_networkState) : -1, joining ? "started" : "refused");
     }
 
     // --- P_IPJoin handler: the password prompt's own, finding our page and doing CONNECT in place of JOIN
@@ -346,6 +385,20 @@ namespace
         set(page, B_Cancel, L"CoopCommon", L"CancelCaption", GamePackage, true);
     }
 
+    void StartJoin(uint8_t* lan, const std::string& host)
+    {
+        if (!DirectConnect_SetTarget(host))
+        {
+            ShowMessage(Field<void*>(lan, Handler_Menus), Text(L"IPJoin", L"NoHost"), host);
+            return;
+        }
+
+        g_search = Search{ lan, host, 0, false, GetTickCount64() };
+        ShowJoining(lan, true);
+        const bool started = g_startSearch(lan);
+        spdlog::info("IpJoin: looking for {} in the LAN list ({})", host, started ? "search started" : "a search is running");
+    }
+
     void Connect(uint8_t* self)
     {
         auto edit = Edit(self);
@@ -354,17 +407,7 @@ namespace
             return;
 
         Slot<Show_t>(g_promptVTable, Slot_Show)(self, false);
-
-        if (!DirectConnect_SetTarget(host))
-        {
-            ShowMessage(Field<void*>(g_lan, Handler_Menus), Text(L"IPJoin", L"NoHost"), host);
-            return;
-        }
-
-        g_search = Search{ g_lan, host, 0, false, GetTickCount64() };
-        ShowJoining(g_lan, true);
-        const bool started = g_startSearch(g_lan);
-        spdlog::info("IpJoin: looking for {} in the LAN list ({})", host, started ? "search started" : "a search is running");
+        StartJoin(g_lan, host);
     }
 
     bool __fastcall PromptOnEvent(uint8_t* self, void*, uint8_t* event)
@@ -397,6 +440,8 @@ namespace
     bool __fastcall LanInitialise(uint8_t* self, void*, void* package)
     {
         const bool ok = Slot<Initialise_t>(g_lanOriginal, Slot_Initialise)(self, package);
+        if (ok)
+            g_gamesList = self;
         if (!ok || !g_findArea(package, P_IPJoin))
             return ok;
 
@@ -419,6 +464,8 @@ namespace
         g_search.reset();
         if (g_prompt && Field<bool>(g_prompt, Handler_Initialised))
             Slot<Action_t>(g_promptVTable, Slot_Uninit)(g_prompt);
+        if (g_gamesList == self)
+            g_gamesList = nullptr;
         if (g_lan == self)
             g_lan = nullptr;
         return Slot<Action_t>(g_lanOriginal, Slot_Uninit)(self);
@@ -455,7 +502,33 @@ namespace
         const uint32_t result = g_tick(self, unknown, seconds);
         if (g_search && g_search->lan == self - Lan_Tick)
             Step();
+        else if (!g_search)
+        {
+            std::string host;
+            {
+                std::lock_guard lock(g_requestLock);
+                host = std::exchange(g_request, {});
+            }
+            if (!host.empty())
+            {
+                g_lan = self - Lan_Tick;
+                StartJoin(g_lan, host);
+            }
+        }
         return result;
+    }
+
+    // As COOP's page does on the way to the lobby, which shows the movie of the page under it; GAME MODE starts
+    // its own again when it is back on top
+    void PlayCoopMovie()
+    {
+        auto player = Field<void*>(Field<uint8_t*>(g_gameMode, Handler_Menus), Menus_MoviePlayer);
+        GameFString name{};
+        g_fstringCtor(&name, CoopMovie);
+        g_playMovie(player, &name, 0, 1, 1, 0);
+        g_fstringDtor(&name);
+        g_attachMovie(player, Field<void*>(g_gameMode, Handler_Page));
+        Field<bool>(g_gameMode, GameMode_MovieStarted) = false;
     }
 
     void __fastcall LanFound(uint8_t* self, void*, int state)
@@ -463,6 +536,28 @@ namespace
         g_found(self, state);
         if (state == SearchesFinished && g_search && g_search->lan == self - Lan_Listener)
             g_search->finished = true;
+        if (state == JoinFinished && std::exchange(g_hiddenJoin, false) && g_joined())
+            PlayCoopMovie();
+    }
+
+    bool __fastcall GameModeInitialise(uint8_t* self, void*, void* package)
+    {
+        const bool ok = g_gameModeInitialise(self, package);
+        if (ok)
+            g_gameMode = self;
+        return ok;
+    }
+
+    bool __fastcall GameModeUninitialise(uint8_t* self, void*)
+    {
+        if (g_gameMode == self)
+            g_gameMode = nullptr;
+        return g_gameModeUninitialise(self);
+    }
+
+    bool BytesAre(uintptr_t at, std::initializer_list<uint8_t> expected)
+    {
+        return std::equal(expected.begin(), expected.end(), reinterpret_cast<const uint8_t*>(at));
     }
 
     bool PatchSlot(uintptr_t* slot, uintptr_t expected, uintptr_t replacement)
@@ -474,6 +569,61 @@ namespace
         VirtualProtect(slot, sizeof(*slot), previous, &previous);
         return true;
     }
+}
+
+void IpJoin_Request(const std::string& host)
+{
+    std::lock_guard lock(g_requestLock);
+    g_request = host;
+    spdlog::info("IpJoin: join {} requested; it starts once the Games List is up", host);
+}
+
+// The join runs on the Games List handler with its page hidden, under JOINING over whatever menu page is up;
+// the lobby opens over that page, and leaving the lobby returns to it
+void IpJoin_Advance(void* interaction)
+{
+    if (g_search)
+    {
+        Step();
+        return;
+    }
+    if (!g_gamesList || !g_gameMode || !g_onlineFlag)
+        return;
+    {
+        std::lock_guard lock(g_requestLock);
+        if (g_request.empty())
+            return;
+    }
+
+    uint8_t* top = MenuNavigation_TopPage(interaction);
+    if (!top || MenuNavigation_InMission(interaction))
+        return;
+
+    // GAME MODE is on top under the intro movies too; it starts its own movie once they are over
+    if (top == Field<uint8_t*>(g_gameMode, Handler_Page) && !Field<bool>(g_gameMode, GameMode_MovieStarted))
+        return;
+
+    std::string host;
+    {
+        std::lock_guard lock(g_requestLock);
+        host = std::exchange(g_request, {});
+    }
+    // The lobby shows the profile's name; on failure the game shows its own profile message
+    if (!g_loadProfile(g_gameMode))
+    {
+        spdlog::error("IpJoin: no profile loaded; {} not joined", host);
+        return;
+    }
+    if (!g_networkUp(g_gamesList))
+    {
+        spdlog::error("IpJoin: the network did not start; {} not joined", host);
+        return;
+    }
+    // Starting the network sets the flag to online
+    *g_onlineFlag = 0;
+    g_lan = g_gamesList;
+    StartJoin(g_gamesList, host);
+    g_hiddenJoin = g_search.has_value();
 }
 
 FEATURE(PreInit, IpJoin)
@@ -490,20 +640,20 @@ FEATURE(PreInit, IpJoin)
     };
     const size_t promptSlots[] = { Slot_OnEvent, Slot_Initialise, Slot_Uninit, Slot_Show, Slot_Bind, Slot_Localize };
 
-    auto lanCtor      = hook::pattern("C7 06 ? ? ? ? C7 46 08 ? ? ? ? C7 46 10 ? ? ? ? C7 46 40 ? ? ? ? 89 5E 44 89 5E 48 89 5E 4C"); // 10B4E268
-    auto promptCtor   = hook::pattern("8B 44 24 04 56 50 8B F1 E8 ? ? ? ? C7 06 ? ? ? ? C7 46 08 ? ? ? ? C7 46 10 ? ? ? ? 33 C0 89 46 40 88 46 54"); // 10B38400
-    auto startSearch  = hook::pattern("56 8B F1 8B 46 50 85 C0 75 62 53 8D 46 40"); // 10B4E430
-    auto joinSelected = hook::pattern("56 8B F1 57 8B 7E 48 8B 47 6C 85 C0"); // 10B4EC10
-    auto editSetText  = hook::pattern("8B 44 24 04 83 EC 1C 56 8B F1 66 8B 8E C4 00 00 00"); // 10D34E10
-    auto showProgress = hook::pattern("56 8B F1 8B 86 D0 00 00 00 85 C0 74 77"); // 10AD9D80
-    auto showMessage  = hook::pattern("8B 44 24 2C 8B 54 24 28 50 8B 44 24 28"); // 10ADA6D0
-    auto fstringCtor  = hook::pattern("53 56 8B 74 24 0C 66 83 3E 00 8B D9"); // 1090BA00
-    auto fstringDtor  = hook::pattern("6A FF 68 ? ? ? ? 64 A1 00 00 00 00 50 64 89 25 00 00 00 00 51 56 8B F1 89 74 24 04 33 C0"); // 1090BA70
-    auto findArea     = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 14"); // 10D21780
-    auto findChild    = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 04"); // 10D30670
-    auto listSelect   = hook::pattern("51 53 55 56 8B F1 8B 46 6C 57 66 8B BE A8 00 00 00"); // 10D2A830
-    auto setLocalized = hook::pattern("8B 4C 24 04 83 EC 48 85 C9 0F 84 ? ? ? ? 8B 44 24 50 50 E8 ? ? ? ? 85 C0 0F 84 ? ? ? ? 56 8B 70 08 85 F6 0F 84 ? ? ? ? 8B 4C 24 60 8B 54 24 5C"); // 10B71F10
-    auto localize     = hook::pattern("81 EC 04 02 00 00 A1 ? ? ? ? 89 84 24 00 02 00 00 A1 ? ? ? ? 56 8B F0 81 E6 FF 00 00 00"); // 10CCC4B0
+    auto lanCtor      = hook::pattern("C7 06 ? ? ? ? C7 46 08 ? ? ? ? C7 46 10 ? ? ? ? C7 46 40 ? ? ? ? 89 5E 44 89 5E 48 89 5E 4C");
+    auto promptCtor   = hook::pattern("8B 44 24 04 56 50 8B F1 E8 ? ? ? ? C7 06 ? ? ? ? C7 46 08 ? ? ? ? C7 46 10 ? ? ? ? 33 C0 89 46 40 88 46 54");
+    auto startSearch  = hook::pattern("56 8B F1 8B 46 50 85 C0 75 62 53 8D 46 40");
+    auto joinSelected = hook::pattern("56 8B F1 57 8B 7E 48 8B 47 6C 85 C0");
+    auto editSetText  = hook::pattern("8B 44 24 04 83 EC 1C 56 8B F1 66 8B 8E C4 00 00 00");
+    auto showProgress = hook::pattern("56 8B F1 8B 86 D0 00 00 00 85 C0 74 77");
+    auto showMessage  = hook::pattern("8B 44 24 2C 8B 54 24 28 50 8B 44 24 28");
+    auto fstringCtor  = hook::pattern("53 56 8B 74 24 0C 66 83 3E 00 8B D9");
+    auto fstringDtor  = hook::pattern("6A FF 68 ? ? ? ? 64 A1 00 00 00 00 50 64 89 25 00 00 00 00 51 56 8B F1 89 74 24 04 33 C0");
+    auto findArea     = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 14");
+    auto findChild    = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 04");
+    auto listSelect   = hook::pattern("51 53 55 56 8B F1 8B 46 6C 57 66 8B BE A8 00 00 00");
+    auto setLocalized = hook::pattern("8B 4C 24 04 83 EC 48 85 C9 0F 84 ? ? ? ? 8B 44 24 50 50 E8 ? ? ? ? 85 C0 0F 84 ? ? ? ? 56 8B 70 08 85 F6 0F 84 ? ? ? ? 8B 4C 24 60 8B 54 24 5C");
+    auto localize     = hook::pattern("81 EC 04 02 00 00 A1 ? ? ? ? 89 84 24 00 02 00 00 A1 ? ? ? ? 56 8B F0 81 E6 FF 00 00 00");
     if (lanCtor.size() != 1 || promptCtor.size() != 1 || startSearch.size() != 1 || joinSelected.size() != 1 ||
         editSetText.size() != 1 || showProgress.size() != 1 || showMessage.size() != 1 || fstringCtor.size() != 1 ||
         fstringDtor.size() != 1 || findArea.size() != 1 || findChild.size() != 1 || listSelect.size() != 1 ||
@@ -582,4 +732,44 @@ FEATURE(PreInit, IpJoin)
         spdlog::info("IpJoin: Games List FILTER opens IP JOIN");
     else
         spdlog::error("IpJoin: Games List tick / search slots could not be patched; IP JOIN opens but cannot find the game");
+
+    // COOP's LAN choice clears the online flag before showing the LAN pages
+    auto lanChoice = hook::pattern("89 1D ? ? ? ? 8B 4E 4C 88 5E 54 8B 11 6A 01 FF 52 3C");
+    // The Games List's own helper that starts the network for LAN, as its page does when it is shown
+    auto networkUp = hook::pattern("56 8B F1 E8 ? ? ? ? 85 C0 75 1E 8B 46 14 8B 48 04 85 C9 74 07 E8 ? ? ? ? EB 02 33 C0 6A 01 50 E8");
+    // The network join's busy check, after its online-flag compare (DirectConnect hooks the function's start)
+    auto joinState = hook::pattern("8B 86 BC 08 00 00 3B C1 57 75 5C 8B 0D ? ? ? ? 8B 3D ? ? ? ? 51 68 ? ? ? ? FF D7 85 C0 74 0B 68 ? ? ? ? FF 15 ? ? ? ? A1 ? ? ? ? 32 DB 83 F8 01 74 0C 83 F8 03");
+    if (joinState.size() == 1)
+        g_networkState = *joinState.get_first<const uint32_t*>(0x2F);
+    else
+        spdlog::error("IpJoin: network state not found; a join may be refused right after its search");
+
+    auto gameModeCtor = hook::pattern("C7 06 ? ? ? ? C7 46 08 ? ? ? ? C7 46 10 ? ? ? ? 33 DB 89 5E 40 8B 0D ? ? ? ? 8B 01 68 ? ? ? ? 6A 58 FF 10 3B C3 74 0A 57 8B C8");
+    auto loadProfile  = hook::pattern("83 EC 3C 53 56 8B F1 8B 46 14 8B 48 04 85 C9 74 07 E8 ? ? ? ? EB 02 33 C0 8B 88 D4 01 00 00 8D 44 24 08 50");
+    auto playMovie    = hook::pattern("53 8B 5C 24 08 8B 43 04 85 C0 56 8B F1 57 8D 7E 10 74 04 8B 0B EB 05");
+    auto attachMovie  = hook::pattern("51 56 8B F1 8B 46 3C 85 C0 0F 85 1C 01 00 00 55 8D 6E 20 66 C7 45 00 00 00");
+    auto joinResult   = hook::pattern("E8 ? ? ? ? 83 C4 04 E8 ? ? ? ? 85 C0 74 38 8B 46 D4 8B 48 04 85 C9");
+    auto gameMode = gameModeCtor.size() == 1 ? *gameModeCtor.get_first<uintptr_t*>(2) : nullptr;
+    if (lanChoice.size() == 1 && networkUp.size() == 1 && loadProfile.size() == 1 && playMovie.size() == 1 &&
+        attachMovie.size() == 1 && joinResult.size() == 1 && gameMode &&
+        scct::IsExeCode(gameMode[Slot_Initialise]) && scct::IsExeCode(gameMode[Slot_Uninit]))
+    {
+        g_gameModeInitialise = reinterpret_cast<Initialise_t>(gameMode[Slot_Initialise]);
+        g_gameModeUninitialise = reinterpret_cast<Action_t>(gameMode[Slot_Uninit]);
+        if (!PatchSlot(&gameMode[Slot_Initialise], gameMode[Slot_Initialise], reinterpret_cast<uintptr_t>(&GameModeInitialise)) ||
+            !PatchSlot(&gameMode[Slot_Uninit], gameMode[Slot_Uninit], reinterpret_cast<uintptr_t>(&GameModeUninitialise)))
+        {
+            spdlog::error("IpJoin: GAME MODE vtable could not be patched; a requested join waits for the Games List");
+            return;
+        }
+        g_loadProfile = reinterpret_cast<LoadProfile_t>(loadProfile.get_first(0));
+        g_playMovie = reinterpret_cast<PlayMovie_t>(playMovie.get_first(0));
+        g_attachMovie = reinterpret_cast<AttachMovie_t>(attachMovie.get_first(0));
+        g_joined = reinterpret_cast<Joined_t>(injector::GetBranchDestination(joinResult.get_first(8)).as_int());
+        g_networkUp = reinterpret_cast<NetworkUp_t>(networkUp.get_first(0));
+        g_onlineFlag = *lanChoice.get_first<uint32_t*>(2);
+        spdlog::info("IpJoin: a requested join runs from any menu page");
+    }
+    else
+        spdlog::error("IpJoin: pattern not found; a requested join waits for the Games List");
 }

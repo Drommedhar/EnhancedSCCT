@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "config.hpp"
 #include "feature.hpp"
+#include "upnp.hpp"
 #include "voice_chat.hpp"
 
 #include <winsock2.h>
@@ -215,20 +216,34 @@ namespace
         }
     }
 
+    std::vector<HostingListener>& Listeners()
+    {
+        static std::vector<HostingListener> listeners;
+        return listeners;
+    }
+
     // Game thread only. False if nothing changed.
     bool SetHosting(bool hosting)
     {
-        std::lock_guard lock(s_lock);
-        if (s_hosting == hosting)
-            return false;
+        {
+            std::lock_guard lock(s_lock);
+            if (s_hosting == hosting)
+                return false;
 
-        s_hosting = hosting;
-        ++s_changes;
-        if (!hosting)
-            spdlog::info("UPnP: no longer hosting, removing the forwards");
-        if (!std::exchange(s_started, true))
-            std::thread(Run).detach();
-        s_wake.notify_all();
+            s_hosting = hosting;
+            if (bUPnP)
+            {
+                ++s_changes;
+                if (!hosting)
+                    spdlog::info("UPnP: no longer hosting, removing the forwards");
+                if (!std::exchange(s_started, true))
+                    std::thread(Run).detach();
+                s_wake.notify_all();
+            }
+        }
+
+        for (HostingListener listener : Listeners())
+            listener(hosting);
         return true;
     }
 
@@ -266,17 +281,20 @@ namespace
     }
 }
 
+void UPnP_AddHostingListener(HostingListener listener)
+{
+    Listeners().push_back(listener);
+}
+
+// The session hooks go in with UPnP off too, for the hosting listeners; only the router work follows the setting
 FEATURE(PreInit, UPnP)
 {
-    if (!bUPnP)
-        return;
-
-    auto sessionStart  = hook::pattern("56 8B F1 E8 ? ? ? ? F7 D8 1B C0 83 C0 02 89 86 B0 00 00 00"); // 10A3C7F0
-    auto sessionEnd    = hook::pattern("A1 ? ? ? ? 56 8B F1 F6 40 30 01 74 0A"); // 10A3C840
-    auto engineDestroy = hook::pattern("56 8B F1 E8 ? ? ? ? 85 C0 74 0F E8 ? ? ? ? 6A 01 E8 ? ? ? ? 83 C4 04 8B 06 8B CE FF 90 08 01 00 00"); // 10A3C750
-    auto promoted      = hook::pattern("89 3D ? ? ? ? E8 ? ? ? ? 8D 8C 24 8C 00 00 00 E8 ? ? ? ? 8D 8C 24 8C 00 00 00 E8 ? ? ? ? 3B C7 75 17 8D 94 24 C8 00 00 00"); // 10964838
-    auto portInit      = hook::pattern("B8 8F 23 00 00 68 ? ? ? ? B9 ? ? ? ? C7 05 ? ? ? ? ? ? ? ? 66 A3 ? ? ? ? 66 A3 ? ? ? ? C7 05 ? ? ? ? 00 00 00 00"); // 110AE64A
-    auto searchPort    = hook::pattern("66 8B 0D ? ? ? ? 66 89 4E 18 A0 ? ? ? ? 84 C0 74 0C 8B CE E8 ? ? ? ? 89 46 1C EB 07 C7 46 1C 00 00 00 00"); // 10DC3AC9
+    auto sessionStart  = hook::pattern("56 8B F1 E8 ? ? ? ? F7 D8 1B C0 83 C0 02 89 86 B0 00 00 00");
+    auto sessionEnd    = hook::pattern("A1 ? ? ? ? 56 8B F1 F6 40 30 01 74 0A");
+    auto engineDestroy = hook::pattern("56 8B F1 E8 ? ? ? ? 85 C0 74 0F E8 ? ? ? ? 6A 01 E8 ? ? ? ? 83 C4 04 8B 06 8B CE FF 90 08 01 00 00");
+    auto promoted      = hook::pattern("89 3D ? ? ? ? E8 ? ? ? ? 8D 8C 24 8C 00 00 00 E8 ? ? ? ? 8D 8C 24 8C 00 00 00 E8 ? ? ? ? 3B C7 75 17 8D 94 24 C8 00 00 00");
+    auto portInit      = hook::pattern("B8 8F 23 00 00 68 ? ? ? ? B9 ? ? ? ? C7 05 ? ? ? ? ? ? ? ? 66 A3 ? ? ? ? 66 A3 ? ? ? ? C7 05 ? ? ? ? 00 00 00 00");
+    auto searchPort    = hook::pattern("66 8B 0D ? ? ? ? 66 89 4E 18 A0 ? ? ? ? 84 C0 74 0C 8B CE E8 ? ? ? ? 89 46 1C EB 07 C7 46 1C 00 00 00 00");
     if (sessionStart.size() != 1 || sessionEnd.size() != 1 || engineDestroy.size() != 1 || promoted.size() != 1 ||
         portInit.size() != 1 || searchPort.size() != 1)
     {

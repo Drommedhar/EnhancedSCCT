@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "feature.hpp"
+#include "menu_navigation.hpp"
 
 
 // Add D-pad navigation and map B/Back and the right mouse button to Escape in menus. On the pause menu's own page
@@ -225,6 +226,29 @@ namespace
 
         spdlog::info("MenuNavigation: D-pad, B and Back added to the menu keys");
     }
+}
+
+uint8_t* MenuNavigation_TopPage(void* interaction)
+{
+    return g_context && g_topPage ? TopPage(interaction) : nullptr;
+}
+
+bool MenuNavigation_InMission(void* interaction)
+{
+    auto context = g_context ? Context(interaction) : nullptr;
+    if (!context)
+        return false;
+
+    auto begin = *reinterpret_cast<uint8_t**>(context + Context_PagesBegin);
+    auto end   = *reinterpret_cast<uint8_t**>(context + Context_PagesEnd);
+    for (auto entry = begin; begin && entry < end; entry += 8)
+    {
+        auto page = *reinterpret_cast<uint8_t**>(entry);
+        const uint32_t id = page ? *reinterpret_cast<uint32_t*>(page + Page_Id) : 0;
+        if (id == P_hud || id == P_hudCoop)
+            return true;
+    }
+    return false;
 }
 
 FEATURE(PreInit, MenuNavigation)
