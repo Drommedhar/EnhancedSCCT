@@ -74,7 +74,7 @@ FEATURE(PostInit, SteamOverlay)
     if (!CreateProcessW(exe.c_str(), commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
     {
         DWORD error = GetLastError();
-        spdlog::error("SteamOverlay: could not start {} (error {}), overlay UI not started", exe.string(), error);
+        spdlog::error("SteamOverlay: could not start {} (error {}), overlay UI not started", exe, error);
         return;
     }
 
@@ -82,5 +82,5 @@ FEATURE(PostInit, SteamOverlay)
     CloseHandle(process.hProcess);
 
     spdlog::info("SteamOverlay: started {} (pid {}) for Steam pid {}, game ID {}",
-        exe.filename().string(), process.dwProcessId, steamPid, gameId);
+        exe.filename(), process.dwProcessId, steamPid, gameId);
 }

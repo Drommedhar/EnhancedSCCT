@@ -103,11 +103,11 @@ namespace
         std::vector<uint8_t> profile;
         if (!StockProfileWithoutSaves(stock, profile))
         {
-            spdlog::error("SaveFormat: {} is not a profile this version reads, not copied", stock.string());
+            spdlog::error("SaveFormat: {} is not a profile this version reads, not copied", stock);
             return;
         }
         std::ofstream(enhanced, std::ios::binary).write(reinterpret_cast<const char*>(profile.data()), profile.size());
-        spdlog::info("SaveFormat: {} created from the stock profile, progress kept, saves not carried over", enhanced.string());
+        spdlog::info("SaveFormat: {} created from the stock profile, progress kept, saves not carried over", enhanced);
     }
 
     int __fastcall ProfileExists_Hook(void* profiles, void*, FStringLayout* name)

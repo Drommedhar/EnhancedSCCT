@@ -58,7 +58,7 @@ Config::Setting::Setting(const char* section, const char* key, Kind kind, float 
 void Config::Read()
 {
     auto path = sAsiPath / (APP_NAME ".ini");
-    spdlog::info("Config: {}", path.string());
+    spdlog::info("Config: {}", path);
 
     inipp::Ini<char> ini;
     {
@@ -99,7 +99,7 @@ bool Config::Write(const Setting& setting)
         std::ifstream file(path, std::ios::binary);
         if (!file)
         {
-            spdlog::warn("Config: {} not found, [{}] {} not saved", path.string(), setting.section, setting.key);
+            spdlog::warn("Config: {} not found, [{}] {} not saved", path, setting.section, setting.key);
             return false;
         }
         text.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
@@ -157,14 +157,14 @@ bool Config::Write(const Setting& setting)
                     file.write(text.data(), static_cast<std::streamsize>(text.size()));
                     if (!file)
                     {
-                        spdlog::error("Config: could not write {}", temporary.string());
+                        spdlog::error("Config: could not write {}", temporary);
                         return false;
                     }
                 }
 
                 if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
                 {
-                    spdlog::error("Config: could not replace {} ({})", path.string(), GetLastError());
+                    spdlog::error("Config: could not replace {} ({})", path, GetLastError());
                     return false;
                 }
 
@@ -176,6 +176,6 @@ bool Config::Write(const Setting& setting)
         start = end + 1;
     }
 
-    spdlog::warn("Config: no {} line under [{}] in {}, not saved", setting.key, setting.section, path.string());
+    spdlog::warn("Config: no {} line under [{}] in {}, not saved", setting.key, setting.section, path);
     return false;
 }

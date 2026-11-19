@@ -27,12 +27,12 @@ namespace
         if (size > 0)
         {
             spdlog::info("UmdExtractedFiles: {} found ({} bytes), wrapper {:08X} kept",
-                std::filesystem::path(wad).string(), size, ctx.eax);
+                std::filesystem::path(wad), size, ctx.eax);
             return;
         }
 
         spdlog::info("UmdExtractedFiles: {} not found, wrapper {:08X} (vtable {:08X}) replaced by GFileManager {:08X} (vtable {:08X})",
-            std::filesystem::path(wad).string(), ctx.eax, scct::VTableOf(wrapper), reinterpret_cast<uintptr_t>(plain), scct::VTableOf(plain));
+            std::filesystem::path(wad), ctx.eax, scct::VTableOf(wrapper), reinterpret_cast<uintptr_t>(plain), scct::VTableOf(plain));
 
         // The UMD wrapper was never initialized, so it owns nothing and can be freed directly
         if (scct::GMalloc)

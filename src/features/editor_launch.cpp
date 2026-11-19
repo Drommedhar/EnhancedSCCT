@@ -157,7 +157,7 @@ FEATURE(PostInit, EditorLaunch)
     {
         spdlog::error("EditorLaunch: could not load {} (error {}); GIsEditor left at {}. "
                     "Setting it without the class registered would fail to load Editor.EditorEngine.",
-            dllPath.string(), GetLastError(), scct::GIsEditor);
+            dllPath, GetLastError(), scct::GIsEditor);
         return;
     }
 
@@ -165,7 +165,7 @@ FEATURE(PostInit, EditorLaunch)
     g_report        = reinterpret_cast<ReportFn>(GetProcAddress(g_editorDll, "SCCTEd_Report"));
     if (!registerFn)
     {
-        spdlog::error("EditorLaunch: {} has no SCCTEd_Register export; GIsEditor left at {}", dllPath.string(), scct::GIsEditor);
+        spdlog::error("EditorLaunch: {} has no SCCTEd_Register export; GIsEditor left at {}", dllPath, scct::GIsEditor);
         return;
     }
 

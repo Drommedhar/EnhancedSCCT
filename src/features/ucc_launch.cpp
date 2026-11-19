@@ -26,12 +26,12 @@ namespace
     void UccRun(SafetyHookContext&)
     {
         auto dllPath = sAsiPath / "SCCTUcc.dll";
-        spdlog::info("UccLaunch: at {:08X} (natives registered); loading {}", g_uccRunAt, dllPath.string());
+        spdlog::info("UccLaunch: at {:08X} (natives registered); loading {}", g_uccRunAt, dllPath);
         HMODULE dll = LoadLibraryW(dllPath.c_str());
         auto uccMain = dll ? reinterpret_cast<UccMainFn>(GetProcAddress(dll, "SCCTUcc_Main")) : nullptr;
         int code = 3;
         if (!uccMain)
-            spdlog::error("UccLaunch: cannot load {} or its SCCTUcc_Main (error {}); exiting with 3", dllPath.string(), GetLastError());
+            spdlog::error("UccLaunch: cannot load {} or its SCCTUcc_Main (error {}); exiting with 3", dllPath, GetLastError());
         else
         {
             code = uccMain(GetCommandLineW());

@@ -22,7 +22,9 @@
 #include <injector/injector.hpp>
 #include <Hooking.Patterns.h>
 #include <safetyhook.hpp>
+#define SPDLOG_WCHAR_FILENAMES
 #include <spdlog/spdlog.h>
+#include <spdlog/fmt/std.h>
 
 #ifndef CEXP
 #define CEXP extern "C" __declspec(dllexport)
