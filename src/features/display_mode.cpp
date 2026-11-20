@@ -7,6 +7,7 @@
 // OpenWindow overwrites StartupFullscreen after loading the config, so the ini setting is applied afterward.
 // Borderless uses the engine's windowed path at the monitor size, then restores the borderless window style.
 // WM_SIZE re-entries at that size skip the second reset.
+// -fullscreen / -borderless / -windowed and -res=WxH override the ini for one launch (the editor's Play Map passes them).
 
 static Config::Value nDisplayMode("Display", "DisplayMode", 0);
 
@@ -43,6 +44,23 @@ namespace
     LONG             g_windowedStyle = 0;   // the caption style borderless replaced
     uintptr_t        g_setResFn = 0;
     uintptr_t        g_viewportVtable = 0;
+    int32_t          g_resX = 0;
+    int32_t          g_resY = 0;
+
+    std::wstring LowerCommandLine()
+    {
+        std::wstring line(GetCommandLineW());
+        std::transform(line.begin(), line.end(), line.begin(), ::towlower);
+        return line + L' ';
+    }
+
+    int32_t CommandLineMode(const std::wstring& line)
+    {
+        if (line.find(L" -fullscreen ") != std::wstring::npos) return Fullscreen;
+        if (line.find(L" -borderless ") != std::wstring::npos) return Borderless;
+        if (line.find(L" -windowed ") != std::wstring::npos)   return Windowed;
+        return -1;
+    }
 
     template <typename T>
     T& At(void* object, ptrdiff_t offset)
@@ -95,12 +113,19 @@ namespace
         auto field = [client](ptrdiff_t offset) -> int32_t& { return *reinterpret_cast<int32_t*>(client + offset); };
 
         // Keep the video menu resolution in the fullscreen pair while switching to windowed mode
-        const int32_t x = field(FullscreenViewportX);
-        const int32_t y = field(FullscreenViewportY);
+        const int32_t x = g_resX > 0 ? g_resX : field(FullscreenViewportX);
+        const int32_t y = g_resY > 0 ? g_resY : field(FullscreenViewportY);
 
         spdlog::info("DisplayMode: {}x{}, was {}x{} windowed / {}x{} fullscreen", x, y,
             field(WindowedViewportX), field(WindowedViewportY),
             field(FullscreenViewportX), field(FullscreenViewportY));
+
+        if (g_mode == Fullscreen)
+        {
+            field(FullscreenViewportX) = x;
+            field(FullscreenViewportY) = y;
+            return;
+        }
 
         field(StartupFullscreen) = 0;
         field(WindowedViewportX) = x;
@@ -286,13 +311,33 @@ FEATURE(PreInit, DisplayMode)
 
     int32_t mode = nDisplayMode;
 
+    const std::wstring line = LowerCommandLine();
+    if (const int32_t forced = CommandLineMode(line); forced >= 0)
+    {
+        spdlog::info("DisplayMode: {} from the command line, ini has {}", Name(forced), mode);
+        mode = forced;
+    }
+
+    if (const size_t at = line.find(L" -res="); at != std::wstring::npos)
+    {
+        int x = 0, y = 0;
+        if (swscanf_s(line.c_str() + at + 6, L"%dx%d", &x, &y) == 2 && x > 0 && y > 0)
+        {
+            g_resX = x;
+            g_resY = y;
+            spdlog::info("DisplayMode: {}x{} from the command line", x, y);
+        }
+        else
+            spdlog::error("DisplayMode: -res= is not WIDTHxHEIGHT, ignored");
+    }
+
     if (mode != Fullscreen && mode != Borderless && mode != Windowed)
     {
         spdlog::error("DisplayMode: {} is not 0, 1 or 2, left fullscreen", mode);
         return;
     }
 
-    if (mode == Fullscreen)
+    if (mode == Fullscreen && g_resX <= 0)
         return;
 
     if (mode == Borderless && !g_setRes)
@@ -308,5 +353,5 @@ FEATURE(PreInit, DisplayMode)
     g_editorTest = safetyhook::create_mid(editorTest.get_first(0), EditorTest);
     g_mode = mode;
 
-    spdlog::info("DisplayMode: {}", mode == Borderless ? "borderless at the monitor resolution" : "windowed");
+    spdlog::info("DisplayMode: {}", mode == Borderless ? "borderless at the monitor resolution" : Name(mode));
 }
