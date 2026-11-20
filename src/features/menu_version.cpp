@@ -10,7 +10,7 @@ constexpr bool bMenuVersion = true;
 namespace
 {
     // The page copies up to the second '.', so the text may hold one
-    constexpr const wchar_t* Displayed = L"Enhanced v" APP_STRING;
+    constexpr const wchar_t* Displayed = L"ENHANCED " APP_STRING;
 }
 
 FEATURE(PreInit, MenuVersion)
@@ -30,5 +30,5 @@ FEATURE(PreInit, MenuVersion)
     injector::WriteMemory<uint32_t>(at + 1, reinterpret_cast<uint32_t>(Displayed), true);
     injector::WriteMemory<uint8_t>(at + 5, 0x90, true);
 
-    spdlog::info("MenuVersion: Game Mode shows \"Enhanced v{}\"", APP_STRING);
+    spdlog::info("MenuVersion: Game Mode shows \"ENHANCED {}\"", APP_STRING);
 }
