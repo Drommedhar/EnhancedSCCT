@@ -48,16 +48,29 @@ namespace
     constexpr ptrdiff_t List_ItemsEnd       = 0x70;
     constexpr size_t    List_ItemSize       = 0x3C;
     constexpr ptrdiff_t Item_Session        = 0x1C;
-    constexpr ptrdiff_t Menus_MoviePlayer   = 0xC8;   // the background movie every menu page shares
     constexpr ptrdiff_t GameMode_MovieStarted = 0x54; // bool
+    constexpr ptrdiff_t GameMode_Coop       = 0x48;   // the handlers each menu choice shows on the way to the Games List
+    constexpr ptrdiff_t Coop_Lan            = 0x4C;
+    constexpr ptrdiff_t CoopLan_GamesList   = 0x40;
+    constexpr ptrdiff_t Coop_Choice         = 0x54;   // bool, cleared by COOP's LAN choice
     constexpr ptrdiff_t Session_Version     = 0x44C;  // the host's co-op version, big-endian
     constexpr ptrdiff_t Session_Address     = 0x4B8;  // wide, the address the host announced
+    constexpr ptrdiff_t Interaction_Menus   = 0x40;
+    constexpr ptrdiff_t Page_Id             = 0x14;
+    constexpr ptrdiff_t Level_NetMode       = 0xA8;
+    constexpr ptrdiff_t Controller_Flags    = 0x398;
+    constexpr uint32_t  QuitBoxUp           = 0x100;  // set and cleared around the quit box, as Alt+F4 does
+    constexpr int       QuitMainBox         = 0x38;   // the pause menu's QUIT TO MAIN MENU box
+    constexpr ptrdiff_t GamesList_Lobby     = 0x74;   // the lobby's handler, which a successful join shows
 
     constexpr int      SearchesFinished = 2;          // the listener's state once a search has filled the list
-    constexpr int      JoinFinished     = 4;          // and once a join has, either way
     constexpr uint16_t InputLimit       = 63;         // host names as well as addresses, as in online_PC.mgm
     constexpr int      MaxSearches      = 3;          // the first may have been sent before the address was set
     constexpr ULONGLONG TimeoutMs       = 20000;
+    constexpr int      MaxBacks         = 8;          // pages backed out of in one frame on the way to GAME MODE
+    constexpr size_t   Slot_PressState  = 56;         // the interaction's key handling, as a key from the viewport
+    constexpr size_t   Slot_ReleaseState = 58;
+    constexpr int      IK_Escape        = 0x1B;
 
     constexpr uint32_t Crc32(std::string_view text)
     {
@@ -78,11 +91,13 @@ namespace
     constexpr uint32_t E_Input       = Crc32("E_Input");
     constexpr uint32_t L_Title       = Crc32("L_Title");
     constexpr uint32_t L_Instruction = Crc32("L_Instruction");
+    // Pages the box waits under: another box would be replaced
+    constexpr uint32_t WaitPages[] = { Crc32("P_MsgBox"), Crc32("P_LoadingScreen"), Crc32("P_endmission") };
+    constexpr uint32_t P_MsgBox      = Crc32("P_MsgBox");
 
     constexpr const wchar_t* Package     = L"Localization\\Enhanced";
     constexpr const wchar_t* GamePackage = L"Localization\\PreGame_PC";
     constexpr const wchar_t* MenusPackage = L"Localization\\PreGameMenus";
-    constexpr const wchar_t* CoopMovie    = L"back_menu_PC_Coop.bik";
 
     // VC7.1 std::wstring, as the game's magma controls hold text
     struct GameWString
@@ -112,18 +127,15 @@ namespace
     using Found_t        = void(__thiscall*)(void* self, int state);
     using StartSearch_t  = bool(__thiscall*)(void* lan);
     using JoinSelected_t = bool(__thiscall*)(void* lan, int unknown);
-    using NetworkUp_t    = int(__thiscall*)(void* lan);
     using LoadProfile_t  = bool(__thiscall*)(void* gameMode);
-    using PlayMovie_t    = void(__thiscall*)(void* player, GameFString* name, int unknown1, int unknown2, int unknown3, int unknown4);
-    using AttachMovie_t  = void(__thiscall*)(void* player, void* page);
-    using Joined_t       = int(__cdecl*)();
+    using KeyState_t     = int(__thiscall*)(void* interaction, int key, float delta);
     using FindArea_t     = void*(__thiscall*)(void* package, uint32_t id);
     using FindChild_t    = uint8_t*(__thiscall*)(void* page, uint32_t id);
     using ListSelect_t   = bool(__thiscall*)(void* list, int index, int unknown1, int unknown2);
     using EditSetText_t  = void(__thiscall*)(void* edit, const GameWString* text);
     using ShowProgress_t = void(__thiscall*)(void* menus, bool show, const wchar_t* text, int unused);
     using ShowMessage_t  = bool(__thiscall*)(void* menus, int id, GameFString* title, GameFString* text, int buttons,
-                                             int unknown1, int unknown2, GameFString* unknown3, GameFString* unknown4,
+                                             int unknown1, void* listener, GameFString* unknown3, GameFString* unknown4,
                                              int unknown5, int unknown6, int unknown7);
     using FStringCtor_t  = void*(__thiscall*)(GameFString* self, const wchar_t* text);
     using FStringDtor_t  = void(__thiscall*)(GameFString* self);
@@ -131,6 +143,10 @@ namespace
                                           const wchar_t* package, bool caps);
     using Localize_t     = const wchar_t*(__cdecl*)(const wchar_t* section, const wchar_t* key, const wchar_t* package,
                                                     const wchar_t* language, int unknown, int optional);
+    using Level_t        = uint8_t*(__thiscall*)(void* interaction);
+    using Controller_t   = uint8_t*(__thiscall*)(void* menus);
+    using StopInput_t    = void(__thiscall*)(void* controller);
+    using QuitToMenu_t   = void(__thiscall*)(void* menus);
 
     struct Search
     {
@@ -152,13 +168,24 @@ namespace
 
     std::mutex  g_requestLock;
     std::string g_request;               // a join asked for from outside the menus, started by the Games List tick
+    std::string g_requestName;           // and who asked, UTF-8
 
     uint8_t*  g_gamesList = nullptr;     // the Games List handler while the front-end menus are loaded
     uint8_t*  g_gameMode = nullptr;      // and GAME MODE's
+    uint8_t*  g_escapeKept = nullptr;    // the last page Escape did not close, logged once
+    std::string g_waiting;               // why the requested join is held, logged when it changes
+
+    template <typename... Args>
+    void Waiting(std::format_string<Args...> format, Args&&... args)
+    {
+        std::string why = std::format(format, std::forward<Args>(args)...);
+        if (why != g_waiting)
+            spdlog::info("IpJoin: the requested join waits: {}", why);
+        g_waiting = std::move(why);
+    }
     Initialise_t g_gameModeInitialise = nullptr;
     Action_t     g_gameModeUninitialise = nullptr;
     uint32_t* g_onlineFlag = nullptr;    // 0 for LAN, as COOP's LAN choice sets it
-    bool      g_hiddenJoin = false;      // the join in progress was started from GAME MODE, past the COOP pages
 
     FindChild_t    g_findChild = nullptr;
     FindArea_t     g_findArea = nullptr;
@@ -169,11 +196,7 @@ namespace
     Found_t        g_found = nullptr;
     StartSearch_t  g_startSearch = nullptr;    // what REFRESH does
     JoinSelected_t g_joinSelected = nullptr;
-    NetworkUp_t    g_networkUp = nullptr;
     LoadProfile_t  g_loadProfile = nullptr;     // what SOLO and COOP do first
-    PlayMovie_t    g_playMovie = nullptr;
-    AttachMovie_t  g_attachMovie = nullptr;
-    Joined_t       g_joined = nullptr;          // what the listener checks before showing the lobby
     const uint32_t* g_networkState = nullptr;   // the network library's state; 1, 3 and 5 refuse a join
     Ctor_t         g_promptCtor = nullptr;
     EditSetText_t  g_editSetText = nullptr;
@@ -181,6 +204,17 @@ namespace
     ShowMessage_t  g_showMessage = nullptr;
     FStringCtor_t  g_fstringCtor = nullptr;
     FStringDtor_t  g_fstringDtor = nullptr;
+
+    // A requested join in a single-player mission first asks to leave it, with the pause menu's QUIT TO MAIN MENU box
+    enum class Leave { None, Asking, Leaving };
+    Leave        g_leave = Leave::None;
+    uint8_t*     g_leaveMenus = nullptr;
+    Level_t      g_level = nullptr;
+    Controller_t g_controller = nullptr;
+    StopInput_t  g_stopInput = nullptr;
+    StopInput_t  g_resumeInput = nullptr;
+    QuitToMenu_t g_quitToMenu = nullptr;
+    SafetyHookInline g_quitToMenuHook{};
 
     template <typename T>
     T& Field(uint8_t* object, ptrdiff_t offset)
@@ -297,7 +331,6 @@ namespace
     {
         const Search search = *g_search;
         g_search.reset();
-        g_hiddenJoin = false;
         ShowJoining(search.lan, false);
         spdlog::info("IpJoin: {} not found after {} searches ({})", search.host, search.searches, why);
         ShowMessage(Field<void*>(search.lan, Handler_Menus), Text(L"IPJoin", L"NotFound"), search.host);
@@ -343,7 +376,6 @@ namespace
         // The join shows its own progress, or its own error box, which ours would be left behind
         ShowJoining(lan, false);
         const bool joining = g_joinSelected(lan, 1);
-        g_hiddenJoin = g_hiddenJoin && joining;
         if (!joining && NET_VERSION != 0 && version != NET_VERSION)
             ShowMessage(Field<void*>(lan, Handler_Menus), Text(L"LOBBY", L"LobbyErrorWrongGameVersion", GamePackage), host);
         spdlog::info("IpJoin: {} is row {} (version {}, network state {}); join {}", host, row, version,
@@ -518,26 +550,11 @@ namespace
         return result;
     }
 
-    // As COOP's page does on the way to the lobby, which shows the movie of the page under it; GAME MODE starts
-    // its own again when it is back on top
-    void PlayCoopMovie()
-    {
-        auto player = Field<void*>(Field<uint8_t*>(g_gameMode, Handler_Menus), Menus_MoviePlayer);
-        GameFString name{};
-        g_fstringCtor(&name, CoopMovie);
-        g_playMovie(player, &name, 0, 1, 1, 0);
-        g_fstringDtor(&name);
-        g_attachMovie(player, Field<void*>(g_gameMode, Handler_Page));
-        Field<bool>(g_gameMode, GameMode_MovieStarted) = false;
-    }
-
     void __fastcall LanFound(uint8_t* self, void*, int state)
     {
         g_found(self, state);
         if (state == SearchesFinished && g_search && g_search->lan == self - Lan_Listener)
             g_search->finished = true;
-        if (state == JoinFinished && std::exchange(g_hiddenJoin, false) && g_joined())
-            PlayCoopMovie();
     }
 
     bool __fastcall GameModeInitialise(uint8_t* self, void*, void* package)
@@ -569,17 +586,124 @@ namespace
         VirtualProtect(slot, sizeof(*slot), previous, &previous);
         return true;
     }
+
+    // --- The leave box's listener: slot 0 is the YES reply, slot 1 NO
+
+    // Every quit to the main menu, ours or the game's: its travel lands frames later and closes any box then open,
+    // which answers ours NO
+    void __fastcall QuitToMenu_Hook(void* menus, void*)
+    {
+        g_leave = Leave::Leaving;
+        g_quitToMenuHook.thiscall<void>(menus);
+    }
+
+    // Undoes what opening the box did, as the game's Alt+F4 NO does
+    void CloseBox()
+    {
+        auto controller = g_controller(g_leaveMenus);
+        Field<uint32_t>(controller, Controller_Flags) &= ~QuitBoxUp;
+        g_resumeInput(controller);
+    }
+
+    // The quit runs in the state the pause menu's own quit does: after a NO, a quit with the box's state still set
+    // never left the mission
+    void __fastcall LeaveYes(void*, void*, int)
+    {
+        g_leave = Leave::Leaving;
+        spdlog::info("IpJoin: leaving the mission for the requested join");
+        CloseBox();
+        g_quitToMenu(g_leaveMenus);
+    }
+
+    void __fastcall LeaveNo(void*, void*, int)
+    {
+        g_leave = Leave::None;
+        {
+            std::lock_guard lock(g_requestLock);
+            g_request.clear();
+        }
+        CloseBox();
+        spdlog::info("IpJoin: stayed in the mission, requested join dropped");
+    }
+
+    void __fastcall LeaveOther(void*, void*, int, int, int)
+    {
+    }
+
+    const void* const g_leaveSlots[] = { reinterpret_cast<const void*>(&LeaveYes), reinterpret_cast<const void*>(&LeaveNo),
+                                         reinterpret_cast<const void*>(&LeaveOther) };
+    const void* const* g_leaveListener = g_leaveSlots;
+
+    // Stops input and opens the box as the game's Alt+F4 does. In co-op the join waits for the menus as before
+    void AskToLeave(void* interaction, uint8_t* top)
+    {
+        if (g_leave != Leave::None || !g_quitToMenu ||
+            std::ranges::find(WaitPages, Field<uint32_t>(top, Page_Id)) != std::end(WaitPages))
+            return;
+
+        auto level = g_level(interaction);
+        if (!level || Field<uint32_t>(level, Level_NetMode) != 0)
+            return;
+
+        auto menus = Field<uint8_t*>(static_cast<uint8_t*>(interaction), Interaction_Menus);
+        auto controller = menus ? g_controller(menus) : nullptr;
+        if (!controller)
+            return;
+
+        Field<uint32_t>(controller, Controller_Flags) |= QuitBoxUp;
+        g_stopInput(controller);
+
+        auto ctor = g_fstringCtor;
+        auto dtor = g_fstringDtor;
+        std::string who;
+        {
+            std::lock_guard lock(g_requestLock);
+            who = g_requestName;
+        }
+        std::wstring name(MultiByteToWideChar(CP_UTF8, 0, who.c_str(), -1, nullptr, 0), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, who.c_str(), -1, name.data(), static_cast<int>(name.size()));
+        // The menu fonts cover Latin-1 only, as the localization does; symbols and emoji in Steam names are dropped
+        std::erase_if(name, [](wchar_t c) { return c < 0x20 || c > 0xFF; });
+        // Upper case as the box's own text is, a letter whose capital is outside Latin-1 keeps its case
+        for (wchar_t& c : name)
+        {
+            wchar_t upper = c;
+            CharUpperBuffW(&upper, 1);
+            if (upper <= 0xFF)
+                c = upper;
+        }
+        name.erase(0, name.find_first_not_of(L' '));
+        name.erase(name.find_last_not_of(L' ') + 1);
+
+        std::wstring text = Text(L"IPJoin", name.empty() ? L"JoinInviteNoName" : L"JoinInvite");
+        if (auto at = text.find(L"%s"); at != std::wstring::npos)
+            text.replace(at, 2, name);
+
+        GameFString title{}, body{}, extra1{}, extra2{};
+        ctor(&title, Text(L"CoopCommon", L"JoinCaption", GamePackage).c_str());
+        ctor(&body, text.c_str());
+        ctor(&extra1, L"");
+        ctor(&extra2, L"");
+        g_leaveMenus = menus;
+        g_leave = Leave::Asking;
+        // YES / NO, as the pause menu opens its QUIT TO MAIN MENU box
+        g_showMessage(menus, QuitMainBox, &title, &body, 8, 1, &g_leaveListener, &extra1, &extra2, 0, 0, 0);
+        for (auto* s : { &extra2, &extra1, &body, &title })
+            dtor(s);
+        spdlog::info("IpJoin: a join was requested in a mission; asking to leave it");
+    }
 }
 
-void IpJoin_Request(const std::string& host)
+void IpJoin_Request(const std::string& host, const std::string& name)
 {
     std::lock_guard lock(g_requestLock);
     g_request = host;
+    g_requestName = name;
     spdlog::info("IpJoin: join {} requested; it starts once the Games List is up", host);
 }
 
-// The join runs on the Games List handler with its page hidden, under JOINING over whatever menu page is up;
-// the lobby opens over that page, and leaving the lobby returns to it
+// A requested join walks the menus to the Games List the way the player would, so leaving the lobby lands there:
+// pages above GAME MODE go back on Escape, then COOP, LAN and JOIN GAME as their choices show them
 void IpJoin_Advance(void* interaction)
 {
     if (g_search)
@@ -587,8 +711,6 @@ void IpJoin_Advance(void* interaction)
         Step();
         return;
     }
-    if (!g_gamesList || !g_gameMode || !g_onlineFlag)
-        return;
     {
         std::lock_guard lock(g_requestLock);
         if (g_request.empty())
@@ -596,34 +718,74 @@ void IpJoin_Advance(void* interaction)
     }
 
     uint8_t* top = MenuNavigation_TopPage(interaction);
-    if (!top || MenuNavigation_InMission(interaction))
+    if (!top)
         return;
-
-    // GAME MODE is on top under the intro movies too; it starts its own movie once they are over
-    if (top == Field<uint8_t*>(g_gameMode, Handler_Page) && !Field<bool>(g_gameMode, GameMode_MovieStarted))
-        return;
-
-    std::string host;
+    // In a lobby, hosted or joined, a second join would hang on JOINING MATCH. The engine's session role is no
+    // test: loading a co-op save leaves it 1 back in the menus
+    auto lobby = g_gamesList ? Field<uint8_t*>(g_gamesList, GamesList_Lobby) : nullptr;
+    if (lobby && MenuNavigation_InStack(interaction, Field<uint8_t*>(lobby, Handler_Page)))
     {
-        std::lock_guard lock(g_requestLock);
-        host = std::exchange(g_request, {});
+        Waiting("in a co-op lobby");
+        return;
     }
-    // The lobby shows the profile's name; on failure the game shows its own profile message
+    if (MenuNavigation_InMission(interaction))
+    {
+        AskToLeave(interaction, top);
+        return;
+    }
+    g_leave = Leave::None;
+    if (!g_gamesList || !g_gameMode || !g_onlineFlag)
+        return;
+
+    auto gameModePage = Field<uint8_t*>(g_gameMode, Handler_Page);
+    auto coop = Field<uint8_t*>(g_gameMode, GameMode_Coop);
+    auto coopLan = coop ? Field<uint8_t*>(coop, Coop_Lan) : nullptr;
+    if (!coopLan || !MenuNavigation_InStack(interaction, gameModePage))
+    {
+        Waiting("GAME MODE is not in the page stack (top {:08X})", Field<uint32_t>(top, Page_Id));
+        return;
+    }
+
+    // The Games List's tick joins the request once its page is up, as CONNECT does
+    if (top == Field<uint8_t*>(g_gamesList, Handler_Page))
+        return;
+
+    // Pages above GAME MODE go back as the player would leave them, through their own handling of Escape. All in one
+    // frame while each Escape closes its page at once; a page that does not, or a box one raised, waits a frame
+    auto keys = *reinterpret_cast<KeyState_t**>(interaction);
+    for (int i = 0; i < MaxBacks && top != gameModePage; ++i)
+    {
+        if (Field<uint32_t>(top, Page_Id) == P_MsgBox)
+            return;
+        keys[Slot_PressState](interaction, IK_Escape, 0.0f);
+        keys[Slot_ReleaseState](interaction, IK_Escape, 0.0f);
+        uint8_t* next = MenuNavigation_TopPage(interaction);
+        if (next == top && std::exchange(g_escapeKept, top) != top)
+            spdlog::info("IpJoin: page {:08X} is still on top after Escape; the join waits for it to close", Field<uint32_t>(top, Page_Id));
+        if (!next || next == top)
+            return;
+        top = next;
+    }
+    // GAME MODE is on top under the intro movies too; it starts its own movie once they are over
+    if (top != gameModePage || !Field<bool>(g_gameMode, GameMode_MovieStarted))
+        return;
+
+    // What GAME MODE's COOP choice, COOP's LAN choice and COOP LAN's JOIN GAME do, in one frame. COOP asks for the
+    // co-op movie when its page is shown, and the pages after it and the lobby keep it. The lobby shows the profile's name
     if (!g_loadProfile(g_gameMode))
     {
-        spdlog::error("IpJoin: no profile loaded; {} not joined", host);
+        std::lock_guard lock(g_requestLock);
+        spdlog::error("IpJoin: no profile loaded; {} not joined", std::exchange(g_request, {}));
         return;
     }
-    if (!g_networkUp(g_gamesList))
-    {
-        spdlog::error("IpJoin: the network did not start; {} not joined", host);
-        return;
-    }
-    // Starting the network sets the flag to online
+    auto show = [](uint8_t* handler) { Slot<Show_t>(*reinterpret_cast<const uintptr_t**>(handler), Slot_Show)(handler, true); };
+    Field<bool>(g_gameMode, GameMode_MovieStarted) = false;
+    show(coop);
     *g_onlineFlag = 0;
-    g_lan = g_gamesList;
-    StartJoin(g_gamesList, host);
-    g_hiddenJoin = g_search.has_value();
+    Field<bool>(coop, Coop_Choice) = false;
+    show(coopLan);
+    show(Field<uint8_t*>(coopLan, CoopLan_GamesList));
+    spdlog::info("IpJoin: on the Games List for the requested join");
 }
 
 FEATURE(PreInit, IpJoin)
@@ -733,10 +895,31 @@ FEATURE(PreInit, IpJoin)
     else
         spdlog::error("IpJoin: Games List tick / search slots could not be patched; IP JOIN opens but cannot find the game");
 
+    // The in-game menus' Alt+F4 case, the controller's stop-input push and pop, and the pause menu's YES to QUIT TO MAIN MENU
+    auto quitBox    = hook::pattern("8B 4E 04 85 C9 74 07 E8 ? ? ? ? EB 02 33 C0 8B 88 A8 00 00 00 85 C9 74 2F E8 ? ? ? ? 8D 54 24 0C 66 0F B6 C8 52 6A 0D 66 89 4C 24 18 89 7C 24 14 E8 ? ? ? ? 83 C4 08 5F 5E B0 01 5D 81 C4 48 01 00 00 C2 0C 00 8B CE E8 ? ? ? ? 8B A8 98 03 00 00 81 CD 00 01 00 00");
+    auto stopInput  = hook::pattern("8B 91 B4 05 00 00 85 D2 B8 40 00 00 00 74 12 84 81 98 03 00 00 75 0A C7 81 B4 05 00 00 00 00 00 00 FF 81 B4 05 00 00 09 81 98 03 00 00 C3 CC CC 8B 81 B4 05 00 00 85 C0 7E 10");
+    auto quitToMenu = hook::pattern("8B 44 24 04 83 F8 38 75 0B 8B 49 30 E8 ? ? ? ? C2 04 00 3D 19 05 00 00 75 F6");
+    if (quitBox.size() == 1 && stopInput.size() == 1 && quitToMenu.size() == 1)
+    {
+        g_level      = reinterpret_cast<Level_t>(injector::GetBranchDestination(quitBox.get_first(7)).as_int());
+        g_controller = reinterpret_cast<Controller_t>(injector::GetBranchDestination(quitBox.get_first(0x4B)).as_int());
+        g_stopInput  = reinterpret_cast<StopInput_t>(stopInput.get_first(0));
+        g_resumeInput = reinterpret_cast<StopInput_t>(stopInput.get_first(0x30));
+        g_quitToMenu = reinterpret_cast<QuitToMenu_t>(injector::GetBranchDestination(quitToMenu.get_first(0xC)).as_int());
+        g_quitToMenuHook = safetyhook::create_inline(reinterpret_cast<void*>(g_quitToMenu), reinterpret_cast<void*>(QuitToMenu_Hook));
+        if (g_quitToMenuHook)
+            spdlog::info("IpJoin: a requested join in a single-player mission asks to leave it");
+        else
+        {
+            g_quitToMenu = nullptr;
+            spdlog::error("IpJoin: quit to main menu hook failed; a requested join in a mission waits for the menus");
+        }
+    }
+    else
+        spdlog::error("IpJoin: quit box pattern not found; a requested join in a mission waits for the menus");
+
     // COOP's LAN choice clears the online flag before showing the LAN pages
     auto lanChoice = hook::pattern("89 1D ? ? ? ? 8B 4E 4C 88 5E 54 8B 11 6A 01 FF 52 3C");
-    // The Games List's own helper that starts the network for LAN, as its page does when it is shown
-    auto networkUp = hook::pattern("56 8B F1 E8 ? ? ? ? 85 C0 75 1E 8B 46 14 8B 48 04 85 C9 74 07 E8 ? ? ? ? EB 02 33 C0 6A 01 50 E8");
     // The network join's busy check, after its online-flag compare (DirectConnect hooks the function's start)
     auto joinState = hook::pattern("8B 86 BC 08 00 00 3B C1 57 75 5C 8B 0D ? ? ? ? 8B 3D ? ? ? ? 51 68 ? ? ? ? FF D7 85 C0 74 0B 68 ? ? ? ? FF 15 ? ? ? ? A1 ? ? ? ? 32 DB 83 F8 01 74 0C 83 F8 03");
     if (joinState.size() == 1)
@@ -746,12 +929,8 @@ FEATURE(PreInit, IpJoin)
 
     auto gameModeCtor = hook::pattern("C7 06 ? ? ? ? C7 46 08 ? ? ? ? C7 46 10 ? ? ? ? 33 DB 89 5E 40 8B 0D ? ? ? ? 8B 01 68 ? ? ? ? 6A 58 FF 10 3B C3 74 0A 57 8B C8");
     auto loadProfile  = hook::pattern("83 EC 3C 53 56 8B F1 8B 46 14 8B 48 04 85 C9 74 07 E8 ? ? ? ? EB 02 33 C0 8B 88 D4 01 00 00 8D 44 24 08 50");
-    auto playMovie    = hook::pattern("53 8B 5C 24 08 8B 43 04 85 C0 56 8B F1 57 8D 7E 10 74 04 8B 0B EB 05");
-    auto attachMovie  = hook::pattern("51 56 8B F1 8B 46 3C 85 C0 0F 85 1C 01 00 00 55 8D 6E 20 66 C7 45 00 00 00");
-    auto joinResult   = hook::pattern("E8 ? ? ? ? 83 C4 04 E8 ? ? ? ? 85 C0 74 38 8B 46 D4 8B 48 04 85 C9");
     auto gameMode = gameModeCtor.size() == 1 ? *gameModeCtor.get_first<uintptr_t*>(2) : nullptr;
-    if (lanChoice.size() == 1 && networkUp.size() == 1 && loadProfile.size() == 1 && playMovie.size() == 1 &&
-        attachMovie.size() == 1 && joinResult.size() == 1 && gameMode &&
+    if (lanChoice.size() == 1 && loadProfile.size() == 1 && gameMode &&
         scct::IsExeCode(gameMode[Slot_Initialise]) && scct::IsExeCode(gameMode[Slot_Uninit]))
     {
         g_gameModeInitialise = reinterpret_cast<Initialise_t>(gameMode[Slot_Initialise]);
@@ -763,12 +942,8 @@ FEATURE(PreInit, IpJoin)
             return;
         }
         g_loadProfile = reinterpret_cast<LoadProfile_t>(loadProfile.get_first(0));
-        g_playMovie = reinterpret_cast<PlayMovie_t>(playMovie.get_first(0));
-        g_attachMovie = reinterpret_cast<AttachMovie_t>(attachMovie.get_first(0));
-        g_joined = reinterpret_cast<Joined_t>(injector::GetBranchDestination(joinResult.get_first(8)).as_int());
-        g_networkUp = reinterpret_cast<NetworkUp_t>(networkUp.get_first(0));
         g_onlineFlag = *lanChoice.get_first<uint32_t*>(2);
-        spdlog::info("IpJoin: a requested join runs from any menu page");
+        spdlog::info("IpJoin: a requested join walks the menus to the Games List from any menu page");
     }
     else
         spdlog::error("IpJoin: pattern not found; a requested join waits for the Games List");

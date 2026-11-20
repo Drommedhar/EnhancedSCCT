@@ -35,6 +35,7 @@ namespace
 
     decltype(&SteamAPI_ISteamFriends_SetRichPresence)   g_setRichPresence = nullptr;
     decltype(&SteamAPI_ISteamFriends_ClearRichPresence) g_clearRichPresence = nullptr;
+    decltype(&SteamAPI_ISteamFriends_GetFriendPersonaName) g_friendName = nullptr;
     decltype(&SteamAPI_ManualDispatch_RunFrame)         g_runFrame = nullptr;
     decltype(&SteamAPI_ManualDispatch_GetNextCallback)  g_nextCallback = nullptr;
     decltype(&SteamAPI_ManualDispatch_FreeLastCallback) g_freeCallback = nullptr;
@@ -183,7 +184,7 @@ namespace
 
     // A host on the same network as this PC shows the same internet address, which routers rarely loop back,
     // so its LAN address is used then
-    void Join(std::string connect)
+    void Join(std::string connect, std::string name)
     {
         WSADATA wsa;
         WSAStartup(MAKEWORD(2, 2), &wsa);
@@ -204,7 +205,7 @@ namespace
             spdlog::warn("SteamInvites: no address in \"{}\"", connect);
             return;
         }
-        IpJoin_Request(host);
+        IpJoin_Request(host, name);
     }
 
     void HandleCallbacks()
@@ -217,9 +218,10 @@ namespace
             {
                 const auto* request = reinterpret_cast<const GameRichPresenceJoinRequested_t*>(message.m_pubParam);
                 const std::string connect(request->m_rgchConnect, strnlen(request->m_rgchConnect, sizeof(request->m_rgchConnect)));
-                spdlog::info("SteamInvites: Join Game: \"{}\"", connect);
+                const std::string name = request->m_steamIDFriend.IsValid() ? g_friendName(g_friends, request->m_steamIDFriend.ConvertToUint64()) : "";
+                spdlog::info("SteamInvites: Join Game from \"{}\": \"{}\"", name, connect);
                 if (connect.starts_with(JoinArgument))
-                    std::thread(Join, connect).detach();
+                    std::thread(Join, connect, name).detach();
             }
             g_freeCallback(g_pipe);
         }
@@ -247,7 +249,7 @@ FEATURE(PostInit, SteamInvites)
     {
         const std::string connect = commandLine.substr(at, commandLine.find_first_of(" \"", at) - at);
         spdlog::info("SteamInvites: launched to join: \"{}\"", connect);
-        std::thread(Join, connect).detach();
+        std::thread(Join, connect, std::string()).detach();
     }
 
     auto menuTick = hook::pattern("56 8B 71 40 85 F6 74 2A D9 44 24 08 D8 0D");
@@ -274,11 +276,12 @@ FEATURE(PostInit, SteamInvites)
     auto getPipe        = Import<decltype(&SteamAPI_GetHSteamPipe)>(steam, "SteamAPI_GetHSteamPipe");
     g_setRichPresence   = Import<decltype(&SteamAPI_ISteamFriends_SetRichPresence)>(steam, "SteamAPI_ISteamFriends_SetRichPresence");
     g_clearRichPresence = Import<decltype(&SteamAPI_ISteamFriends_ClearRichPresence)>(steam, "SteamAPI_ISteamFriends_ClearRichPresence");
+    g_friendName        = Import<decltype(&SteamAPI_ISteamFriends_GetFriendPersonaName)>(steam, "SteamAPI_ISteamFriends_GetFriendPersonaName");
     g_runFrame          = Import<decltype(&SteamAPI_ManualDispatch_RunFrame)>(steam, "SteamAPI_ManualDispatch_RunFrame");
     g_nextCallback      = Import<decltype(&SteamAPI_ManualDispatch_GetNextCallback)>(steam, "SteamAPI_ManualDispatch_GetNextCallback");
     g_freeCallback      = Import<decltype(&SteamAPI_ManualDispatch_FreeLastCallback)>(steam, "SteamAPI_ManualDispatch_FreeLastCallback");
     if (!initFlat || !steamUtils || !getAppId || !steamFriends || !getPersonaName || !dispatchInit || !getPipe ||
-        !g_setRichPresence || !g_clearRichPresence || !g_runFrame || !g_nextCallback || !g_freeCallback)
+        !g_setRichPresence || !g_clearRichPresence || !g_friendName || !g_runFrame || !g_nextCallback || !g_freeCallback)
     {
         spdlog::error("SteamInvites: steam_api.dll is not the version this build expects, Steam invites off");
         FreeLibrary(steam);
