@@ -21,8 +21,15 @@ namespace
     const wchar_t* __cdecl LoadingScreenText(const wchar_t* section, const wchar_t* key, const wchar_t* package,
                                              const wchar_t* language, int optional, int unknown)
     {
+        std::wstring name;
         if (section && key)
         {
+            // Continuing a save names the map with its file extension, which the stock text lookup does not strip
+            if (auto dot = wcschr(section, L'.'))
+            {
+                name.assign(section, dot);
+                section = name.c_str();
+            }
             if (auto map = g_findMap(g_registry, section))
             {
                 auto file = *reinterpret_cast<const wchar_t**>(map + Map_LocalizationFile);
