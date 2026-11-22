@@ -138,6 +138,9 @@
     <ClCompile Include="src\features\safe_mode.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\first_boot_resolution.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\save_format.cpp">
       <Filter>features</Filter>
     </ClCompile>
