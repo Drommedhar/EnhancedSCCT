@@ -188,14 +188,14 @@ namespace
         s_windowQuitAt = 0;
     }
 
-    // Every key a page's focused area gets; a message box's Yes / No move without telling the listener
-    char __fastcall PageKey_Hook(void* context, void*, int* record)
+    // Every key the top page's focused area gets; a message box's Yes / No move without telling the listener
+    char __fastcall PageKey_Hook(void* page, void*, int* record)
     {
         int code = record ? record[0] : -1;
-        if ((code == VK_UP || code == VK_DOWN) && s_messageBoxMenus && TopPageId(context) == P_MsgBox)
+        if ((code == VK_UP || code == VK_DOWN) && s_messageBoxMenus && At<uint32_t>(page, Page_Id) == P_MsgBox)
             PlayMenuSound(s_messageBoxMenus, Interaction_SndMove);
 
-        return g_pageKey.thiscall<char>(context, record);
+        return g_pageKey.thiscall<char>(page, record);
     }
 }
 
