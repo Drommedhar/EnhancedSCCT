@@ -40,6 +40,12 @@ namespace
     constexpr ptrdiff_t Hud_Menus      = 0x1C;
     constexpr ptrdiff_t Hud_PanelPage  = 0x2C;
     constexpr ptrdiff_t Hud_PanelPlace = 0x17C;  // int16 x, y: where the page itself puts the panel
+    constexpr ptrdiff_t Hud_EndPage    = 0x148;
+    constexpr ptrdiff_t Review_Listener = 0x08;
+    constexpr ptrdiff_t Review_MsgBoxListener = 0x10;
+    constexpr ptrdiff_t Review_Menus   = 0x14;
+    constexpr int       MsgBox_Quit    = 0x38;   // the review's own message handler quits to the main menu on it
+    constexpr int       MsgBox_YesNo   = 8;
     constexpr uint8_t   Interaction_Hacking = 1;
     constexpr int16_t   HackingPlace[2] = { 390, 259 };   // beside the device, as on Xbox
 
@@ -63,6 +69,14 @@ namespace
     constexpr uint32_t Lst_Main_Menu = Crc32("Lst_Main_Menu");
     constexpr uint32_t P_hud      = Crc32("P_hud");
     constexpr uint32_t P_hudCoop  = Crc32("P_hudCoop");
+    constexpr uint32_t P_endmission        = Crc32("P_endmission");
+    constexpr uint32_t P_ObjectiveReview   = Crc32("P_ObjectiveReview");
+    constexpr uint32_t P_MissionStatistics = Crc32("P_MissionStatistics");
+    constexpr uint32_t L_Press        = Crc32("L_Press");
+    constexpr uint32_t L_ContinuePad  = Crc32("L_ContinuePad");
+    constexpr uint32_t B_Objectives   = Crc32("B_Objectives");
+    constexpr uint32_t B_RetryMission = Crc32("B_RetryMission");
+    constexpr uint32_t B_NextMission  = Crc32("B_NextMission");
 
     // PC's own mouse and keyboard elements that lie where a panel goes
     constexpr uint32_t ComputerMouseOnly[] = { Crc32("B_Exit"), Crc32("green"), Crc32("green1"), Crc32("stroke2"), Crc32("stroke3") };
@@ -71,14 +85,20 @@ namespace
     constexpr uint32_t OpsatMainMouseOnly[] = { Crc32("B_BackToGame"), Crc32("green"), Crc32("green1") };
     constexpr uint32_t MapMouseOnly[]      = { Crc32("B_BackToMain"), Crc32("B_BackToGame"), Crc32("green"),
                                                Crc32("stroke18"), Crc32("stroke19"), Crc32("stroke20"), Crc32("stroke21") };
+    constexpr uint32_t EndMouseOnly[]      = { Crc32("L_Continue") };
+    constexpr uint32_t ObjectivesMouseOnly[] = { Crc32("B_Statistics"), Crc32("green1"), Crc32("green2") };
+    constexpr uint32_t StatisticsMouseOnly[] = { B_Objectives, B_RetryMission, B_NextMission, Crc32("stroke"), Crc32("stroke4"),
+                                                 Crc32("green1"), Crc32("green2") };
 
-    constexpr size_t   MaxMouseOnly        = std::size(MapMouseOnly);
+    constexpr size_t   MaxMouseOnly        = std::max(std::size(MapMouseOnly), std::size(StatisticsMouseOnly));
 
     // The buttons among them, which also leave the pad's focus order
-    constexpr uint32_t MouseOnlyButtons[]  = { Crc32("B_Exit"), Crc32("B_BackToMain"), Crc32("B_BackToGame") };
+    constexpr uint32_t MouseOnlyButtons[]  = { Crc32("B_Exit"), Crc32("B_BackToMain"), Crc32("B_BackToGame"), Crc32("B_Statistics"),
+                                               B_Objectives, B_RetryMission, B_NextMission };
 
     // Xbox's own prompt on the map, A between HIDE and SHOW; its button image has no name, only an id
     constexpr uint32_t MapPadOnly[]        = { 830821598, Crc32("L_hide"), Crc32("L_show") };
+    constexpr uint32_t EndPadOnly[]        = { L_Press, Crc32("I_Button"), L_ContinuePad };
 
     // Button and NAVIGATION key pairs, as the fill routine takes them
     struct Screen
@@ -106,6 +126,9 @@ namespace
         { "P_Computer",  L"A,Common_A,B,Common_B", nullptr, ComputerMouseOnly },
         { "P_Camera",    L"AL,StickyCamera_AL,B,StickyCamera_B,Y,StickyCamera_Y,X,StickyCamera_X",
                          L"DL,StickyCamera_DL,DR,StickyCamera_DR,LT,StickyCamera_LT,RT,StickyCamera_RT", CameraMouseOnly },
+        { "P_endmission", nullptr, nullptr, EndMouseOnly, EndPadOnly },
+        { "P_ObjectiveReview",   L"A,MissionReview_A", nullptr, ObjectivesMouseOnly },
+        { "P_MissionStatistics", L"A,MissionReview_A,B,MissionReview_B,X,MissionReview_X,Y,MissionReview_Y", nullptr, StatisticsMouseOnly },
     };
 
     // What the fill routine reads of an FString; it copies the text
@@ -127,15 +150,27 @@ namespace
     using Context_t    = void*(__thiscall*)(void* menus);
     using ShowPanel_t  = void(__thiscall*)(void* hud, bool show);
     using SetEnabled_t = void(__thiscall*)(void* button, bool enabled);
+    using Activate_t   = char(__thiscall*)(void* listener, const void* button);
+    using MsgBox_t     = char(__thiscall*)(void* menus, int id, const Text* title, const Text* message, int flags, int unknown,
+                                           void* listener, const Text* accept, const Text* cancel, int, int, int);
+    using SetLocalized_t = bool(__cdecl*)(void* page, uint32_t id, const wchar_t* section, const wchar_t* key,
+                                          const wchar_t* package, bool caps);
+    using Localize_t   = const wchar_t*(__cdecl*)(const wchar_t* section, const wchar_t* key, const wchar_t* package,
+                                                  const wchar_t* language, int unknown, int optional);
 
     SafetyHookInline g_tick[HandlerCount]{};
     SafetyHookInline g_fill{};
     SafetyHookInline g_topPage{};
     SafetyHookInline g_showPage{};
+    SafetyHookInline g_reviewShow{};
     FindChild_t  g_findChild = nullptr;
     Context_t    g_context = nullptr;
     ShowPanel_t  g_showPanel = nullptr;
     SetEnabled_t g_setEnabled = nullptr;
+    Activate_t   g_activate = nullptr;
+    MsgBox_t     g_msgBox = nullptr;
+    SetLocalized_t g_setLocalized = nullptr;
+    Localize_t   g_localize = nullptr;
     Filled g_filled[2]{};
     bool g_hiddenHere[std::size(Screens)][MaxMouseOnly]{};
     bool g_fillFailed = false;
@@ -144,6 +179,8 @@ namespace
     uint8_t* g_hud = nullptr;           // the HUD handler, as of its last tick
     uint8_t* g_player = nullptr;
     uint8_t* g_panelPage = nullptr;     // the interaction panel's page while it is on the stack
+    uint8_t* g_endPage = nullptr;       // the end-of-mission page whose pad texts are set
+    uint8_t* g_review = nullptr;        // the mission review, as of its last page shown
     int  g_loggedInteraction = -1;
 
     template <typename T>
@@ -370,6 +407,71 @@ namespace
 
         return result;
     }
+
+    // The review has no per-frame tick, and is rebuilt with the menus
+    uint32_t __fastcall ReviewShow_Hook(uint8_t* review, void*, uint8_t* page)
+    {
+        g_review = review;
+        return g_reviewShow.thiscall<uint32_t>(review, page);
+    }
+
+    // What a click on one of the statistics page's buttons does; the review reads only the button's id
+    void Activate(uint32_t id)
+    {
+        const uint32_t button[2] = { 0, id };
+        g_activate(g_review + Review_Listener, button);
+    }
+
+    // PC still answers Xbox's quit box but lost the key that opened it. Accept and cancel are given, as the box
+    // writes its own into empty ones.
+    void QuitBox()
+    {
+        auto localize = [](const wchar_t* section, const wchar_t* key, const wchar_t* package)
+        {
+            auto text = g_localize(section, key, package, nullptr, 0, 1);
+            return std::wstring(text ? text : L"");
+        };
+        auto view = [](const std::wstring& s) { const int count = static_cast<int>(s.size()) + 1; return Text{ s.c_str(), count, count }; };
+
+        const std::wstring title   = localize(L"MenuPause", L"QuitMainTitle", L"Localization\\PreGame_PC");
+        const std::wstring message = localize(L"MenuPause", L"QuitMainMsg", L"Localization\\PreGame_PC");
+        const std::wstring accept  = localize(L"MESSAGEBOX", L"Yes", L"Localization\\System");
+        const std::wstring cancel  = localize(L"MESSAGEBOX", L"No", L"Localization\\System");
+        const Text texts[] = { view(title), view(message), view(accept), view(cancel) };
+
+        g_msgBox(Field<uint8_t*>(g_review, Review_Menus), MsgBox_Quit, &texts[0], &texts[1], MsgBox_YesNo, 1,
+            g_review + Review_MsgBoxListener, &texts[2], &texts[3], 0, 0, 0);
+    }
+}
+
+// The end mission page continues on any key, from the controller only A does
+bool ButtonPrompts_IgnoresKey(uint8_t* page, int key)
+{
+    constexpr int IK_DPadUp = 0x97, IK_DPadRight = 0x9A, IK_AnalogUp = 0xC4, IK_Joy1 = 0xC8, IK_Joy16 = 0xD7;
+
+    const bool padKey = (key >= IK_DPadUp && key <= IK_DPadRight) || (key >= IK_AnalogUp && key <= IK_Joy16);
+    return padKey && key != IK_Joy1 && page && Field<uint32_t>(page, Page_Id) == P_endmission && !IsNetSession();
+}
+
+// Xbox's keys on the statistics page; PC's buttons there are hidden while the controller is in use
+bool ButtonPrompts_PadKey(uint8_t* page, int key)
+{
+    constexpr int IK_Joy1 = 0xC8, IK_Joy2 = 0xC9, IK_Joy3 = 0xCA, IK_Joy4 = 0xCB;
+
+    if (!g_review || !page || Field<uint32_t>(page, Page_Id) != P_MissionStatistics || !SDLController_InUse() || IsNetSession())
+        return false;
+
+    switch (key)
+    {
+    case IK_Joy1: Activate(B_NextMission); break;
+    case IK_Joy2: Activate(B_Objectives); break;
+    case IK_Joy3: QuitBox(); break;
+    case IK_Joy4: Activate(B_RetryMission); break;
+    default: return false;
+    }
+
+    spdlog::info("ButtonPrompts: pad key {:02X} on the mission statistics", key);
+    return true;
 }
 
 // PC never shows the interaction panel's page, and the HUD does not tick in an interaction view, so this runs from
@@ -383,10 +485,35 @@ void ButtonPrompts_Update(void* localPlayer)
         g_player = controller;
         g_hud = nullptr;
         g_panelPage = nullptr;
+        g_endPage = nullptr;
+        g_review = nullptr;
+    }
+
+    // Co-op's review differs (no retry, NEXT MISSION quits to the lobby) and is left as PC has it
+    if (g_review && !IsNetSession())
+    {
+        auto menus = Field<uint8_t*>(g_review, Review_Menus);
+        auto context = menus ? g_context(menus) : nullptr;
+        auto top = context ? TopPage(context) : nullptr;
+        const uint32_t topId = top ? Field<uint32_t>(top, Page_Id) : 0;
+        if (topId == P_ObjectiveReview || topId == P_MissionStatistics)
+            Update(top, menus, false);
     }
 
     if (!g_showPanel || !g_hud || !controller)
         return;
+
+    auto endPage = Field<uint8_t*>(g_hud, Hud_EndPage);
+    if (endPage && g_setLocalized && Field<uint32_t>(endPage, Page_Id) == P_endmission)
+    {
+        if (endPage != g_endPage)
+        {
+            g_endPage = endPage;
+            g_setLocalized(endPage, L_Press, L"TRAINING", L"Press", L"Localization\\InGameMenus", true);
+            g_setLocalized(endPage, L_ContinuePad, L"TRAINING", L"Continue", L"Localization\\InGameMenus", true);
+        }
+        Update(endPage, nullptr, false);
+    }
 
     const uint8_t interaction = Field<uint8_t>(controller, Controller_Interaction);
     if (interaction != g_loggedInteraction)
@@ -506,4 +633,24 @@ FEATURE(PreInit, ButtonPrompts)
         else
             spdlog::error("ButtonPrompts: {} tick hook at {:08X} FAILED", names[i], reinterpret_cast<uintptr_t>(ticks[i].get_first(0)));
     }
+
+    auto reviewShow   = hook::pattern("56 8B F1 8B 46 14 8B 48 04 85 C9 57 74 07 E8 ? ? ? ? EB 02 33 C0 8B 88 A8 00 00 00");
+    auto activate     = hook::pattern("83 EC 30 56 57 8B F1 8B 4E 0C 68 ? ? ? ? E8 ? ? ? ? 84 C0 74 6B 8B 46 0C C6 40 14 01");
+    auto msgBox       = hook::pattern("8B 44 24 2C 8B 54 24 28 50 8B 44 24 28");
+    auto setLocalized = hook::pattern("8B 4C 24 04 83 EC 48 85 C9 0F 84 ? ? ? ? 8B 44 24 50 50 E8 ? ? ? ? 85 C0 0F 84 ? ? ? ? 56 8B 70 08 85 F6 0F 84 ? ? ? ? 8B 4C 24 60 8B 54 24 5C");
+    auto localize     = hook::pattern("81 EC 04 02 00 00 A1 ? ? ? ? 89 84 24 00 02 00 00 A1 ? ? ? ? 56 8B F0 81 E6 FF 00 00 00");
+    if (reviewShow.size() != 1 || activate.size() != 1 || msgBox.size() != 1 || setLocalized.size() != 1 || localize.size() != 1)
+    {
+        spdlog::error("ButtonPrompts: end-of-mission pattern not found (review {}, activate {}, message box {}, set text {}, localize {}), no prompts there",
+            reviewShow.size(), activate.size(), msgBox.size(), setLocalized.size(), localize.size());
+        return;
+    }
+
+    g_activate     = reinterpret_cast<Activate_t>(activate.get_first(0));
+    g_msgBox       = reinterpret_cast<MsgBox_t>(msgBox.get_first(0));
+    g_localize     = reinterpret_cast<Localize_t>(localize.get_first(0));
+    g_setLocalized = reinterpret_cast<SetLocalized_t>(setLocalized.get_first(0));
+    g_reviewShow   = safetyhook::create_inline(reviewShow.get_first(0), reinterpret_cast<void*>(&ReviewShow_Hook));
+    spdlog::info("ButtonPrompts: mission review hook at {:08X} {}", reinterpret_cast<uintptr_t>(reviewShow.get_first(0)),
+        g_reviewShow ? "installed" : "FAILED");
 }

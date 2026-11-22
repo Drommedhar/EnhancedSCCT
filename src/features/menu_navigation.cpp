@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "feature.hpp"
 #include "menu_navigation.hpp"
+#include "button_prompts.hpp"
 
 
 // Add D-pad navigation, A as Enter, and map B/Back and the right mouse button to Escape in menus. On the pause menu's own page
@@ -162,6 +163,16 @@ namespace
         if (IsHudClick(self, key))
             return 0;
 
+        auto top = TopPage(self);
+        if (ButtonPrompts_IgnoresKey(top, key))
+            return 1;
+
+        if (ButtonPrompts_PadKey(top, key))
+        {
+            s_swallowRelease[key] = true;
+            return 1;
+        }
+
         if (!IsBackKey(key))
             return g_pressState.thiscall<int>(self, key, delta);
 
@@ -194,14 +205,17 @@ namespace
         if (IsHudClick(self, key))
             return 0;
 
-        if (!IsBackKey(key))
-            return g_releaseState.thiscall<int>(self, key, delta);
-
         if (s_swallowRelease[key])
         {
             s_swallowRelease[key] = false;
             return 1;
         }
+
+        if (ButtonPrompts_IgnoresKey(TopPage(self), key))
+            return 1;
+
+        if (!IsBackKey(key))
+            return g_releaseState.thiscall<int>(self, key, delta);
 
         if (key == IK_RightMouse && s_rightClickStock)
         {

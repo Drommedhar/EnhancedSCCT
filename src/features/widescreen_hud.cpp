@@ -174,6 +174,7 @@ namespace
         { "A_goggles",              Anchor::Stretch },
         { "A_goggles1",             Anchor::Stretch },
         { "A_Chat",                 Anchor::Left },
+        { "panel",                  Anchor::Left },
     };
 
     constexpr Rule OpsatRules[] =
