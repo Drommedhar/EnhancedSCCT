@@ -18,6 +18,7 @@ namespace
     enum Handler : size_t { Opsat, Computer, Camera, Eev, OpticCable, Hud, HandlerCount };
 
     constexpr ptrdiff_t Page_Id        = 0x14;
+    constexpr ptrdiff_t Page_Focus     = 0x24;
     constexpr ptrdiff_t Context_Pages  = 0x04;   // begin, end; 8-byte entries, the page first
     constexpr ptrdiff_t Area_Children  = 0x08;   // vector of children: begin, end
     constexpr ptrdiff_t Child_Element  = 0x08;
@@ -168,10 +169,13 @@ namespace
         return engine && ((flag(Engine_bMultiplayer) && flag(Engine_bOnline)) || flag(Engine_bRecordReplay));
     }
 
-    void ShowMouseOnlyElement(uint8_t* child, uint32_t id, bool visible)
+    // A page with nothing else to focus (an empty Notes or Data list) keeps its focused button: without a focus the
+    // page passes every key to the game
+    void ShowMouseOnlyElement(uint8_t* child, uint32_t id, bool visible, bool focused = false)
     {
         Show(child, visible);
-        if (std::find(std::begin(MouseOnlyButtons), std::end(MouseOnlyButtons), id) != std::end(MouseOnlyButtons) && !IsNetSession())
+        if (std::find(std::begin(MouseOnlyButtons), std::end(MouseOnlyButtons), id) != std::end(MouseOnlyButtons) &&
+            !IsNetSession() && !focused)
             g_setEnabled(child, visible);
     }
 
@@ -281,7 +285,7 @@ namespace
             const bool visible = Field<uint8_t>(child, Child_Flags) & 1;
             if (padInUse && visible)
             {
-                ShowMouseOnlyElement(child, screen.mouseOnly[i], false);
+                ShowMouseOnlyElement(child, screen.mouseOnly[i], false, child == Field<uint8_t*>(page, Page_Focus));
                 hiddenHere[i] = true;
             }
             else if (!padInUse && hiddenHere[i])
