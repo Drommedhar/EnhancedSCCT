@@ -144,6 +144,9 @@
     <ClCompile Include="src\features\pad_default_binds.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\create_game_back.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\save_format.cpp">
       <Filter>features</Filter>
     </ClCompile>
