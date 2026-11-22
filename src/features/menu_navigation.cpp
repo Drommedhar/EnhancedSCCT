@@ -3,7 +3,7 @@
 #include "menu_navigation.hpp"
 
 
-// Add D-pad navigation and map B/Back and the right mouse button to Escape in menus. On the pause menu's own page
+// Add D-pad navigation, A as Enter, and map B/Back and the right mouse button to Escape in menus. On the pause menu's own page
 // they close it, as Escape does, instead of playing the page's back sound.
 constexpr bool bMenuNavigation = true;
 
@@ -16,6 +16,7 @@ namespace
     constexpr int IK_DPadDown   = 0x98;
     constexpr int IK_DPadLeft   = 0x99;
     constexpr int IK_DPadRight  = 0x9A;
+    constexpr int IK_Joy1       = 0xC8;   // A
     constexpr int IK_Joy2       = 0xC9;   // B
     constexpr int IK_Joy8       = 0xCF;   // Back
     constexpr int IK_MouseX     = 0xE4;
@@ -52,6 +53,9 @@ namespace
         { IK_DPadDown,  VK_DOWN   },
         { IK_DPadLeft,  VK_LEFT   },
         { IK_DPadRight, VK_RIGHT  },
+        // A page that translates keys through their bindings (translateMagmaKeys) gets A as Interaction's Enter
+        // before this table is read; one shown over gameplay, as Alt+F4's quit box, does not
+        { IK_Joy1,      VK_RETURN },
         { IK_Joy2,      VK_ESCAPE },
         { IK_Joy8,      VK_ESCAPE },
     };
@@ -224,7 +228,7 @@ namespace
                 spdlog::error("MenuNavigation: key {:02X} already maps to {:02X}, left alone", m.key, table[m.key]);
         }
 
-        spdlog::info("MenuNavigation: D-pad, B and Back added to the menu keys");
+        spdlog::info("MenuNavigation: D-pad, A, B and Back added to the menu keys");
     }
 }
 
