@@ -51,6 +51,12 @@
     <ClCompile Include="src\features\coop_missing_map.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\coop_shadow_render_time.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\coop_flicker_intensity.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\coop_pause_ready.cpp">
       <Filter>features</Filter>
     </ClCompile>

@@ -71,7 +71,8 @@ namespace
             return;
         g_last = result;
         if (auto text = Describe(result))
-            spdlog::info("CoopDisconnectReason: sync result {}, {}", result, text);
+            spdlog::info("CoopDisconnectReason: sync result {}, {}, frame {}", result, text,
+                *reinterpret_cast<uint32_t*>(ctx.esi + SyncSim_Frame));
     }
 
     void StallLimit(SafetyHookContext&)

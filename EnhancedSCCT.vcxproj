@@ -70,7 +70,9 @@
     <ClCompile Include="src\features\coop_netsync.cpp" />
     <ClCompile Include="src\features\coop_disconnect_reason.cpp" />
     <ClCompile Include="src\features\coop_missing_map.cpp" />
+    <ClCompile Include="src\features\coop_flicker_intensity.cpp" />
     <ClCompile Include="src\features\coop_pause_ready.cpp" />
+    <ClCompile Include="src\features\coop_shadow_render_time.cpp" />
     <ClCompile Include="src\features\custom_maps.cpp" />
     <ClCompile Include="src\features\device_reset.cpp" />
     <ClCompile Include="src\features\dare_errors.cpp" />
