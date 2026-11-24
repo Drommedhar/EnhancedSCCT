@@ -37,13 +37,17 @@ namespace
     constexpr ptrdiff_t PC_aLookUp = 0x3BC;
 
     constexpr ptrdiff_t Level_DeltaTime = 0x75C;   // m_dT
+    constexpr ptrdiff_t Level_TimeSeconds = 0x430;
 
     constexpr float RateWindow = 1.0f / 30.0f;
 
     // Gain per slider point, relative to the stock gain at 100 (1.0)
     constexpr float GainPerPoint = 1.0f / 200.0f;
 
-    struct Carry { float yaw = 0.0f; float pitch = 0.0f; };
+    // Keyed by camera address, which a reloaded level can hand to a new camera. Level time going backwards marks
+    // a new level, so the entry starts over; a stale carry would turn one machine's camera a unit differently in
+    // co-op and desync the session.
+    struct Carry { float yaw = 0.0f; float pitch = 0.0f; float time = 0.0f; };
     std::unordered_map<uint8_t*, Carry> g_carry;
 
     struct Sample { float dt; float yaw; float pitch; bool mouse; };
@@ -76,10 +80,19 @@ namespace
     void __fastcall Look_Hook(uint8_t* cam, void*)
     {
         uint8_t* controller = Field<uint8_t*>(cam, Cam_Controller);
-        const float dt = Field<float>(Field<uint8_t*>(cam, Cam_Level), Level_DeltaTime);
+        uint8_t* level = Field<uint8_t*>(cam, Cam_Level);
+        const float dt = Field<float>(level, Level_DeltaTime);
         const bool mouse = Field<float>(controller, PC_aMouseX) != 0.0f || Field<float>(controller, PC_aMouseY) != 0.0f;
 
         auto& recent = g_recent[cam];
+        auto& carry = g_carry[cam];
+        const float time = Field<float>(level, Level_TimeSeconds);
+        if (time < carry.time)
+        {
+            carry = {};
+            recent.clear();
+        }
+        carry.time = time;
         const bool wasMouse = !recent.empty() && std::any_of(recent.begin(), recent.end(), [](const Sample& s) { return s.mouse; });
         if (!mouse && wasMouse)
         {
