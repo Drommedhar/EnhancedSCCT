@@ -103,6 +103,7 @@
     <ClCompile Include="src\features\menu_cursor.cpp" />
     <ClCompile Include="src\features\menu_list_highlight.cpp" />
     <ClCompile Include="src\features\glow_resolution.cpp" />
+    <ClCompile Include="src\features\hdr_glass_glow.cpp" />
     <ClCompile Include="src\features\hdr_msaa.cpp" />
     <ClCompile Include="src\features\hit_test.cpp" />
     <ClCompile Include="src\features\magma_text_packages.cpp" />

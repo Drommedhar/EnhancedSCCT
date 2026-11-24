@@ -84,6 +84,9 @@
     <ClCompile Include="src\features\glow_resolution.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\hdr_glass_glow.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\hdr_msaa.cpp">
       <Filter>features</Filter>
     </ClCompile>
