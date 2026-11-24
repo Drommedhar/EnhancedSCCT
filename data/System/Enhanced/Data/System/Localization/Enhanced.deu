@@ -61,3 +61,7 @@ Elite=ELITE
 
 [MedKit]
 CheckpointName=KONTROLLPUNKT
+
+[CreateGame]
+TickRate=TICKRATE
+InputDelay=EINGABEVERZÖGERUNG

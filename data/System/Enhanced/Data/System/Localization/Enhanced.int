@@ -61,3 +61,7 @@ Elite=ELITE
 
 [MedKit]
 CheckpointName=CHECKPOINT
+
+[CreateGame]
+TickRate=TICK RATE
+InputDelay=INPUT DELAY

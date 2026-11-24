@@ -1,10 +1,35 @@
 #include "stdafx.h"
 #include "config.hpp"
 #include "feature.hpp"
+#include "coop_netsync.hpp"
 #include "session_attributes.hpp"
 
 static Config::Value nTickRate("Coop", "TickRate", 0);
 static Config::Value nInputDelayFloorMs("Coop", "InputDelayFloorMs", 50);
+
+int32_t CoopNetSync_TickRate()
+{
+    return nTickRate;
+}
+
+int32_t CoopNetSync_InputDelayFloorMs()
+{
+    return nInputDelayFloorMs;
+}
+
+void CoopNetSync_SetTickRate(int32_t rate)
+{
+    nTickRate.value = static_cast<float>(rate);
+    Config::Write(nTickRate);
+    spdlog::info("CoopNetSync: TickRate {} saved", rate);
+}
+
+void CoopNetSync_SetInputDelayFloorMs(int32_t floorMs)
+{
+    nInputDelayFloorMs.value = static_cast<float>(floorMs);
+    Config::Write(nInputDelayFloorMs);
+    spdlog::info("CoopNetSync: InputDelayFloorMs {} saved", floorMs);
+}
 
 namespace
 {
@@ -127,12 +152,14 @@ namespace
     std::wstring ProvideTickRate()
     {
         SetTickRate(OwnTickRate());
+        spdlog::info("CoopNetSync: hosting with ceiling {} Hz", g_tickRate);
         return std::to_wstring(g_tickRate);
     }
 
     std::wstring ProvideInputDelayFloorMs()
     {
         SetInputDelayFloorMs(OwnInputDelayFloorMs());
+        spdlog::info("CoopNetSync: hosting with input delay floor {} ms", g_inputDelayFloorMs);
         return std::to_wstring(g_inputDelayFloorMs);
     }
 

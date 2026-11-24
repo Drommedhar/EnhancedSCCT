@@ -156,6 +156,9 @@
     <ClCompile Include="src\features\create_game_back.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\create_game_rows.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\save_format.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -423,6 +426,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\show_hud.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\coop_netsync.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\skip_intro.hpp">

@@ -125,6 +125,7 @@
     <ClCompile Include="src\features\first_boot_resolution.cpp" />
     <ClCompile Include="src\features\pad_default_binds.cpp" />
     <ClCompile Include="src\features\create_game_back.cpp" />
+    <ClCompile Include="src\features\create_game_rows.cpp" />
     <ClCompile Include="src\features\save_format.cpp" />
     <ClCompile Include="src\features\screen_quad_coverage.cpp" />
     <ClCompile Include="src\features\sdl_controller.cpp" />
@@ -1134,6 +1135,7 @@
     <ClInclude Include="src\features\session_attributes.hpp" />
     <ClInclude Include="src\features\randomize_lockpick.hpp" />
     <ClInclude Include="src\features\show_hud.hpp" />
+    <ClInclude Include="src\features\coop_netsync.hpp" />
     <ClInclude Include="src\features\skip_intro.hpp" />
     <ClInclude Include="src\features\smaa.hpp" />
     <ClInclude Include="src\features\turn_off_distance.hpp" />

@@ -61,3 +61,7 @@ Elite=ÉLITE
 
 [MedKit]
 CheckpointName=PUNTODECONTROL
+
+[CreateGame]
+TickRate=TASA DE TICK
+InputDelay=RETRASO DE ENTRADA
