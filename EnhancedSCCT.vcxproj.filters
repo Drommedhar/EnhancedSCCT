@@ -162,6 +162,9 @@
     <ClCompile Include="src\features\save_format.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\save_snapshot.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\screen_quad_coverage.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -417,6 +420,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\fps_limit.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\save_snapshot.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\session_attributes.hpp">

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "feature.hpp"
 #include "scct_globals.hpp"
+#include "save_snapshot.hpp"
 #include "session_attributes.hpp"
 #include <d3d9.h>
 #include <optional>
@@ -851,7 +852,10 @@ namespace
         *g_quickSaveFormat = stockFormat;
 
         if (saved)
+        {
             WriteSidecar(Field<uint8_t*>(self, 0), host);
+            SaveSnapshot_Write(SavePath(g_incoming.name, *g_saveExtension));
+        }
         spdlog::info("CoopSaves: {} {} as {}", saved ? "saving" : "FAILED to save", Narrow(SavePath(g_incoming.name, *g_saveExtension)), host ? "host" : "client");
         g_incoming = {};
         return saved;
