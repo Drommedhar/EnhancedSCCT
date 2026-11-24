@@ -95,6 +95,54 @@ namespace
             VoiceChat_GuidName(clsid), VoiceChat_GuidName(iid), static_cast<uint32_t>(hr));
         return hr;
     }
+
+    using GetterFn = void*(*)();
+    using MethodFn = void(__thiscall*)(void*);
+
+    SafetyHookInline g_sessionLeave;
+    GetterFn s_voiceSingleton = nullptr;
+    GetterFn s_voiceManager = nullptr;
+    MethodFn s_voiceDisconnect = nullptr;
+    MethodFn s_voiceEnd = nullptr;
+
+    // The engine stops voice only from its own session end, only while Voice Chat is ticked, and disconnects the
+    // client only once its connect result was dispatched. A lockstep stall, a desync or a lost connection ends
+    // the network session without that, and voice went on recording and sending from the menus.
+    int SessionLeave_Hook(uint32_t rejoin)
+    {
+        void* voice = s_voiceSingleton();
+        void* manager = s_voiceManager();
+        if (voice && manager)
+        {
+            s_voiceDisconnect(manager);
+            s_voiceEnd(voice);
+        }
+        return g_sessionLeave.ccall<int>(rejoin);
+    }
+
+    void InstallSessionLeaveHook()
+    {
+        auto leave = hook::pattern("53 8A 5C 24 08 84 DB 56 75 1C E8");
+        auto end = hook::pattern("56 8B F1 E8 ? ? ? ? 8A 88 AA 00 00 00 84 C9 74 0C E8 ? ? ? ? 8B C8 E8");
+        auto slot = hook::pattern("E8 ? ? ? ? 8B C8 E8 ? ? ? ? B8 01 00 00 00 C3");
+        if (leave.size() != 1 || end.size() != 1 || slot.size() != 1)
+        {
+            spdlog::error("VoiceChat: pattern not found (leave {}, end {}, slot {}), voice may outlive a dropped session",
+                leave.size(), end.size(), slot.size());
+            return;
+        }
+
+        auto callTarget = [](uint8_t* call) { return call + 5 + *reinterpret_cast<int32_t*>(call + 1); };
+        auto endAt = end.get_first<uint8_t>();
+        s_voiceSingleton = reinterpret_cast<GetterFn>(callTarget(slot.get_first<uint8_t>()));
+        s_voiceManager = reinterpret_cast<GetterFn>(callTarget(endAt + 3));
+        s_voiceDisconnect = reinterpret_cast<MethodFn>(callTarget(endAt + 0x19));
+        s_voiceEnd = reinterpret_cast<MethodFn>(endAt);
+
+        g_sessionLeave = safetyhook::create_inline(leave.get_first(), reinterpret_cast<void*>(SessionLeave_Hook));
+        spdlog::info("VoiceChat: session leave hook at {:08X} {}", reinterpret_cast<uintptr_t>(leave.get_first()),
+            g_sessionLeave ? "installed" : "FAILED");
+    }
 }
 
 std::string VoiceChat_GuidName(const GUID& guid)
@@ -162,4 +210,5 @@ FEATURE(PreInit, VoiceChat)
 
     VoiceChat_InstallPushToTalk();
     VoiceChat_InstallPromotionHook();
+    InstallSessionLeaveHook();
 }
