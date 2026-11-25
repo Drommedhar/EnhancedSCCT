@@ -23,6 +23,9 @@ Unlimited=UNBEGRENZT
 [SkipIntro]
 Label=INTRO-VIDEOS ÜBERSPRINGEN
 
+[WidescreenBink]
+Label=BREITBILD-VIDEOS
+
 [UnlockAllMissions]
 Label=ALLE MISSIONEN FREISCHALTEN
 

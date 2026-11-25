@@ -23,6 +23,9 @@ Unlimited=UNLIMITED
 [SkipIntro]
 Label=SKIP INTRO VIDEOS
 
+[WidescreenBink]
+Label=WIDESCREEN VIDEOS
+
 [UnlockAllMissions]
 Label=UNLOCK ALL MISSIONS
 

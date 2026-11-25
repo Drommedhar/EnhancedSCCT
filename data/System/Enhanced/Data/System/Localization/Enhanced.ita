@@ -23,6 +23,9 @@ Unlimited=ILLIMITATO
 [SkipIntro]
 Label=SALTA I VIDEO INTRODUTTIVI
 
+[WidescreenBink]
+Label=VIDEO PANORAMICI
+
 [UnlockAllMissions]
 Label=SBLOCCA TUTTE LE MISSIONI
 
