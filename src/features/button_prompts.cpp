@@ -163,6 +163,7 @@ namespace
     SafetyHookInline g_topPage{};
     SafetyHookInline g_showPage{};
     SafetyHookInline g_reviewShow{};
+    SafetyHookInline g_hudDestroy{};
     FindChild_t  g_findChild = nullptr;
     Context_t    g_context = nullptr;
     ShowPanel_t  g_showPanel = nullptr;
@@ -415,6 +416,17 @@ namespace
         return g_reviewShow.thiscall<uint32_t>(review, page);
     }
 
+    // Loading a level from in game rebuilds the menus, and with them the HUD handler, while the old controller
+    // still updates input
+    void __fastcall HudDestroy_Hook(uint8_t* hud, void*)
+    {
+        g_hud = nullptr;
+        g_panelPage = nullptr;
+        g_endPage = nullptr;
+        g_review = nullptr;
+        g_hudDestroy.thiscall(hud);
+    }
+
     // What a click on one of the statistics page's buttons does; the review reads only the button's id
     void Activate(uint32_t id)
     {
@@ -578,8 +590,9 @@ FEATURE(PreInit, ButtonPrompts)
     auto showPage  = hook::pattern("51 53 8B 5C 24 0C 85 DB C7 44 24 04 00 00 00 00 75 07 32 C0 5B 59 C2 10 00 8B 41 0C 56 50 E8");
     auto setEnabled = hook::pattern("8A 51 4C 8A 44 24 04 53 8A DA D0 EB 80 E3 01 3A D8 5B 74 22");
     auto showPanel = hook::pattern("56 8B F1 8B 46 2C 85 C0 0F 84 8E 00 00 00 53 8B 5C 24 0C E8 ? ? ? ? 84 DB 74 62 85 C0 75 7B 8B 46 1C 33 C9 8A 48 0C 51 8B 48 04 E8");
+    auto hudDestroy = hook::pattern("56 8B F1 C7 06 ? ? ? ? C7 46 08 ? ? ? ? C7 46 10 ? ? ? ? E8 ? ? ? ? 8B 8E F0 01 00 00 85 C9 74 06 8B 01 6A 01 FF 10");
     if (fill.size() != 1 || findChild.size() != 1 || context.size() != 1 || topPage.size() != 1 || showPanel.size() != 1 ||
-        showPage.size() != 1 || setEnabled.size() != 1)
+        showPage.size() != 1 || setEnabled.size() != 1 || hudDestroy.size() != 1)
     {
         spdlog::error("ButtonPrompts: pattern not found, not installed");
         return;
@@ -609,13 +622,15 @@ FEATURE(PreInit, ButtonPrompts)
     g_fill     = safetyhook::create_inline(fill.get_first(0), reinterpret_cast<void*>(&Fill_Hook));
     g_topPage  = safetyhook::create_inline(topPage.get_first(0), reinterpret_cast<void*>(&TopPage_Hook));
     g_showPage = safetyhook::create_inline(showPage.get_first(0), reinterpret_cast<void*>(&ShowPage_Hook));
-    if (!g_fill || !g_topPage || !g_showPage)
+    g_hudDestroy = safetyhook::create_inline(hudDestroy.get_first(0), reinterpret_cast<void*>(&HudDestroy_Hook));
+    if (!g_fill || !g_topPage || !g_showPage || !g_hudDestroy)
     {
-        spdlog::error("ButtonPrompts: a hook FAILED (fill {}, top page {}, show page {}), not installed",
-            static_cast<bool>(g_fill), static_cast<bool>(g_topPage), static_cast<bool>(g_showPage));
+        spdlog::error("ButtonPrompts: a hook FAILED (fill {}, top page {}, show page {}, HUD destroy {}), not installed",
+            static_cast<bool>(g_fill), static_cast<bool>(g_topPage), static_cast<bool>(g_showPage), static_cast<bool>(g_hudDestroy));
         g_fill = {};
         g_topPage = {};
         g_showPage = {};
+        g_hudDestroy = {};
         return;
     }
 
