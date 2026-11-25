@@ -71,6 +71,7 @@
     <ClCompile Include="src\features\coop_disconnect_reason.cpp" />
     <ClCompile Include="src\features\coop_missing_map.cpp" />
     <ClCompile Include="src\features\coop_flicker_intensity.cpp" />
+    <ClCompile Include="src\features\coop_loading_ready.cpp" />
     <ClCompile Include="src\features\coop_pause_ready.cpp" />
     <ClCompile Include="src\features\coop_shadow_render_time.cpp" />
     <ClCompile Include="src\features\custom_maps.cpp" />
@@ -108,6 +109,7 @@
     <ClCompile Include="src\features\hit_test.cpp" />
     <ClCompile Include="src\features\magma_text_packages.cpp" />
     <ClCompile Include="src\features\loading_screens.cpp" />
+    <ClCompile Include="src\features\loading_video.cpp" />
     <ClCompile Include="src\features\loadout_page.cpp" />
     <ClCompile Include="src\features\magma_tick.cpp" />
     <ClCompile Include="src\features\map_sound_folders.cpp" />

@@ -57,6 +57,9 @@
     <ClCompile Include="src\features\coop_flicker_intensity.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\coop_loading_ready.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\coop_pause_ready.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -124,6 +127,9 @@
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\loading_screens.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\loading_video.cpp">
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\loadout_page.cpp">
