@@ -8,7 +8,8 @@
 #include "widescreen_bink.hpp"
 
 // P_EnhancedSettings in options_PC.mgm follows the stock settings page lifecycle and uses the same shared controls.
-// Its rows are saved immediately because the options controller only saves and checks changes for the stock handlers.
+// Its rows take effect on SAVE, as the stock pages' do: the controller's refresh, save and modified checks are
+// extended to it.
 constexpr bool bEnhancedSettings = true;
 
 namespace
@@ -110,6 +111,9 @@ namespace
     SafetyHookInline g_loadOptions{};
     SafetyHookInline g_unloadOptions{};
     SafetyHookInline g_showOptions{};
+    SafetyHookInline g_refreshAll{};
+    SafetyHookInline g_saveAll{};
+    SafetyHookInline g_anyModified{};
     uintptr_t g_vtable[SettingsSlots]{};
     std::map<void*, Handler> g_handlers;   // per options controller
     bool g_skipIntro = false;              // shown on the page
@@ -191,55 +195,63 @@ namespace
     {
         g_skipIntro = skip;
         ShowCheck(handler, B_SkipIntro, L_SkipIntroValue, g_skipIntro);
-        if (g_skipIntro != SkipIntro_Enabled())
-            SkipIntro_Set(g_skipIntro);
     }
 
     void StoreWidescreenBink(uint8_t* handler, bool enabled)
     {
         g_widescreenBink = enabled;
         ShowCheck(handler, B_WidescreenBink, L_WidescreenBinkValue, g_widescreenBink);
-        if (g_widescreenBink != WidescreenBink_Enabled())
-        {
-            WidescreenBink_Set(g_widescreenBink);
-            WidescreenBink_Reopen(Field<void*>(handler, Handler_Menus), Field<void*>(handler, Handler_Page));
-        }
     }
 
     void StoreUnlockAllMissions(uint8_t* handler, bool unlock)
     {
         g_unlockAllMissions = unlock;
         ShowCheck(handler, B_UnlockAllMissions, L_UnlockAllMissionsValue, g_unlockAllMissions);
-        if (g_unlockAllMissions != UnlockAllMissions_Enabled())
-            UnlockAllMissions_Set(g_unlockAllMissions);
     }
 
     void StoreRandomizeLockpick(uint8_t* handler, bool randomize)
     {
         g_randomizeLockpick = randomize;
         ShowCheck(handler, B_RandomizeLockpick, L_RandomizeLockpickValue, g_randomizeLockpick);
-        if (g_randomizeLockpick != RandomizeLockpick_Enabled())
-            RandomizeLockpick_Set(g_randomizeLockpick);
     }
 
     void StoreShowHUD(uint8_t* handler, bool show)
     {
         g_showHUD = show;
         ShowCheck(handler, B_ShowHUD, L_ShowHUDValue, g_showHUD);
-        if (g_showHUD != ShowHUD_Enabled())
-            ShowHUD_Set(g_showHUD);
     }
 
     void StoreShowGoggleBorder(uint8_t* handler, bool show)
     {
         g_showGoggleBorder = show;
         ShowCheck(handler, B_ShowGoggleBorder, L_ShowGoggleBorderValue, g_showGoggleBorder);
-        if (g_showGoggleBorder != ShowGoggleBorder_Enabled())
-            ShowGoggleBorder_Set(g_showGoggleBorder);
+    }
+
+    // The page's rows differ from what is in effect; this is what makes leaving the options ask to save
+    bool Pending()
+    {
+        return g_skipIntro != SkipIntro_Enabled() || g_widescreenBink != WidescreenBink_Enabled() ||
+            g_unlockAllMissions != UnlockAllMissions_Enabled() || g_randomizeLockpick != RandomizeLockpick_Enabled() ||
+            g_showHUD != ShowHUD_Enabled() || g_showGoggleBorder != ShowGoggleBorder_Enabled();
     }
 
     void __fastcall Apply(uint8_t* self, void*)
     {
+        if (g_skipIntro != SkipIntro_Enabled())
+            SkipIntro_Set(g_skipIntro);
+        if (g_widescreenBink != WidescreenBink_Enabled())
+        {
+            WidescreenBink_Set(g_widescreenBink);
+            WidescreenBink_Reopen(Field<void*>(self, Handler_Menus), Field<void*>(self, Handler_Page));
+        }
+        if (g_unlockAllMissions != UnlockAllMissions_Enabled())
+            UnlockAllMissions_Set(g_unlockAllMissions);
+        if (g_randomizeLockpick != RandomizeLockpick_Enabled())
+            RandomizeLockpick_Set(g_randomizeLockpick);
+        if (g_showHUD != ShowHUD_Enabled())
+            ShowHUD_Set(g_showHUD);
+        if (g_showGoggleBorder != ShowGoggleBorder_Enabled())
+            ShowGoggleBorder_Set(g_showGoggleBorder);
         Field<bool>(self, Handler_Modified) = false;
     }
 
@@ -263,6 +275,7 @@ namespace
         StoreRandomizeLockpick(self, true);
         StoreShowHUD(self, true);
         StoreShowGoggleBorder(self, true);
+        Field<bool>(self, Handler_Modified) = Pending();
     }
 
     void __fastcall Localize(uint8_t* self, void*)
@@ -302,6 +315,7 @@ namespace
                     StoreShowHUD(self, on);
                 else
                     StoreShowGoggleBorder(self, on);
+                Field<bool>(self, Handler_Modified) = Pending();
             }
             Field<bool>(Field<uint8_t*>(self, Handler_Menus), Menus_Handled) = true;
             return true;
@@ -382,6 +396,37 @@ namespace
             g_setEnabled(ours, (Field<uint8_t>(stock, Child_Flags) & 2) != 0);
     }
 
+    // The controller's refresh, save and modified checks walk its five stock handlers only
+    uint8_t* OurHandler(uint8_t* controller)
+    {
+        auto it = g_handlers.find(controller);
+        if (it == g_handlers.end() || !it->second.object || !Field<bool>(it->second.object, Handler_Initialised))
+            return nullptr;
+        return it->second.object;
+    }
+
+    void __fastcall RefreshAll_Hook(uint8_t* controller, void*)
+    {
+        g_refreshAll.thiscall(controller);
+        if (auto ours = OurHandler(controller))
+            Refresh(ours, nullptr);
+    }
+
+    void __fastcall SaveAll_Hook(uint8_t* controller, void*)
+    {
+        g_saveAll.thiscall(controller);
+        if (auto ours = OurHandler(controller); ours && Field<bool>(ours, Handler_Modified))
+            Apply(ours, nullptr);
+    }
+
+    bool __fastcall AnyModified_Hook(uint8_t* controller, void*)
+    {
+        if (g_anyModified.thiscall<bool>(controller))
+            return true;
+        auto ours = OurHandler(controller);
+        return ours && Field<bool>(ours, Handler_Modified);
+    }
+
     bool __fastcall UnloadOptions_Hook(uint8_t* controller, void*)
     {
         auto it = g_handlers.find(controller);
@@ -457,4 +502,17 @@ FEATURE(PreInit, EnhancedSettings)
         spdlog::info("EnhancedSettings: options load / unload hooks at {:08X} / {:08X} installed", load, unload);
     else
         spdlog::error("EnhancedSettings: options load / unload hooks FAILED");
+
+    auto refreshAll  = hook::pattern("56 8B F1 8B 06 8B 48 04 85 C9 74 07 E8 ? ? ? ? EB 02 33 C0 8B 88 A8 00 00 00 85 C9 74 0A 8B 88 A4 00 00 00 85 C9 75 10");
+    auto saveAll     = hook::pattern("51 53 56 8B F1 8B 06 8B 48 04 32 DB 85 C9 74 07 E8 ? ? ? ? EB 02 33 C0 8B 88 A8 00 00 00");
+    auto anyModified = hook::pattern("56 8B F1 8B 06 8B 48 04 85 C9 74 07 E8 ? ? ? ? EB 02 33 C0 8B 88 A8 00 00 00 85 C9 74 2C");
+    if (refreshAll.size() == 1 && saveAll.size() == 1 && anyModified.size() == 1)
+    {
+        g_refreshAll  = safetyhook::create_inline(refreshAll.get_first(0), reinterpret_cast<void*>(RefreshAll_Hook));
+        g_saveAll     = safetyhook::create_inline(saveAll.get_first(0), reinterpret_cast<void*>(SaveAll_Hook));
+        g_anyModified = safetyhook::create_inline(anyModified.get_first(0), reinterpret_cast<void*>(AnyModified_Hook));
+    }
+    if (!g_refreshAll || !g_saveAll || !g_anyModified)
+        spdlog::error("EnhancedSettings: refresh {} / save {} / modified {} not hooked, Enhanced rows are not saved",
+            refreshAll.size(), saveAll.size(), anyModified.size());
 }
