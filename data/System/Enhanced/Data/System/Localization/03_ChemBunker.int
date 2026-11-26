@@ -1,6 +1,6 @@
 [GENERAL]
 MapName=CHEMICAL BUNKER
-Briefing_LAMBERT=LAMBERT - Under interrogation by Special agent Jack Baxter, Jong Pom-chu confessed his involvement in delivering highly classified bio-weapon research to agents of the CGIB. CGIB then blackmailed him into acquire heavily regulated viral engineering equipment which he smuggled through Panama on their behalf. Our investigation of Jong’s reported telecommunications activities over the last few months makes it clear that the North Korean government may be using his intelligence and his equipment to manufacture biological weapons in a series of old bunkers near Namp’o-si. Your mission is infiltrate the bunker complex, identify any chemical or biological weapons, and recover samples of any agents being developed.
+Briefing_LAMBERT=LAMBERT - Under interrogation by Special agent Jack Baxter, Jong Pom-chu confessed his involvement in delivering highly classified bio-weapon research to agents of the CGIB. CGIB then blackmailed him into acquire heavily regulated viral engineering equipment which he smuggled through Panama on their behalf. Our investigation of Jong's reported telecommunications activities over the last few months makes it clear that the North Korean government may be using his intelligence and his equipment to manufacture biological weapons in a series of old bunkers near Namp'o-si. Your mission is infiltrate the bunker complex, identify any chemical or biological weapons, and recover samples of any agents being developed.
 
 [Computer]
 CompDisableCameraSystem=Disable Camera System

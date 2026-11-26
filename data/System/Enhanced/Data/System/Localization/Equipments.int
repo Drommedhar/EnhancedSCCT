@@ -8,7 +8,7 @@ Category[4]=ITEMS
 [FN2000]
 Name=SC-20K
 NameShort=SC-20K
-Description=SC-20k Prototype Modular Assault Weapon. 5.56x45mm jacketed cartridges in 30 round magazine with bull-pup configuration. Integral 1.5x reflex sight and silencer, mounts modular attachments. Binary trigger mechanism for auto or semi-auto fire. Ejection port supports ambidextrous operation.
+Description=SC-20K Prototype Modular Assault Weapon. 5.56x45mm jacketed cartridges in 30 round magazine with bull-pup configuration. Integral 1.5x reflex sight and silencer, mounts modular attachments. Binary trigger mechanism for auto or semi-auto fire. Ejection port supports ambidextrous operation.
 HowToUseMe=
 
 [FN2000AMMO]
@@ -32,25 +32,25 @@ HowToUseMe=
 [SCOPE]
 Name=20mm Sniper Attachment
 NameShort=Sniper
-Description=SC-20k Prototype 20mm attachment. 20mm APDS anti-materiel super-penetrator round for armored or emplaced targets. Dual stage sniper scope. Recoil is extreme. Hold breath for accurate fire. Cannot be silenced.
+Description=SC-20K Prototype 20mm attachment. 20mm APDS anti-materiel super-penetrator round for armored or emplaced targets. Dual stage sniper scope. Recoil is extreme. Hold breath for accurate fire. Cannot be silenced.
 HowToUseMe=
 
 [FOREGRIP]
 Name=Foregrip Attachment
 NameShort=Foregrip
-Description=SC-20k Prototype Foregrip attachment. Provides increased stability to firing platform and controlled recoil. Improves rounds-on-target during sustained fire.
+Description=SC-20K Prototype Foregrip attachment. Provides increased stability to firing platform and controlled recoil. Improves rounds-on-target during sustained fire.
 HowToUseMe=
 
 [LAUNCHER]
 Name=Launcher Attachment 
 NameShort=Launcher
-Description=SC-20k Launcher attachment. Standard 40mm gas operated launcher deploys a variety of Less-Than-Lethal 40mm devices. Silent operation.
+Description=SC-20K Launcher attachment. Standard 40mm gas operated launcher deploys a variety of Less-Than-Lethal 40mm devices. Silent operation.
 HowToUseMe=
 
 [SHOTGUN]
 Name=Shotgun Attachment
 NameShort=Shotgun
-Description=SC-20k Shotgun attachment. 12 Guage Triple Ought loads offer exceptional stopping power at close range. Affords dual barrel firing in tandem with SC-20k for multi-range engagement.
+Description=SC-20K Shotgun attachment. 12 Gauge Triple Ought loads offer exceptional stopping power at close range. Affords dual barrel firing in tandem with SC-20K for multi-range engagement.
 HowToUseMe=
 
 [GUNBAREL]
