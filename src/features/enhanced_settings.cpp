@@ -240,10 +240,7 @@ namespace
         if (g_skipIntro != SkipIntro_Enabled())
             SkipIntro_Set(g_skipIntro);
         if (g_widescreenBink != WidescreenBink_Enabled())
-        {
             WidescreenBink_Set(g_widescreenBink);
-            WidescreenBink_Reopen(Field<void*>(self, Handler_Menus), Field<void*>(self, Handler_Page));
-        }
         if (g_unlockAllMissions != UnlockAllMissions_Enabled())
             UnlockAllMissions_Set(g_unlockAllMissions);
         if (g_randomizeLockpick != RandomizeLockpick_Enabled())
@@ -415,8 +412,13 @@ namespace
     void __fastcall SaveAll_Hook(uint8_t* controller, void*)
     {
         g_saveAll.thiscall(controller);
-        if (auto ours = OurHandler(controller); ours && Field<bool>(ours, Handler_Modified))
+        auto ours = OurHandler(controller);
+        if (ours && Field<bool>(ours, Handler_Modified))
             Apply(ours, nullptr);
+
+        // A new resolution or setting may change which file the looping menu movie should be playing
+        if (ours)
+            WidescreenBink_Recheck(Field<void*>(ours, Handler_Menus), Field<void*>(ours, Handler_Page));
     }
 
     bool __fastcall AnyModified_Hook(uint8_t* controller, void*)

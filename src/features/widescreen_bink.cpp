@@ -28,6 +28,7 @@ namespace
 
     Attach_t  g_attach       = nullptr;
     uintptr_t g_playerVTable = 0;
+    bool      g_openedWide   = false;
 
     constexpr std::string_view Extension = ".bik";
     constexpr std::string_view Suffix    = "_Widescreen";
@@ -64,6 +65,11 @@ namespace
         return width > 0 && height > 0;
     }
 
+    bool IsWide(int32_t& width, int32_t& height)
+    {
+        return ViewportSize(width, height) && int64_t(width) * 9 >= int64_t(height) * 16;
+    }
+
     bool HasWidescreenVersion(std::string_view path)
     {
         auto slash = path.find_last_of("\\/");
@@ -78,11 +84,14 @@ namespace
 
     void* __stdcall BinkOpen_Hook(const char* name, uint32_t flags)
     {
-        if (!bWidescreenBink || !name || (flags & BinkFileHandle) || !HasWidescreenVersion(name))
+        if (!name || (flags & BinkFileHandle) || !HasWidescreenVersion(name))
             return g_binkOpen.stdcall<void*>(name, flags);
 
         int32_t width = 0, height = 0;
-        if (!ViewportSize(width, height) || int64_t(width) * 9 < int64_t(height) * 16)
+        g_openedWide = bWidescreenBink && IsWide(width, height);
+        if (!bWidescreenBink)
+            return g_binkOpen.stdcall<void*>(name, flags);
+        if (!g_openedWide)
         {
             spdlog::info("WidescreenBink: {}x{} is narrower than 16:9, playing {}", width, height, name);
             return g_binkOpen.stdcall<void*>(name, flags);
@@ -148,6 +157,13 @@ void WidescreenBink_Reopen(void* menus, void* page)
     spdlog::info("WidescreenBink: reopening {}", file);
     *reinterpret_cast<int32_t*>(player + Player_Attached) = 0;
     g_attach(player, page);
+}
+
+void WidescreenBink_Recheck(void* menus, void* page)
+{
+    int32_t width = 0, height = 0;
+    if ((bWidescreenBink && IsWide(width, height)) != g_openedWide)
+        WidescreenBink_Reopen(menus, page);
 }
 
 // Installed whatever the setting, since the Enhanced page can turn it on in game
