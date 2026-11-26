@@ -126,6 +126,9 @@
     <ClCompile Include="src\features\raw_input.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\level_load_setres.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\loading_screens.cpp">
       <Filter>features</Filter>
     </ClCompile>
