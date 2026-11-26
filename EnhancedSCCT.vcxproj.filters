@@ -339,6 +339,9 @@
     <ClCompile Include="src\features\widescreen_bink.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\widescreen_sides.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\window_close.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -459,6 +462,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\widescreen_bink.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\widescreen_sides.hpp">
       <Filter>features</Filter>
     </ClInclude>
   </ItemGroup>

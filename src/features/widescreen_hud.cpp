@@ -2,6 +2,7 @@
 #include "config.hpp"
 #include "feature.hpp"
 #include "scct_globals.hpp"
+#include "widescreen_bink.hpp"
 
 #include <cmath>
 #include <d3d9.h>
@@ -432,6 +433,13 @@ namespace
     // to cover edge to edge
     constexpr uint32_t BlackSidesPage = Crc32("P_LoadingScreen");
 
+    constexpr uint32_t LoadingArt       = Crc32("I_MapView_1");
+    constexpr uint32_t MenuLoadingArt   = Crc32("Menu_loading_1");   // the texture's name, as the game loads it
+    constexpr uint32_t LoadingSides[]   = { Crc32("I_MapView_left_widescreen"), Crc32("I_MapView_right_widescreen") };
+    constexpr uint32_t FrameSides[]     = { Crc32("left_widescreen"), Crc32("right_widescreen") };   // system_PC A_Back_video
+    constexpr ptrdiff_t Texture_Id      = 0x04;
+    bool g_loadingMenuArt = false;
+
     void ClearSides()
     {
         auto viewport = Viewport();
@@ -529,6 +537,30 @@ namespace
         return frame && scct::IsReadable(frame, Frame_ImageSize) ? frame : nullptr;
     }
 
+    // The quit-to-menu loading screen is the same page showing full key art, which the frame sides do not continue
+    void CheckLoadingArt(uint8_t* page)
+    {
+        auto art     = TypeOf(g_findChild(page, LoadingArt));
+        auto texture = art ? At<uint8_t*>(art, Type_Material) : nullptr;
+        bool menuArt = texture && scct::IsReadable(texture, Texture_Id + sizeof(uint32_t)) &&
+                       At<uint32_t>(texture, Texture_Id) == MenuLoadingArt;
+
+        if (menuArt != g_loadingMenuArt)
+        {
+            g_loadingMenuArt = menuArt;
+            spdlog::info("WidescreenHUD: loading screen shows the {} art, frame sides {}", menuArt ? "menu" : "map", menuArt ? "hidden" : "shown");
+        }
+    }
+
+    // The side images that continue the 4:3 menu frame and loading art follow the Widescreen Menus setting,
+    // like the menu movies' sides
+    bool SkipSide(uint32_t id)
+    {
+        bool loading = std::find(std::begin(LoadingSides), std::end(LoadingSides), id) != std::end(LoadingSides);
+        bool frame   = std::find(std::begin(FrameSides), std::end(FrameSides), id) != std::end(FrameSides);
+        return (loading || frame) && (!WidescreenBink_Enabled() || (loading && g_loadingMenuArt));
+    }
+
     void XboxTeammateBar(uint8_t* page)
     {
         auto material = TypeOf(g_findChild(page, XboxBarMaterial));
@@ -597,7 +629,10 @@ namespace
         g_scopeDrawn = g_scopeDrawn || At<uint32_t>(container, Page_Id) == ScopePage;
 
         if (At<uint32_t>(container, Page_Id) == BlackSidesPage)
+        {
             ClearSides();
+            CheckLoadingArt(container);
+        }
         if (nXboxTeammateHUD && At<uint32_t>(container, Page_Id) == P_hudCoop)
             PlaceTeammate(container);
         if (nXboxTeammateHUD == 2 && At<uint32_t>(container, Page_Id) == P_hudCoop)
@@ -615,6 +650,9 @@ namespace
 
     void __fastcall ElementDraw_Hook(uint8_t* element)
     {
+        if (SkipSide(At<uint32_t>(element, Element_Id)))
+            return;
+
         if (!g_draw.page || g_draw.decided || !g_layout.wide || !(At<uint8_t>(element, Element_Visible) & 1))
         {
             g_elementDraw.fastcall<void>(element);

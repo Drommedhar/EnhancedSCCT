@@ -3,6 +3,7 @@
 #include "feature.hpp"
 #include "scct_globals.hpp"
 #include "widescreen_bink.hpp"
+#include "widescreen_sides.hpp"
 
 // The menu, credits and training movies are 640x480, which the movie draw stretches over the
 // whole screen. At 16:9 or wider, "<name>_Widescreen.bik" beside the original is opened instead when it
@@ -84,6 +85,7 @@ namespace
 
     void* __stdcall BinkOpen_Hook(const char* name, uint32_t flags)
     {
+        WidescreenSides_Opened(nullptr, nullptr);
         if (!name || (flags & BinkFileHandle) || !HasWidescreenVersion(name))
             return g_binkOpen.stdcall<void*>(name, flags);
 
@@ -114,7 +116,9 @@ namespace
             spdlog::info("WidescreenBink: no {}, playing {}", widescreen, name);
         }
 
-        return g_binkOpen.stdcall<void*>(name, flags);
+        auto bink = g_binkOpen.stdcall<void*>(name, flags);
+        WidescreenSides_Opened(name, bink);
+        return bink;
     }
 }
 

@@ -165,6 +165,7 @@
     <ClCompile Include="src\features\vsync.cpp" />
     <ClCompile Include="src\features\widescreen_hud.cpp" />
     <ClCompile Include="src\features\widescreen_bink.cpp" />
+    <ClCompile Include="src\features\widescreen_sides.cpp" />
     <ClCompile Include="src\features\window_close.cpp" />
   </ItemGroup>
   <PropertyGroup Label="Opus">
@@ -1146,6 +1147,7 @@
     <ClInclude Include="src\features\turn_off_distance.hpp" />
     <ClInclude Include="src\features\unlock_all_missions.hpp" />
     <ClInclude Include="src\features\widescreen_bink.hpp" />
+    <ClInclude Include="src\features\widescreen_sides.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="src\core\EnhancedSCCT.rc" />
