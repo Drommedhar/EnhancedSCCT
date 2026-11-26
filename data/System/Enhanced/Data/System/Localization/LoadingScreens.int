@@ -10,7 +10,7 @@ Overview=Bruce Morgenholt has been kidnapped by a Peruvian separatist group know
 Tip0=Press and hold the Interact button. Select action in the Interaction Window. Release.
 Tip1=Press and hold the CTRL button to open Quick Inventory. Tap to switch weapons or attachments.
 Tip2=Alternate Fire button fires the OCP on the pistol to disable lights or cameras.
-Tip3=The Alternate Fire button fires the SC-20k attachment.
+Tip3=The Alternate Fire button fires the SC-20K attachment.
 Tip4=Fabric, like the sides of a tent, can be cut open with the knife.
 Tip5=Your Stealth Meter indicates how well lit you are.
 
@@ -22,16 +22,16 @@ Overview=Hugo Lacerda managed to get away from the lighthouse aboard the Maria N
 Tip0=If you fail a Secondary Objective, you must complete it in a later mission.
 Tip1=Opportunity Objectives are optional, but failing them lowers Mission Rating.
 Tip2=The EEV scans objects and informs you of their properties.
-Tip3=Pressing the ALT Button with the SC-20k equipped switches attachments.
+Tip3=Pressing the ALT Button with the SC-20K equipped switches attachments.
 Tip4=Shooting lights makes noise. The OCP is silent.
 Tip5=Your sound meter shows how loud you and the environment are.
 
 [03_bank]
 Location=MCAS Banco de Panama, Panama City, Panama
-Date=Thurs, June 28th, 2007
+Date=Thu, June 28th, 2007
 Time=23:18H
 Overview=MCAS Banco de Panama has been implicated in Lacerda's arms smuggling operations and has been facilitating deals with Lacerda and his allies. It must be determined who paid MCAS Bank to organize Lacerda's payment for the Morgenholt kidnapping.
-Tip0=The EEV can be used to hack objects from a distance - but it’s harder. 
+Tip0=The EEV can be used to hack objects from a distance - but it's harder. 
 Tip1=To pick a lock, use the directional keys to raise the pins.
 Tip2=Enemies will notice broken doors, windows, and lights.
 Tip3=In a high, narrow corridor, face a wall and Jump to perform a split jump.
@@ -103,8 +103,8 @@ Location=Seoul, South Korea
 Date=Mon, July 9th, 2007
 Time=00:38H
 Overview=The data from the NDT was successfully transferred back to Third Echelon for analysis. Unfortunately, the plane that was rebroadcasting the information was shot down before it could be purged. That data must not fall into North Korean hands.
-Tip0=IFV’s – Infantry Fighting Vehicles – have tremendous firepower.
-Tip1=UAV’s – Unmanned Aerial Vehicles – have lights and guns.
+Tip0=IFV's - Infantry Fighting Vehicles - have tremendous firepower.
+Tip1=UAV's - Unmanned Aerial Vehicles - have lights and guns.
 Tip2=Killing friendly troops will result in a 0% Mission Rating.
 Tip3=The Laser Designator is part of the EEV.
 Tip4=Soldiers on different sides of the conflict will attack each other on sight.
@@ -112,7 +112,7 @@ Tip5=Watch out for snipers.
 
 [10_bathhouse]
 Location=Shinjuku District Bath House, Tokyo, Japan
-Date=Tues, July 10th, 2007
+Date=Tue, July 10th, 2007
 Time=23:06H
 Overview=Douglas Shetland is in Tokyo and planning to meet with an unknown party to sell off the last of the information Displace gathered from Zherkezhi and Morgenholt. Shetland's partners must be identified, and Shetland must be stopped.
 Tip0=Sticky shockers fired into water puddles can knock out multiple guards.
@@ -126,7 +126,7 @@ Tip5=Prevent enemies from flanking you by suppressing them with heavy fire.
 Location=Japanese Defence Ministry, on Tokyo Bay, Tokyo, Japan
 Date=Wed, July 11th, 2007
 Time=22:59H
-Overview=Admiral Otomo and the Japanese I-SDF are responsible for working with Douglas Shetland to push the Koreas and the United States into war. It must be determined if Otomo’s actions are sanctioned by the Japanese government, and Otomo must be stopped.
+Overview=Admiral Otomo and the Japanese I-SDF are responsible for working with Douglas Shetland to push the Koreas and the United States into war. It must be determined if Otomo's actions are sanctioned by the Japanese government, and Otomo must be stopped.
 Tip0=Watch out for turrets and other static defenses.
 Tip1=Watch out for turrets and other static defenses.
 Tip2=Kokubo Sosho biometrics scanners cannot be hacked.
@@ -184,24 +184,24 @@ Tip5=You can equip your pistol when hanging from a rope by Pressing use/equip bu
 
 [04_gcs]
 Location=Train Station, Manhattan, New York, USA
-Date=Fri, July 14th, 2007
+Date=Sat, July 14th, 2007
 Time=05:24H
 Overview=Colonel Kim and his men have taken control of Train Station. It is likely that Kim has biological weapons taken from the bunker and may be planning to use them. Infiltrate the station, eliminate Colonel Kim, and recover the bio-weapons.
 Tip0=If one Agent goes down, get to him, and Heal him with the interact button.
 Tip1=The coop button is used to initiate and complete Co-op Moves.
 Tip2=You can equip your pistol when hanging from a rope by Pressing use/equip button.
 Tip3=You must work together in order to complete a mission. 
-Tip4=To view the other Agent’s camera Select the Share View Interaction.
+Tip4=To view the other Agent's camera Select the Share View Interaction.
 Tip5=If you are undetected... try to keep it that way.
 
 [05_NuclearPlant]
 Location=Nuclear Power Plant, Yongbyon, North Korea
-Date=Fri, July 14th, 2007
+Date=Sat, July 14th, 2007
 Time=05:24H
 Overview=The detonators used in the New York attack come from a Nuclear Power Plant in Yongbyon, North Korea. Colonel Kim cannot have organized everything by himself. Someone must have helped him. Find out how many detonators Kim got and who helped him.
 
 [07_UNhq]
 Location=UN Headquarters, Midtown Manhattan, New York City, USA
-Date=Fri, July 14th, 2007
+Date=Sat, July 14th, 2007
 Time=05:24H
-Overview=Third Echelon intercepted an encrypted communication between Jin Soo and the UN Headquarters. Infiltrate the building and find out what’s going on. Lethal force is not allowed.
+Overview=Third Echelon intercepted an encrypted communication between Jin Soo and the UN Headquarters. Infiltrate the building and find out what's going on. Lethal force is not allowed.
