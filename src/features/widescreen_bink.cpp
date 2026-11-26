@@ -9,7 +9,7 @@
 // whole screen. At 16:9 or wider, "<name>_Widescreen.bik" beside the original is opened instead when it
 // exists, the draw fits any other size to the screen at its own aspect.
 
-static Config::Value bWidescreenBink("Display", "WidescreenBink", false);
+static Config::Value bWidescreenBink("Display", "WidescreenMenus", false);
 
 namespace
 {
