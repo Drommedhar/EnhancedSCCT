@@ -170,7 +170,9 @@ namespace
                                              { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true } };
     constexpr PadPress GamesListPresses[] = { { IK_Joy1, Crc32("B_Join"), L"A,MatchList_A", true }, { IK_Joy2, 0, L"B,MatchList_B" },
                                               { IK_Joy3, Crc32("B_Refresh"), L"X,MatchList_X" }, { IK_Joy4, Crc32("B_Create"), L"Y,MatchList_Y" } };
-    constexpr uint32_t GamesListMouseOnly[] = { B_Exit, B_Back, Crc32("B_Join"), Crc32("B_Refresh"), Crc32("B_Create"), Crc32("B_Filter") };
+    constexpr uint32_t GamesListMouseOnly[] = { B_Exit, B_Back, Crc32("B_Join"), Crc32("B_Refresh"), Crc32("B_Create"), Crc32("B_Filter"),
+                                                Crc32("stroke4"), Crc32("stroke18"), Crc32("stroke_lists2"), Crc32("stroke_lists3"),
+                                                Crc32("stroke_lists4") };
     constexpr PadPress ProfilesPresses[] = { { IK_Joy1, Crc32("B_Select"), L"A,Profile_A", true }, { IK_Joy2, 0, L"B,Profile_B" },
                                              { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true }, { IK_Joy4, Crc32("B_Create"), L"Y,Profile_Y" } };
     constexpr uint32_t ProfilesMouseOnly[] = { B_Exit, B_Back, Crc32("B_Delete"), Crc32("B_Create"), Crc32("B_Select"),
@@ -223,6 +225,33 @@ namespace
         { Crc32("P_Controls_keyboard"), Crc32("B_Joystick"),    231, 401, 420 },
         { Crc32("P_Controls_joystick"), Crc32("A_PressBouton"), 231, 401, 420 },
     };
+
+    // With controller, the Games List's emptied button row is closed up. The list box ends at the list, and the bar and the
+    // box under it move up into the row (the lower box with Match Name, Voice Only, and Difficulty grows by as much)
+    struct MovedImage
+    {
+        uint32_t page;
+        uint32_t child;
+        int16_t  left;      // where the .mgm puts it, checked before moving
+        int16_t  top;
+        int16_t  bottom;
+        int16_t  padTop;
+        int16_t  padBottom;
+    };
+    constexpr uint32_t P_MenuRoomListLan = Crc32("P_MenuRoomListLan");
+    constexpr MovedImage MovedImages[] =
+    {
+        { P_MenuRoomListLan, Crc32("stroke2"),     58,  65,  256,  65,  238 },
+        { P_MenuRoomListLan, Crc32("stroke3"),     579, 65,  256,  65,  238 },
+        { P_MenuRoomListLan, Crc32("back_black1"), 59,  81,  255,  81,  237 },
+        { P_MenuRoomListLan, Crc32("bigstroke4"),  58,  257, 261,  239, 243 },
+        { P_MenuRoomListLan, Crc32("bigstroke2"),  58,  265, 269,  247, 251 },
+        { P_MenuRoomListLan, Crc32("stroke5"),     59,  270, 271,  252, 253 },
+        { P_MenuRoomListLan, Crc32("stroke6"),     58,  270, 427,  252, 427 },
+        { P_MenuRoomListLan, Crc32("stroke8"),     579, 270, 427,  252, 427 },
+        { P_MenuRoomListLan, Crc32("back_black2"), 60,  272, 427,  254, 427 },
+    };
+    constexpr ptrdiff_t Frame_Rect = 0x08;   // image frame: int16 left, right, top, bottom
 
     // An open dropdown list and the button that opened it; the button closes it again
     struct Dropdown
@@ -890,6 +919,26 @@ namespace
                 continue;
             }
             Field<int16_t>(frame, Frame_Place + 2) = pad ? row.padY : row.y;
+        }
+
+        for (const MovedImage& image : MovedImages)
+        {
+            auto child = image.page == id ? g_findChild(page, image.child) : nullptr;
+            auto element = child ? Field<uint8_t*>(child, Child_Element) : nullptr;
+            auto frame = element ? Field<uint8_t*>(element, Instance_Frame) : nullptr;
+            if (!frame)
+                continue;
+
+            const int16_t top = Field<int16_t>(frame, Frame_Rect + 4);
+            if (Field<int16_t>(frame, Frame_Rect) != image.left || (top != image.top && top != image.padTop))
+            {
+                if (!g_moveFailed)
+                    spdlog::error("ButtonPrompts: {:08X} on page {:08X} is not at {}, {}, not moved", image.child, id, image.left, image.top);
+                g_moveFailed = true;
+                continue;
+            }
+            Field<int16_t>(frame, Frame_Rect + 4) = pad ? image.padTop : image.top;
+            Field<int16_t>(frame, Frame_Rect + 6) = pad ? image.padBottom : image.bottom;
         }
     }
 
