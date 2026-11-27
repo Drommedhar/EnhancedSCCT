@@ -247,6 +247,10 @@ namespace
     constexpr PadPress AcceptPresses[] = { { IK_Joy2, Crc32("B_Accept") } };
     constexpr uint32_t AcceptMouseOnly[] = { Crc32("B_Accept") };
 
+    constexpr PadPress LoadOutPresses[] = { { IK_Joy1, Crc32("B_Continue"), L"A,LoadOut_A" }, { IK_Joy2, 0, L"B,LoadOut_B" } };
+    constexpr uint32_t LoadOutMouseOnly[] = { B_Back, Crc32("B_Continue"), Crc32("stroke"), Crc32("green2"), Crc32("green3"),
+                                              Crc32("green4") };
+
     constexpr size_t MaxMouseOnly = std::max({ std::size(MapMouseOnly), std::size(StatisticsMouseOnly), std::size(LobbyMouseOnly),
                                                std::size(DisplayMouseOnly), std::size(KeyboardMouseOnly), std::size(JoystickMouseOnly) });
 
@@ -307,7 +311,7 @@ namespace
         { "P_MenuLoadGame",      LoadBack,   nullptr, LoadMouseOnly, {}, "Lst_Saves", SavesPresses },
         { "P_MenuLoadLevel",     LoadBack,   nullptr, LoadLevelMouseOnly, {}, "Lst_Maps", MissionsPresses },
         { "P_CoopLoadGame",      nullptr,    nullptr, LoadMouseOnly, {}, "Lst_Saves", CoopLoadPresses },
-        { "P_MenuSaveGame",      SaveBack,   nullptr, SaveMouseOnly, {}, "E_SaveName", SavePresses },
+        { "P_MenuSaveGame",      nullptr,    nullptr, SaveMouseOnly, {}, "Lst_Saves", SavePresses },
         { "P_Pause",             SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
         { "P_TrainingVideoMain", SelectBack, nullptr, MenuMouseOnly, {}, "Lst_Video" },
         { "P_TrainingVideo",     BackOnly,   nullptr, MenuMouseOnly },
@@ -330,6 +334,8 @@ namespace
         { "P_Login",             SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", LoginPresses },
         { "P_CreateAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", CreatePresses },
         { "P_ManageAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_UserNameEnter", ManagePresses },
+        { "P_Briefing",          L"A,Common_A", nullptr, MenuMouseOnly, {}, "Lst_Perso" },
+        { "P_LoadOut",           nullptr,    nullptr, LoadOutMouseOnly, {}, "Lst_Menu", LoadOutPresses },
     };
     static_assert(Screens[MenuScreensBegin].page == Crc32("P_MenuGameType"));
     static_assert(std::all_of(std::begin(Screens), std::end(Screens), [](const Screen& s) { return s.mouseOnly.size() <= MaxMouseOnly; }));
@@ -944,6 +950,20 @@ bool ButtonPrompts_PadKey(uint8_t* page, int key)
 
     if (key == IK_Joy1 && page && Field<uint32_t>(page, Page_Id) == P_LobbyLan && SDLController_InUse())
         return true;
+
+    constexpr int IK_DPadDown = 0x98, IK_AnalogDown = 0xC5;
+    if ((key == IK_DPadDown || key == IK_AnalogDown) && page && Field<uint32_t>(page, Page_Id) == P_Briefing && SDLController_InUse())
+    {
+        auto focus = Field<uint8_t*>(page, Page_Focus);
+        auto child = focus && Field<uint32_t>(focus, Child_Id) == B_LoadOut ? g_findChild(page, Lst_Perso) : nullptr;
+        auto list = child ? Field<uint8_t*>(child, Child_Element) : nullptr;
+        if (list)
+        {
+            g_setFocus(page, child);
+            g_listSelect(list, 0, 1, 1);
+            return true;
+        }
+    }
 
     if (key == IK_Joy1 && page && Field<uint32_t>(page, Page_Id) == P_MenuRoomCreateLan && SDLController_InUse() && !IsNetSession())
     {
