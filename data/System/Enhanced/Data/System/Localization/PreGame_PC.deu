@@ -823,6 +823,7 @@ Close=SCHLIESSEN
 
 [Loading]
 PressKey=TASTE DRÜCKEN
+PressButton=TASTE DRÜCKEN
 PressSpace=LEERTASTE DRÜCKEN, UM FORTZUSETZEN
 LoadingMsg=LADE...
 LoadingDone=FERTIG

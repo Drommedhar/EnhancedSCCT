@@ -822,6 +822,7 @@ Close=CERRAR
 
 [Loading]
 PressKey=PULSA UNA TECLA
+PressButton=PULSA UN BOTON
 PressSpace=BARRA ESPACIAD. PARA CONTINUAR
 LoadingMsg=CARGANDO...
 LoadingDone=CARGADO

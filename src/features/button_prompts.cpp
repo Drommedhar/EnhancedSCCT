@@ -99,6 +99,10 @@ namespace
     constexpr uint32_t P_ShaderAdvanced  = Crc32("P_ShaderAdvanced");
     constexpr uint32_t P_MsgBox          = Crc32("P_MsgBox");
     constexpr uint32_t P_VirtualKeyboard = Crc32("P_VirtualKeyboard");
+    constexpr uint32_t P_LoadingScreen   = Crc32("P_LoadingScreen");
+    constexpr uint32_t T_PressKey        = Crc32("T_PressKey");
+    constexpr ptrdiff_t LoadingScreen_Page = 0x04;
+    constexpr ptrdiff_t LoadingScreen_Texts = 0x5C;     // BYTE, the screen's own test before it writes its texts
     constexpr uint32_t Lst_RoomOptions     = Crc32("Lst_RoomOptions");
     constexpr int16_t  RoomOptions_MatchName = 0;
 
@@ -375,6 +379,7 @@ namespace
     SafetyHookInline g_showPage{};
     SafetyHookInline g_reviewShow{};
     SafetyHookInline g_hudDestroy{};
+    SafetyHookInline g_loadingLocalize{};
     SafetyHookMid    g_menusTick{};
     FindChild_t  g_findChild = nullptr;
     Context_t    g_context = nullptr;
@@ -814,6 +819,15 @@ namespace
         return g_moviesStart.thiscall<char>(self, page);
     }
 
+    // The loading screen writes its texts as it comes up; with the pad last in use it asks for a button
+    void __fastcall LoadingLocalize_Hook(uint8_t* screen, void*)
+    {
+        g_loadingLocalize.thiscall<void>(screen);
+        if (Field<uint8_t>(screen, LoadingScreen_Texts) && g_setLocalized && SDLController_InUse())
+            g_setLocalized(Field<void*>(screen, LoadingScreen_Page), T_PressKey, L"Loading", L"PressButton",
+                L"Localization\\PreGame_PC", true);
+    }
+
     // With the pad, a page's one remaining bar button sits in the bar's lower row; the mouse has it where the .mgm does
     void MoveRows(uint8_t* page, bool pad)
     {
@@ -932,12 +946,17 @@ namespace
     }
 }
 
-// The end mission page continues on any key, from the controller only A does
+// The end mission page continues on any key, from the controller only A does. The loading screen continues on
+// any button but not a direction: a held one repeats, and each repeat while the intro movie opens under the still
+// visible page starts the movie over.
 bool ButtonPrompts_IgnoresKey(uint8_t* page, int key)
 {
-    constexpr int IK_DPadUp = 0x97, IK_DPadRight = 0x9A, IK_AnalogUp = 0xC4, IK_Joy1 = 0xC8, IK_Joy16 = 0xD7;
+    constexpr int IK_DPadUp = 0x97, IK_DPadRight = 0x9A, IK_AnalogUp = 0xC4, IK_AnalogRight = 0xC7, IK_Joy1 = 0xC8,
+                  IK_Joy16 = 0xD7;
 
     const bool padKey = (key >= IK_DPadUp && key <= IK_DPadRight) || (key >= IK_AnalogUp && key <= IK_Joy16);
+    if (padKey && page && Field<uint32_t>(page, Page_Id) == P_LoadingScreen)
+        return (key >= IK_DPadUp && key <= IK_DPadRight) || (key >= IK_AnalogUp && key <= IK_AnalogRight);
     return padKey && key != IK_Joy1 && page && Field<uint32_t>(page, Page_Id) == P_endmission && !IsNetSession();
 }
 
@@ -1254,4 +1273,10 @@ FEATURE(PreInit, ButtonPrompts)
     g_reviewShow   = safetyhook::create_inline(reviewShow.get_first(0), reinterpret_cast<void*>(&ReviewShow_Hook));
     spdlog::info("ButtonPrompts: mission review hook at {:08X} {}", reinterpret_cast<uintptr_t>(reviewShow.get_first(0)),
         g_reviewShow ? "installed" : "FAILED");
+
+    auto loadingLocalize = hook::pattern("56 8B F1 8A 46 5C 84 C0 74 44 A1");
+    if (loadingLocalize.size() == 1)
+        g_loadingLocalize = safetyhook::create_inline(loadingLocalize.get_first(0), reinterpret_cast<void*>(&LoadingLocalize_Hook));
+    if (!g_loadingLocalize)
+        spdlog::error("ButtonPrompts: loading screen texts not hooked ({} matches), no PRESS ANY BUTTON for the controller", loadingLocalize.size());
 }
