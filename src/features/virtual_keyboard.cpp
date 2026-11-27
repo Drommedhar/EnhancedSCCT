@@ -9,7 +9,7 @@
 
 // The Xbox virtual keyboard wheel uses the left stick to select letters, A to confirm, X to delete,
 // and Y to switch to numbers. RT adds a space,
-// while center ACCEPT presses the page's CREATE (a profile, or a save game).
+// while center ACCEPT confirms the name on the page under it (a profile, a save game, a co-op match name).
 // The ring shows selection through its animation frame (6 + slot), so only the frame, letters,
 // and name are set here.
 
@@ -64,17 +64,28 @@ namespace
     constexpr uint32_t B_Accept          = Crc32("B_Accept");
     constexpr uint32_t P_MenuSaveGame    = Crc32("P_MenuSaveGame");
 
-    // A page whose name box the wheel fills, and the title it shows
+    constexpr uint32_t P_OptionPopup     = Crc32("P_OptionPopup");
+    constexpr uint32_t L_Option          = Crc32("L_Option");
+
+    // A page whose name box the wheel fills: what ACCEPT presses (Enter on the box itself when it is the box), the
+    // title, and whether the pad only ever sees the wheel there (it opens on arrival, and B leaves the page too)
     struct Opener
     {
         uint32_t       page;
         uint32_t       box;
-        const wchar_t* title;   // [section] Title in PreGame_PC
+        uint32_t       confirm;
+        const wchar_t* section;
+        const wchar_t* key;
+        const wchar_t* package;
+        bool           padSeesWheelOnly;
     };
     constexpr Opener Openers[] =
     {
-        { P_CreateProfile, E_Input,                L"MenuCreateProfile" },
-        { P_MenuSaveGame,  Crc32("E_SaveName"),    L"MenuSaveGame" },
+        { P_CreateProfile, E_Input,             B_Create, L"MenuCreateProfile", L"Title", L"Localization\\PreGame_PC", true },
+        { P_MenuSaveGame,  Crc32("E_SaveName"), B_Create, L"MenuSaveGame", L"Title", L"Localization\\PreGame_PC", false },
+        { Crc32("P_CoopSaveGame"), Crc32("E_SaveName"), B_Create, L"MenuSaveGame", L"Title", L"Localization\\PreGame_PC", false },
+        // The popup Create Game's Match Name opens; its list options show the same page with the box hidden
+        { P_OptionPopup,   L_Option,            L_Option, L"OPTIONSTITLE", L"SessionName", L"Localization\\PreGameMenus", true },
     };
 
     // VC7.1 std::wstring, as the game's magma controls hold text
@@ -233,7 +244,7 @@ namespace
 
         // Save Game keeps its list focused when B drops the name; its box is hidden for the pad
         auto box = g_opener ? g_findChild(g_opener, g_openerInfo->box) : nullptr;
-        if (box && (keep || g_openerInfo->page == P_CreateProfile))
+        if (box && (keep || g_openerInfo->padSeesWheelOnly))
             g_setFocus(g_opener, box);
 
         g_pending = keep;
@@ -246,7 +257,7 @@ namespace
     // CREATE, as the keyboard presses it: focus, then Enter
     void PressCreate()
     {
-        auto create = g_findChild(g_opener, B_Create);
+        auto create = g_findChild(g_opener, g_openerInfo->confirm);
         if (!create || !g_interaction)
             return;
 
@@ -266,8 +277,9 @@ namespace
     bool Open(uint8_t* menus, uint8_t* opener)
     {
         auto info = OpenerOf(opener);
-        auto edit = info ? Element(opener, info->box) : nullptr;
-        if (!edit || !menus)
+        auto box = info ? g_findChild(opener, info->box) : nullptr;
+        auto edit = box ? Field<uint8_t*>(box, Child_Element) : nullptr;
+        if (!edit || !menus || (info->page == P_OptionPopup && !(Field<uint8_t>(box, Child_Flags) & 1)))
             return false;
 
         auto getPackage = (*reinterpret_cast<GetPackage_t**>(menus))[Menus_GetPackage];
@@ -298,7 +310,7 @@ namespace
         ButtonPrompts_ShowPage(menus, page, true);
 
         if (auto title = Element(page, L_Title))
-            g_setText(title, Localized(info->title, L"Title", L"Localization\\PreGame_PC").c_str());
+            g_setText(title, Localized(info->section, info->key, info->package).c_str());
         if (auto message = Element(InstanceArea(page, A_Message), L_Text))
             g_setText(message, L"");
         ShowLetters();
@@ -329,12 +341,20 @@ bool VirtualKeyboard_Key(void* interaction, uint8_t* top, int key)
 
     g_interaction = interaction;
 
-    const uint32_t topId = Field<uint32_t>(top, Page_Id);
+    auto info = OpenerOf(top);
 
-    // Any pad key on Create Profile but B / Back (which go back from it) brings the wheel up over it; on Save Game, Y
-    // does, in place of its hidden name box and CREATE
-    if (!g_page && ((topId == P_CreateProfile && IsPadKey(key) && key != IK_Joy2 && key != IK_Joy8) ||
-                    (topId == P_MenuSaveGame && key == IK_Joy4 && SDLController_InUse())))
+    // A wheel left on screen without its state still goes away on B / Back / Escape
+    if (!g_page && Field<uint32_t>(top, Page_Id) == P_VirtualKeyboard && (key == IK_Joy2 || key == IK_Joy8 || key == IK_Escape))
+    {
+        ButtonPrompts_ShowPage(Field<uint8_t*>(static_cast<uint8_t*>(interaction), Interaction_Menus), top, false);
+        spdlog::info("VirtualKeyboard: closed a wheel that had lost its state");
+        return true;
+    }
+
+    // Any pad key but B / Back (which go back from it) on a page the pad only sees as the wheel brings the wheel up
+    // over it; on Save Game (solo or co-op), Y does, in place of its hidden name box and CREATE
+    if (!g_page && info && ((info->padSeesWheelOnly && IsPadKey(key) && key != IK_Joy2 && key != IK_Joy8) ||
+                            (!info->padSeesWheelOnly && key == IK_Joy4 && SDLController_InUse())))
         return Open(Field<uint8_t*>(static_cast<uint8_t*>(interaction), Interaction_Menus), top);
 
     if (!g_page || top != g_page)
@@ -363,8 +383,8 @@ bool VirtualKeyboard_Key(void* interaction, uint8_t* top, int key)
     case IK_Joy2:
     case IK_Joy8:
         Close(false, false);
-        if (g_openerInfo->page == P_CreateProfile)
-            return false;   // and on to Create Profile, which goes back to Profiles
+        if (g_openerInfo->padSeesWheelOnly)
+            return false;   // and on to the page under it, which goes back too
         break;
     case IK_Joy3:
         if (!g_name.empty())
@@ -388,6 +408,10 @@ bool VirtualKeyboard_Key(void* interaction, uint8_t* top, int key)
 
 void VirtualKeyboard_Tick(uint8_t* menus, uint8_t* top)
 {
+    // Another menus' tick (a co-op mission's HUD) knows nothing of the wheel's
+    if ((g_page || g_pending) && menus != g_menus)
+        return;
+
     const uint32_t topId = top ? Field<uint32_t>(top, Page_Id) : 0;
     const uint32_t lastTopId = std::exchange(g_lastTopId, topId);
     const bool pad = SDLController_InUse();
@@ -403,10 +427,11 @@ void VirtualKeyboard_Tick(uint8_t* menus, uint8_t* top)
         return;
     }
 
-    // Create Profile coming up with the pad in use opens the wheel over it, as on Xbox, and so does the pad taking
-    // over from the keyboard there
-    const bool arrived = lastTopId != P_CreateProfile && lastTopId != P_VirtualKeyboard;
-    if (!g_page && topId == P_CreateProfile && pad && (arrived || padTookOver))
+    // Create Profile (or Match Name's popup) coming up with the controller in use opens the wheel over it, as well as
+    // a controller taking over from the keyboard there
+    auto info = OpenerOf(top);
+    const bool arrived = lastTopId != topId && lastTopId != P_VirtualKeyboard;
+    if (!g_page && info && info->padSeesWheelOnly && pad && (arrived || padTookOver))
     {
         Open(menus, top);
         return;

@@ -3,6 +3,7 @@
 #include "menu_navigation.hpp"
 #include "button_prompts.hpp"
 #include "virtual_keyboard.hpp"
+#include "coop_netsync.hpp"
 
 
 // Add D-pad navigation, A as Enter, and map B/Back and the right mouse button to Escape in menus. On the pause menu's own page
@@ -28,6 +29,7 @@ namespace
 
     constexpr ptrdiff_t Interaction_Menus   = 0x40;
     constexpr ptrdiff_t Page_Id             = 0x14;
+    constexpr ptrdiff_t Page_Focus          = 0x24;
     constexpr ptrdiff_t Context_PagesBegin  = 0x04;   // 8-byte entries, the page first
     constexpr ptrdiff_t Context_PagesEnd    = 0x08;
     constexpr size_t    ThrowMenuEventSlot  = 37;   // thiscall(interaction, EMenuEvent, int, int)
@@ -83,6 +85,10 @@ namespace
     uint8_t* s_pressPage[256]{};
     bool     s_swallowRelease[256]{};
     bool     s_rightClickStock = false;
+    float    s_heldFor[256]{};          // co-op: replayed time a direction has been held, and its next repeat
+    float    s_nextRepeat[256]{};
+    bool     s_repeating = false;
+    bool     s_loggedNetHold = false;
 
     bool BytesAre(uintptr_t at, std::initializer_list<uint8_t> expected)
     {
@@ -167,6 +173,9 @@ namespace
         if (IsHudClick(self, key))
             return 0;
 
+        if (!s_repeating && key >= 0 && key < 256)
+            s_heldFor[key] = s_nextRepeat[key] = 0.0f;
+
         auto top = TopPage(self);
         if (VirtualKeyboard_Key(self, top, key))
         {
@@ -190,12 +199,21 @@ namespace
             s_swallowRelease[key] = true;
             const int result = g_pressState.thiscall<int>(self, menuKey, delta);
             if (TopPage(self) == top)
+            {
                 g_releaseState.thiscall<int>(self, menuKey, delta);
+                ButtonPrompts_AfterMenuKey(top);
+            }
             return result;
         }
 
         if (!IsBackKey(key))
-            return g_pressState.thiscall<int>(self, key, delta);
+        {
+            auto focus = top ? *reinterpret_cast<uint8_t**>(top + Page_Focus) : nullptr;
+            const int result = g_pressState.thiscall<int>(self, key, delta);
+            if (TopPage(self) == top)
+                ButtonPrompts_AfterDirection(top, focus, key);
+            return result;
+        }
 
         auto page = TopPage(self);
         s_pressPage[key] = page;
@@ -250,15 +268,39 @@ namespace
         return g_releaseState.thiscall<int>(self, RightClickAsEscape(key), delta);
     }
 
-    // The engine repeats a held pad key as a hold (after FirstRepeatDelay, then every RepeatDelay), 
+    // A net session's replay sends a hold every tick instead, its delta the ticks (1), so there the repeat counts
+    // ticks at the session's rate, which both machines share
+    bool NetRepeatDue(int key, float delta)
+    {
+        constexpr float FirstRepeatDelay = 0.5f, RepeatDelay = 0.1f;
+
+        const int32_t rate = CoopNetSync_SessionTickRate();
+        if (!s_loggedNetHold)
+        {
+            s_loggedNetHold = true;
+            spdlog::info("MenuNavigation: net session holds repeat at {} Hz ticks, delta {:.4f}", rate, delta);
+        }
+        float& next = s_nextRepeat[key];
+        if (next == 0.0f)
+            next = FirstRepeatDelay;
+        s_heldFor[key] += rate > 0 ? delta / rate : 0.0f;
+        if (s_heldFor[key] < next)
+            return false;
+        next += RepeatDelay;
+        return true;
+    }
+
+    // The engine repeats a held pad key as a hold (after FirstRepeatDelay, then every RepeatDelay),
     // and the menus do nothing with a hold. A held direction moves again, similar to Xbox.
     int __fastcall HoldState_Hook(void* self, void*, int key, float delta)
     {
         const bool direction = (key >= IK_DPadUp && key <= IK_DPadRight) || (key >= IK_AnalogUp && key <= IK_AnalogRight);
-        if (direction && !HudOnTop(self))
+        if (direction && !HudOnTop(self) && (!ButtonPrompts_InNetSession() || NetRepeatDue(key, delta)))
         {
+            s_repeating = true;
             PressState_Hook(self, nullptr, key, delta);
             ReleaseState_Hook(self, nullptr, key, delta);
+            s_repeating = false;
         }
         return g_holdState.thiscall<int>(self, key, delta);
     }

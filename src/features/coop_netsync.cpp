@@ -260,3 +260,8 @@ FEATURE(PreInit, CoopNetSync)
     PatchZeroInputDelayFrames();
     PatchDelta();
 }
+
+int32_t CoopNetSync_SessionTickRate()
+{
+    return g_tickRate;
+}

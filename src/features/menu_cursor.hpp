@@ -1,3 +1,6 @@
 #pragma once
 
 void MenuCursor_Update(uint64_t lastPadInput);
+
+// Each menus tick, with those menus
+void MenuCursor_Tick(void* menus);

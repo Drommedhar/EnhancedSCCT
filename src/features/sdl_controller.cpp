@@ -788,7 +788,7 @@ namespace
             s_active = active;
         }
 
-        MenuCursor_Update(s_lastPadInput);
+        MenuCursor_Update(SDLController_InUse() ? s_lastPadInput : 0);   // a key or click hands back to the mouse
         ButtonPrompts_Update(At<uintptr_t>(self, 0) == g_viewportVtable ? At<void*>(self, Viewport_Actor) : nullptr);
 
         // Feed before the original so its trailing GetKeyState sweep sees our held keys

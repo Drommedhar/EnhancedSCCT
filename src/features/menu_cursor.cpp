@@ -40,13 +40,13 @@ namespace
     bool      g_mouseKnown = false;
     uint64_t  g_lastMouseInput = 0;
 
-    void Apply()
+    void Apply(uint8_t* cursor = g_cursor)
     {
-        if (!g_cursor)
+        if (!cursor)
             return;
 
-        auto begin = *reinterpret_cast<uint8_t***>(g_cursor + Area_Children);
-        auto end   = *reinterpret_cast<uint8_t***>(g_cursor + Area_Children + 4);
+        auto begin = *reinterpret_cast<uint8_t***>(cursor + Area_Children);
+        auto end   = *reinterpret_cast<uint8_t***>(cursor + Area_Children + 4);
         for (auto child = begin; begin && child != end; ++child)
         {
             uint8_t& flags = (*child)[Child_Flags];
@@ -86,6 +86,18 @@ namespace
             if (GetAsyncKeyState(button) & 0x8000)
                 g_lastMouseInput = GetTickCount64();
     }
+}
+
+// A co-op mission runs two menus, each with its own system_PC and so its own A_Cursor; the one attached last is not
+// always the one drawn, so each menus' own is set as it ticks
+void MenuCursor_Tick(void* menus)
+{
+    if (!g_attach || !menus)
+        return;
+
+    auto getPackage = (*reinterpret_cast<GetPackage_t**>(menus))[Menus_GetPackage];
+    auto package = getPackage(menus, "system_PC");
+    Apply(package ? g_findArea(package, A_Cursor) : nullptr);
 }
 
 void MenuCursor_Update(uint64_t lastPadInput)
