@@ -137,9 +137,9 @@ Description=SC-60 Series fragmentation grenade. 5.5cm steel sphere wrapped aroun
 HowToUseMe=
 
 [REVIVESYRINGE]
-Name=Adrenalin Syringe
-NameShort=Adrenalin Syringe
-Description=SC Experimental Adrenalin Boost. Injected into torso of incapacitated person increases survivability for most wounds.
+Name=Revive Syringe
+NameShort=Revive Syringe
+Description=SC Experimental Adrenaline Boost. Injected into torso of incapacitated person increases survivability for most wounds.
 HowToUseMe=
 
 [GAZGRENADE]
