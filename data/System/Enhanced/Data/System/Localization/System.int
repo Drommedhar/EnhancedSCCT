@@ -146,6 +146,9 @@ LoadGame_B=BACK
 
 SaveGame_A=SAVE
 SaveGame_B=BACK
+Settings_Y=DEFAULT
+Lobby_Launch=LAUNCH
+Lobby_Modify=MODIFY
 
 Hacking_A=ACCEPT
 Hacking_B=ABORT

@@ -9,7 +9,8 @@
 // The Xbox button prompts, shown while the controller is in use. Each page has a panel (and some a panel_right)
 // that cycles through up to four prompts. The game still fills them for the EEV, the optic cable and the
 // interaction panel; the OPSAT, the computer and the sticky camera are filled here with what Xbox passes.
-// The panels' contents are hidden in the .mgm and shown from each handler's per-frame tick.
+// The panels' contents are hidden in the .mgm and shown from each handler's per-frame tick, or the menus' tick for
+// the front-end pages.
 
 constexpr bool bButtonPrompts = true;
 
@@ -19,15 +20,26 @@ namespace
 
     constexpr ptrdiff_t Page_Id        = 0x14;
     constexpr ptrdiff_t Page_Focus     = 0x24;
+    constexpr ptrdiff_t Page_Hovered   = 0x28;   // the child under the cursor
+    constexpr size_t    Element_MouseLeave = 0x3C / sizeof(void*);   // thiscall(element, child)
+    constexpr ptrdiff_t Child_Id       = 0x04;
     constexpr ptrdiff_t Context_Pages  = 0x04;   // begin, end; 8-byte entries, the page first
     constexpr ptrdiff_t Area_Children  = 0x08;   // vector of children: begin, end
     constexpr ptrdiff_t Child_Element  = 0x08;
     constexpr ptrdiff_t Child_Flags    = 0x18;   // bit 0 visible
+    constexpr ptrdiff_t Child_State    = 0x4C;   // interactive children only
+    constexpr uint8_t   Child_Enabled  = 0x02;
     constexpr ptrdiff_t Instance_Area  = 0x1C;
     constexpr ptrdiff_t Instance_Frame = 0x04;   // current frame, read on every draw
     constexpr ptrdiff_t Frame_Place    = 0x08;   // int16 x, y
     constexpr ptrdiff_t Image_Material = 0x2C;
     constexpr ptrdiff_t List_Flags     = 0xB4;   // bit 0 wraps around
+    constexpr ptrdiff_t List_Rows      = 0x6C;   // begin, end
+    constexpr ptrdiff_t List_RowSize   = 0x3C;
+    constexpr ptrdiff_t List_Current   = 0xA8;   // int16, -1 for none
+    constexpr ptrdiff_t Movies_Page    = 0x30;   // from the start handler's this
+    constexpr ptrdiff_t Movies_Teaser  = 0x5C;   // 0 = the credits
+    constexpr ptrdiff_t Movies_Playing = 0x60;   // byte
     constexpr ptrdiff_t Camera_State   = 0x58;
     constexpr int       Camera_NoFeed  = 1;
     constexpr ptrdiff_t Controller_Interaction = 0x4AD;   // byte, the interaction view the player is in, 0 for none
@@ -77,6 +89,16 @@ namespace
     constexpr uint32_t B_Objectives   = Crc32("B_Objectives");
     constexpr uint32_t B_RetryMission = Crc32("B_RetryMission");
     constexpr uint32_t B_NextMission  = Crc32("B_NextMission");
+    constexpr uint32_t B_Exit         = Crc32("B_Exit");
+    constexpr uint32_t B_Back         = Crc32("B_Back");
+    constexpr uint32_t P_MenuRoomCreateLan = Crc32("P_MenuRoomCreateLan");
+    constexpr uint32_t P_Movies    = Crc32("P_Movies");
+    constexpr uint32_t P_LobbyLan  = Crc32("P_LobbyLan");
+    constexpr uint32_t P_DisplayAdvanced = Crc32("P_DisplayAdvanced");
+    constexpr uint32_t P_ShaderAdvanced  = Crc32("P_ShaderAdvanced");
+    constexpr uint32_t P_MsgBox          = Crc32("P_MsgBox");
+    constexpr uint32_t Lst_RoomOptions     = Crc32("Lst_RoomOptions");
+    constexpr int16_t  RoomOptions_MatchName = 0;
 
     // PC's own mouse and keyboard elements that lie where a panel goes
     constexpr uint32_t ComputerMouseOnly[] = { Crc32("B_Exit"), Crc32("green"), Crc32("green1"), Crc32("stroke2"), Crc32("stroke3") };
@@ -89,16 +111,142 @@ namespace
     constexpr uint32_t ObjectivesMouseOnly[] = { Crc32("B_Statistics"), Crc32("green1"), Crc32("green2") };
     constexpr uint32_t StatisticsMouseOnly[] = { B_Objectives, B_RetryMission, B_NextMission, Crc32("stroke"), Crc32("stroke4"),
                                                  Crc32("green1"), Crc32("green2") };
+    constexpr uint32_t MenuMouseOnly[]     = { B_Exit, B_Back };
+    // A page's buttons the pad presses another way, with the bar drawn around them (its lines and fills)
+    constexpr uint32_t LoadMouseOnly[]     = { B_Exit, B_Back, Crc32("B_Load"), Crc32("B_Delete"), Crc32("stroketop4"),
+                                               Crc32("green5"), Crc32("green6"), Crc32("stroke9") };
+    constexpr uint32_t SaveMouseOnly[]     = { B_Exit, B_Back, Crc32("B_Delete"), Crc32("stroketop4"), Crc32("green3"), Crc32("green4") };
+    constexpr uint32_t LoadLevelMouseOnly[] = { B_Exit, B_Back, Crc32("B_Load"), Crc32("stroketop4"), Crc32("green3"), Crc32("green4") };
+    constexpr uint32_t DifficultyMouseOnly[] = { B_Exit, B_Back, Crc32("B_Select"), Crc32("stroke1"), Crc32("green1"), Crc32("green2"),
+                                                 Crc32("stroke8"), Crc32("stroke9") };
+    constexpr uint32_t MusicsMouseOnly[]   = { B_Exit, B_Back, Crc32("B_Play"), Crc32("stroke1"), Crc32("stroke8"), Crc32("stroke9"),
+                                               Crc32("green1"), Crc32("green3") };
 
-    constexpr size_t   MaxMouseOnly        = std::max(std::size(MapMouseOnly), std::size(StatisticsMouseOnly));
 
     // The buttons among them, which also leave the pad's focus order
-    constexpr uint32_t MouseOnlyButtons[]  = { Crc32("B_Exit"), Crc32("B_BackToMain"), Crc32("B_BackToGame"), Crc32("B_Statistics"),
+    constexpr uint32_t MouseOnlyButtons[]  = { B_Exit, B_Back, Crc32("B_BackToMain"), Crc32("B_BackToGame"), Crc32("B_Statistics"),
                                                B_Objectives, B_RetryMission, B_NextMission };
 
     // Xbox's own prompt on the map, A between HIDE and SHOW; its button image has no name, only an id
     constexpr uint32_t MapPadOnly[]        = { 830821598, Crc32("L_hide"), Crc32("L_show") };
     constexpr uint32_t EndPadOnly[]        = { L_Press, Crc32("I_Button"), L_ContinuePad };
+
+    // A pad key that presses one of the page's own buttons, and its prompt, shown while the press can happen. Button 0
+    // is a prompt only, for a key the menus already handle.
+    struct PadPress
+    {
+        int            key;
+        uint32_t       button;
+        const wchar_t* prompt;
+        bool           needsRow;   // a row selected in the page's list
+    };
+
+    constexpr int IK_Joy1 = 0xC8, IK_Joy2 = 0xC9, IK_Joy3 = 0xCA, IK_Joy4 = 0xCB, IK_Joy5 = 0xCC, IK_Joy6 = 0xCD;   // A, B, X, Y, LB, RB
+    constexpr uint32_t B_LoadMission = Crc32("B_LoadMission");
+    constexpr uint32_t B_LoadSave    = Crc32("B_LoadSave");
+    constexpr PadPress SavesPresses[]    = { { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true }, { IK_Joy5, B_LoadMission },
+                                             { IK_Joy6, B_LoadMission } };
+    constexpr PadPress MissionsPresses[] = { { IK_Joy5, B_LoadSave }, { IK_Joy6, B_LoadSave } };
+    constexpr PadPress SavePresses[]     = { { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true } };
+
+    // Xbox's own words on the load and save pages
+    constexpr wchar_t LoadBack[] = L"A,LoadGame_A,B,LoadGame_B";
+    constexpr wchar_t SaveBack[] = L"A,SaveGame_A,B,SaveGame_B";
+
+    // Co-op PROGRESS (Create Game): coop_saves.cpp hosts the save from LOAD, so A presses it
+    constexpr PadPress CoopLoadPresses[] = { { IK_Joy1, Crc32("B_Load"), L"A,LoadGame_A", true }, { IK_Joy2, 0, L"B,LoadGame_B" },
+                                             { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true } };
+    constexpr PadPress GamesListPresses[] = { { IK_Joy1, Crc32("B_Join"), L"A,MatchList_A", true }, { IK_Joy2, 0, L"B,MatchList_B" },
+                                              { IK_Joy3, Crc32("B_Refresh"), L"X,MatchList_X" }, { IK_Joy4, Crc32("B_Create"), L"Y,MatchList_Y" } };
+    constexpr uint32_t GamesListMouseOnly[] = { B_Exit, B_Back, Crc32("B_Join"), Crc32("B_Refresh"), Crc32("B_Create"), Crc32("B_Filter") };
+    constexpr PadPress ProfilesPresses[] = { { IK_Joy1, Crc32("B_Select"), L"A,Profile_A", true }, { IK_Joy2, 0, L"B,Profile_B" },
+                                             { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true }, { IK_Joy4, Crc32("B_Create"), L"Y,Profile_Y" } };
+    constexpr uint32_t ProfilesMouseOnly[] = { B_Exit, B_Back, Crc32("B_Delete"), Crc32("B_Create"), Crc32("B_Select"),
+                                               Crc32("stroke1"), Crc32("stroke8"), Crc32("stroke9") };
+
+    // Settings: X saves, Y restores the defaults, LB / RB go to the previous / next tab
+    constexpr uint32_t B_Display = Crc32("B_Display"), B_Controls = Crc32("B_Controls"), B_Sounds = Crc32("B_Sounds"),
+                       B_Enhanced = Crc32("B_Enhanced");
+    constexpr PadPress SettingsSave  = { IK_Joy3, Crc32("B_Save"), L"X,SaveGame_A" };
+    constexpr PadPress SettingsReset = { IK_Joy4, Crc32("B_Reset"), L"Y,Settings_Y" };
+    constexpr PadPress DisplayPresses[]  = { SettingsSave, SettingsReset, { IK_Joy5, B_Enhanced }, { IK_Joy6, B_Controls } };
+
+    // Advanced is a sub-page of Display: B goes back to it through the DISPLAY tab, which is out of the pad's reach
+    constexpr PadPress AdvancedPresses[] = { { IK_Joy2, B_Display, L"B,Common_B" }, SettingsSave, SettingsReset,
+                                             { IK_Joy5, B_Enhanced }, { IK_Joy6, B_Controls } };
+    constexpr PadPress ControlsPresses[] = { SettingsSave, SettingsReset, { IK_Joy5, B_Display }, { IK_Joy6, B_Sounds } };
+    constexpr PadPress SoundsPresses[]   = { SettingsSave, SettingsReset, { IK_Joy5, B_Controls }, { IK_Joy6, B_Enhanced } };
+    constexpr PadPress EnhancedPresses[] = { SettingsSave, SettingsReset, { IK_Joy5, B_Sounds }, { IK_Joy6, B_Display } };
+    constexpr uint32_t SettingsMouseOnly[] = { B_Exit, B_Back, Crc32("B_Save"), Crc32("B_Reset"), Crc32("stroke6"), Crc32("stroke7"),
+                                               Crc32("stroke8"), Crc32("stroke9") };
+
+    // Display and Controls keep one button in the bar: ADVANCED / JOYSTICK (or, on their own pages, the marker in its
+    // place) comes down into the SAVE / DEFAULT row, with its own row's fills, copied 19 units lower in the .mgm
+    constexpr uint32_t DisplayMouseOnly[]  = { B_Exit, B_Back, Crc32("B_Save"), Crc32("B_Reset"), Crc32("stroke7"), Crc32("stroke8"),
+                                               Crc32("stroke9"), Crc32("stroke11"), Crc32("stroke12"), Crc32("stroke13") };
+    constexpr uint32_t KeyboardMouseOnly[] = { B_Exit, B_Back, Crc32("B_Save"), Crc32("B_Reset"), Crc32("stroke7"), Crc32("stroke8"),
+                                               Crc32("stroke9"), Crc32("stroke13"), Crc32("stroke15"), Crc32("stroke16") };
+    constexpr uint32_t JoystickMouseOnly[] = { B_Exit, B_Back, Crc32("B_Save"), Crc32("B_Reset"), Crc32("stroke7"), Crc32("stroke8"),
+                                               Crc32("stroke9"), Crc32("stroke13"), Crc32("stroke12"), Crc32("stroke16") };
+    constexpr uint32_t PadFills[]          = { Crc32("padfill_left"), Crc32("padfill_right") };
+
+    struct MovedRow
+    {
+        uint32_t page;
+        uint32_t child;
+        int16_t  x;       // where the .mgm puts it, checked before moving
+        int16_t  y;
+        int16_t  padY;
+    };
+    constexpr MovedRow MovedRows[] =
+    {
+        { Crc32("P_DisplaySettings"),   Crc32("B_Advanced"),    231, 401, 420 },
+        { Crc32("P_DisplayAdvanced"),   Crc32("A_PressBouton"), 231, 401, 420 },
+        { Crc32("P_Controls_keyboard"), Crc32("B_Joystick"),    231, 401, 420 },
+        { Crc32("P_Controls_joystick"), Crc32("A_PressBouton"), 231, 401, 420 },
+    };
+
+    // An open dropdown list and the button that opened it; the button closes it again
+    struct Dropdown
+    {
+        uint32_t list;
+        uint32_t button;
+    };
+    constexpr Dropdown Dropdowns[] =
+    {
+        { Crc32("Lst_Resolutions"), Crc32("B_Resolution") },   { Crc32("Lst_DisplayModes"), Crc32("B_DisplayMode") },
+        { Crc32("Lst_FPSLimit"), Crc32("B_FPSLimit") },         { Crc32("Lst_Shader"), Crc32("B_Shader") },
+        { Crc32("Lst_Antialiasing"), Crc32("B_Antialiasing") }, { Crc32("Lst_Filtering"), Crc32("B_TextureFiltering") },
+        { Crc32("Lst_Shadow"), Crc32("B_ShadowResolution") },   { Crc32("Lst_ShadowDistance"), Crc32("B_ShadowDistance") },
+        { Crc32("Lst_joysticks"), Crc32("B_CurrentJoystick") }, { Crc32("Lst_Microphone"), Crc32("B_Microphone") },
+    };
+
+    // A page's invisible fullscreen button, shown while one of its dropdowns is open; a click on it closes the dropdown
+    constexpr uint32_t CatchAlls[] = { Crc32("B_EmptyCatchAllButton"), Crc32("B_VoiceCatchAll") };
+
+    // Lists whose ends lead somewhere the pad still needs; every other menu list wraps around while the pad is in use
+    constexpr uint32_t NoWrapPages[] = { P_MenuRoomCreateLan, Crc32("P_Controls_keyboard"), Crc32("P_Controls_joystick") };
+
+    // LAN lobby: the host has MODIFY and LAUNCH, a client READY where MODIFY would be. A is nothing there, with
+    // the buttons hidden, it would press the hidden LAUNCH that has the focus.
+    constexpr PadPress LobbyPresses[] = { { IK_Joy2, 0, L"B,Lobby_B" }, { IK_Joy3, Crc32("B_ReadyLaunch"), L"X,Lobby_Launch" },
+                                          { IK_Joy3, Crc32("B_Ready"), L"X,Lobby_X" }, { IK_Joy4, Crc32("B_Manage"), L"Y,Lobby_Modify" } };
+    constexpr uint32_t LobbyMouseOnly[] = { B_Exit, B_Back, Crc32("B_ReadyLaunch"), Crc32("B_Ready"), Crc32("B_Manage"), Crc32("B_Kick"),
+                                            Crc32("stroke25"), Crc32("bigstroke11"), Crc32("bigstroke12"), Crc32("stroke_button") };
+
+    // Shader and voice options popups: ACCEPT is a mouse button; B leaves through it, so the changes are kept
+    constexpr PadPress AcceptPresses[] = { { IK_Joy2, Crc32("B_Accept") } };
+    constexpr uint32_t AcceptMouseOnly[] = { Crc32("B_Accept") };
+
+    constexpr size_t MaxMouseOnly = std::max({ std::size(MapMouseOnly), std::size(StatisticsMouseOnly), std::size(LobbyMouseOnly),
+                                               std::size(DisplayMouseOnly), std::size(KeyboardMouseOnly), std::size(JoystickMouseOnly) });
+
+    // Online account pages: LB / RB go to the previous / next tab
+    constexpr uint32_t B_LoginTab = Crc32("B_LoginTab"), B_CreateAccountTab = Crc32("B_CreateAccountTab"),
+                       B_ManageAccountTab = Crc32("B_ManageAccountTab");
+    constexpr PadPress LoginPresses[]  = { { IK_Joy5, B_ManageAccountTab }, { IK_Joy6, B_CreateAccountTab } };
+    constexpr PadPress CreatePresses[] = { { IK_Joy5, B_LoginTab }, { IK_Joy6, B_ManageAccountTab } };
+    constexpr PadPress ManagePresses[] = { { IK_Joy5, B_CreateAccountTab }, { IK_Joy6, B_LoginTab } };
 
     // Button and NAVIGATION key pairs, as the fill routine takes them
     struct Screen
@@ -107,13 +255,22 @@ namespace
         const wchar_t*            prompts[2];   // panel, panel_right
         std::span<const uint32_t> mouseOnly;
         std::span<const uint32_t> padOnly;
+        uint32_t                  focus;        // what the pad selects on a page with nothing selected
+        bool                      focusIsList;
+        std::span<const PadPress> presses;
 
         constexpr Screen(std::string_view name, const wchar_t* left, const wchar_t* right = nullptr,
-                         std::span<const uint32_t> mouseOnly = {}, std::span<const uint32_t> padOnly = {})
-            : page(Crc32(name)), prompts{ left, right }, mouseOnly(mouseOnly), padOnly(padOnly) {}
+                         std::span<const uint32_t> mouseOnly = {}, std::span<const uint32_t> padOnly = {},
+                         std::string_view focus = {}, std::span<const PadPress> presses = {})
+            : page(Crc32(name)), prompts{ left, right }, mouseOnly(mouseOnly), padOnly(padOnly),
+              focus(focus.empty() ? 0 : Crc32(focus)), focusIsList(focus.starts_with("Lst_")), presses(presses) {}
     };
 
     constexpr wchar_t BackOnly[] = L"B,Common_B";
+    constexpr wchar_t SelectBack[] = L"A,Common_A,B,Common_B";
+
+    // Screens from here on are the menus' own pages; no handler tick updates them, the menus' tick does
+    constexpr size_t MenuScreensBegin = 11;
 
     constexpr Screen Screens[] =
     {
@@ -129,7 +286,43 @@ namespace
         { "P_endmission", nullptr, nullptr, EndMouseOnly, EndPadOnly },
         { "P_ObjectiveReview",   L"A,MissionReview_A", nullptr, ObjectivesMouseOnly },
         { "P_MissionStatistics", L"A,MissionReview_A,B,MissionReview_B,X,MissionReview_X,Y,MissionReview_Y", nullptr, StatisticsMouseOnly },
+
+        { "P_MenuGameType",      L"A,Common_A", nullptr, MenuMouseOnly, {}, "Lst_menu" },
+        { "P_MenuSolo",          SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
+        { "P_Profiles",          nullptr,    nullptr, ProfilesMouseOnly, {}, "Lst_Profiles", ProfilesPresses },
+        { "P_CreateProfile",     SelectBack, nullptr, MenuMouseOnly, {}, "E_Input" },
+        { "P_Extras",            SelectBack, nullptr, MenuMouseOnly, {}, "Lst_Menu" },
+        { "P_MusicsBio",         SelectBack, nullptr, MenuMouseOnly, {}, "Slider_profile" },
+        { "P_MusicsList",        SelectBack, nullptr, MusicsMouseOnly, {}, "Lst_Songs" },
+        { "P_Movies",            BackOnly,   nullptr, MenuMouseOnly, {}, "B_CatchAll" },
+        { "P_MenuLoadGame",      LoadBack,   nullptr, LoadMouseOnly, {}, "Lst_Saves", SavesPresses },
+        { "P_MenuLoadLevel",     LoadBack,   nullptr, LoadLevelMouseOnly, {}, "Lst_Maps", MissionsPresses },
+        { "P_CoopLoadGame",      nullptr,    nullptr, LoadMouseOnly, {}, "Lst_Saves", CoopLoadPresses },
+        { "P_MenuSaveGame",      SaveBack,   nullptr, SaveMouseOnly, {}, "E_SaveName", SavePresses },
+        { "P_Pause",             SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
+        { "P_TrainingVideoMain", SelectBack, nullptr, MenuMouseOnly, {}, "Lst_Video" },
+        { "P_TrainingVideo",     BackOnly,   nullptr, MenuMouseOnly },
+        { "P_Difficulty",        SelectBack, nullptr, DifficultyMouseOnly, {}, "Lst_Difficulty" },
+        { "P_MenuCoop",          SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
+        { "P_OfflineOnline",     SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
+        { "P_MenuOnline",        SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
+        { "P_MenuRoomListLan",   nullptr,    nullptr, GamesListMouseOnly, {}, "Lst_Server", GamesListPresses },
+        { "P_MenuRoomCreateLan", SelectBack, nullptr, MenuMouseOnly, {}, "Lst_RoomOptions" },
+        { "P_DisplaySettings",   SelectBack, nullptr, DisplayMouseOnly, PadFills, "S_brightness", DisplayPresses },
+        { "P_DisplayAdvanced",   L"A,Common_A", nullptr, DisplayMouseOnly, PadFills, "B_Shader", AdvancedPresses },
+        { "P_SoundSettings",     SelectBack, nullptr, SettingsMouseOnly, {}, "B_OriginalVoices", SoundsPresses },
+        { "P_EnhancedSettings",  SelectBack, nullptr, SettingsMouseOnly, {}, "B_SkipIntro", EnhancedPresses },
+        { "P_Controls_keyboard", SelectBack, nullptr, KeyboardMouseOnly, PadFills, "Lst_ControlItemA", ControlsPresses },
+        { "P_Controls_joystick", SelectBack, nullptr, JoystickMouseOnly, PadFills, "Lst_JoystickBindings", ControlsPresses },
+        { "P_LobbyLan",          nullptr,    nullptr, LobbyMouseOnly, {}, {}, LobbyPresses },
+        { "P_ShaderAdvanced",    SelectBack, nullptr, AcceptMouseOnly, {}, "B_HDR_Rendering", AcceptPresses },
+        { "P_VoiceOptions",      SelectBack, nullptr, AcceptMouseOnly, {}, "B_Microphone", AcceptPresses },
+        { "P_Login",             SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", LoginPresses },
+        { "P_CreateAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", CreatePresses },
+        { "P_ManageAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_UserNameEnter", ManagePresses },
     };
+    static_assert(Screens[MenuScreensBegin].page == Crc32("P_MenuGameType"));
+    static_assert(std::all_of(std::begin(Screens), std::end(Screens), [](const Screen& s) { return s.mouseOnly.size() <= MaxMouseOnly; }));
 
     // What the fill routine reads of an FString; it copies the text
     struct Text
@@ -157,6 +350,8 @@ namespace
                                           const wchar_t* package, bool caps);
     using Localize_t   = const wchar_t*(__cdecl*)(const wchar_t* section, const wchar_t* key, const wchar_t* package,
                                                   const wchar_t* language, int unknown, int optional);
+    using SetFocus_t   = void(__thiscall*)(void* page, void* child);
+    using ListSelect_t = bool(__thiscall*)(void* list, int row, int force, int scroll);
 
     SafetyHookInline g_tick[HandlerCount]{};
     SafetyHookInline g_fill{};
@@ -164,6 +359,7 @@ namespace
     SafetyHookInline g_showPage{};
     SafetyHookInline g_reviewShow{};
     SafetyHookInline g_hudDestroy{};
+    SafetyHookMid    g_menusTick{};
     FindChild_t  g_findChild = nullptr;
     Context_t    g_context = nullptr;
     ShowPanel_t  g_showPanel = nullptr;
@@ -172,6 +368,8 @@ namespace
     MsgBox_t     g_msgBox = nullptr;
     SetLocalized_t g_setLocalized = nullptr;
     Localize_t   g_localize = nullptr;
+    SetFocus_t   g_setFocus = nullptr;
+    ListSelect_t g_listSelect = nullptr;
     Filled g_filled[2]{};
     bool g_hiddenHere[std::size(Screens)][MaxMouseOnly]{};
     bool g_fillFailed = false;
@@ -183,6 +381,16 @@ namespace
     uint8_t* g_endPage = nullptr;       // the end-of-mission page whose pad texts are set
     uint8_t* g_review = nullptr;        // the mission review, as of its last page shown
     int  g_loggedInteraction = -1;
+    bool g_padWasInUse = false;         // as of the menus' last tick
+    uint8_t* g_selectedPage = nullptr;  // the menu page Select last saw, while the pad is in use
+    std::map<uint8_t*, uint32_t> g_lastFocus;   // each menu page's last visible focus, by child id
+    uint8_t* g_lastTop = nullptr;       // the top page at the menus' last tick
+    uint32_t g_lastTopId = 0;
+    bool g_moveFailed = false;
+    uint8_t* g_covered = nullptr;       // the page another page went over, still on the stack under it
+    std::vector<uint8_t*> g_wrapped;    // menu lists made to wrap here
+    SafetyHookInline g_moviesStart{};
+    uint8_t* g_movies = nullptr;        // the Movies page's handler, as its start handler sees it
 
     template <typename T>
     T& Field(uint8_t* object, ptrdiff_t offset)
@@ -335,7 +543,7 @@ namespace
     }
 
     // menus is null for a page the game fills itself
-    void Update(uint8_t* page, uint8_t* menus, bool cameraNoFeed)
+    void Update(uint8_t* page, uint8_t* menus, bool cameraNoFeed, const wchar_t* left = nullptr, bool hidePanel = false)
     {
         if (!page)
             return;
@@ -376,13 +584,13 @@ namespace
             if (fills && screen->prompts[side])
             {
                 const bool backOnly = id == P_Camera && side == 0 && cameraNoFeed;
-                Fill(page, area, side, backOnly ? BackOnly : screen->prompts[side]);
+                Fill(page, area, side, backOnly ? BackOnly : side == 0 && left ? left : screen->prompts[side]);
             }
 
             auto begin = Field<uint8_t**>(area, Area_Children);
             auto end   = Field<uint8_t**>(area, Area_Children + 4);
             for (auto child = begin; begin && child != end; ++child)
-                Show(*child, show);
+                Show(*child, show && !hidePanel);
         }
     }
 
@@ -454,6 +662,254 @@ namespace
         g_msgBox(Field<uint8_t*>(g_review, Review_Menus), MsgBox_Quit, &texts[0], &texts[1], MsgBox_YesNo, 1,
             g_review + Review_MsgBoxListener, &texts[2], &texts[3], 0, 0, 0);
     }
+
+    // The lobby's keys are the player's own, a session or not; in a mission's net session the menus run from replayed keys
+    bool LocalMenus(uint8_t* page)
+    {
+        return !IsNetSession() || (page && Field<uint32_t>(page, Page_Id) == P_LobbyLan);
+    }
+
+    const Screen* MenuScreen(uint8_t* page)
+    {
+        const uint32_t id = page ? Field<uint32_t>(page, Page_Id) : 0;
+        auto screen = std::find_if(std::begin(Screens) + MenuScreensBegin, std::end(Screens), [id](const Screen& s) { return s.page == id; });
+        return screen != std::end(Screens) ? &*screen : nullptr;
+    }
+
+    bool IsPressed(const Screen& screen, uint8_t* child)
+    {
+        const uint32_t id = Field<uint32_t>(child, Child_Id);
+        return std::any_of(screen.presses.begin(), screen.presses.end(), [id](const PadPress& p) { return p.button == id; });
+    }
+
+    // The page's list has a row selected
+    bool HasSelection(uint8_t* page, const Screen& screen)
+    {
+        auto child = screen.focusIsList ? g_findChild(page, screen.focus) : nullptr;
+        auto list = child ? Field<uint8_t*>(child, Child_Element) : nullptr;
+        return list && Field<int16_t>(list, List_Current) != -1;
+    }
+
+    // The game's own say on the button (it disables DELETE with nothing to delete), and the selection its prompt needs
+    // Visible, or hidden only for the pad
+    bool ShownByGame(uint8_t* child, const Screen& screen)
+    {
+        if (Field<uint8_t>(child, Child_Flags) & 1)
+            return true;
+        auto at = std::find(screen.mouseOnly.begin(), screen.mouseOnly.end(), Field<uint32_t>(child, Child_Id));
+        return at != screen.mouseOnly.end() && g_hiddenHere[&screen - std::begin(Screens)][at - screen.mouseOnly.begin()];
+    }
+
+    uint8_t* PressableButton(uint8_t* page, const Screen& screen, const PadPress& press)
+    {
+        auto button = g_findChild(page, press.button);
+        if (!button || !(Field<uint8_t>(button, Child_State) & Child_Enabled) || !ShownByGame(button, screen))
+            return nullptr;
+        return !press.needsRow || HasSelection(page, screen) ? button : nullptr;
+    }
+
+    // A menu list opens on no row, and the mouse leaves it on none after hovering off it. The pad needs a selection:
+    // the page's default item when nothing visible has focus, and the first row it can take when that list has none.
+    // A button a pad key presses is out of the pad's reach otherwise, so focus that lands on it goes back too.
+    bool Select(uint8_t* page, const Screen& screen)
+    {
+        bool changed = false;
+        auto focus = Field<uint8_t*>(page, Page_Focus);
+        if (!focus || !(Field<uint8_t>(focus, Child_Flags) & 1) || IsPressed(screen, focus))
+        {
+            // Back from a popup, the page may have lost its focus; the place it had beats the page's default
+            auto remembered = g_lastFocus.find(page);
+            auto wanted = remembered != g_lastFocus.end() ? g_findChild(page, remembered->second) : nullptr;
+            if (!wanted || !(Field<uint8_t>(wanted, Child_Flags) & 1) || IsPressed(screen, wanted))
+                wanted = g_findChild(page, screen.focus);
+            if (!wanted)
+                return false;
+            if (wanted != focus)
+            {
+                g_setFocus(page, wanted);
+                changed = true;
+            }
+            focus = wanted;
+        }
+
+        auto list = screen.focusIsList && Field<uint32_t>(focus, Child_Id) == screen.focus ? Field<uint8_t*>(focus, Child_Element) : nullptr;
+
+        // A page can open with its list on a row drawn before the list had focus, so unhighlighted; once per visit the
+        // row is set again with force, which redraws it
+        if (page != g_selectedPage)
+        {
+            g_selectedPage = page;
+            const ptrdiff_t rows = list ? (Field<uint8_t*>(list, List_Rows + 4) - Field<uint8_t*>(list, List_Rows)) / List_RowSize : 0;
+            spdlog::info("ButtonPrompts: page {:08X} opened with focus {:08X}, row {} of {}, list flags {:02X}", screen.page,
+                Field<uint32_t>(focus, Child_Id), list ? Field<int16_t>(list, List_Current) : -2, rows, list ? Field<uint8_t>(list, List_Flags) : 0);
+            if (list && Field<int16_t>(list, List_Current) != -1)
+                g_listSelect(list, Field<int16_t>(list, List_Current), 1, 0);
+        }
+
+        if (list && Field<int16_t>(list, List_Current) == -1)
+        {
+            const ptrdiff_t rows = (Field<uint8_t*>(list, List_Rows + 4) - Field<uint8_t*>(list, List_Rows)) / List_RowSize;
+            for (int row = 0; row < rows; ++row)
+            {
+                if (g_listSelect(list, row, 0, 0))
+                {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        return changed;
+    }
+
+    // Xbox menu lists wrap around, PC usually ends at buttons the pad has hidden. Only a list this wrapped is unwrapped.
+    void Wrap(uint8_t* page, const Screen& screen, bool pad)
+    {
+        auto child = screen.focusIsList && std::find(std::begin(NoWrapPages), std::end(NoWrapPages), screen.page) == std::end(NoWrapPages)
+            ? g_findChild(page, screen.focus) : nullptr;
+        auto list = child ? Field<uint8_t*>(child, Child_Element) : nullptr;
+        if (!list)
+            return;
+
+        uint8_t& flags = Field<uint8_t>(list, List_Flags);
+        auto wrapped = std::find(g_wrapped.begin(), g_wrapped.end(), list);
+        if (pad && !(flags & 1))
+        {
+            flags |= 1;
+            g_wrapped.push_back(list);
+        }
+        else if (!pad && wrapped != g_wrapped.end())
+        {
+            flags &= ~1;
+            g_wrapped.erase(wrapped);
+        }
+    }
+
+    // The Movies page plays the credits or the teaser, Xbox shows a prompt over the credits only
+    bool TeaserPlaying(uint8_t* page)
+    {
+        return g_movies && Field<uint32_t>(page, Page_Id) == P_Movies && Field<uint8_t*>(g_movies, Movies_Page) == page &&
+               Field<int>(g_movies, Movies_Teaser) != 0 && Field<uint8_t>(g_movies, Movies_Playing);
+    }
+
+    // The Movies page's start handler, as the page is shown
+    char __fastcall MoviesStart_Hook(uint8_t* self, void*, uint8_t* page)
+    {
+        g_movies = self;
+        return g_moviesStart.thiscall<char>(self, page);
+    }
+
+    // With the pad, a page's one remaining bar button sits in the bar's lower row; the mouse has it where the .mgm does
+    void MoveRows(uint8_t* page, bool pad)
+    {
+        const uint32_t id = Field<uint32_t>(page, Page_Id);
+        for (const MovedRow& row : MovedRows)
+        {
+            auto child = row.page == id ? g_findChild(page, row.child) : nullptr;
+            auto instance = child ? Field<uint8_t*>(child, Child_Element) : nullptr;
+            auto frame = instance ? Field<uint8_t*>(instance, Instance_Frame) : nullptr;
+            if (!frame)
+                continue;
+
+            if (Field<int16_t>(frame, Frame_Place) != row.x)
+            {
+                if (!g_moveFailed)
+                    spdlog::error("ButtonPrompts: {:08X} on page {:08X} is not at x {}, not moved", row.child, id, row.x);
+                g_moveFailed = true;
+                continue;
+            }
+            Field<int16_t>(frame, Frame_Place + 2) = pad ? row.padY : row.y;
+        }
+    }
+
+    // The interaction's tick, after the menus' input context has ticked; ESI is the menus, front-end and in-game alike
+    void MenusTick(SafetyHookContext& ctx)
+    {
+        auto menus = reinterpret_cast<uint8_t*>(ctx.esi);
+        auto context = g_context(menus);
+        auto top = context ? TopPage(context) : nullptr;
+
+        // The hidden cursor would keep whatever it was over highlighted; the next mouse move hovers it again
+        auto hovered = top && SDLController_InUse() && LocalMenus(top) ? Field<uint8_t*>(top, Page_Hovered) : nullptr;
+        if (hovered)
+        {
+            auto element = Field<uint8_t*>(hovered, Child_Element);
+            using MouseLeave_t = void(__thiscall*)(void* element, void* child);
+            if (element)
+                (*reinterpret_cast<MouseLeave_t**>(element))[Element_MouseLeave](element, hovered);
+            Field<uint8_t*>(top, Page_Hovered) = nullptr;
+        }
+        // Coming back to a page from one pushed over it (a popup, a sub-page), the page may focus its default again;
+        // the pad returns to where it was
+        bool returned = false;
+        bool fresh = false;
+        if (top != g_lastTop)
+        {
+            if (top && top == g_covered)
+                returned = true;
+            g_covered = g_lastTop && top && IsOnStack(static_cast<uint8_t*>(context), g_lastTop) ? g_lastTop : (returned ? nullptr : g_covered);
+
+            // Advanced opens on its first row each time, except back from its own popup or a message box
+            const uint32_t topId = top ? Field<uint32_t>(top, Page_Id) : 0;
+            fresh = topId == P_DisplayAdvanced && g_lastTopId != P_ShaderAdvanced && g_lastTopId != P_MsgBox;
+            g_lastTop = top;
+            g_lastTopId = topId;
+        }
+
+        if (auto screen = MenuScreen(top))
+        {
+            if (fresh && SDLController_InUse())
+            {
+                g_lastFocus.erase(top);
+                if (auto first = g_findChild(top, screen->focus))
+                    g_setFocus(top, first);
+            }
+
+            auto remembered = returned && !fresh && SDLController_InUse() && LocalMenus(top) ? g_lastFocus.find(top) : g_lastFocus.end();
+            auto back = remembered != g_lastFocus.end() ? g_findChild(top, remembered->second) : nullptr;
+            if (back && back != Field<uint8_t*>(top, Page_Focus) && (Field<uint8_t>(back, Child_Flags) & 1) && !IsPressed(*screen, back))
+                g_setFocus(top, back);
+
+            auto focus = Field<uint8_t*>(top, Page_Focus);
+            if (focus && (Field<uint8_t>(focus, Child_Flags) & 1) && !IsPressed(*screen, focus))
+                g_lastFocus[top] = Field<uint32_t>(focus, Child_Id);
+
+            const bool pad = SDLController_InUse() && LocalMenus(top);
+            if (pad)
+                Select(top, *screen);
+            else
+                g_selectedPage = nullptr;
+
+            Wrap(top, *screen, pad);
+
+            std::wstring prompts = screen->prompts[0] ? screen->prompts[0] : L"";
+            for (const PadPress& press : screen->presses)
+                if (press.prompt && (!press.button || PressableButton(top, *screen, press)))
+                    prompts.append(prompts.empty() ? L"" : L",").append(press.prompt);
+            Update(top, menus, false, prompts.empty() ? nullptr : prompts.c_str(), TeaserPlaying(top));
+            MoveRows(top, SDLController_InUse());
+        }
+        else
+        {
+            g_selectedPage = nullptr;
+        }
+
+        g_padWasInUse = SDLController_InUse();
+    }
+
+    // The first pad key after the mouse left nothing selected only selects, as the menus' tick would have
+    bool Refocus(uint8_t* page, int key)
+    {
+        constexpr int IK_DPadUp = 0x97, IK_DPadRight = 0x9A, IK_AnalogUp = 0xC4, IK_Joy16 = 0xD7;
+
+        const bool padKey = (key >= IK_DPadUp && key <= IK_DPadRight) || (key >= IK_AnalogUp && key <= IK_Joy16);
+        auto screen = MenuScreen(page);
+        if (!padKey || !screen || g_padWasInUse || !g_menusTick || !LocalMenus(page) || !Select(page, *screen))
+            return false;
+
+        spdlog::info("ButtonPrompts: pad selected {:08X} on page {:08X}", Field<uint32_t>(Field<uint8_t*>(page, Page_Focus), Child_Id),
+            Field<uint32_t>(page, Page_Id));
+        return true;
+    }
 }
 
 // The end mission page continues on any key, from the controller only A does
@@ -465,10 +921,23 @@ bool ButtonPrompts_IgnoresKey(uint8_t* page, int key)
     return padKey && key != IK_Joy1 && page && Field<uint32_t>(page, Page_Id) == P_endmission && !IsNetSession();
 }
 
-// Xbox's keys on the statistics page; PC's buttons there are hidden while the controller is in use
+// Xbox's keys on the statistics page, where PC's buttons are hidden while the controller is in use, the first pad
+// key on a menu page, and A on Create Game's match name, which only a keyboard can type into
 bool ButtonPrompts_PadKey(uint8_t* page, int key)
 {
-    constexpr int IK_Joy1 = 0xC8, IK_Joy2 = 0xC9, IK_Joy3 = 0xCA, IK_Joy4 = 0xCB;
+    if (Refocus(page, key))
+        return true;
+
+    if (key == IK_Joy1 && page && Field<uint32_t>(page, Page_Id) == P_LobbyLan && SDLController_InUse())
+        return true;
+
+    if (key == IK_Joy1 && page && Field<uint32_t>(page, Page_Id) == P_MenuRoomCreateLan && SDLController_InUse() && !IsNetSession())
+    {
+        auto focus = Field<uint8_t*>(page, Page_Focus);
+        auto list = focus && Field<uint32_t>(focus, Child_Id) == Lst_RoomOptions ? Field<uint8_t*>(focus, Child_Element) : nullptr;
+        if (list && Field<int16_t>(list, List_Current) == RoomOptions_MatchName)
+            return true;
+    }
 
     if (!g_review || !page || Field<uint32_t>(page, Page_Id) != P_MissionStatistics || !SDLController_InUse() || IsNetSession())
         return false;
@@ -484,6 +953,61 @@ bool ButtonPrompts_PadKey(uint8_t* page, int key)
 
     spdlog::info("ButtonPrompts: pad key {:02X} on the mission statistics", key);
     return true;
+}
+
+// A pad key that stands for one of a menu page's own buttons gives that button the focus and is sent on as Enter
+int ButtonPrompts_MenuKey(uint8_t* page, int key)
+{
+    constexpr int IK_Enter = 0x0D, IK_Joy8 = 0xCF;
+
+    if (!page || !g_menusTick || !SDLController_InUse() || !LocalMenus(page))
+        return 0;
+
+    // B on an open dropdown closes it, as a click outside it does (or, on a page without that, a second click on its
+    // button), instead of leaving the page with the list still open
+    auto focus = Field<uint8_t*>(page, Page_Focus);
+    if (key == IK_Joy2 || key == IK_Joy8)
+    {
+        for (uint32_t id : CatchAlls)
+        {
+            auto catchAll = g_findChild(page, id);
+            if (catchAll && (Field<uint8_t>(catchAll, Child_Flags) & 1))
+            {
+                g_setFocus(page, catchAll);
+                spdlog::info("ButtonPrompts: pad key {:02X} closes the open dropdown through {:08X}", key, id);
+                return IK_Enter;
+            }
+        }
+
+        const uint32_t id = focus && (Field<uint8_t>(focus, Child_Flags) & 1) ? Field<uint32_t>(focus, Child_Id) : 0;
+        auto dropdown = std::find_if(std::begin(Dropdowns), std::end(Dropdowns), [id](const Dropdown& d) { return d.list == id; });
+        auto button = dropdown != std::end(Dropdowns) ? g_findChild(page, dropdown->button) : nullptr;
+        if (button)
+        {
+            g_setFocus(page, button);
+            spdlog::info("ButtonPrompts: pad key {:02X} closes dropdown {:08X}", key, id);
+            return IK_Enter;
+        }
+    }
+
+    auto screen = MenuScreen(page);
+    if (!screen)
+        return 0;
+
+    for (const PadPress& press : screen->presses)
+    {
+        if (press.key != key)
+            continue;
+
+        auto button = PressableButton(page, *screen, press);
+        if (!button)
+            continue;
+
+        g_setFocus(page, button);
+        spdlog::info("ButtonPrompts: pad key {:02X} presses {:08X} on page {:08X}", key, press.button, screen->page);
+        return IK_Enter;
+    }
+    return 0;
 }
 
 // PC never shows the interaction panel's page, and the HUD does not tick in an interaction view, so this runs from
@@ -648,6 +1172,29 @@ FEATURE(PreInit, ButtonPrompts)
         else
             spdlog::error("ButtonPrompts: {} tick hook at {:08X} FAILED", names[i], reinterpret_cast<uintptr_t>(ticks[i].get_first(0)));
     }
+
+    auto menusTick = hook::pattern("8B C8 E8 ? ? ? ? 8B 4C 24 08 8B 06 51 8B CE FF 50 20 5E C2 04 00");
+    auto setFocus  = hook::pattern("56 57 8B F9 8B 4F 24 85 C9 74 05 8B 01");
+    auto listSelect = hook::pattern("51 53 55 56 8B F1 8B 46 6C 57 66 8B BE A8 00 00 00");
+    if (menusTick.size() != 1 || setFocus.size() != 1 || listSelect.size() != 1)
+    {
+        spdlog::error("ButtonPrompts: menus pattern not found (tick {}, set focus {}, list select {}), no prompts in the menus",
+            menusTick.size(), setFocus.size(), listSelect.size());
+    }
+    else
+    {
+        g_setFocus   = reinterpret_cast<SetFocus_t>(setFocus.get_first(0));
+        g_listSelect = reinterpret_cast<ListSelect_t>(listSelect.get_first(0));
+        g_menusTick = safetyhook::create_mid(menusTick.get_first(7), MenusTick);
+        spdlog::info("ButtonPrompts: menus tick hook at {:08X} {}", reinterpret_cast<uintptr_t>(menusTick.get_first(7)),
+            g_menusTick ? "installed" : "FAILED");
+    }
+
+    auto moviesStart = hook::pattern("83 EC 1C 56 8B F1 8B 46 30 8B 4C 24 24 8B 40 14 39 41 14 C7 44 24 04 00 00 00 00 0F 85 ? ? ? ? 8A 46 60 84 C0 0F 84 ? ? ? ? 57 8B 7E 0C 8B 4F 04 85 C9 74 55");
+    if (moviesStart.size() == 1)
+        g_moviesStart = safetyhook::create_inline(moviesStart.get_first(0), reinterpret_cast<void*>(&MoviesStart_Hook));
+    if (!g_moviesStart)
+        spdlog::error("ButtonPrompts: Movies page start handler not hooked ({} matches), the teaser shows the credits' prompt", moviesStart.size());
 
     auto reviewShow   = hook::pattern("56 8B F1 8B 46 14 8B 48 04 85 C9 57 74 07 E8 ? ? ? ? EB 02 33 C0 8B 88 A8 00 00 00");
     auto activate     = hook::pattern("83 EC 30 56 57 8B F1 8B 4E 0C 68 ? ? ? ? E8 ? ? ? ? 84 C0 74 6B 8B 46 0C C6 40 14 01");

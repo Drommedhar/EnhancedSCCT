@@ -11,3 +11,6 @@ bool ButtonPrompts_IgnoresKey(uint8_t* page, int key);
 
 // True when a menu key on the given top page was taken, and its release should be too
 bool ButtonPrompts_PadKey(uint8_t* page, int key);
+
+// The key to send the menus in place of a pad key that presses a button on the given top page, or 0
+int ButtonPrompts_MenuKey(uint8_t* page, int key);

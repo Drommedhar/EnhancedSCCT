@@ -17,6 +17,8 @@ namespace
     constexpr int IK_DPadDown   = 0x98;
     constexpr int IK_DPadLeft   = 0x99;
     constexpr int IK_DPadRight  = 0x9A;
+    constexpr int IK_AnalogUp   = 0xC4;
+    constexpr int IK_AnalogRight = 0xC7;
     constexpr int IK_Joy1       = 0xC8;   // A
     constexpr int IK_Joy2       = 0xC9;   // B
     constexpr int IK_Joy8       = 0xCF;   // Back
@@ -64,6 +66,7 @@ namespace
     SafetyHookInline g_fillMenuKeys{};
     SafetyHookInline g_pressState{};
     SafetyHookInline g_releaseState{};
+    SafetyHookInline g_holdState{};
     SafetyHookInline g_axis{};
     SafetyHookInline g_mouseMove{};
     bool s_hudMouseMove = false;
@@ -173,6 +176,17 @@ namespace
             return 1;
         }
 
+        // A button acts on the key's release. It is sent at once, before the menus' tick can move the focus off the
+        // button, and only while the press left the page on top
+        if (int menuKey = ButtonPrompts_MenuKey(top, key))
+        {
+            s_swallowRelease[key] = true;
+            const int result = g_pressState.thiscall<int>(self, menuKey, delta);
+            if (TopPage(self) == top)
+                g_releaseState.thiscall<int>(self, menuKey, delta);
+            return result;
+        }
+
         if (!IsBackKey(key))
             return g_pressState.thiscall<int>(self, key, delta);
 
@@ -227,6 +241,19 @@ namespace
             return 0;
 
         return g_releaseState.thiscall<int>(self, RightClickAsEscape(key), delta);
+    }
+
+    // The engine repeats a held pad key as a hold (after FirstRepeatDelay, then every RepeatDelay), 
+    // and the menus do nothing with a hold. A held direction moves again, similar to Xbox.
+    int __fastcall HoldState_Hook(void* self, void*, int key, float delta)
+    {
+        const bool direction = (key >= IK_DPadUp && key <= IK_DPadRight) || (key >= IK_AnalogUp && key <= IK_AnalogRight);
+        if (direction && !HudOnTop(self))
+        {
+            PressState_Hook(self, nullptr, key, delta);
+            ReleaseState_Hook(self, nullptr, key, delta);
+        }
+        return g_holdState.thiscall<int>(self, key, delta);
     }
 
     void FillMenuKeys_Hook()
@@ -316,6 +343,11 @@ FEATURE(PreInit, MenuNavigation)
     g_releaseState = safetyhook::create_inline(releaseState.get_first(0), reinterpret_cast<void*>(ReleaseState_Hook));
     spdlog::info("MenuNavigation: back-key hooks at {:08X} / {:08X} {}", reinterpret_cast<uintptr_t>(pressState.get_first(0)),
         reinterpret_cast<uintptr_t>(releaseState.get_first(0)), g_pressState && g_releaseState ? "installed" : "FAILED");
+
+    auto holdState = hook::pattern("56 8B 71 40 85 F6 74 20 8B CE E8 ? ? ? ? 85 C0 74 15 6A 00 8B C8 E8 ? ? ? ? 85 C0 74 08 0F B6 46 14 5E C2 08 00");
+    if (holdState.size() == 1)
+        g_holdState = safetyhook::create_inline(holdState.get_first(0), reinterpret_cast<void*>(HoldState_Hook));
+    spdlog::info("MenuNavigation: hold hook {}", g_holdState ? "installed, held directions repeat" : "FAILED, held directions do not repeat");
 
     auto axis = hook::pattern("83 EC 2C 55 57 8B F9 8B 6F 40 85 ED 0F 84 35 02 00 00 56 8B CD E8 ? ? ? ? 8B F0 85 F6 89 74 24 18 0F 84 1E 02 00 00");
     if (axis.size() != 1)

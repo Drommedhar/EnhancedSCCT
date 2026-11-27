@@ -145,6 +145,9 @@ LoadGame_B=ATRÁS
 
 SaveGame_A=GUARDAR
 SaveGame_B=ATRÁS
+Settings_Y=PREDET.
+Lobby_Launch=LANZAR
+Lobby_Modify=MODIFICAR
 
 Hacking_A=ACEPTAR
 Hacking_B=ABORTAR

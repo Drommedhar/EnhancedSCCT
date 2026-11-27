@@ -145,6 +145,9 @@ LoadGame_B=RETOUR
 
 SaveGame_A=SAUVEGARDER
 SaveGame_B=RETOUR
+Settings_Y=PAR DÉFAUT
+Lobby_Launch=LANCER
+Lobby_Modify=MODIFIER
 
 Hacking_A=ACCEPTER
 Hacking_B=ANNULER

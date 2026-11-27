@@ -145,6 +145,9 @@ LoadGame_B=ZURÜCK
 
 SaveGame_A=SPEICHERN
 SaveGame_B=ZURÜCK
+Settings_Y=STAND.
+Lobby_Launch=START
+Lobby_Modify=ÄNDERN
 
 Hacking_A=ÜBERNEHMEN
 Hacking_B=ABBRECHEN

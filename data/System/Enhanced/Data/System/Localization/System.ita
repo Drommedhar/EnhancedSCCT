@@ -145,6 +145,9 @@ LoadGame_B=INDIETRO
 
 SaveGame_A=SALVA
 SaveGame_B=INDIETRO
+Settings_Y=PREDEF.
+Lobby_Launch=LANCIA
+Lobby_Modify=MODIFICA
 
 Hacking_A=ACCETTA
 Hacking_B=CANCELLA
