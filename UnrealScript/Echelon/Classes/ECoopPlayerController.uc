@@ -181,6 +181,9 @@ function CoopAddTotals(EGameStatType type, float delta)
 
 exec function CoopAction()
 {
+	// Joshua - Block co-op actions while input is disabled
+	if (Level.Pauser != None || bStopInput)
+		return;
 	if (Level.bMultiplayerMap)	// available on multiplayer map only
 	{
 		PerformCoopAction();
