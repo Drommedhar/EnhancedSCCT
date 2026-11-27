@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "feature.hpp"
+#include "menu_sounds.hpp"
 
 // The OPSAT's page handler moves its own lists and opens and closes its own pages, so the menus' sound listener
 // never hears it: no move thud, no select sound and a silent step back, where the pause menu and the Xbox OPSAT
@@ -197,6 +198,12 @@ namespace
 
         return g_pageKey.thiscall<char>(page, record);
     }
+}
+
+void MenuSounds_Play(uint8_t* menus, ptrdiff_t soundOffset)
+{
+    if (g_getAudio)
+        PlayMenuSound(menus, soundOffset);
 }
 
 FEATURE(PreInit, MenuSounds)

@@ -2,6 +2,7 @@
 #include "feature.hpp"
 #include "sdl_controller.hpp"
 #include "button_prompts.hpp"
+#include "menu_sounds.hpp"
 #include "virtual_keyboard.hpp"
 
 #include <cmath>
@@ -28,6 +29,8 @@ namespace
     constexpr int       Ring_FirstFrame = 6;     // ACCEPT; letter n is frame 6 + n
     constexpr int       Letters        = 26;
     constexpr float     StickCentered  = 0.5f;
+    constexpr ptrdiff_t Interaction_SndLetter = 0x7C;   // m_sndProfileLetter, a slot change
+    constexpr ptrdiff_t Interaction_SndName   = 0x80;   // m_sndProfileName, a letter typed or ACCEPT
 
     constexpr int IK_RightMouse = 0x02, IK_Escape = 0x1B;
     constexpr int IK_DPadUp = 0x97, IK_DPadRight = 0x9A, IK_AnalogUp = 0xC4, IK_Joy16 = 0xD7;
@@ -196,6 +199,8 @@ namespace
     {
         if (slot == g_slot || !g_ring)
             return;
+        if (g_slot != -1 && slot != 0)
+            MenuSounds_Play(g_menus, Interaction_SndLetter);
         g_slot = slot;
         g_setTime(g_ring, (Ring_FirstFrame + slot) * Field<int>(g_ring, Area_FrameTime), 1);
 
@@ -311,6 +316,8 @@ namespace
         {
             g_name += character;
             ShowName();
+            if (character != L' ')
+                MenuSounds_Play(g_menus, Interaction_SndName);
         }
     }
 }
@@ -348,7 +355,10 @@ bool VirtualKeyboard_Key(void* interaction, uint8_t* top, int key)
         if (g_slot > 0 && g_slot <= static_cast<int>(g_sets[g_set].size()))
             Type(g_sets[g_set][g_slot - 1]);
         else if (g_slot == 0 && !g_name.empty())
+        {
+            MenuSounds_Play(g_menus, Interaction_SndName);
             Close(true, true);
+        }
         break;
     case IK_Joy2:
     case IK_Joy8:
