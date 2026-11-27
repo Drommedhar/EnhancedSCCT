@@ -123,7 +123,8 @@ namespace
     constexpr uint32_t LoadMouseOnly[]     = { B_Exit, B_Back, Crc32("B_Load"), Crc32("B_Delete"), Crc32("stroketop4"),
                                                Crc32("green5"), Crc32("green6"), Crc32("stroke9") };
     constexpr uint32_t SaveMouseOnly[]     = { B_Exit, B_Back, Crc32("B_Delete"), Crc32("stroketop4"), Crc32("green3"), Crc32("green4"),
-                                               Crc32("E_SaveName"), Crc32("B_Create"), Crc32("back_black1"), Crc32("stroketop5") };
+                                               Crc32("E_SaveName"), Crc32("B_Create"), Crc32("back_black1"), Crc32("stroketop5"),
+                                               Crc32("stroketop6") };
     constexpr uint32_t LoadLevelMouseOnly[] = { B_Exit, B_Back, Crc32("B_Load"), Crc32("stroketop4"), Crc32("green3"), Crc32("green4") };
     constexpr uint32_t DifficultyMouseOnly[] = { B_Exit, B_Back, Crc32("B_Select"), Crc32("stroke1"), Crc32("green1"), Crc32("green2"),
                                                  Crc32("stroke8"), Crc32("stroke9") };
@@ -257,6 +258,7 @@ namespace
                                               Crc32("green4") };
 
     constexpr size_t MaxMouseOnly = std::max({ std::size(MapMouseOnly), std::size(StatisticsMouseOnly), std::size(LobbyMouseOnly),
+                                               std::size(SaveMouseOnly),
                                                std::size(DisplayMouseOnly), std::size(KeyboardMouseOnly), std::size(JoystickMouseOnly) });
 
     // Online account pages: LB / RB go to the previous / next tab
