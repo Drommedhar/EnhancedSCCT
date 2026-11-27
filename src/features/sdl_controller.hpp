@@ -4,6 +4,9 @@
 // low/high are 0..1 motor strengths
 void SDLController_Rumble(float lowFreq, float highFreq);
 
+// The keyboard or mouse key bound to an input alias (a letter first), or 0
+int SDLController_BoundKey(void* viewport, const wchar_t* alias);
+
 // True while the pad, not the keyboard or mouse, is the input last used
 bool SDLController_InUse();
 

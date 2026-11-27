@@ -98,6 +98,7 @@ namespace
     constexpr uint32_t P_LobbyLan  = Crc32("P_LobbyLan");
     constexpr uint32_t P_ManageGame = Crc32("P_ManageGame");
     constexpr uint32_t P_CoopSaveGame = Crc32("P_CoopSaveGame");
+    constexpr uint32_t P_MsgBox_Training = Crc32("P_MsgBox_Training"), P_MsgBox_Training2 = Crc32("P_MsgBox_Training2");
     constexpr uint32_t P_PauseOnline = Crc32("P_PauseOnline"), Lst_menu = Crc32("Lst_menu"), B_ResumeGame = Crc32("B_ResumeGame");
     constexpr uint32_t P_DisplayAdvanced = Crc32("P_DisplayAdvanced");
     constexpr uint32_t P_ShaderAdvanced  = Crc32("P_ShaderAdvanced");
@@ -414,6 +415,10 @@ namespace
                                                   const wchar_t* language, int unknown, int optional);
     using SetFocus_t   = void(__thiscall*)(void* page, void* child);
     using ListSelect_t = bool(__thiscall*)(void* list, int row, int force, int scroll);
+    using GetPackage_t = void*(__thiscall*)(void* menus, const char* name);
+    using KeyLabel_t   = int(__thiscall*)(void* menus, int key, Text* out);
+    using SetText_t    = void(__thiscall*)(void* element, const wchar_t* text);
+    using FindArea_t   = uint8_t*(__thiscall*)(void* package, uint32_t id);
 
     SafetyHookInline g_tick[HandlerCount]{};
     SafetyHookInline g_fill{};
@@ -433,6 +438,12 @@ namespace
     Localize_t   g_localize = nullptr;
     SetFocus_t   g_setFocus = nullptr;
     ListSelect_t g_listSelect = nullptr;
+    FindArea_t   g_findArea = nullptr;
+    KeyLabel_t   g_keyLabel = nullptr;
+    SetText_t    g_setText = nullptr;
+    uint8_t*     g_trainingFooter = nullptr;   // the training box's footer area as last set up
+    bool         g_trainingLineHidden = false; // PC's own line, hidden here for the pad
+    int          g_trainingLineKey = 0;        // the key PC's line was last given the name of, for this footer area
     // What each panel area was last filled with. Every page's panel links its package's one area, so a fill shows on
     // all of them; a co-op mission has two menus, each with its own.
     std::map<uint8_t*, std::wstring> g_filled;
@@ -853,6 +864,98 @@ namespace
         }
     }
 
+    // The key the training box closes on: the one bound to Interaction, or Enter (the menus' own) when none is
+    int TrainingKey()
+    {
+        constexpr ptrdiff_t Engine_Client = 0x44, Client_Viewports = 0x2C;
+        constexpr int IK_Enter = 0x0D;
+
+        auto engine = static_cast<uint8_t*>(scct::GEngine);
+        auto client = engine ? Field<uint8_t*>(engine, Engine_Client) : nullptr;
+        auto viewports = client ? Field<uint8_t**>(client, Client_Viewports) : nullptr;
+        const int bound = viewports && viewports[0] ? SDLController_BoundKey(viewports[0], L"Interaction") : 0;
+        return bound ? bound : IK_Enter;
+    }
+
+    // "PRESS <key> TO CONTINUE", the key named as the Controls page names it; empty when the name cannot be had
+    std::wstring TrainingKeyLine(uint8_t* menus, int key)
+    {
+        static Text label{};   // the game's FString, kept so its buffer is reused
+        if (!g_keyLabel || !g_localize || !g_keyLabel(menus, key, &label) || !label.data || !*label.data)
+            return {};
+
+        std::wstring name = label.data;
+        CharUpperBuffW(name.data(), static_cast<DWORD>(name.size()));
+        const wchar_t* press = g_localize(L"TRAINING", L"Press", L"Localization\\InGameMenus", nullptr, 0, 1);
+        const wchar_t* next  = g_localize(L"TRAINING", L"Continue", L"Localization\\InGameMenus", nullptr, 0, 1);
+        return std::wstring(press ? press : L"") + L" " + name + L" " + (next ? next : L"");
+    }
+
+    // The training message box's footer (its list's footer area, so one per menus): Xbox's PRESS (A) TO CONTINUE with
+    // the pad, PC's own line otherwise. Only what is drawn follows the pad, so a net session is no different.
+    void TrainingFooter(uint8_t* menus, bool pad)
+    {
+        constexpr size_t   Menus_GetPackage = 0x34 / sizeof(void*);
+        constexpr uint32_t A_footer_training = Crc32("A_footer_training"), L_Continue = Crc32("L_Continue");
+        constexpr uint32_t PadOnly[] = { L_Press, Crc32("I_Button"), L_ContinuePad };
+
+        auto getPackage = (*reinterpret_cast<GetPackage_t**>(menus))[Menus_GetPackage];
+        auto package = g_findArea ? getPackage(menus, "system_PC") : nullptr;
+        auto area = package ? g_findArea(package, A_footer_training) : nullptr;
+        auto line = area ? g_findChild(area, L_Continue) : nullptr;
+        if (!line)
+            return;
+
+        if (area != g_trainingFooter)
+        {
+            g_trainingFooter = area;
+            g_trainingLineHidden = false;
+            g_trainingLineKey = 0;
+            if (g_setLocalized)
+            {
+                g_setLocalized(area, L_Press, L"TRAINING", L"Press", L"Localization\\InGameMenus", true);
+                g_setLocalized(area, L_ContinuePad, L"TRAINING", L"Continue", L"Localization\\InGameMenus", true);
+            }
+        }
+
+        // The game hides its line while the box waits for the teammate (WAITING); the pad's follows it
+        const bool shown = (Field<uint8_t>(line, Child_Flags) & 1) || g_trainingLineHidden;
+        const bool padLine = pad && shown;
+        if (padLine && (Field<uint8_t>(line, Child_Flags) & 1))
+        {
+            Show(line, false);
+            g_trainingLineHidden = true;
+        }
+        else if (!padLine && g_trainingLineHidden)
+        {
+            Show(line, true);
+            g_trainingLineHidden = false;
+        }
+        for (uint32_t id : PadOnly)
+            if (auto child = g_findChild(area, id))
+                Show(child, padLine);
+
+        // PC's line names Space, but the box takes the Interaction binding: it names that key, in the pad's words, and
+        // follows a rebind
+        auto element = Field<uint8_t*>(line, Child_Element);
+        const int key = !padLine && element && g_setText ? TrainingKey() : 0;
+        if (key && key != g_trainingLineKey)
+        {
+            g_trainingLineKey = key;
+            const std::wstring text = TrainingKeyLine(menus, key);
+            if (!text.empty())
+                g_setText(element, text.c_str());
+
+            static std::wstring logged = L"-";
+            if (text != logged)
+            {
+                logged = text;
+                spdlog::info("ButtonPrompts: training box line \"{}\" (area {})", std::string(text.begin(), text.end()),
+                    static_cast<void*>(area));
+            }
+        }
+    }
+
     // Co-op pause: the list shows its row only while it has the focus, and is entered at its top from the ready box
     // above it, at its bottom from RESUME GAME below. Only the page's own focus decides, so both machines agree.
     void PauseListFollowsFocus(uint8_t* page)
@@ -949,6 +1052,10 @@ namespace
         auto context = g_context(menus);
         auto top = context ? TopPage(context) : nullptr;
         MenuCursor_Tick(menus);
+
+        const uint32_t topPageId = top ? Field<uint32_t>(top, Page_Id) : 0;
+        if (topPageId == P_MsgBox_Training || topPageId == P_MsgBox_Training2)
+            TrainingFooter(menus, SDLController_InUse());
 
         // A co-op mission keeps the HUD's menus ticking under the pause menus; only the menus showing a menu page (or
         // the last that did) is followed
@@ -1376,19 +1483,31 @@ FEATURE(PreInit, ButtonPrompts)
     auto menusTick = hook::pattern("8B C8 E8 ? ? ? ? 8B 4C 24 08 8B 06 51 8B CE FF 50 20 5E C2 04 00");
     auto setFocus  = hook::pattern("56 57 8B F9 8B 4F 24 85 C9 74 05 8B 01");
     auto listSelect = hook::pattern("51 53 55 56 8B F1 8B 46 6C 57 66 8B BE A8 00 00 00");
-    if (menusTick.size() != 1 || setFocus.size() != 1 || listSelect.size() != 1)
+    auto findArea   = hook::pattern("8B 41 08 8B 49 0C 3B C1 56 74 13 8B 54 24 08 90 8B 30 39 56 14");
+    if (menusTick.size() != 1 || setFocus.size() != 1 || listSelect.size() != 1 || findArea.size() != 1)
     {
-        spdlog::error("ButtonPrompts: menus pattern not found (tick {}, set focus {}, list select {}), no prompts in the menus",
-            menusTick.size(), setFocus.size(), listSelect.size());
+        spdlog::error("ButtonPrompts: menus pattern not found (tick {}, set focus {}, list select {}, find area {}), no prompts in the menus",
+            menusTick.size(), setFocus.size(), listSelect.size(), findArea.size());
     }
     else
     {
         g_setFocus   = reinterpret_cast<SetFocus_t>(setFocus.get_first(0));
         g_listSelect = reinterpret_cast<ListSelect_t>(listSelect.get_first(0));
+        g_findArea   = reinterpret_cast<FindArea_t>(findArea.get_first(0));
         g_menusTick = safetyhook::create_mid(menusTick.get_first(7), MenusTick);
         spdlog::info("ButtonPrompts: menus tick hook at {:08X} {}", reinterpret_cast<uintptr_t>(menusTick.get_first(7)),
             g_menusTick ? "installed" : "FAILED");
     }
+
+    auto keyLabel = hook::pattern("56 57 8B 7C 24 10 8B F1 68 ? ? ? ? 8B CF E8 ? ? ? ? 8B 4E 04 33 C0 8A 46 0C 50 E8");
+    auto setText  = hook::pattern("56 57 8B 7C 24 0C 57 8B F1 E8 ? ? ? ? 83 C4 04 50 57 8D 4E 38");
+    if (keyLabel.size() == 1 && setText.size() == 1)
+    {
+        g_keyLabel = reinterpret_cast<KeyLabel_t>(keyLabel.get_first(0));
+        g_setText  = reinterpret_cast<SetText_t>(setText.get_first(0));
+    }
+    else
+        spdlog::error("ButtonPrompts: key label pattern not found ({} / {}), the training box keeps PRESS SPACE", keyLabel.size(), setText.size());
 
     auto moviesStart = hook::pattern("83 EC 1C 56 8B F1 8B 46 30 8B 4C 24 24 8B 40 14 39 41 14 C7 44 24 04 00 00 00 00 0F 85 ? ? ? ? 8A 46 60 84 C0 0F 84 ? ? ? ? 57 8B 7E 0C 8B 4F 04 85 C9 74 55");
     if (moviesStart.size() == 1)

@@ -894,6 +894,11 @@ FEATURE(PreInit, SDLController)
     spdlog::info("SDLController: UpdateInput hook at {:08X} {}", updateInputAt, g_updateInput ? "installed" : "FAILED");
 }
 
+int SDLController_BoundKey(void* viewport, const wchar_t* alias)
+{
+    return viewport ? BoundKey(viewport, alias) : 0;
+}
+
 bool SDLController_InUse()
 {
     return s_pad && s_joystickEnabled && s_padInUse;
