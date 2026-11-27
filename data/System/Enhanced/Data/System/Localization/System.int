@@ -149,6 +149,7 @@ SaveGame_B=BACK
 Settings_Y=DEFAULT
 Lobby_Launch=LAUNCH
 Lobby_Modify=MODIFY
+VKeyboard_Space=SPACE
 
 Hacking_A=ACCEPT
 Hacking_B=ABORT

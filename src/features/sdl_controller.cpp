@@ -899,6 +899,16 @@ bool SDLController_InUse()
     return s_pad && s_joystickEnabled && s_padInUse;
 }
 
+bool SDLController_LeftStick(float& x, float& y)
+{
+    if (!s_pad)
+        return false;
+
+    x = SDL_GetGamepadAxis(s_pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
+    y = SDL_GetGamepadAxis(s_pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
+    return true;
+}
+
 bool SDLController_SkipButtonDown(void* viewport)
 {
     TrackGameWindow(viewport);

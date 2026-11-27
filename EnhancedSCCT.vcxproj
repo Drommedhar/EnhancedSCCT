@@ -140,6 +140,7 @@
     <ClCompile Include="src\features\advanced_page.cpp" />
     <ClCompile Include="src\features\quick_inventory_xbox.cpp" />
     <ClCompile Include="src\features\button_prompts.cpp" />
+    <ClCompile Include="src\features\virtual_keyboard.cpp" />
     <ClCompile Include="src\features\anim_tween.cpp" />
     <ClCompile Include="src\features\shader_cache.cpp" />
     <ClCompile Include="src\features\skip_empty_briefing.cpp" />

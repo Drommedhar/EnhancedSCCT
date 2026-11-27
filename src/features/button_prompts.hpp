@@ -14,3 +14,6 @@ bool ButtonPrompts_PadKey(uint8_t* page, int key);
 
 // The key to send the menus in place of a pad key that presses a button on the given top page, or 0
 int ButtonPrompts_MenuKey(uint8_t* page, int key);
+
+// Pushes (as a top-level page) or pops a menu page
+bool ButtonPrompts_ShowPage(void* menus, void* page, bool show);

@@ -148,6 +148,7 @@ SaveGame_B=INDIETRO
 Settings_Y=PREDEF.
 Lobby_Launch=LANCIA
 Lobby_Modify=MODIFICA
+VKeyboard_Space=SPAZIO
 
 Hacking_A=ACCETTA
 Hacking_B=CANCELLA

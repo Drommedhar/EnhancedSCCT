@@ -2,6 +2,7 @@
 #include "feature.hpp"
 #include "menu_navigation.hpp"
 #include "button_prompts.hpp"
+#include "virtual_keyboard.hpp"
 
 
 // Add D-pad navigation, A as Enter, and map B/Back and the right mouse button to Escape in menus. On the pause menu's own page
@@ -167,6 +168,12 @@ namespace
             return 0;
 
         auto top = TopPage(self);
+        if (VirtualKeyboard_Key(self, top, key))
+        {
+            s_swallowRelease[key] = true;
+            return 1;
+        }
+
         if (ButtonPrompts_IgnoresKey(top, key))
             return 1;
 

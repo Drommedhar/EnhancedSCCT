@@ -148,6 +148,7 @@ SaveGame_B=RETOUR
 Settings_Y=PAR DÉFAUT
 Lobby_Launch=LANCER
 Lobby_Modify=MODIFIER
+VKeyboard_Space=ESPACE
 
 Hacking_A=ACCEPTER
 Hacking_B=ANNULER

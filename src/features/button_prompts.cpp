@@ -3,6 +3,7 @@
 #include "scct_globals.hpp"
 #include "sdl_controller.hpp"
 #include "button_prompts.hpp"
+#include "virtual_keyboard.hpp"
 
 #include <span>
 
@@ -97,6 +98,7 @@ namespace
     constexpr uint32_t P_DisplayAdvanced = Crc32("P_DisplayAdvanced");
     constexpr uint32_t P_ShaderAdvanced  = Crc32("P_ShaderAdvanced");
     constexpr uint32_t P_MsgBox          = Crc32("P_MsgBox");
+    constexpr uint32_t P_VirtualKeyboard = Crc32("P_VirtualKeyboard");
     constexpr uint32_t Lst_RoomOptions     = Crc32("Lst_RoomOptions");
     constexpr int16_t  RoomOptions_MatchName = 0;
 
@@ -115,7 +117,8 @@ namespace
     // A page's buttons the pad presses another way, with the bar drawn around them (its lines and fills)
     constexpr uint32_t LoadMouseOnly[]     = { B_Exit, B_Back, Crc32("B_Load"), Crc32("B_Delete"), Crc32("stroketop4"),
                                                Crc32("green5"), Crc32("green6"), Crc32("stroke9") };
-    constexpr uint32_t SaveMouseOnly[]     = { B_Exit, B_Back, Crc32("B_Delete"), Crc32("stroketop4"), Crc32("green3"), Crc32("green4") };
+    constexpr uint32_t SaveMouseOnly[]     = { B_Exit, B_Back, Crc32("B_Delete"), Crc32("stroketop4"), Crc32("green3"), Crc32("green4"),
+                                               Crc32("E_SaveName"), Crc32("B_Create"), Crc32("back_black1"), Crc32("stroketop5") };
     constexpr uint32_t LoadLevelMouseOnly[] = { B_Exit, B_Back, Crc32("B_Load"), Crc32("stroketop4"), Crc32("green3"), Crc32("green4") };
     constexpr uint32_t DifficultyMouseOnly[] = { B_Exit, B_Back, Crc32("B_Select"), Crc32("stroke1"), Crc32("green1"), Crc32("green2"),
                                                  Crc32("stroke8"), Crc32("stroke9") };
@@ -147,11 +150,13 @@ namespace
     constexpr PadPress SavesPresses[]    = { { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true }, { IK_Joy5, B_LoadMission },
                                              { IK_Joy6, B_LoadMission } };
     constexpr PadPress MissionsPresses[] = { { IK_Joy5, B_LoadSave }, { IK_Joy6, B_LoadSave } };
-    constexpr PadPress SavePresses[]     = { { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true } };
+    // Save Game: A on a save overwrites it (the page's own confirm), Y names a new one on the wheel in place of the
+    // name box and CREATE
+    constexpr PadPress SavePresses[]     = { { IK_Joy1, 0, L"A,SaveGame_A", true }, { IK_Joy2, 0, L"B,SaveGame_B" },
+                                             { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true }, { IK_Joy4, 0, L"Y,Profile_Y" } };
 
-    // Xbox's own words on the load and save pages
+    // Xbox's words on the load pages
     constexpr wchar_t LoadBack[] = L"A,LoadGame_A,B,LoadGame_B";
-    constexpr wchar_t SaveBack[] = L"A,SaveGame_A,B,SaveGame_B";
 
     // Co-op PROGRESS (Create Game): coop_saves.cpp hosts the save from LOAD, so A presses it
     constexpr PadPress CoopLoadPresses[] = { { IK_Joy1, Crc32("B_Load"), L"A,LoadGame_A", true }, { IK_Joy2, 0, L"B,LoadGame_B" },
@@ -225,7 +230,11 @@ namespace
     constexpr uint32_t CatchAlls[] = { Crc32("B_EmptyCatchAllButton"), Crc32("B_VoiceCatchAll") };
 
     // Lists whose ends lead somewhere the pad still needs; every other menu list wraps around while the pad is in use
-    constexpr uint32_t NoWrapPages[] = { P_MenuRoomCreateLan, Crc32("P_Controls_keyboard"), Crc32("P_Controls_joystick") };
+    constexpr uint32_t NoWrapPages[] = { P_MenuRoomCreateLan, Crc32("P_Controls_keyboard"), Crc32("P_Controls_joystick"),
+                                         Crc32("P_Briefing"), Crc32("P_LoadOut") };
+
+    // Briefing's characters end at LOADOUT, and Xbox goes on from LOADOUT to the first character
+    constexpr uint32_t P_Briefing = Crc32("P_Briefing"), B_LoadOut = Crc32("B_LoadOut"), Lst_Perso = Crc32("Lst_Perso");
 
     // LAN lobby: the host has MODIFY and LAUNCH, a client READY where MODIFY would be. A is nothing there, with
     // the buttons hidden, it would press the hidden LAUNCH that has the focus.
@@ -316,6 +325,7 @@ namespace
         { "P_Controls_joystick", SelectBack, nullptr, JoystickMouseOnly, PadFills, "Lst_JoystickBindings", ControlsPresses },
         { "P_LobbyLan",          nullptr,    nullptr, LobbyMouseOnly, {}, {}, LobbyPresses },
         { "P_ShaderAdvanced",    SelectBack, nullptr, AcceptMouseOnly, {}, "B_HDR_Rendering", AcceptPresses },
+        { "P_VirtualKeyboard",   nullptr,    L"RT,VKeyboard_Space", {}, {}, "B_Accept" },
         { "P_VoiceOptions",      SelectBack, nullptr, AcceptMouseOnly, {}, "B_Microphone", AcceptPresses },
         { "P_Login",             SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", LoginPresses },
         { "P_CreateAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", CreatePresses },
@@ -581,7 +591,7 @@ namespace
             if (!area)
                 continue;
 
-            if (fills && screen->prompts[side])
+            if (fills && (screen->prompts[side] || (side == 0 && left)))
             {
                 const bool backOnly = id == P_Camera && side == 0 && cameraNoFeed;
                 Fill(page, area, side, backOnly ? BackOnly : side == 0 && left ? left : screen->prompts[side]);
@@ -827,6 +837,7 @@ namespace
         auto menus = reinterpret_cast<uint8_t*>(ctx.esi);
         auto context = g_context(menus);
         auto top = context ? TopPage(context) : nullptr;
+        VirtualKeyboard_Tick(menus, top);
 
         // The hidden cursor would keep whatever it was over highlighted; the next mouse move hovers it again
         auto hovered = top && SDLController_InUse() && LocalMenus(top) ? Field<uint8_t*>(top, Page_Hovered) : nullptr;
@@ -883,8 +894,11 @@ namespace
 
             std::wstring prompts = screen->prompts[0] ? screen->prompts[0] : L"";
             for (const PadPress& press : screen->presses)
-                if (press.prompt && (!press.button || PressableButton(top, *screen, press)))
+                if (press.prompt && (press.button ? PressableButton(top, *screen, press) != nullptr
+                                                  : !press.needsRow || HasSelection(top, *screen)))
                     prompts.append(prompts.empty() ? L"" : L",").append(press.prompt);
+            if (Field<uint32_t>(top, Page_Id) == P_VirtualKeyboard)
+                prompts = VirtualKeyboard_Prompts();
             Update(top, menus, false, prompts.empty() ? nullptr : prompts.c_str(), TeaserPlaying(top));
             MoveRows(top, SDLController_InUse());
         }
@@ -1008,6 +1022,11 @@ int ButtonPrompts_MenuKey(uint8_t* page, int key)
         return IK_Enter;
     }
     return 0;
+}
+
+bool ButtonPrompts_ShowPage(void* menus, void* page, bool show)
+{
+    return g_showPage && menus && page && g_showPage.thiscall<bool>(menus, page, show, 1, 0);
 }
 
 // PC never shows the interaction panel's page, and the HUD does not tick in an interaction view, so this runs from

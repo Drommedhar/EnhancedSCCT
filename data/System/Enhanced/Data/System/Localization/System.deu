@@ -148,6 +148,7 @@ SaveGame_B=ZURÜCK
 Settings_Y=STAND.
 Lobby_Launch=START
 Lobby_Modify=ÄNDERN
+VKeyboard_Space=LEERZEICHEN
 
 Hacking_A=ÜBERNEHMEN
 Hacking_B=ABBRECHEN

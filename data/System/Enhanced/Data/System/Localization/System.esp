@@ -148,6 +148,7 @@ SaveGame_B=ATRÁS
 Settings_Y=PREDET.
 Lobby_Launch=LANZAR
 Lobby_Modify=MODIFICAR
+VKeyboard_Space=ESPACIO
 
 Hacking_A=ACEPTAR
 Hacking_B=ABORTAR
