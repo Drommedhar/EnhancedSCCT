@@ -95,6 +95,7 @@ namespace
     constexpr uint32_t P_MenuRoomCreateLan = Crc32("P_MenuRoomCreateLan");
     constexpr uint32_t P_Movies    = Crc32("P_Movies");
     constexpr uint32_t P_LobbyLan  = Crc32("P_LobbyLan");
+    constexpr uint32_t P_ManageGame = Crc32("P_ManageGame");
     constexpr uint32_t P_DisplayAdvanced = Crc32("P_DisplayAdvanced");
     constexpr uint32_t P_ShaderAdvanced  = Crc32("P_ShaderAdvanced");
     constexpr uint32_t P_MsgBox          = Crc32("P_MsgBox");
@@ -234,7 +235,7 @@ namespace
     constexpr uint32_t CatchAlls[] = { Crc32("B_EmptyCatchAllButton"), Crc32("B_VoiceCatchAll") };
 
     // Lists whose ends lead somewhere the pad still needs; every other menu list wraps around while the pad is in use
-    constexpr uint32_t NoWrapPages[] = { P_MenuRoomCreateLan, Crc32("P_Controls_keyboard"), Crc32("P_Controls_joystick"),
+    constexpr uint32_t NoWrapPages[] = { P_MenuRoomCreateLan, P_ManageGame, Crc32("P_Controls_keyboard"), Crc32("P_Controls_joystick"),
                                          Crc32("P_Briefing"), Crc32("P_LoadOut") };
 
     // Briefing's characters end at LOADOUT, and Xbox goes on from LOADOUT to the first character
@@ -325,6 +326,7 @@ namespace
         { "P_MenuOnline",        SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
         { "P_MenuRoomListLan",   nullptr,    nullptr, GamesListMouseOnly, {}, "Lst_Server", GamesListPresses },
         { "P_MenuRoomCreateLan", SelectBack, nullptr, MenuMouseOnly, {}, "Lst_RoomOptions" },
+        { "P_ManageGame",        SelectBack, nullptr, MenuMouseOnly, {}, "Lst_RoomOptions" },
         { "P_DisplaySettings",   SelectBack, nullptr, DisplayMouseOnly, PadFills, "S_brightness", DisplayPresses },
         { "P_DisplayAdvanced",   L"A,Common_A", nullptr, DisplayMouseOnly, PadFills, "B_Shader", AdvancedPresses },
         { "P_SoundSettings",     SelectBack, nullptr, SettingsMouseOnly, {}, "B_OriginalVoices", SoundsPresses },
@@ -684,10 +686,12 @@ namespace
             g_review + Review_MsgBoxListener, &texts[2], &texts[3], 0, 0, 0);
     }
 
-    // The lobby's keys are the player's own, a session or not; in a mission's net session the menus run from replayed keys
+    // The lobby's keys (and its Modify Game page's) are the player's own, a session or not; in a mission's net
+    // session the menus run from replayed keys
     bool LocalMenus(uint8_t* page)
     {
-        return !IsNetSession() || (page && Field<uint32_t>(page, Page_Id) == P_LobbyLan);
+        const uint32_t id = page ? Field<uint32_t>(page, Page_Id) : 0;
+        return !IsNetSession() || id == P_LobbyLan || id == P_ManageGame;
     }
 
     const Screen* MenuScreen(uint8_t* page)
