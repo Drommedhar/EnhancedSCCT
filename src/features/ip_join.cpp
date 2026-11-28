@@ -155,6 +155,7 @@ namespace
         int         searches = 0;       // finished without the host's game in the list
         bool        finished = false;   // a search has filled the list since the last look
         ULONGLONG   since = 0;
+        bool        invited = false;    // from Steam, whose friend's address is never shown or saved
     };
 
     uintptr_t g_lanOriginal[HandlerSlots]{};
@@ -257,6 +258,43 @@ namespace
             dtor(s);
     }
 
+    // key with who asked for the join, or noName when nothing of the name can be shown
+    std::wstring InviteText(const wchar_t* key, const wchar_t* noName)
+    {
+        std::string who;
+        {
+            std::lock_guard lock(g_requestLock);
+            who = g_requestName;
+        }
+        std::wstring name(MultiByteToWideChar(CP_UTF8, 0, who.c_str(), -1, nullptr, 0), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, who.c_str(), -1, name.data(), static_cast<int>(name.size()));
+        // The menu fonts cover Latin-1 only, as the localization does; symbols in Steam names are dropped
+        std::erase_if(name, [](wchar_t c) { return c < 0x20 || c > 0xFF; });
+        // Upper case as the box's own text is, a letter whose capital is outside Latin-1 keeps its case
+        for (wchar_t& c : name)
+        {
+            wchar_t upper = c;
+            CharUpperBuffW(&upper, 1);
+            if (upper <= 0xFF)
+                c = upper;
+        }
+        name.erase(0, name.find_first_not_of(L' '));
+        name.erase(name.find_last_not_of(L' ') + 1);
+
+        std::wstring text = Text(L"IPJoin", name.empty() ? noName : key);
+        if (auto at = text.find(L"%s"); at != std::wstring::npos)
+            text.replace(at, 2, name);
+        return text;
+    }
+
+    void ShowNotFound(void* menus, const wchar_t* key, const std::string& host, bool invited)
+    {
+        if (invited)
+            ShowMessage(menus, InviteText(L"NotFoundInvite", L"NotFoundInviteNoName"), {});
+        else
+            ShowMessage(menus, Text(L"IPJoin", key), host);
+    }
+
     void ShowJoining(uint8_t* lan, bool show)
     {
         const std::wstring text = show ? Text(L"COMMON", L"JoiningMsg", MenusPackage) : std::wstring();
@@ -333,7 +371,7 @@ namespace
         g_search.reset();
         ShowJoining(search.lan, false);
         spdlog::info("IpJoin: {} not found after {} searches ({})", search.host, search.searches, why);
-        ShowMessage(Field<void*>(search.lan, Handler_Menus), Text(L"IPJoin", L"NotFound"), search.host);
+        ShowNotFound(Field<void*>(search.lan, Handler_Menus), L"NotFound", search.host, search.invited);
     }
 
     bool NetworkBusy()
@@ -417,15 +455,15 @@ namespace
         set(page, B_Cancel, L"CoopCommon", L"CancelCaption", GamePackage, true);
     }
 
-    void StartJoin(uint8_t* lan, const std::string& host)
+    void StartJoin(uint8_t* lan, const std::string& host, bool invited)
     {
-        if (!DirectConnect_SetTarget(host))
+        if (!DirectConnect_SetTarget(host, !invited))
         {
-            ShowMessage(Field<void*>(lan, Handler_Menus), Text(L"IPJoin", L"NoHost"), host);
+            ShowNotFound(Field<void*>(lan, Handler_Menus), L"NoHost", host, invited);
             return;
         }
 
-        g_search = Search{ lan, host, 0, false, GetTickCount64() };
+        g_search = Search{ lan, host, 0, false, GetTickCount64(), invited };
         ShowJoining(lan, true);
         const bool started = g_startSearch(lan);
         spdlog::info("IpJoin: looking for {} in the LAN list ({})", host, started ? "search started" : "a search is running");
@@ -439,7 +477,7 @@ namespace
             return;
 
         Slot<Show_t>(g_promptVTable, Slot_Show)(self, false);
-        StartJoin(g_lan, host);
+        StartJoin(g_lan, host, false);
     }
 
     bool __fastcall PromptOnEvent(uint8_t* self, void*, uint8_t* event)
@@ -544,7 +582,7 @@ namespace
             if (!host.empty())
             {
                 g_lan = self - Lan_Tick;
-                StartJoin(g_lan, host);
+                StartJoin(g_lan, host, true);
             }
         }
         return result;
@@ -655,29 +693,7 @@ namespace
 
         auto ctor = g_fstringCtor;
         auto dtor = g_fstringDtor;
-        std::string who;
-        {
-            std::lock_guard lock(g_requestLock);
-            who = g_requestName;
-        }
-        std::wstring name(MultiByteToWideChar(CP_UTF8, 0, who.c_str(), -1, nullptr, 0), L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, who.c_str(), -1, name.data(), static_cast<int>(name.size()));
-        // The menu fonts cover Latin-1 only, as the localization does; symbols and emoji in Steam names are dropped
-        std::erase_if(name, [](wchar_t c) { return c < 0x20 || c > 0xFF; });
-        // Upper case as the box's own text is, a letter whose capital is outside Latin-1 keeps its case
-        for (wchar_t& c : name)
-        {
-            wchar_t upper = c;
-            CharUpperBuffW(&upper, 1);
-            if (upper <= 0xFF)
-                c = upper;
-        }
-        name.erase(0, name.find_first_not_of(L' '));
-        name.erase(name.find_last_not_of(L' ') + 1);
-
-        std::wstring text = Text(L"IPJoin", name.empty() ? L"JoinInviteNoName" : L"JoinInvite");
-        if (auto at = text.find(L"%s"); at != std::wstring::npos)
-            text.replace(at, 2, name);
+        const std::wstring text = InviteText(L"JoinInvite", L"JoinInviteNoName");
 
         GameFString title{}, body{}, extra1{}, extra2{};
         ctor(&title, Text(L"CoopCommon", L"JoinCaption", GamePackage).c_str());

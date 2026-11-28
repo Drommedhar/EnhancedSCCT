@@ -386,7 +386,7 @@ std::string DirectConnect_Redirect(const std::string& host)
     return text;
 }
 
-bool DirectConnect_SetTarget(const std::string& host)
+bool DirectConnect_SetTarget(const std::string& host, bool save)
 {
     if (!s_installed)
     {
@@ -398,8 +398,11 @@ bool DirectConnect_SetTarget(const std::string& host)
     if (!Resolve(host))
         return false;
 
-    sDirectConnect.text = host;
-    Config::Write(sDirectConnect);
+    if (save)
+    {
+        sDirectConnect.text = host;
+        Config::Write(sDirectConnect);
+    }
     return true;
 }
 

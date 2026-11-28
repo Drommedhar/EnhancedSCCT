@@ -8,6 +8,7 @@
 #include <intrin.h>
 #include <winver.h>
 
+#include <spdlog/pattern_formatter.h>
 #include <spdlog/sinks/basic_file_sink.h>
 #ifdef ENHANCED_DEBUG
 #include <spdlog/sinks/stdout_sinks.h>
@@ -179,6 +180,68 @@ namespace
         if (seen.empty())
             spdlog::warn("GPU: EnumDisplayDevices returned nothing");
     }
+
+    bool IsLocalAddress(const int (&octet)[4])
+    {
+        return octet[0] == 0 || octet[0] == 10 || octet[0] == 127 || (octet[0] == 169 && octet[1] == 254) ||
+               (octet[0] == 172 && octet[1] >= 16 && octet[1] <= 31) || (octet[0] == 192 && octet[1] == 168);
+    }
+
+    // Mask internet IPs but keep local IPs readable for debugging
+    std::string MaskAddresses(std::string_view text)
+    {
+        auto digit = [&](size_t at) { return at < text.size() && text[at] >= '0' && text[at] <= '9'; };
+        std::string out;
+        size_t i = 0;
+        while (i < text.size())
+        {
+            int octet[4]{};
+            int parts = 0;
+            size_t end = i;
+            if (i == 0 || !(digit(i - 1) || text[i - 1] == '.'))
+            {
+                for (; parts < 4; ++parts)
+                {
+                    size_t at = parts ? end + 1 : end;
+                    if (parts && (end >= text.size() || text[end] != '.'))
+                        break;
+                    const size_t first = at;
+                    int value = 0;
+                    while (at - first < 3 && digit(at))
+                        value = value * 10 + (text[at++] - '0');
+                    if (at == first || value > 255)
+                        break;
+                    octet[parts] = value;
+                    end = at;
+                }
+            }
+            // A fourth digit or a fifth part is a version number, not an address
+            const bool longer = digit(end) || (end < text.size() && text[end] == '.' && digit(end + 1));
+            if (parts == 4 && !longer && !IsLocalAddress(octet))
+            {
+                out += "x.x.x.x";
+                i = end;
+            }
+            else
+                out += text[i++];
+        }
+        return out;
+    }
+
+    class MaskedPayload : public spdlog::custom_flag_formatter
+    {
+    public:
+        void format(const spdlog::details::log_msg& msg, const std::tm&, spdlog::memory_buf_t& dest) override
+        {
+            const std::string text = MaskAddresses(std::string_view(msg.payload.data(), msg.payload.size()));
+            dest.append(text.data(), text.data() + text.size());
+        }
+
+        std::unique_ptr<custom_flag_formatter> clone() const override
+        {
+            return std::make_unique<MaskedPayload>();
+        }
+    };
 }
 
 namespace
@@ -246,7 +309,9 @@ void Logging::Initialize()
 
         auto logger = std::make_shared<spdlog::logger>(APP_NAME, sinks.begin(), sinks.end());
         spdlog::set_default_logger(logger);
-        spdlog::set_pattern("[%H:%M:%S.%e] [%l] %v");
+        auto formatter = std::make_unique<spdlog::pattern_formatter>();
+        formatter->add_flag<MaskedPayload>('*').set_pattern("[%H:%M:%S.%e] [%l] %*");
+        spdlog::set_formatter(std::move(formatter));
         spdlog::flush_on(spdlog::level::info);
     }
     catch (const spdlog::spdlog_ex&)
