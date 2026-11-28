@@ -34,6 +34,8 @@ namespace
     constexpr ptrdiff_t Screen_Page      = 0x04;
     constexpr ptrdiff_t Screen_Events    = 0x08;   // the page's event handler interface
     constexpr ptrdiff_t Screen_KeyArmed  = 0x5D;
+    constexpr ptrdiff_t Screen_PressKey  = 0x4C;   // T_PressKey's instance
+    constexpr ptrdiff_t Instance_Element = 0x08;
     constexpr ptrdiff_t Event_Element    = 0x04;
     constexpr size_t    Screen_Show      = 6;
     constexpr size_t    Screen_Done      = 7;
@@ -70,6 +72,11 @@ namespace
     constexpr size_t   MaxPlayers = 4;
 
     constexpr float    SilentDb   = -96.0f;   // the game's own fade-out level
+    // Keys pressed in the first frames after a co-op load never come back through the lockstep, so the prompt
+    // waits until a press would count
+    constexpr int      ArmFrames  = 60;
+    // As the co-op training box: once one player is ready, the other is made ready when this runs out
+    constexpr float    WaitSeconds = 30.0f;
 
     struct PauseGameParms { int32_t bPause, bPauseAllSounds, result; };
 
@@ -89,6 +96,9 @@ namespace
     using SendPause_t = int(__cdecl*)(int value);
     using SyncEvent_t = void(__thiscall*)(void* hud, int subtype, const uint8_t* message);
     using SetText_t   = void(__cdecl*)(void* page, uint32_t element, const wchar_t* section, const wchar_t* key, const wchar_t* package, int flag);
+    using RawText_t   = void(__thiscall*)(void* element, const wchar_t* text);
+    using Localize_t  = const wchar_t*(__cdecl*)(const wchar_t* section, const wchar_t* key, const wchar_t* package,
+                                                 const wchar_t* language, int unknown, int optional);
 
     enum class State { Idle, Loading, Holding };
 
@@ -107,6 +117,8 @@ namespace
     MasterLevel_t  g_masterLevel   = nullptr;
     SendPause_t g_sendPause = nullptr;
     SetText_t   g_setText   = nullptr;
+    RawText_t   g_rawText   = nullptr;
+    Localize_t  g_localize  = nullptr;
     const uint32_t* g_eventsCatcher = nullptr;   // the page's catch-all button
     SyncEvent_t g_syncEvent = nullptr;
 
@@ -115,6 +127,10 @@ namespace
     uint8_t  g_ready  = 0;      // bit per co-op role, 1 host and 2 joiner
     bool     g_sent   = false;
     uint8_t* g_stopped[MaxPlayers]{};   // the controllers whose input the hold stopped
+    int      g_holdFrames = 0;
+    float     g_waitLeft  = -1.0f;   // seconds, counting once either player is ready
+    int       g_waitShown = -1;
+    ULONGLONG g_waitTick  = 0;
 
     template <typename T>
     T Field(const void* object, ptrdiff_t offset)
@@ -140,6 +156,51 @@ namespace
     void SetPrompt(uint8_t* screen, const wchar_t* key)
     {
         g_setText(Field<void*>(screen, Screen_Page), T_PressKey, L"Loading", key, L"Localization\\PreGame_PC", 1);
+    }
+
+    void StartWait()
+    {
+        if (g_waitLeft >= 0.0f)
+            return;
+        g_waitLeft  = WaitSeconds;
+        g_waitShown = -1;
+        g_waitTick  = GetTickCount64();
+    }
+
+    void SendReady()
+    {
+        if (g_sent)
+            return;
+        g_sent = true;
+        g_sendPause(ReadyValue);
+        StartWait();
+        spdlog::info("CoopLoadingReady: local player ready");
+    }
+
+    // The ready player sees the seconds left, as the training box shows them
+    void WaitTick(uint8_t* screen)
+    {
+        if (g_waitLeft < 0.0f)
+            return;
+        const ULONGLONG now = GetTickCount64();
+        g_waitLeft = std::max(0.0f, g_waitLeft - (now - g_waitTick) / 1000.0f);
+        g_waitTick = now;
+        if (g_waitLeft <= 0.0f && !g_sent)
+        {
+            spdlog::info("CoopLoadingReady: the teammate is ready and {} s passed", WaitSeconds);
+            SendReady();
+        }
+
+        auto instance = Field<uint8_t*>(screen, Screen_PressKey);
+        auto element  = instance ? Field<void*>(instance, Instance_Element) : nullptr;
+        const int seconds = static_cast<int>(g_waitLeft);
+        if (!g_sent || !element || seconds == g_waitShown)
+            return;
+        g_waitShown = seconds;
+        const wchar_t* waiting = g_localize(L"Loading", L"CoopWaiting", L"Localization\\PreGame_PC", nullptr, 0, 1);
+        wchar_t text[128];
+        swprintf_s(text, L"%s ( %i )", waiting ? waiting : L"", seconds);
+        g_rawText(element, text);
     }
 
     // The event wrapper the pause menu uses leaves bPauseAllSounds false, which keeps the level's ambience playing
@@ -189,6 +250,9 @@ namespace
     {
         if (g_state == State::Holding && g_screen && viewport)
         {
+            if (++g_holdFrames == ArmFrames)
+                g_done(g_screen, true);
+            WaitTick(g_screen);
             auto vtable = reinterpret_cast<const uintptr_t*>(scct::VTableOf(g_screen));
             auto device = Field<IDirect3DDevice9*>(renDev, RenDev_Direct3D);
             if (device && reinterpret_cast<Visible_t>(vtable[Screen_Visible])(g_screen))
@@ -220,6 +284,7 @@ namespace
         }
         // Pausing only holds the sounds already playing; the master level also covers those started after
         g_masterLevel(SilentDb, 0.0f, 0);
+        g_holdFrames = 0;
     }
 
     void Release()
@@ -248,6 +313,7 @@ namespace
             g_state = State::Loading;
             g_ready = 0;
             g_sent  = false;
+            g_waitLeft = -1.0f;
             std::fill(std::begin(g_stopped), std::end(g_stopped), nullptr);
         }
         else if (g_state == State::Loading && !waitKey && IsNetSession())
@@ -259,7 +325,6 @@ namespace
             {
                 g_state  = State::Holding;
                 g_screen = screen;
-                g_done(screen, true);
                 Hold(level);
                 spdlog::info("CoopLoadingReady: map loaded, holding the loading screen until both players are ready");
                 return;
@@ -324,13 +389,7 @@ namespace
             !Field<uint8_t>(screen, Screen_KeyArmed))
             return g_event[Index](events, event, arg);
 
-        if (!g_sent)
-        {
-            g_sent = true;
-            g_sendPause(ReadyValue);
-            SetPrompt(screen, L"CoopWaiting");
-            spdlog::info("CoopLoadingReady: local player ready");
-        }
+        SendReady();
         return true;
     }
 
@@ -346,6 +405,7 @@ namespace
             return;
 
         g_ready |= 1 << role;
+        StartWait();
         if (g_ready == ((1 << 1) | (1 << 2)))
             Release();
     }
@@ -367,13 +427,15 @@ FEATURE(PreInit, CoopLoadingReady)
     auto renDevCtor = hook::pattern("C7 06 ? ? ? ? C7 46 28 ? ? ? ? C7 86 EC 40 00 00 01 00 00 00");
     auto notifyMenu = hook::pattern("8B 81 94 03 00 00 85 C0 74 2A 8B 50 6C 85 D2 74 23 56 8B 74 24 10 56");
     auto audioCtor  = hook::pattern("C7 46 28 ? ? ? ? 33 C0 C7 06 ? ? ? ? C7 46 28 ? ? ? ? 89 46 2C 89 46 30 89 46 34 89 46 38");
+    auto rawText    = hook::pattern("56 57 8B 7C 24 0C 57 8B F1 E8 ? ? ? ? 83 C4 04 50 57 8D 4E 38");
     if (screenCtor.size() != 1 || pauseShow.size() != 1 || pauseSend.size() != 1 || syncEvent.size() != 1 ||
         master.size() != 1 || warmShow.size() != 1 || warmHide.size() != 1 || warmBar.size() != 1 ||
-        audioCtor.size() != 1 || notifyMenu.size() != 1 || renDevCtor.size() != 1)
+        audioCtor.size() != 1 || notifyMenu.size() != 1 || renDevCtor.size() != 1 || rawText.size() != 1)
     {
-        spdlog::error("CoopLoadingReady: pattern not found ({} / {} / {} / {} / {} / {} / {} / {} / {} / {} / {}), not installed",
+        spdlog::error("CoopLoadingReady: pattern not found ({} / {} / {} / {} / {} / {} / {} / {} / {} / {} / {} / {}), not installed",
             screenCtor.size(), pauseShow.size(), pauseSend.size(), syncEvent.size(), master.size(),
-            warmShow.size(), warmHide.size(), warmBar.size(), audioCtor.size(), notifyMenu.size(), renDevCtor.size());
+            warmShow.size(), warmHide.size(), warmBar.size(), audioCtor.size(), notifyMenu.size(), renDevCtor.size(),
+            rawText.size());
         return;
     }
 
@@ -399,6 +461,14 @@ FEATURE(PreInit, CoopLoadingReady)
     g_show          = reinterpret_cast<Show_t>(show);
     g_done          = reinterpret_cast<Done_t>(done);
     g_setText       = reinterpret_cast<SetText_t>(injector::GetBranchDestination(done + 0x3E).as_int());
+    g_rawText       = reinterpret_cast<RawText_t>(rawText.get_first(0));
+    // The localized setter looks its text up with the engine's Localize
+    if (!bytesAre(reinterpret_cast<uintptr_t>(g_setText) + 0x5A, { 0xE8 }))
+    {
+        spdlog::error("CoopLoadingReady: unexpected text setter {:08X}, not installed", reinterpret_cast<uintptr_t>(g_setText));
+        return;
+    }
+    g_localize      = reinterpret_cast<Localize_t>(injector::GetBranchDestination(reinterpret_cast<uintptr_t>(g_setText) + 0x5A).as_int());
     auto stopInput = injector::GetBranchDestination(pauseShow.get_first(0x02)).as_int();
     auto pauseGame = injector::GetBranchDestination(pauseShow.get_first(0x0B)).as_int();
     if (!bytesAre(stopInput, { 0x8B, 0x91, 0xB4, 0x05, 0x00, 0x00 }) || !bytesAre(stopInput + 0x30, { 0x8B, 0x81, 0xB4, 0x05, 0x00, 0x00 }) ||
