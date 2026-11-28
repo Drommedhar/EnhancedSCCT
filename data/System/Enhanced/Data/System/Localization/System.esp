@@ -37,6 +37,7 @@ MatchList_A=UNIRSE
 MatchList_B=ATRÁS
 MatchList_Y=CREAR
 MatchList_X=ACTUALIZAR
+MatchList_RT=UNIRSE POR IP
 
 CreateMatch_A=ELEGIR
 CreateMatch_B=ATRÁS

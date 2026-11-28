@@ -65,6 +65,7 @@ namespace
     constexpr uint32_t P_MenuSaveGame    = Crc32("P_MenuSaveGame");
 
     constexpr uint32_t P_OptionPopup     = Crc32("P_OptionPopup");
+    constexpr uint32_t P_IPJoin          = Crc32("P_IPJoin");
     constexpr uint32_t L_Option          = Crc32("L_Option");
 
     // A page whose name box the wheel fills: what ACCEPT presses (Enter on the box itself when it is the box), the
@@ -86,6 +87,7 @@ namespace
         { Crc32("P_CoopSaveGame"), Crc32("E_SaveName"), B_Create, L"MenuSaveGame", L"Title", L"Localization\\PreGame_PC", false },
         // The popup Create Game's Match Name opens; its list options show the same page with the box hidden
         { P_OptionPopup,   L_Option,            L_Option, L"OPTIONSTITLE", L"SessionName", L"Localization\\PreGameMenus", true },
+        { P_IPJoin,        E_Input,             Crc32("B_Join"), L"IPJoin", L"Title", L"Localization\\Enhanced", true },
     };
 
     // VC7.1 std::wstring, as the game's magma controls hold text
@@ -299,7 +301,7 @@ namespace
         g_ring   = InstanceArea(page, AInst_VKeyboard);
         g_name   = EditText(edit);
         g_limit  = Field<uint16_t>(edit, Edit_Limit);
-        g_set    = 0;
+        g_set    = info->page == P_IPJoin ? 1 : 0;   // an address is digits and dots
         g_slot   = -1;
         if (g_name.size() > g_limit)
             g_name.resize(g_limit);

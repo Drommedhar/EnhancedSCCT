@@ -37,6 +37,7 @@ MatchList_A=REJOINDRE
 MatchList_B=RETOUR
 MatchList_Y=CREER
 MatchList_X=RAFRAICHIR
+MatchList_RT=REJOINDRE PAR IP
 
 CreateMatch_A=SELECTIONNER
 CreateMatch_B=RETOUR

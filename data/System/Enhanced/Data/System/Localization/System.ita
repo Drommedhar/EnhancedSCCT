@@ -37,6 +37,7 @@ MatchList_A=PARTECIPA
 MatchList_B=INDIETRO
 MatchList_Y=CREA
 MatchList_X=AGGIORNA
+MatchList_RT=PARTECIPA TRAMITE IP
 
 CreateMatch_A=SELEZIONA
 CreateMatch_B=INDIETRO

@@ -38,6 +38,7 @@ MatchList_A=JOIN
 MatchList_B=BACK
 MatchList_Y=CREATE
 MatchList_X=REFRESH
+MatchList_RT=IP JOIN
 
 CreateMatch_A=SELECT
 CreateMatch_B=BACK

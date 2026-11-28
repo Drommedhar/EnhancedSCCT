@@ -37,6 +37,7 @@ MatchList_A=BEITRETEN
 MatchList_B=ZURÜCK
 MatchList_Y=ERSTELLEN
 MatchList_X=AUFFRISCHEN
+MatchList_RT=IP-BEITRITT
 
 CreateMatch_A=AUSWAHL
 CreateMatch_B=ZURÜCK

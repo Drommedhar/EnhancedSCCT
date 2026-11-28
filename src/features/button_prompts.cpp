@@ -153,6 +153,7 @@ namespace
     };
 
     constexpr int IK_Joy1 = 0xC8, IK_Joy2 = 0xC9, IK_Joy3 = 0xCA, IK_Joy4 = 0xCB, IK_Joy5 = 0xCC, IK_Joy6 = 0xCD;   // A, B, X, Y, LB, RB
+    constexpr int IK_Joy15 = 0xD6;   // RT
     constexpr uint32_t B_LoadMission = Crc32("B_LoadMission");
     constexpr uint32_t B_LoadSave    = Crc32("B_LoadSave");
     constexpr PadPress SavesPresses[]    = { { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true }, { IK_Joy5, B_LoadMission },
@@ -170,7 +171,8 @@ namespace
     constexpr PadPress CoopLoadPresses[] = { { IK_Joy1, Crc32("B_Load"), L"A,LoadGame_A", true }, { IK_Joy2, 0, L"B,LoadGame_B" },
                                              { IK_Joy3, Crc32("B_Delete"), L"X,Profile_X", true } };
     constexpr PadPress GamesListPresses[] = { { IK_Joy1, Crc32("B_Join"), L"A,MatchList_A", true }, { IK_Joy2, 0, L"B,MatchList_B" },
-                                              { IK_Joy3, Crc32("B_Refresh"), L"X,MatchList_X" }, { IK_Joy4, Crc32("B_Create"), L"Y,MatchList_Y" } };
+                                              { IK_Joy3, Crc32("B_Refresh"), L"X,MatchList_X" }, { IK_Joy4, Crc32("B_Create"), L"Y,MatchList_Y" },
+                                              { IK_Joy15, Crc32("B_Filter") } };
     constexpr uint32_t GamesListMouseOnly[] = { B_Exit, B_Back, Crc32("B_Join"), Crc32("B_Refresh"), Crc32("B_Create"), Crc32("B_Filter"),
                                                 Crc32("stroke4"), Crc32("stroke18"), Crc32("stroke_lists2"), Crc32("stroke_lists3"),
                                                 Crc32("stroke_lists4") };
@@ -371,7 +373,7 @@ namespace
         { "P_MenuCoop",          SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
         { "P_OfflineOnline",     SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
         { "P_MenuOnline",        SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
-        { "P_MenuRoomListLan",   nullptr,    nullptr, GamesListMouseOnly, {}, "Lst_Server", GamesListPresses },
+        { "P_MenuRoomListLan",   nullptr,    L"RT,MatchList_RT", GamesListMouseOnly, {}, "Lst_Server", GamesListPresses },
         { "P_MenuRoomCreateLan", SelectBack, nullptr, MenuMouseOnly, {}, "Lst_RoomOptions" },
         { "P_ManageGame",        SelectBack, nullptr, MenuMouseOnly, {}, "Lst_RoomOptions" },
         { "P_DisplaySettings",   SelectBack, nullptr, DisplayMouseOnly, PadFills, "S_brightness", DisplayPresses },
