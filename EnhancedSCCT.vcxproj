@@ -67,6 +67,7 @@
     <ClCompile Include="src\features\briefing_names.cpp" />
     <ClCompile Include="src\features\console_restore.cpp" />
     <ClCompile Include="src\features\controller_rumble.cpp" />
+    <ClCompile Include="src\features\controller_sensitivity.cpp" />
     <ClCompile Include="src\features\coop_netsync.cpp" />
     <ClCompile Include="src\features\coop_disconnect_reason.cpp" />
     <ClCompile Include="src\features\coop_missing_map.cpp" />

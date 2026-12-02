@@ -73,3 +73,6 @@ CheckpointName=PUNTODECONTROL
 [CreateGame]
 TickRate=TASA DE TICK
 InputDelay=RETRASO DE ENTRADA
+
+[ControllerSensitivity]
+Label=SENSIBILIDAD DEL JOYSTICK

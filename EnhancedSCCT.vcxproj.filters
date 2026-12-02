@@ -42,6 +42,9 @@
     <ClCompile Include="src\features\controller_rumble.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\controller_sensitivity.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\coop_netsync.cpp">
       <Filter>features</Filter>
     </ClCompile>

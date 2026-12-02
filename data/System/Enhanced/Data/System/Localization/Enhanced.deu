@@ -73,3 +73,6 @@ CheckpointName=KONTROLLPUNKT
 [CreateGame]
 TickRate=TICKRATE
 InputDelay=EINGABEVERZÖGERUNG
+
+[ControllerSensitivity]
+Label=JOYSTICK-EMPFINDLICHKEIT
