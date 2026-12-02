@@ -93,10 +93,13 @@ namespace
         g_openedWide = bWidescreenBink && IsWide(width, height);
         if (!bWidescreenBink)
             return g_binkOpen.stdcall<void*>(name, flags);
+        // Narrower than 16:9 the original still gets the sides, WidescreenSides decides each frame whether it is wider than 4:3
         if (!g_openedWide)
         {
             spdlog::info("WidescreenBink: {}x{} is narrower than 16:9, playing {}", width, height, name);
-            return g_binkOpen.stdcall<void*>(name, flags);
+            auto bink = g_binkOpen.stdcall<void*>(name, flags);
+            WidescreenSides_Opened(name, bink);
+            return bink;
         }
 
         std::string widescreen(name);

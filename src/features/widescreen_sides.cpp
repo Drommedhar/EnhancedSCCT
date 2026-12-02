@@ -5,8 +5,8 @@
 #include <d3d9.h>
 #include <fstream>
 
-// A 4:3 menu, credits or training movie at 16:9 or wider is drawn unstretched in the middle of an 854x480
-// area, and a still image of its sides is blended over the rest, fading into the picture's edges the way the
+// A 4:3 menu, credits or training movie on a screen wider than 4:3 is drawn unstretched at full height in the
+// middle of an 854x480 area, and a still image of its sides is blended over the rest, fading into the picture's edges the way the
 // PS3 widened its menu video. The sides of these videos never move, so the original file plays untouched.
 // The training movies' key prompt panel comes and goes with a divider line that runs into the sides, so their
 // sides image follows the line in each decoded frame.
@@ -195,14 +195,15 @@ namespace
         auto screenW = *reinterpret_cast<float*>(ctx.esp + Draw_ScreenW);
         auto screenH = *reinterpret_cast<float*>(ctx.esp + Draw_ScreenH);
         auto device  = *reinterpret_cast<IDirect3DDevice9**>(ctx.edi + RenDev_Direct3D);
-        if (!device || screenW * 9.0f < screenH * 16.0f)
+        if (!device || screenW * 3.0f <= screenH * 4.0f)
             return;
 
         auto& side = g_kind == Kind::Coop ? g_coop : g_kind == Kind::Training ? (g_divider ? g_training : g_trainingNoPrompts) : g_menu;
         if (!Textures(device, side))
             return;
 
-        float scale = (std::min)(screenW / CompositeW, screenH / PictureH);
+        // Full height at every aspect: narrower than 16:9 the sides' outer columns fall off the screen
+        float scale = screenH / PictureH;
         float left  = (screenW - CompositeW * scale) * 0.5f;
         float top   = (screenH - PictureH * scale) * 0.5f;
         *reinterpret_cast<float*>(ctx.esp + Draw_InsetX) = left + PadLeft * scale;
