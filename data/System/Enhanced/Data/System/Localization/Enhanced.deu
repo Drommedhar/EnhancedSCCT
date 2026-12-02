@@ -26,6 +26,9 @@ Label=INTRO-VIDEOS ÜBERSPRINGEN
 [WidescreenBink]
 Label=BREITBILD-MENÜS
 
+[LoadingVideos]
+Label=LADEBILDSCHIRM-VIDEOS
+
 [UnlockAllMissions]
 Label=ALLE MISSIONEN FREISCHALTEN
 

@@ -6,6 +6,7 @@
 #include "randomize_lockpick.hpp"
 #include "show_hud.hpp"
 #include "widescreen_bink.hpp"
+#include "loading_video.hpp"
 
 // P_EnhancedSettings in options_PC.mgm follows the stock settings page lifecycle and uses the same shared controls.
 // Its rows take effect on SAVE, as the stock pages' do: the controller's refresh, save and modified checks are
@@ -59,6 +60,9 @@ namespace
     constexpr uint32_t L_WidescreenBink      = Crc32("L_WidescreenBink");
     constexpr uint32_t B_WidescreenBink      = Crc32("B_WidescreenBink");
     constexpr uint32_t L_WidescreenBinkValue = Crc32("L_WidescreenBinkValue");
+    constexpr uint32_t L_LoadingVideos      = Crc32("L_LoadingVideos");
+    constexpr uint32_t B_LoadingVideos      = Crc32("B_LoadingVideos");
+    constexpr uint32_t L_LoadingVideosValue = Crc32("L_LoadingVideosValue");
     constexpr uint32_t L_UnlockAllMissions      = Crc32("L_UnlockAllMissions");
     constexpr uint32_t B_UnlockAllMissions      = Crc32("B_UnlockAllMissions");
     constexpr uint32_t L_UnlockAllMissionsValue = Crc32("L_UnlockAllMissionsValue");
@@ -118,6 +122,7 @@ namespace
     std::map<void*, Handler> g_handlers;   // per options controller
     bool g_skipIntro = false;              // shown on the page
     bool g_widescreenBink = false;
+    bool g_loadingVideos = true;
     bool g_unlockAllMissions = false;
     bool g_randomizeLockpick = false;
     bool g_showHUD = true;
@@ -172,6 +177,7 @@ namespace
     {
         ShowCheck(handler, B_SkipIntro, L_SkipIntroValue, g_skipIntro);
         ShowCheck(handler, B_WidescreenBink, L_WidescreenBinkValue, g_widescreenBink);
+        ShowCheck(handler, B_LoadingVideos, L_LoadingVideosValue, g_loadingVideos);
         ShowCheck(handler, B_UnlockAllMissions, L_UnlockAllMissionsValue, g_unlockAllMissions);
         ShowCheck(handler, B_RandomizeLockpick, L_RandomizeLockpickValue, g_randomizeLockpick);
         ShowCheck(handler, B_ShowHUD, L_ShowHUDValue, g_showHUD);
@@ -203,6 +209,12 @@ namespace
         ShowCheck(handler, B_WidescreenBink, L_WidescreenBinkValue, g_widescreenBink);
     }
 
+    void StoreLoadingVideos(uint8_t* handler, bool enabled)
+    {
+        g_loadingVideos = enabled;
+        ShowCheck(handler, B_LoadingVideos, L_LoadingVideosValue, g_loadingVideos);
+    }
+
     void StoreUnlockAllMissions(uint8_t* handler, bool unlock)
     {
         g_unlockAllMissions = unlock;
@@ -231,6 +243,7 @@ namespace
     bool Pending()
     {
         return g_skipIntro != SkipIntro_Enabled() || g_widescreenBink != WidescreenBink_Enabled() ||
+            g_loadingVideos != LoadingVideos_Enabled() ||
             g_unlockAllMissions != UnlockAllMissions_Enabled() || g_randomizeLockpick != RandomizeLockpick_Enabled() ||
             g_showHUD != ShowHUD_Enabled() || g_showGoggleBorder != ShowGoggleBorder_Enabled();
     }
@@ -241,6 +254,8 @@ namespace
             SkipIntro_Set(g_skipIntro);
         if (g_widescreenBink != WidescreenBink_Enabled())
             WidescreenBink_Set(g_widescreenBink);
+        if (g_loadingVideos != LoadingVideos_Enabled())
+            LoadingVideos_Set(g_loadingVideos);
         if (g_unlockAllMissions != UnlockAllMissions_Enabled())
             UnlockAllMissions_Set(g_unlockAllMissions);
         if (g_randomizeLockpick != RandomizeLockpick_Enabled())
@@ -256,6 +271,7 @@ namespace
     {
         g_skipIntro = SkipIntro_Enabled();
         g_widescreenBink = WidescreenBink_Enabled();
+        g_loadingVideos = LoadingVideos_Enabled();
         g_unlockAllMissions = UnlockAllMissions_Enabled();
         g_randomizeLockpick = RandomizeLockpick_Enabled();
         g_showHUD = ShowHUD_Enabled();
@@ -268,6 +284,7 @@ namespace
     {
         StoreSkipIntro(self, false);   // defaults in EnhancedSCCT.ini
         StoreWidescreenBink(self, false);
+        StoreLoadingVideos(self, true);
         StoreUnlockAllMissions(self, false);
         StoreRandomizeLockpick(self, true);
         StoreShowHUD(self, true);
@@ -283,6 +300,7 @@ namespace
         {
             g_setLocalized(page, L_SkipIntro, L"SkipIntro", L"Label", Package, true);
             g_setLocalized(page, L_WidescreenBink, L"WidescreenBink", L"Label", Package, true);
+            g_setLocalized(page, L_LoadingVideos, L"LoadingVideos", L"Label", Package, true);
             g_setLocalized(page, L_UnlockAllMissions, L"UnlockAllMissions", L"Label", Package, true);
             g_setLocalized(page, L_RandomizeLockpick, L"RandomizeLockpick", L"Label", Package, true);
             g_setLocalized(page, L_ShowHUD, L"ShowHUD", L"Label", Package, true);
@@ -294,8 +312,8 @@ namespace
     {
         const uint32_t id = Field<uint32_t>(event, Event_Id);
 
-        if (id == B_SkipIntro || id == B_WidescreenBink || id == B_UnlockAllMissions || id == B_RandomizeLockpick ||
-            id == B_ShowHUD || id == B_ShowGoggleBorder)
+        if (id == B_SkipIntro || id == B_WidescreenBink || id == B_LoadingVideos || id == B_UnlockAllMissions ||
+            id == B_RandomizeLockpick || id == B_ShowHUD || id == B_ShowGoggleBorder)
         {
             if (auto check = FindChild(self, id))
             {
@@ -304,6 +322,8 @@ namespace
                     StoreSkipIntro(self, on);
                 else if (id == B_WidescreenBink)
                     StoreWidescreenBink(self, on);
+                else if (id == B_LoadingVideos)
+                    StoreLoadingVideos(self, on);
                 else if (id == B_UnlockAllMissions)
                     StoreUnlockAllMissions(self, on);
                 else if (id == B_RandomizeLockpick)

@@ -26,6 +26,9 @@ Label=SKIP INTRO VIDEOS
 [WidescreenBink]
 Label=WIDESCREEN MENUS
 
+[LoadingVideos]
+Label=LOADING SCREEN VIDEOS
+
 [UnlockAllMissions]
 Label=UNLOCK ALL MISSIONS
 

@@ -26,6 +26,9 @@ Label=SALTA I VIDEO INTRODUTTIVI
 [WidescreenBink]
 Label=MENU PANORAMICI
 
+[LoadingVideos]
+Label=VIDEO DI CARICAMENTO
+
 [UnlockAllMissions]
 Label=SBLOCCA TUTTE LE MISSIONI
 

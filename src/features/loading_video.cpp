@@ -2,6 +2,7 @@
 #include "common.hpp"
 #include "config.hpp"
 #include "feature.hpp"
+#include "loading_video.hpp"
 #include "scct_globals.hpp"
 
 #include <atomic>
@@ -424,6 +425,18 @@ namespace
         function = reinterpret_cast<T>(GetProcAddress(module, name));
         return function != nullptr;
     }
+}
+
+bool LoadingVideos_Enabled()
+{
+    return bLoadingVideos;
+}
+
+void LoadingVideos_Set(bool enabled)
+{
+    bLoadingVideos.value = enabled ? 1.0f : 0.0f;
+    Config::Write(bLoadingVideos);
+    spdlog::info("LoadingVideo: {} from the next loading screen", enabled ? "on" : "off");
 }
 
 FEATURE(PreInit, LoadingVideo)

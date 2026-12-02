@@ -26,6 +26,9 @@ Label=PASSER LES VIDÉOS D'INTRO
 [WidescreenBink]
 Label=MENUS EN ÉCRAN LARGE
 
+[LoadingVideos]
+Label=VIDÉOS DE CHARGEMENT
+
 [UnlockAllMissions]
 Label=DÉVERROUILLER TOUTES LES MISSIONS
 

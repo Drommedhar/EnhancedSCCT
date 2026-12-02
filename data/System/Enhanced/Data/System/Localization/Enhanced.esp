@@ -26,6 +26,9 @@ Label=OMITIR VÍDEOS DE INTRODUCCIÓN
 [WidescreenBink]
 Label=MENÚS PANORÁMICOS
 
+[LoadingVideos]
+Label=VÍDEOS DE CARGA
+
 [UnlockAllMissions]
 Label=DESBLOQUEAR TODAS LAS MISIONES
 

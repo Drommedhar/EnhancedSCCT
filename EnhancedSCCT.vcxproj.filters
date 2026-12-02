@@ -467,6 +467,9 @@
     <ClInclude Include="src\features\turn_off_distance.hpp">
       <Filter>features</Filter>
     </ClInclude>
+    <ClInclude Include="src\features\loading_video.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
     <ClInclude Include="src\features\widescreen_bink.hpp">
       <Filter>features</Filter>
     </ClInclude>
