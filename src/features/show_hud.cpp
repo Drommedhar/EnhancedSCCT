@@ -26,6 +26,10 @@ namespace
     constexpr ptrdiff_t Element_Visible = 0x18;   // bit 0
     constexpr ptrdiff_t List_Items      = 0x6C;   // on the type object: item vector, begin and end
     constexpr size_t    List_Item       = 0x3C;
+    constexpr ptrdiff_t Engine_Client   = 0x44;
+    constexpr ptrdiff_t Client_Viewports = 0x2C;
+    constexpr ptrdiff_t Viewport_Actor  = 0x30;
+    constexpr ptrdiff_t Controller_GUIType = 0x4AD;   // EPlayerController.eCurrentGUIType
 
     constexpr uint32_t Event_DisableHud = 36;     // EMenuEvent eMenuEvent_DisableHud
 
@@ -48,6 +52,7 @@ namespace
 
     // Exclude the fade to black, night and thermal vision vignette, and co-op chat from HUD hiding
     constexpr uint32_t AlwaysShown[] = { Crc32("AInst_FadeToBlack"), Crc32("A_Goggles"), Crc32("A_Chat") };
+    constexpr uint32_t A_Goggles = Crc32("A_Goggles");
 
     // With two or more interactions the player has to see which one is selected
     constexpr uint32_t InteractBox[] = { Crc32("A_Interact"), Crc32("B_interact"), Crc32("List_interaction") };
@@ -154,9 +159,24 @@ namespace
         }
     }
 
+    // Xbox hides the HUD under its toplevel panel page while any pop object (lockpick, keypad, etc) is up.
+    // PC dropped that push, so the lockpick, which has no page of its own, kept the HUD
+    bool InPopObjectView()
+    {
+        auto engine = static_cast<uint8_t*>(scct::GEngine);
+        auto client = engine ? At<uint8_t*>(engine, Engine_Client) : nullptr;
+        auto viewports = client ? At<uint8_t**>(client, Client_Viewports) : nullptr;
+        auto viewport = viewports ? viewports[0] : nullptr;
+        auto controller = viewport ? At<uint8_t*>(viewport, Viewport_Actor) : nullptr;
+        return controller && scct::IsReadable(controller + Controller_GUIType, 1)
+            && At<uint8_t>(controller, Controller_GUIType) != 0;
+    }
+
     void __fastcall DrawStack_Hook(uint8_t* stack)
     {
-        if (bShowHUD && bShowGoggleBorder)
+        const bool popObject = InPopObjectView();
+        const bool showHUD = bShowHUD && !popObject;
+        if (showHUD && bShowGoggleBorder)
         {
             g_drawStack.fastcall<void>(stack);
             return;
@@ -177,7 +197,7 @@ namespace
             if (!bShowGoggleBorder)
                 HideGoggleLens(page, hidden);
 
-            if (bShowHUD || (At<uint32_t>(page, Page_Id) != P_hud && At<uint32_t>(page, Page_Id) != P_hudCoop))
+            if (showHUD || (At<uint32_t>(page, Page_Id) != P_hud && At<uint32_t>(page, Page_Id) != P_hudCoop))
                 continue;
 
             bool interactions = InteractionCount(page) >= InteractBoxItems;
@@ -187,7 +207,8 @@ namespace
                     continue;
 
                 uint32_t id = At<uint32_t>(child, Element_Id);
-                if (!Contains(AlwaysShown, id) && !(interactions && Contains(InteractBox, id)))
+                bool shown = Contains(AlwaysShown, id) && !(popObject && id == A_Goggles);
+                if (!shown && !(interactions && Contains(InteractBox, id)))
                     Hide(child, hidden);
             }
         }
