@@ -11,6 +11,7 @@
 - Improved the Optic Cable's crouch transition when used while standing.
 - Fixed a bug where Coop actions could be started while the OPSAT was open.
 - Fixed a bug in Coop where a player knocked out while using a keypad could continue walking around as a ghost.
+- Fixed a bug where the HUD remained visible while lockpicking, which is now hidden to match the Xbox version.
 - Fixed a bug where lights with a heat radius would not count toward the shadow meter while using Thermal or EMF Vision, if the player was inside the light's radius but outside its heat radius.
 - Fixed a bug where turning off a vision mode that was turned on while using the EEV would play the wrong sound.
 - Fixed several AI bugs at high frame rates that would break their pathing, cause them to walk into objects or shuffle in place, or make their heads twitch.
