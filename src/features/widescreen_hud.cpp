@@ -83,7 +83,7 @@ namespace
         Stretch,    // the stock mapping, page width onto screen width
         Spread,     // centred, with image edges outside the middle moving outward as the screen widens
         Split,      // each child decides; a child not listed goes by which half of the page it is in
-        Frame,      // 4:3 picture over the whole page, with black sides and the rest kept at 4:3
+        Frame,      // 4:3 picture over the whole page, with black sides and the rest kept at 4:3 unless the picture has sides
     };
 
     struct Rule
@@ -148,7 +148,7 @@ namespace
     };
 
     // Saving and shader caching stretch the bar to the screen edges.
-    // Loading keeps the page 4:3 with the picture visible.
+    // Loading shows the menu frame and keeps the page 4:3, unless Widescreen Menus draws the frame's sides.
     constexpr Rule SavingRules[] =
     {
         { "Back",                   Anchor::Frame },
@@ -668,7 +668,7 @@ namespace
         if (anchor == Anchor::Frame)
         {
             ClearSides();
-            g_draw.framed = true;
+            g_draw.framed = !WidescreenBink_Enabled();
             anchor = Anchor::Center;
         }
 
