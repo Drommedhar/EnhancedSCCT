@@ -1,0 +1,67 @@
+# Enhanced SCCT
+A major patch for Splinter Cell: Chaos Theory, fixing bugs and adding gameplay improvements.
+
+For a full list of patch notes, refer to the [Patch Notes](PatchNotes.md) page.
+
+[![Discord](https://img.shields.io/discord/1371978442194817254?color=%237289DA&label=Members&logo=discord&logoColor=white)](https://discord.gg/k6mZJcfjSh)
+
+If you'd like to donate, all contributions are appreciated.
+<div align="left">
+  <a href="https://www.paypal.com/donate/?hosted_button_id=UB67N4GNTCEZ6">
+    <img src="https://github.com/user-attachments/assets/6a8878e8-3ae8-48e5-8d2a-ae367c71df10" width="256" alt="PayPal"/>
+  </a>
+</div>
+
+## Installation
+The latest version of Enhanced SCCT can be found in the [Releases](https://github.com/Joshhhuaaa/EnhancedSCCT/releases) page. Please note that saves from Enhanced SCCT are not compatible with the original version of the game.
+
+### Game Setup
+- After downloading Enhanced SCCT, extract the contents to your Splinter Cell: Chaos Theory directory and overwrite all existing files when prompted.
+- You can adjust additional settings in the Enhanced tab within the in-game settings, or in `EnhancedSCCT.ini` located in the `System/plugins` folder.
+
+> [!NOTE]
+> Your original saves will not be deleted, but they will appear as missing. Enhanced intentionally hides them because they aren't compatible with this version.
+
+## UnrealEd
+Enhanced SCCT includes a rebuilt UnrealEd, which allows you to create custom maps or edit any of the game's content. To open it, run `UnrealEd.exe` located in the `System` folder.
+
+> [!NOTE]
+> If the game's files have not been extracted from `dynamic-pc.umd`, UnrealEd will prompt you to extract them on launch. This is highly recommended, as it allows you to browse all of the game's files on disk.
+
+## reDARE
+Enhanced SCCT includes [reDARE](https://github.com/Joshhhuaaa/reDARE), a sound editor for Splinter Cell's DARE audio engine. It allows you to browse, play, and extract the game's sounds, as well as build or edit sound banks for custom maps.
+
+- Run `reDARE.exe` located in the `System` folder, or press the Sound Editor button in the UnrealEd toolbar.
+- reDARE automatically finds the game's sounds in `Data/Sounds`, or inside `dynamic-pc.umd` if the game files have not been extracted.
+
+For more information, refer to the [reDARE](https://github.com/Joshhhuaaa/reDARE) page.
+
+## Playing Online
+Ubisoft discontinued Chaos Theory's servers in April 2016, which removed the ability to play Coop online. Enhanced SCCT restores online Coop through Steam and LAN Sessions. No third-party programs are needed to play online.
+
+### Steam
+If you're playing the Steam version, you can join your friends directly through Steam:
+- Once your friend has created a Coop game session, select Join Game on their Steam profile, or have them send you an invite through the Steam overlay.
+
+> [!NOTE]
+> Steam is only used to find your friend's session. The game still connects directly to the host, so the host must have their ports forwarded (see [Hosting a Game Session](#hosting-a-game-session) below).
+
+### IP Join
+LAN Sessions now have the functionality to connect over the internet via IP address. This works with any version of the game.
+- Navigate to Coop > LAN > Join Game and select IP JOIN.
+- Enter the host's IP address and select CONNECT.
+- The last address you've entered is saved in `DirectConnect` in `EnhancedSCCT.ini`. When set, the host's session will also appear in the LAN Games List automatically.
+
+### Hosting a Game Session
+When hosting a game session, if UPnP (Universal Plug and Play) is enabled on your router, the ports will be forwarded automatically. UPnP can be configured by editing `UPnP` in `EnhancedSCCT.ini`. However, if you prefer to keep UPnP disabled, you will need to manually port forward to allow other players to connect to your game:
+
+| Protocol | Port  | Description  |
+|----------|-------|--------------|
+| UDP      | 9100  | Query        |
+| UDP      | 9102  | Voice Chat   |
+| UDP      | 9103  | Game         |
+
+If there are conflicts within your network, you can adjust the port numbers by editing `GamePort` and `VoicePort` in `EnhancedSCCT.ini`.
+
+> [!TIP]
+> The host's settings for Tick Rate, Input Delay, Randomize Lockpick, and Normalized Movement are used for both players.
