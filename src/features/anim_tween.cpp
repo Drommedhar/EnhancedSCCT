@@ -48,6 +48,7 @@ namespace
 
     SafetyHookInline g_buildPose{};
     std::unordered_map<uint8_t*, Tween> g_tweens;
+    Tween g_output;
 
     template <typename T>
     T& Field(uint8_t* object, ptrdiff_t offset)
@@ -75,6 +76,20 @@ namespace
             memcpy(rot + RotSize, tween.rot.data() + RotSize, rotBytes - RotSize);
             memcpy(pos + PosSize, tween.pos.data() + PosSize, posBytes - PosSize);
         }
+    }
+
+    bool Holds(uint8_t* instance, const Tween& tween)
+    {
+        const uint8_t* rot = Field<uint8_t*>(instance, Inst_CacheRot);
+        const uint8_t* pos = Field<uint8_t*>(instance, Inst_CachePos);
+        const size_t rotBytes = static_cast<size_t>(std::max(Field<int32_t>(instance, Inst_CacheRotNum), 0)) * RotSize;
+        const size_t posBytes = static_cast<size_t>(std::max(Field<int32_t>(instance, Inst_CachePosNum), 0)) * PosSize;
+        if (rot == nullptr || pos == nullptr || tween.rot.size() != rotBytes || tween.pos.size() != posBytes ||
+            rotBytes <= RotSize || posBytes <= PosSize)
+            return false;
+
+        return memcmp(rot + RotSize, tween.rot.data() + RotSize, rotBytes - RotSize) == 0 &&
+               memcmp(pos + PosSize, tween.pos.data() + PosSize, posBytes - PosSize) == 0;
     }
 
     uintptr_t __fastcall BuildPose_Hook(uint8_t* instance, void*, uintptr_t a1, uintptr_t a2, uintptr_t a3,
@@ -125,8 +140,16 @@ namespace
             else
             {
                 it->second.lastFrame = frame;
+                Copy(instance, g_output, true);
                 Copy(instance, it->second, false);
                 Field<float>(channel, Chan_TweenFrame) = it->second.startFrame;
+
+                // A build that skips the blend leaves the held pose in the cache, and a looping tween's restart would
+                // take it as its new start pose
+                const uintptr_t result = g_buildPose.thiscall<uintptr_t>(instance, a1, a2, a3, a4, a5, a6);
+                if (Holds(instance, it->second))
+                    Copy(instance, g_output, false);
+                return result;
             }
         }
 
