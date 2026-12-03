@@ -367,6 +367,7 @@ namespace
         { "P_Pause",             SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
         // Co-op's, host and joiner alike: in its net session only the prompts and the hidden X follow the pad
         { "P_PauseOnline",       SelectBack, nullptr, MenuMouseOnly, {}, "Lst_menu" },
+        { "P_MenuGameOver",      L"A,Common_A", nullptr, MenuMouseOnly, {}, "Lst_menu" },
         { "P_TrainingVideoMain", SelectBack, nullptr, MenuMouseOnly, {}, "Lst_Video" },
         { "P_TrainingVideo",     BackOnly,   nullptr, MenuMouseOnly },
         { "P_Difficulty",        SelectBack, nullptr, DifficultyMouseOnly, {}, "Lst_Difficulty" },
