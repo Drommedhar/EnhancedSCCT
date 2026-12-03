@@ -1,4 +1,4 @@
-# Enhanced SCCT
+# <img width="32" height="32" alt="SCCT" src="https://github.com/user-attachments/assets/635d6394-eff0-4ca3-8821-e4063f1911cd"/> Enhanced SCCT
 A major patch for Splinter Cell: Chaos Theory, fixing bugs and adding gameplay improvements.
 
 For a full list of patch notes, refer to the [Patch Notes](PatchNotes.md) page.
@@ -22,17 +22,21 @@ The latest version of Enhanced SCCT can be found in the [Releases](https://githu
 > [!NOTE]
 > Your original saves will not be deleted, but they will appear as missing. Enhanced intentionally hides them because they aren't compatible with this version.
 
-## UnrealEd
+## <img width="32" height="32" alt="UnrealEd" src="https://github.com/user-attachments/assets/826f7570-2712-4766-ba12-ce1646f6fbd5"/> UnrealEd
 Enhanced SCCT includes a rebuilt UnrealEd, which allows you to create custom maps or edit any of the game's content. To open it, run `UnrealEd.exe` located in the `System` folder.
+
+<img width="2560" height="1410" alt="UnrealEd" src="https://github.com/user-attachments/assets/c260fda7-b18b-4431-9015-08826bb58ae5"/>
 
 > [!NOTE]
 > If the game's files have not been extracted from `dynamic-pc.umd`, UnrealEd will prompt you to extract them on launch. This is highly recommended, as it allows you to browse all of the game's files on disk.
 
-## reDARE
+## <img width="32" height="32" alt="reDARE" src="https://github.com/user-attachments/assets/516a1811-613a-4fa1-b255-5ef6c5c5e545"/> reDARE
 Enhanced SCCT includes [reDARE](https://github.com/Joshhhuaaa/reDARE), a sound editor for Splinter Cell's DARE audio engine. It allows you to browse, play, and extract the game's sounds, as well as build or edit sound banks for custom maps.
 
 - Run `reDARE.exe` located in the `System` folder, or press the Sound Editor button in the UnrealEd toolbar.
 - reDARE automatically finds the game's sounds in `Data/Sounds`, or inside `dynamic-pc.umd` if the game files have not been extracted.
+
+<img width="2560" height="1410" alt="reDARE" src="https://github.com/user-attachments/assets/adc529a6-c161-4242-bd71-eda2b0f7aa0b"/>
 
 For more information, refer to the [reDARE](https://github.com/Joshhhuaaa/reDARE) page.
 
@@ -48,8 +52,8 @@ If you're playing the Steam version, you can join your friends directly through 
 
 ### IP Join
 LAN Sessions now have the functionality to connect over the internet via IP address. This works with any version of the game.
-- Navigate to Coop > LAN > Join Game and select IP JOIN.
-- Enter the host's IP address and select CONNECT.
+- Navigate to Coop > LAN > Join Game and select IP Join.
+- Enter the host's IP address and select Connect.
 - The last address you've entered is saved in `DirectConnect` in `EnhancedSCCT.ini`. When set, the host's session will also appear in the LAN Games List automatically.
 
 ### Hosting a Game Session
