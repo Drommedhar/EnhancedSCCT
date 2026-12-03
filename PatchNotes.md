@@ -86,3 +86,5 @@
 - Seoul 3
   - Fixed a bug that prevented the level from being completed with a 100% success rating.
   - Disabled alarms, similar to the Seoul levels in single player, as alarms being triggered in this level was unintended.
+- Bathhouse
+  - Restored the level's own fight music, which the original game replaced with the fight music from Kokubo Sosho.
