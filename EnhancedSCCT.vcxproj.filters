@@ -330,6 +330,9 @@
     <ClCompile Include="src\features\editor_launch.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\eev_distortion_rate.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\elite_difficulty.cpp">
       <Filter>features</Filter>
     </ClCompile>

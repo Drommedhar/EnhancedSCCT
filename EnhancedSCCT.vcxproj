@@ -83,6 +83,7 @@
     <ClCompile Include="src\features\display_page.cpp" />
     <ClCompile Include="src\features\eax_dsound.cpp" />
     <ClCompile Include="src\features\editor_launch.cpp" />
+    <ClCompile Include="src\features\eev_distortion_rate.cpp" />
     <ClCompile Include="src\features\elite_difficulty.cpp" />
     <ClCompile Include="src\features\menu_version.cpp" />
     <ClCompile Include="src\features\net_version.cpp" />
