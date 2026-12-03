@@ -210,6 +210,15 @@
     <ClCompile Include="src\features\anim_tween.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\ai_bump_wait.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\ai_arrival_lookahead.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\ai_path_lookahead.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\shader_cache.cpp">
       <Filter>features</Filter>
     </ClCompile>
