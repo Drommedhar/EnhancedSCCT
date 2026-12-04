@@ -219,6 +219,9 @@
     <ClCompile Include="src\features\ai_path_lookahead.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\sensor_patrol_step.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\shader_cache.cpp">
       <Filter>features</Filter>
     </ClCompile>

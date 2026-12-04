@@ -147,6 +147,7 @@
     <ClCompile Include="src\features\ai_bump_wait.cpp" />
     <ClCompile Include="src\features\ai_arrival_lookahead.cpp" />
     <ClCompile Include="src\features\ai_path_lookahead.cpp" />
+    <ClCompile Include="src\features\sensor_patrol_step.cpp" />
     <ClCompile Include="src\features\shader_cache.cpp" />
     <ClCompile Include="src\features\skip_empty_briefing.cpp" />
     <ClCompile Include="src\features\skip_intro.cpp" />
