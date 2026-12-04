@@ -77,8 +77,8 @@
 
 ### Editor
 - Added custom map support. Custom maps are automatically added to the end of the mission list.
-- The game can now run on loose files. Files placed in the game directory are loaded first, before falling back to `dynamic-pc.umd`.
 - Added the option to fully extract `dynamic-pc.umd`, allowing the game to run entirely on loose files. This is highly recommended when using UnrealEd to browse the game's files on disk.
+- The game can now run on loose files. Files placed in the game directory are loaded first, before falling back to `dynamic-pc.umd`.
 - Includes UnrealEd, which allows you to create custom maps or edit any of the game's content.
 - Includes a UCC compiler, which allows you to compile UnrealScript for the game.
 - Includes [reDARE](https://github.com/Joshhhuaaa/reDARE), a sound editor for Splinter Cell's DARE audio engine that allows you to browse, play, extract, and rebuild the game's sound banks.
