@@ -7,10 +7,13 @@
 #include "show_hud.hpp"
 #include "widescreen_bink.hpp"
 #include "loading_video.hpp"
+#include "sdl_controller.hpp"
 
 // P_EnhancedSettings in options_PC.mgm follows the stock settings page lifecycle and uses the same shared controls.
 // Its rows take effect on SAVE, as the stock pages' do: the controller's refresh, save and modified checks are
 // extended to it.
+// With the pad in use, the Controls tab opens the Joystick page; the Joystick page's own Controls tab still leads to
+// the keyboard page.
 constexpr bool bEnhancedSettings = true;
 
 namespace
@@ -34,8 +37,15 @@ namespace
 
     constexpr ptrdiff_t Controller_Menus  = 0x00;
     constexpr ptrdiff_t Controller_Controls = 0x0C;    // keyboard controls handler
+    constexpr ptrdiff_t Controller_Joystick = 0x14;    // joystick controls handler
     constexpr ptrdiff_t Controller_Loaded = 0x18;      // bool
     constexpr ptrdiff_t Menus_GetPackage  = 0x34;
+    constexpr ptrdiff_t Context_PagesBegin = 0x04;     // 8-byte entries, the page first
+    constexpr ptrdiff_t Context_PagesEnd   = 0x08;
+    constexpr ptrdiff_t PushPage_Page      = 0x0C;
+    constexpr ptrdiff_t PopPageAction      = 0x60;     // from the PushPage action
+    constexpr ptrdiff_t PopPage_Magma      = 0x60;     // calls in the PopPage action
+    constexpr ptrdiff_t PopPage_Context    = 0x67;
 
     constexpr uint32_t P_EnhancedSettings = 0xAF2E859E;   // CRC-32 of the page's name
 
@@ -89,6 +99,8 @@ namespace
     constexpr const wchar_t* GameSection = L"MenuSettings";
 
     using Controller_t   = bool(__thiscall*)(void* controller);
+    using Magma_t        = void*(__cdecl*)();
+    using Context_t      = uint8_t*(__thiscall*)(void* magma);
     using GetPackage_t   = void*(__thiscall*)(void* menus, const char* name);
     using FindArea_t     = void*(__thiscall*)(void* package, uint32_t id);
     using SettingsCtor_t = void*(__thiscall*)(void* self, void* menus);
@@ -118,6 +130,12 @@ namespace
     SafetyHookInline g_refreshAll{};
     SafetyHookInline g_saveAll{};
     SafetyHookInline g_anyModified{};
+    SafetyHookInline g_pushPageAction{};
+    SafetyHookInline g_popPageAction{};
+    Magma_t   g_magma = nullptr;
+    Context_t g_context = nullptr;
+    std::map<uint8_t*, uint8_t*> g_joystickPages;   // keyboard controls page -> joystick page, per loaded options
+    const uint8_t* g_poppedPage = nullptr;          // compared only
     uintptr_t g_vtable[SettingsSlots]{};
     std::map<void*, Handler> g_handlers;   // per options controller
     bool g_skipIntro = false;              // shown on the page
@@ -386,13 +404,62 @@ namespace
             Field<void*>(handler.object, Handler_Page), ok ? "initialised" : "FAILED to initialise");
     }
 
+    uint8_t* ControlsPage(uint8_t* controller, ptrdiff_t handler)
+    {
+        auto object = Field<uint8_t*>(controller, handler);
+        return object ? Field<uint8_t*>(object, Handler_Page) : nullptr;
+    }
+
+    bool IsNetSession()
+    {
+        constexpr ptrdiff_t Engine_bOnline = 0xA4, Engine_bMultiplayer = 0xA8, Engine_bRecordReplay = 0xB8;
+
+        auto engine = static_cast<uint8_t*>(scct::GEngine);
+        auto flag = [engine](ptrdiff_t offset) { return Field<int>(engine, offset) != 0; };
+        return engine && ((flag(Engine_bMultiplayer) && flag(Engine_bOnline)) || flag(Engine_bRecordReplay));
+    }
+
+    // A tab's Activate pops the page it is on, then pushes the next
+    void __fastcall PopPageAction_Hook(uint8_t* action, void*)
+    {
+        auto magma = g_magma();
+        auto context = magma ? g_context(magma) : nullptr;
+        auto begin = context ? Field<uint8_t*>(context, Context_PagesBegin) : nullptr;
+        auto end = context ? Field<uint8_t*>(context, Context_PagesEnd) : nullptr;
+        g_poppedPage = begin && end != begin ? *reinterpret_cast<uint8_t**>(end - 8) : nullptr;
+        g_popPageAction.thiscall(action);
+    }
+
+    // Net sessions replay menu keys on both machines, where this machine's pad would steer the other player's menus
+    void __fastcall PushPageAction_Hook(uint8_t* action, void*)
+    {
+        auto& page = Field<uint8_t*>(action, PushPage_Page);
+        auto joystick = g_joystickPages.find(page);
+        if (joystick == g_joystickPages.end() || !joystick->second || g_poppedPage == joystick->second ||
+            !SDLController_InUse() || IsNetSession())
+        {
+            g_pushPageAction.thiscall(action);
+            return;
+        }
+
+        spdlog::info("EnhancedSettings: pad in use, Controls opens the Joystick page");
+        auto keyboard = page;
+        page = joystick->second;
+        g_pushPageAction.thiscall(action);
+        page = keyboard;
+    }
+
     bool __fastcall LoadOptions_Hook(uint8_t* controller, void*)
     {
         const bool wasLoaded = Field<bool>(controller, Controller_Loaded);
         const bool loaded = g_loadOptions.thiscall<bool>(controller);
 
         if (loaded && !wasLoaded)
+        {
             Initialise(controller);
+            if (auto keyboard = ControlsPage(controller, Controller_Controls))
+                g_joystickPages[keyboard] = ControlsPage(controller, Controller_Joystick);
+        }
 
         return loaded;
     }
@@ -454,6 +521,7 @@ namespace
         auto it = g_handlers.find(controller);
         if (it != g_handlers.end() && it->second.object && Field<bool>(it->second.object, Handler_Initialised))
             Uninitialise(it->second.object, nullptr);
+        g_joystickPages.erase(ControlsPage(controller, Controller_Controls));
 
         return g_unloadOptions.thiscall<bool>(controller);
     }
@@ -537,4 +605,19 @@ FEATURE(PreInit, EnhancedSettings)
     if (!g_refreshAll || !g_saveAll || !g_anyModified)
         spdlog::error("EnhancedSettings: refresh {} / save {} / modified {} not hooked, Enhanced rows are not saved",
             refreshAll.size(), saveAll.size(), anyModified.size());
+
+    auto pageActions = hook::pattern("51 56 8B F1 57 8B 7E 0C 85 FF 74 4A 6A 00 E8 ? ? ? ? 8B C8 E8 ? ? ? ? 8B C8 E8 ? ? ? ? 3B C7 74 25 8A 46 18 88 44 24 08 8B 4C 24 08 8B 46 0C 6A 00 51 50 E8 ? ? ? ? 8B C8 E8 ? ? ? ? 8B C8 E8 ? ? ? ? 8B 56 0C 52 E8 ? ? ? ? 83 C4 04 5F 5E 59 C3 CC CC CC CC CC CC E8 ? ? ? ? 8B C8 E8 ? ? ? ? 85 C0 74 17 6A 00 6A 00 E8 ? ? ? ? 8B C8 E8 ? ? ? ? 8B C8 E8 ? ? ? ? C3 CC CC CC CC CC CC CC CC C7 01 ? ? ? ? C3 CC CC CC CC CC CC CC CC CC");
+    if (pageActions.size() == 1)
+    {
+        g_magma   = reinterpret_cast<Magma_t>(injector::GetBranchDestination(pageActions.get_first(PopPage_Magma)).as_int());
+        g_context = reinterpret_cast<Context_t>(injector::GetBranchDestination(pageActions.get_first(PopPage_Context)).as_int());
+        g_pushPageAction = safetyhook::create_inline(pageActions.get_first(0), reinterpret_cast<void*>(PushPageAction_Hook));
+        g_popPageAction  = safetyhook::create_inline(pageActions.get_first(PopPageAction), reinterpret_cast<void*>(PopPageAction_Hook));
+    }
+    if (g_pushPageAction && g_popPageAction)
+        spdlog::info("EnhancedSettings: page actions at {:08X} hooked, the Controls tab opens the Joystick page with the pad",
+            reinterpret_cast<uintptr_t>(pageActions.get_first(0)));
+    else
+        spdlog::error("EnhancedSettings: page actions ({} found) not hooked, the Controls tab always opens the keyboard page",
+            pageActions.size());
 }
