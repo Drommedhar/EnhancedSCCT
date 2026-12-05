@@ -4,6 +4,7 @@
 #include "fps_limit.hpp"
 
 #include <bit>
+#include <timeapi.h>
 
 // The cap is a minimum frame time the main loop waits out (stock 0.01, 100 fps). Co-op sessions use the
 // netcode's step instead. The loaded value is replaced each frame rather than the constant, so the Display
@@ -17,8 +18,11 @@ namespace
     constexpr int32_t RefreshMargin = 3;
 
     SafetyHookMid g_loadMaxDelta{};
+    SafetyHookMid g_frameWait{};
     int32_t       g_fps      = 100;
     float         g_minDelta = 0.01f;   // for a fixed cap
+    HANDLE        g_timer    = nullptr;
+    double        g_margin   = 0.001;
 
     bool BytesAre(uintptr_t at, std::initializer_list<uint8_t> expected)
     {
@@ -87,6 +91,21 @@ namespace
 
         ctx.edx = std::bit_cast<uint32_t>(minDelta);
     }
+
+    // The stock wait yields with Sleep(0) until the frame is long enough, which holds a core for the whole
+    // wait. Sleeping all but the margin leaves that loop only the end of the frame, still timed by its clock.
+    void FrameWait_Hook(SafetyHookContext& ctx)
+    {
+        auto frame = reinterpret_cast<const float*>(ctx.esp + 0x10);   // DeltaTime, MinDelta
+        double remaining = static_cast<double>(frame[1]) - frame[0] - g_margin;
+        if (remaining <= 0.0)
+            return;
+
+        LARGE_INTEGER due;
+        due.QuadPart = -static_cast<int64_t>(remaining * 1e7);
+        if (SetWaitableTimer(g_timer, &due, 0, nullptr, nullptr, FALSE))
+            WaitForSingleObject(g_timer, INFINITE);
+    }
 }
 
 int32_t FPSLimit_Current()
@@ -144,6 +163,27 @@ FEATURE(PreInit, FPSLimit)
         spdlog::error("FPSLimit: hook at {:08X} failed, frame cap not changed", reinterpret_cast<uintptr_t>(pattern.get_first(6)));
         return;
     }
+
+    // Before Windows 10 1803 there is no high resolution timer, a regular one needs the 1 ms period and a wider margin
+    g_timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (!g_timer)
+    {
+        timeBeginPeriod(1);
+        g_timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
+        g_margin = 0.002;
+    }
+
+    // Wine accepts the high resolution flag, but its timers may wake on whole milliseconds
+    if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version"))
+        g_margin = 0.002;
+
+    auto wait = reinterpret_cast<uintptr_t>(pattern.get_first(0x7A));
+    if (!g_timer || !BytesAre(wait, { 0x53, 0xD9, 0x5C, 0x24, 0x10, 0xE8 }))
+        spdlog::error("FPSLimit: frame wait not found at {:08X}, the cap keeps the stock busy wait", wait);
+    else if (!(g_frameWait = safetyhook::create_mid(pattern.get_first(0x7F), FrameWait_Hook)))
+        spdlog::error("FPSLimit: frame wait hook at {:08X} failed, the cap keeps the stock busy wait", wait + 5);
+    else
+        spdlog::info("FPSLimit: frame wait sleeps until {:.1f} ms before the frame ends", g_margin * 1000.0);
 
     if (editor)
         spdlog::info("FPSLimit: off under the editor, its Max FPS caps the frame rate");
