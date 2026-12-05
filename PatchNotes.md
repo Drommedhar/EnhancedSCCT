@@ -16,6 +16,7 @@
 - Fixed a bug where turning off a vision mode that was turned on while using the EEV would play the wrong sound.
 - Fixed several AI bugs at high frame rates that would break their pathing, cause them to walk into objects or shuffle in place, or make their heads twitch.
 - Fixed a bug where some fast-moving objects could collide with nearby objects at high frame rates and return to their original position.
+- Fixed a bug where security cameras, turrets, and tanks would patrol at uneven speeds at high frame rates, causing their rotation sound to repeatedly restart.
 - Night Vision, Thermal Vision, and EMF Vision noise now play at their original speed instead of running faster at high frame rates.
 - EMF Vision's distortion effect now plays at its original speed instead of running faster at high frame rates.
 
@@ -84,8 +85,8 @@
 - Includes [reDARE](https://github.com/Joshhhuaaa/reDARE), a sound editor for Splinter Cell's DARE audio engine that allows you to browse, play, extract, and rebuild the game's sound banks.
 
 ### Maps
+- Bathhouse
+  - Restored the level's own fight music, which the original game replaced with the fight music from Kokubo Sosho.
 - Seoul 3
   - Fixed a bug that prevented the level from being completed with a 100% success rating.
   - Disabled alarms, similar to the Seoul levels in single player, as alarms being triggered in this level was unintended.
-- Bathhouse
-  - Restored the level's own fight music, which the original game replaced with the fight music from Kokubo Sosho.
