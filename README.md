@@ -22,6 +22,18 @@ The latest version of Enhanced SCCT can be found in the [Releases](https://githu
 > [!NOTE]
 > Your original saves will not be deleted, but they will appear as missing. Enhanced intentionally hides them because they aren't compatible with this version.
 
+## Linux / Steam Deck Installation
+**This section is intended for Linux only, and should be skipped if installing on Windows.**
+
+Enhanced SCCT and [DSOAL](https://github.com/kcat/dsoal) won't load without a DLL override in your Wine prefix.
+
+To add the DLL override in Steam, right-click the game in the library and select `Properties`.
+
+In the General tab, add the following to the launch options:
+```
+WINEDLLOVERRIDES="dinput8,dsound=n,b" %command%
+```
+
 ## <img width="32" height="32" alt="UnrealEd" src="https://github.com/user-attachments/assets/826f7570-2712-4766-ba12-ce1646f6fbd5"/> UnrealEd
 Enhanced SCCT includes a rebuilt UnrealEd, which allows you to create custom maps or edit any of the game's content. To open it, run `UnrealEd.exe` located in the `System` folder.
 
