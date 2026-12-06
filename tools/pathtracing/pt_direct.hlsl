@@ -58,7 +58,9 @@ void main(uint3 id : SV_DispatchThreadID)
     // and the specular it adds unshadowed (a character's blended vertex lights), already times its mask
     float3 ambientTerm = LinearToGame(ambient);
     float3 gameSpecular = 0.0;
-    if (gameSurface && (lightGridSide & FLAG_RASTER_AMBIENT) != 0u)
+    if ((lightGridSide & FLAG_NO_AMBIENT) != 0u)
+        ambientTerm = 0.0;
+    else if (gameSurface && (lightGridSide & FLAG_RASTER_AMBIENT) != 0u)
     {
         ambientTerm = max(rasterAmbient.Load(RasterTexel(pixel)).rgb, 0.0);
         gameSpecular = max(rasterGameSpecular.Load(RasterTexel(pixel)).rgb, 0.0);

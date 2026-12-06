@@ -454,6 +454,7 @@ namespace
     constexpr uint32_t FlagRasterAmbient    = 1u << 21;
     constexpr uint32_t FlagParity           = 1u << 22;
     constexpr uint32_t FlagRasterReceiver   = 1u << 23;
+    constexpr uint32_t FlagNoAmbient        = 1u << 24;
 
     // Test setting: direct light only (no bounces), for comparing the traced image with the
     // native one pixel by pixel
@@ -548,13 +549,17 @@ namespace
         c.ambient[1] = amb.y;
         c.ambient[2] = amb.z;
         c.exposure = settings.exposure;
-        c.skyZenith[0] = frame.env.skyZenith.x;
-        c.skyZenith[1] = frame.env.skyZenith.y;
-        c.skyZenith[2] = frame.env.skyZenith.z;
+        // An interior zone's sky is its ambient (pt_lights.cpp), so it goes with the ambient
+        const bool noSky = (rasterFlags & FlagNoAmbient) != 0 && frame.env.interiorZone;
+        const Float3 zenith = noSky ? Float3{} : frame.env.skyZenith;
+        const Float3 horizon = noSky ? Float3{} : frame.env.skyHorizon;
+        c.skyZenith[0] = zenith.x;
+        c.skyZenith[1] = zenith.y;
+        c.skyZenith[2] = zenith.z;
         c.interiorZone = frame.env.interiorZone ? 1u : 0u;
-        c.skyHorizon[0] = frame.env.skyHorizon.x;
-        c.skyHorizon[1] = frame.env.skyHorizon.y;
-        c.skyHorizon[2] = frame.env.skyHorizon.z;
+        c.skyHorizon[0] = horizon.x;
+        c.skyHorizon[1] = horizon.y;
+        c.skyHorizon[2] = horizon.z;
         c.fogDensity = frame.env.fogDensity;
         c.fogColor[0] = frame.env.fogColor.x;
         c.fogColor[1] = frame.env.fogColor.y;
@@ -670,6 +675,9 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     }
     if (bPtParity != 0)
         rasterFlags |= FlagParity;
+    // Night vision amplifies what little light there is; without the ambient it has nothing to amplify
+    if (MaterialOverrides::AmbientOff() && frame.camera.vision != VisionMode::Night)
+        rasterFlags |= FlagNoAmbient;
     const D3D12_GPU_VIRTUAL_ADDRESS cb = WriteConstants(frame, scene, settings, viewToWorld, { jx, jy }, rasterFlags);
 
     // Transition shared G-buffer & noisy signal textures (0..11) from COMMON -> UNORDERED_ACCESS
@@ -722,6 +730,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     list->SetPipelineState(primaryPSO);
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);
+    TimeStamp(list, Stamp_Primary);
 
     if (MaterialOverrides::PickerActive() && pickGpu.resource && pickReadback[curSlot].resource)
     {
@@ -743,16 +752,19 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         list->Dispatch(gx, gy, 1);
         UavBarrier(list);
     }
+    TimeStamp(list, Stamp_Direct);
 
     // Pass 3a: Multi-bounce Indirect Diffuse GI (+ RTAO in Hybrid mode)
     list->SetPipelineState(indirectDiffPSO);
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);
+    TimeStamp(list, Stamp_IndirectDiffuse);
 
     // Pass 3b: Multi-bounce GGX VNDF Specular Reflections
     list->SetPipelineState(indirectSpecPSO);
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);
+    TimeStamp(list, Stamp_IndirectSpecular);
 
     // Transition shared inputs (0..11) back to COMMON for zero-copy handoff to 64-bit reconstructor
     TransitionShared(list, 0, 12, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
@@ -1002,6 +1014,7 @@ void pt::bk::RenderShutdown()
 {
     RenderReleaseScreen();
     ReconstructShutdown();
+    TimingShutdown();
 }
 
 ID3D12PipelineState* pt::bk::GatherPipeline()

@@ -80,10 +80,9 @@ void main(uint3 id : SV_DispatchThreadID)
 
             const BounceHit bh = ShadeBounce(h, rayDir);
             const float3 direct = DirectLightAtBounce(bh, rayDir, false, rng);
-            // Surfaces the bounce reaches carry the zone's ambient as the game shades them; the ambient of the pixel
-            // itself is part of the direct pass
-            const float3 ambFill = hybridMode ? float3(0, 0, 0) : GameToLinear(LinearToGame(bh.albedo) * LinearToGame(ambient));
-            rad += throughput * (bh.emissive + direct + ambFill);
+            // Only light from the lights and glowing surfaces travels: the game's ambient term already stands for all
+            // the indirect light a surface gets (the direct pass adds it), so bouncing it again would count it twice
+            rad += throughput * (bh.emissive + direct);
 
             if (b + 1u >= maxBounces)
                 break;

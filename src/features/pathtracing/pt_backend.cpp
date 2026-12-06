@@ -5,6 +5,7 @@
 #include "pt_backend_internal.hpp"
 #include "pt_device.hpp"
 #include "pt_reconstruct_ipc.hpp"
+#include "pt_timing.hpp"
 
 // D3D12 side of the path tracer. Everything runs on the game's render thread. The D3D9 device runs on our queue
 // (9On12), so work recorded here is ordered with the game's: Unwrap flushes the D3D9 work that touches a
@@ -116,9 +117,13 @@ namespace
     {
         if (slotOpen)
             return true;
-        if (!WaitFence(slotFence[slot]))
-            return false;
+        {
+            const pt::Timing::Span span(pt::Timing::Cpu_SlotWait);
+            if (!WaitFence(slotFence[slot]))
+                return false;
+        }
         ProcessDeferred(false);
+        pt::bk::TimingCollect();
         pt::bk::SceneBeginSlot();
         slotOpen = true;
         return true;
@@ -718,6 +723,7 @@ void pt::Backend::OnDynamicDraw(IDirect3DDevice9* d3d9, const DrawPacket& draw, 
     if (!draw.dynamic || !(draw.blend == Blend::Opaque || draw.blend == Blend::Masked || draw.blend == Blend::Translucent ||
             draw.blend == Blend::Decal) || !d3d9 || !Ready())
         return;
+    const Timing::Span span(Timing::Cpu_Dynamic);
     auto on12Device = On12(d3d9);
     if (!on12Device)
         return;
@@ -738,6 +744,7 @@ void pt::Backend::OnDynamicDraw(IDirect3DDevice9* d3d9, const DrawPacket& draw, 
 bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame, IDirect3DSurface9* target, bool useSceneDepth,
     const Raster::Layers& raster)
 {
+    const Timing::Span span(Timing::Cpu_Render);
     if (!d3d9 || !target || !Ready())
         return false;
 
@@ -766,7 +773,12 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
             traceUnwrapper.Get(traceList, raster.specular, read), traceUnwrapper.Get(traceList, raster.ambient, read),
             traceUnwrapper.Get(traceList, raster.receiver, read), traceUnwrapper.Get(traceList, raster.vertexNormal, read),
             traceUnwrapper.Get(traceList, raster.omniFalloff, read), traceUnwrapper.Get(traceList, raster.gameSpecular, read) };
-        ok = bk::SceneBuild(traceList, traceUnwrapper, frame, scene);
+        bk::TimeStamp(traceList, bk::Stamp_Begin);
+        {
+            const Timing::Span sceneSpan(Timing::Cpu_Scene);
+            ok = bk::SceneBuild(traceList, traceUnwrapper, frame, scene);
+        }
+        bk::TimeStamp(traceList, bk::Stamp_Scene);
         if (!bk::SceneWriteReceivers(raster.receiverLights))
             surface.receiver = nullptr;
         ok = ok &&
@@ -783,7 +795,12 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
     }
 
     // Cross-process zero-copy reconstruction (AMD FSR Ray Regeneration + FSR 4 / NVIDIA DLSS-RR + DLSS)
-    if (!bk::RenderReconstruct(queue))
+    bool reconstructed = false;
+    {
+        const Timing::Span reconstructSpan(Timing::Cpu_Reconstruct);
+        reconstructed = bk::RenderReconstruct(queue);
+    }
+    if (!reconstructed)
     {
         EndSlot(traceSubmitted);
         return false;
@@ -843,8 +860,11 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
             spdlog::info("PathTracing: scene colour target {}x{} DXGI format {} samples {}, view {}x{} at {},{}",
                 desc.Width, desc.Height, static_cast<int>(desc.Format), desc.SampleDesc.Count, rect.width, rect.height, rect.x, rect.y);
         targetLogged = true;
+        bk::TimeStamp(compList, bk::Stamp_CompositeBegin);
         ok = (desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET) &&
             bk::Composite(compList, target12, format, rect, settings, sources, frame);
+        bk::TimeStamp(compList, bk::Stamp_CompositeEnd);
+        bk::TimingResolve(compList);
     }
     else
     {

@@ -3,9 +3,12 @@
 #include "scct_globals.hpp"
 #include "ue_reflect.hpp"
 
+#include <unordered_map>
+
 namespace
 {
-    // UObject::Name (FName index) sits at +0x20 in SCCT's UObject header
+    // UObject::Name (FName index) sits at +0x20 in SCCT's UObject header. Names never change once made, so each is read
+    // from the name table once.
     std::string UObjectName(const void* obj)
     {
         if (!obj || !scct::IsReadable(obj, 0x28))
@@ -14,13 +17,23 @@ namespace
         std::memcpy(&nameIdx, static_cast<const uint8_t*>(obj) + 0x20, sizeof(nameIdx));
         if (nameIdx <= 0 || nameIdx >= scct::FNameNames.ArrayNum)
             return {};
+        static std::unordered_map<int32_t, std::string> names;
+        if (const auto known = names.find(nameIdx); known != names.end())
+            return known->second;
         const char* s = scct::NameAnsi(nameIdx);
         if (!s || !scct::IsReadable(s, 1))
             return {};
+        // Readability is checked again only where the name crosses into the next page
+        constexpr uintptr_t PageSize = 0x1000;
         std::string out;
         out.reserve(48);
-        for (int i = 0; i < 64 && scct::IsReadable(s + i, 1) && s[i] != '\0'; ++i)
+        for (int i = 0; i < 64 && s[i] != 0; ++i)
+        {
             out.push_back(s[i]);
+            if (((reinterpret_cast<uintptr_t>(s + i + 1)) & (PageSize - 1)) == 0 && !scct::IsReadable(s + i + 1, 1))
+                break;
+        }
+        names.emplace(nameIdx, out);
         return out;
     }
 

@@ -43,6 +43,7 @@ This document captures the current state of the DX12 Path Tracing renderer in `E
 - `F6` — Live toggle **Path Tracing ↔ Original SCCT**
 - `F10` — **Split-Screen** comparison (Original left | PT right)
 - `F11` — **Diagnostic dump**: `plugins\pt_dump_orig.bmp`, `pt_dump_albedo.bmp`, `pt_dump_pt.bmp`
+- `Pause` — **Ambient / baked light on/off** (off by default): leaves out the game's ambient term (lightmaps, vertex colour, zone ambient), to see the traced lights and bounces alone
 - `F7` / `Insert` — **Material Picker** (`I`/`K`/`J`/`L` or `Numpad 8/2/4/6` edit, `U`/`Num5` lock, `H`/`Num+` save to `plugins\pt_materials.ini`, `Delete`/`Num0` reset)
 
 ---
@@ -202,6 +203,25 @@ Measured on the lighthouse demo frame 400 with `PathTracingParity = 1` (direct l
   - Sam is −0.2 to −0.7 (values around 2–4). The spot term on characters with b1 (ramp, c16..c18) is not modelled; none were active in this frame.
 - Layers are now 11 SRVs in space4 (`ScreenCount`/`TextureBase` = 28): `rasterReceiver` t7, `rasterVertexNormal` t8, `rasterOmniFalloff` t9, `rasterGameSpecular` t10. The falloff layer is bound with the receivers; the game-specular layer is bound with the ambient layer.
 - `bank_validation.dem` hangs while loading; use the lighthouse demo.
+
+### 2026-12-06 (late night) — Timing, and the dynamic geometry stall
+- **Bounce light** carries only direct light and glowing surfaces (`pt_indirect_diffuse.hlsl`). The game's ambient term already stands for all indirect light, and the direct pass adds it, so bouncing it again counted it twice. Reflections still add `albedo * ambient` at their hit points so reflected surfaces look as the game draws them.
+- **`PathTracingTiming = 1`** (`pt_backend_timing.cpp`, `pt_timing.hpp`) logs every 300 frames: the frame time; GPU timestamps for scene build, primary, direct, indirect diffuse, indirect specular, reconstruct (the handoff gap between the trace and composite submissions) and composite; and CPU spans for raster redraws, capture, dynamic gathers (unwrap/copy), cookies, render, slot wait, scene and the reconstruct handoff. Off, it creates nothing.
+- **Lighthouse, RX 9070 XT, 2560x1440 (FSR quality)**: 45 fps before, 90 fps after. The GPU passes take about 7.5 ms, of which FSR Ray Regeneration + FSR 4 take about 4.3 ms. The time went into copying dynamic vertex and index buffers, which D3D9On12 refuses to unwrap (about 50 copies a frame):
+  - Each copy created its own committed upload resource (0.28 ms each). They now share one upload ring per frame slot (`UploadSpace`).
+  - The read-only `Lock` of a `D3DUSAGE_DYNAMIC` buffer waited for the GPU (0.4 ms each). It now passes `D3DLOCK_NOOVERWRITE`, because the game has already written what the draw reads.
+  - A dynamic buffer is copied only for the range the draw reads. The gather's offsets wrap round to the copy's start (`BufferData::base`). Managed buffers are copied whole, once per frame slot, and shared by every draw that uses them.
+  - The image is unchanged (mean difference 0.15 against the previous capture, which is denoiser noise). Lighthouse is now GPU-bound: the CPU waits about 5 ms for the frame slot.
+
+### 2026-12-06 (after midnight) — The level survey, and what the camera may hit
+- **The survey** (`pt_capture.cpp` `Survey`): the engine draws only what the camera can see, by zone portals and the view frustum, so geometry off screen or behind a wall cast no shadow and showed in no bounce. Once a level has settled (30 frames; loading a save loads the level again) the main view's `RenderLevel` runs a second time first, the way the engine's precache render does: viewport `+0x198` (precaching) = 1 puts no frustum in the zone volumes, scene node `+0x228` (ViewZone) = 0 walks every zone with no portals and no backface skip. Its draws go through the engine under an empty scissor rect (the engine applies its state inside its draw call), are captured as `DrawPacket::surveyed` and are never composited on their own. Kokubo Sosho: 3559 draws (all its plants among them), about 60 ms, once. Lighthouse: 687 draws, 13 ms.
+  - The survey skips dynamic and skinned geometry, translucent draws and nested views (the sky zone).
+  - Hidden actors stay out, as in the precache render. Actors in zones the gather does not reach with ViewZone 0 could be missing (the research flagged `0x10afc9f0`); the counts so far show no gap.
+- **Camera rays only hit what the game drew this frame.** Remembered geometry the game did not draw (culled, hidden from the camera like a beam over Sam, surveyed) gets instance masks `0x08` (opaque) / `0x10` (translucent) instead of `0x01` / `0x04`. Primary rays trace `0x05`, bounces `0x09`, reflections `0x1D`, shadows `0x02` as before.
+- **Eviction** (`EvictGoneInstances`): a frame carrying the survey drops whatever neither it nor the view had. Otherwise the moved-mesh rule fires only for a placement not remembered before (it used to drop every identical mesh near a drawn one: rows of plants or barrels), and the in-view-but-not-drawn rule spares surveyed geometry except glowing meshes (a shot-out light still goes within 2 frames). Destroyed props can linger in shadows and bounces until the level is loaded again.
+- **Ambient off by default, on `Pause`** (Home opens a menu). Night vision keeps the ambient: it amplifies what light there is. With the ambient off an interior zone's sky (its ambient, `pt_lights.cpp`) is zero too; it leaked through glass with nothing behind it and reflections into nothing.
+- `UObjectName` checked readability once per character with `VirtualQuery`: names are now cached by FName index, which made material capture about three times faster for every draw.
+- Open: the leaf shadows the game's shadow-mapped spot throws on the wall in Kokubo Sosho are still missing in the trace, though the plants are now in the scene.
 
 ## 6. Recommended Implementation Sequence for the Next Agent
 

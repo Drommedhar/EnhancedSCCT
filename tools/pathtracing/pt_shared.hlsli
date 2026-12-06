@@ -139,9 +139,14 @@ Hit TraceClosestMask(float3 origin, float3 direction, float tMax, uint instanceM
     return h;
 }
 
+// Instance masks (pt_backend_scene.cpp WriteInstance): 0x01 opaque, 0x02 shadow casters, 0x04 translucent; 0x08 and
+// 0x10 the opaque and translucent geometry the game did not draw this frame, which only secondary rays hit
+#define MASK_SECONDARY      0x09u
+#define MASK_REFLECTION     0x1Du
+
 Hit TraceClosest(float3 origin, float3 direction, float tMax)
 {
-    return TraceClosestMask(origin, direction, tMax, 0x01);
+    return TraceClosestMask(origin, direction, tMax, MASK_SECONDARY);
 }
 
 bool Visible(float3 origin, float3 direction, float distance)
@@ -236,6 +241,9 @@ ScctSpec ScctSpecular(InstanceRecord inst, float specMask, float exponent, float
 // PathTracingParity: direct light only (no bounces), for comparing with the game's image
 #define FLAG_PARITY (1u << 22)
 #define FLAG_RASTER_RECEIVER (1u << 23)
+// Pause key (off by default): the game's ambient term (its baked lighting: lightmaps, vertex colour, the zone's ambient) left out, to look at
+// what the traced lights and bounces give on their own
+#define FLAG_NO_AMBIENT (1u << 24)
 
 // Spatial light grid lookup (lightGridSide^3 cells; high 16 bits carry FLAG_*)
 uint2 LightGridCell(float3 worldPos)

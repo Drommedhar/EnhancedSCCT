@@ -70,6 +70,7 @@
     <ClCompile Include="src\features\pathtracing\pt_backend_scene.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_material_textures.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_backend_render.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_backend_timing.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_reconstruct_client.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_selftest.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_raster.cpp" />
@@ -1155,6 +1156,7 @@
     <ClInclude Include="src\features\pathtracing\pt_raster.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_material_overrides.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_device.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_timing.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_backend_internal.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_reconstruct_ipc.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_shaders.h" />

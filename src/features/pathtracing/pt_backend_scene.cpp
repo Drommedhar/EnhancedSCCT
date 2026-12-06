@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "pt_backend_internal.hpp"
+#include "pt_timing.hpp"
 
 #include <list>
 
@@ -53,7 +54,8 @@ namespace
     struct Instance
     {
         uint64_t               instanceKey = 0;
-        uint64_t               lastSeenFrame = 0;
+        uint64_t               lastSeenFrame = 0;   // the game drew it; 0 when only surveyed
+        uint64_t               surveyFrame = 0;     // the last survey of the level had it
         uint64_t               materialHash = 0;
         std::string            materialName;
         Float3                 worldAnchor{};
@@ -170,6 +172,8 @@ namespace
     std::unordered_map<GeoKey, Geometry, GeoKeyHash> geometries;
     std::list<Instance> worldInstances;
     std::unordered_map<uint64_t, std::list<Instance>::iterator> worldByKey;
+    uint32_t lastSurvey = 0;           // Frame::survey of the latest survey seen
+    uint64_t lastSurveyFrame = 0;      // and its frame
     std::vector<PendingBuild> pending;
     std::vector<Instance> frameInstances;
     std::vector<const Instance*> submittedInstances;
@@ -264,9 +268,16 @@ namespace
     {
         IDirect3DResource9*       resource = nullptr;
         D3D12_GPU_VIRTUAL_ADDRESS va = 0;
-        uint32_t                  size = 0;
+        uint32_t                  size = 0;    // from va
+        uint32_t                  base = 0;    // the byte of the game's buffer at va
+        bool                      rewritten = false;   // a dynamic buffer: its copy serves only the draw it was made for
     };
-    std::vector<BufferData> uploads;   // this submission's copies of managed buffers
+    // Bytes of a game buffer one draw reads; length 0: all of it
+    struct BufferRange
+    {
+        uint32_t begin = 0, length = 0;
+    };
+    std::vector<BufferData> uploads;   // the frame slot's copies of the game's buffers
 
     void LogFirstBuffer(IDirect3DResource9* resource, bool unwrapped, uint64_t size)
     {
@@ -281,69 +292,120 @@ namespace
             path, desc.Size, desc.Usage, static_cast<int>(desc.Pool), size);
     }
 
-    // D3D9On12 can refuse to unwrap both managed and default-pool geometry. Lock snapshots before the next discard.
-    bool UploadLocked(IDirect3DResource9* resource, BufferData& out)
+    // Copies of the game's buffers for the frame slot's submissions: pages of one upload ring per slot, rewound when
+    // the slot comes round again (a committed resource per copy cost more than the rest of the frame)
+    constexpr uint64_t UploadPageBytes = 4ull << 20;
+    std::vector<Buffer> uploadPages[FramesInFlight];
+    size_t uploadPage = 0;
+    uint64_t uploadUsed = 0;
+
+    uint8_t* UploadSpace(uint64_t size, D3D12_GPU_VIRTUAL_ADDRESS& va)
     {
-        void* data = nullptr;
-        UINT size = 0;
-        HRESULT hr = E_FAIL;
-        if (resource->GetType() == D3DRTYPE_VERTEXBUFFER)
+        size = (size + 255) & ~255ull;
+        auto& pages = uploadPages[Slot()];
+        while (uploadPage < pages.size() && uploadUsed + size > pages[uploadPage].size)
         {
-            auto vb = static_cast<IDirect3DVertexBuffer9*>(resource);
+            ++uploadPage;
+            uploadUsed = 0;
+        }
+        if (uploadPage == pages.size())
+        {
+            Buffer page;
+            if (!CreateBuffer(page, std::max(size, UploadPageBytes), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE,
+                    "D3D9 geometry uploads"))
+                return nullptr;
+            pages.push_back(page);
+        }
+        const Buffer& page = pages[uploadPage];
+        va = page.Va() + uploadUsed;
+        uint8_t* space = page.mapped + uploadUsed;
+        uploadUsed += size;
+        return space;
+    }
+
+    // D3D9On12 can refuse to unwrap both managed and default-pool geometry. Lock snapshots before the next discard: a
+    // dynamic buffer only the part `range` covers, which is all one draw reads of it, a managed one whole for every draw
+    bool UploadLocked(IDirect3DResource9* resource, const BufferRange& range, BufferData& out)
+    {
+        const Timing::Span span(Timing::Cpu_Copy);
+        UINT size = 0;
+        DWORD usage = 0;
+        D3DPOOL pool = D3DPOOL_DEFAULT;
+        const bool vertices = resource->GetType() == D3DRTYPE_VERTEXBUFFER;
+        if (vertices)
+        {
             D3DVERTEXBUFFER_DESC desc{};
-            if (SUCCEEDED(vb->GetDesc(&desc)) && (desc.Pool != D3DPOOL_DEFAULT || !(desc.Usage & D3DUSAGE_WRITEONLY)))
-            {
-                size = desc.Size;
-                hr = vb->Lock(0, 0, &data, D3DLOCK_READONLY);
-            }
+            if (FAILED(static_cast<IDirect3DVertexBuffer9*>(resource)->GetDesc(&desc)))
+                return false;
+            size = desc.Size; usage = desc.Usage; pool = desc.Pool;
         }
         else if (resource->GetType() == D3DRTYPE_INDEXBUFFER)
         {
-            auto ib = static_cast<IDirect3DIndexBuffer9*>(resource);
             D3DINDEXBUFFER_DESC desc{};
-            if (SUCCEEDED(ib->GetDesc(&desc)) && (desc.Pool != D3DPOOL_DEFAULT || !(desc.Usage & D3DUSAGE_WRITEONLY)))
-            {
-                size = desc.Size;
-                hr = ib->Lock(0, 0, &data, D3DLOCK_READONLY);
-            }
+            if (FAILED(static_cast<IDirect3DIndexBuffer9*>(resource)->GetDesc(&desc)))
+                return false;
+            size = desc.Size; usage = desc.Usage; pool = desc.Pool;
         }
-        if (FAILED(hr) || !data || size == 0)
+        if (size == 0 || (pool == D3DPOOL_DEFAULT && (usage & D3DUSAGE_WRITEONLY)))
             return false;
 
-        Buffer copy;
-        const bool ok = CreateBuffer(copy, size, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "D3D9 geometry upload");
-        if (ok)
-            memcpy(copy.mapped, data, size);
-        if (resource->GetType() == D3DRTYPE_VERTEXBUFFER)
+        const bool rewritten = (usage & D3DUSAGE_DYNAMIC) != 0;
+        uint32_t begin = 0, length = size;
+        if (rewritten && range.length > 0)
+        {
+            begin = std::min(range.begin & ~3u, size);
+            length = std::min(range.begin + range.length - begin, size - begin);
+        }
+        if (length == 0)
+            return false;
+
+        // The game has written what the draw reads: no need to wait for the GPU to finish with the buffer
+        const DWORD flags = D3DLOCK_READONLY | (rewritten ? D3DLOCK_NOOVERWRITE : 0);
+        void* data = nullptr;
+        const HRESULT hr = vertices ? static_cast<IDirect3DVertexBuffer9*>(resource)->Lock(begin, length, &data, flags)
+                                    : static_cast<IDirect3DIndexBuffer9*>(resource)->Lock(begin, length, &data, flags);
+        if (FAILED(hr) || !data)
+            return false;
+        D3D12_GPU_VIRTUAL_ADDRESS va = 0;
+        uint8_t* copy = UploadSpace(length, va);
+        if (copy)
+            memcpy(copy, data, length);
+        if (vertices)
             static_cast<IDirect3DVertexBuffer9*>(resource)->Unlock();
         else
             static_cast<IDirect3DIndexBuffer9*>(resource)->Unlock();
-        if (!ok)
+        if (!copy)
             return false;
 
-        out = { resource, copy.Va(), size };
-        Release(copy);   // kept until this submission's fence
+        out = { resource, va, length, begin, rewritten };
         return true;
     }
 
-    bool GetBuffer(List* list, Unwrapper& unwrapper, IDirect3DResource9* resource, BufferData& out)
+    bool GetBuffer(List* list, Unwrapper& unwrapper, IDirect3DResource9* resource, const BufferRange& range, BufferData& out)
     {
         for (const auto& u : uploads)
         {
-            if (u.resource == resource)
+            const bool covers = !u.rewritten || (range.length > 0 ? range.begin >= u.base && range.begin + range.length <= u.base + u.size
+                                                                  : u.base == 0);
+            if (u.resource == resource && covers)
             {
                 out = u;
                 return true;
             }
         }
 
-        if (ID3D12Resource* r = unwrapper.Get(list, resource, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE))
+        ID3D12Resource* r = nullptr;
+        {
+            const Timing::Span span(Timing::Cpu_Unwrap);
+            r = unwrapper.Get(list, resource, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        }
+        if (r)
         {
             out = { resource, r->GetGPUVirtualAddress(), static_cast<uint32_t>(std::min<uint64_t>(r->GetDesc().Width, UINT32_MAX)) };
             LogFirstBuffer(resource, true, out.size);
             return true;
         }
-        if (!UploadLocked(resource, out))
+        if (!UploadLocked(resource, range, out))
         {
             if (!logged.lostBuffer)
                 spdlog::warn("PathTracing: a buffer of type {} can be neither unwrapped nor read, its draws are not traced",
@@ -356,18 +418,21 @@ namespace
         return true;
     }
 
-    bool Attribute(List* list, Unwrapper& unwrapper, const DrawPacket& draw, const pt::Attribute& attribute, Source& out)
+    bool Attribute(List* list, Unwrapper& unwrapper, const DrawPacket& draw, const Counts& counts, const pt::Attribute& attribute,
+        Source& out)
     {
         out = {};
         if (attribute.type == D3DDECLTYPE_UNUSED || attribute.stream >= MaxStreams)
             return false;
         const Stream& stream = draw.streams[attribute.stream];
         BufferData data;
-        if (!stream.buffer || stream.stride == 0 || !GetBuffer(list, unwrapper, stream.buffer, data))
+        const BufferRange range{ stream.offset + counts.firstVertex * stream.stride, counts.vertices * stream.stride };
+        if (!stream.buffer || stream.stride == 0 || !GetBuffer(list, unwrapper, stream.buffer, range, data))
             return false;
 
         out.va = data.va;
-        out.offset = stream.offset + attribute.offset;
+        // A partial copy starts at data.base: the gather's offset + vertex * stride wraps round to the copy's byte
+        out.offset = stream.offset + attribute.offset - data.base;
         out.stride = stream.stride;
         out.type = attribute.type;
         out.limit = data.size;
@@ -405,11 +470,11 @@ namespace
     bool RecordGather(List* list, Unwrapper& unwrapper, const DrawPacket& draw, const Counts& counts, const Geometry& g)
     {
         Source pos, nrm, uv;
-        if (!Attribute(list, unwrapper, draw, draw.position, pos))
+        if (!Attribute(list, unwrapper, draw, counts, draw.position, pos))
             return false;
-        if (!Attribute(list, unwrapper, draw, draw.normal, nrm))
+        if (!Attribute(list, unwrapper, draw, counts, draw.normal, nrm))
             nrm = { pos.va, 0, 0, D3DDECLTYPE_UNUSED, 0 };
-        if (!Attribute(list, unwrapper, draw, draw.texcoord, uv))
+        if (!Attribute(list, unwrapper, draw, counts, draw.texcoord, uv))
             uv = { pos.va, 0, 0, D3DDECLTYPE_UNUSED, 0 };
 
         GatherConstants c{};
@@ -417,7 +482,7 @@ namespace
         D3D12_GPU_VIRTUAL_ADDRESS palette = pos.va;
         if (draw.palette)
         {
-            if (!Attribute(list, unwrapper, draw, draw.blendIndices, bones) || !Attribute(list, unwrapper, draw, draw.blendWeights, weights))
+            if (!Attribute(list, unwrapper, draw, counts, draw.blendIndices, bones) || !Attribute(list, unwrapper, draw, counts, draw.blendWeights, weights))
                 return false;
             palette = UploadPalette(*draw.palette);
             if (!palette)
@@ -427,14 +492,17 @@ namespace
             c.weightOffset = weights.offset; c.weightStride = weights.stride; c.weightType = weights.type; c.weightLimit = weights.limit;
         }
         D3D12_GPU_VIRTUAL_ADDRESS indexVa = pos.va;
+        uint32_t startIndex = draw.startIndex;
         if (draw.indexBuffer)
         {
+            c.indexMode = draw.indexFormat == D3DFMT_INDEX32 ? 4 : 2;
+            const uint32_t indices = draw.primitive == D3DPT_TRIANGLELIST ? counts.triangles * 3 : counts.triangles + 2;
             BufferData ib;
-            if (!GetBuffer(list, unwrapper, draw.indexBuffer, ib))
+            if (!GetBuffer(list, unwrapper, draw.indexBuffer, { draw.startIndex * c.indexMode, indices * c.indexMode }, ib))
                 return false;
             indexVa = ib.va;
-            c.indexMode = draw.indexFormat == D3DFMT_INDEX32 ? 4 : 2;
             c.indexLimit = ib.size;
+            startIndex -= ib.base / c.indexMode;   // a partial copy starts at ib.base
         }
 
         c.posOffset = pos.offset; c.posStride = pos.stride; c.posType = pos.type; c.posLimit = pos.limit;
@@ -442,7 +510,7 @@ namespace
         c.uvOffset  = uv.offset;  c.uvStride  = uv.stride;  c.uvType  = uv.type;  c.uvLimit  = uv.limit;
         c.primitive = static_cast<uint32_t>(draw.primitive);
         c.primCount = counts.triangles;
-        c.startIndex = draw.startIndex;
+        c.startIndex = startIndex;
         c.firstVertex = counts.firstVertex;
         c.minIndex = draw.minIndex;
         c.numVertices = counts.vertices;
@@ -661,39 +729,46 @@ namespace
         return std::abs(cx / cw) < 0.92f && std::abs(cy / cw) < 0.92f;
     }
 
-    // Evicts cached non-identity static meshes that moved (e.g. swinging doors, lamps, kicked barrels) or were
-    // destroyed/shot out, while preserving offscreen / portal-culled static props for shadows, reflections, and GI.
-    void EvictMovedStaticInstances(const Frame& frame, const std::vector<SeenRigid>& seenRigid)
+    // Drops remembered geometry that is gone. A survey (pt_capture.cpp) lists all there is: what neither it nor the
+    // game's view had in its frame is gone. Otherwise a static mesh is gone when its mesh shows up close by at a new
+    // place (a door swung, a lamp moved: seenRigid holds only placements not remembered before, so a row of the same
+    // mesh keeps its members the camera does not see), or when it is not drawn in the view frustum (destroyed, shot out,
+    // picked up). The engine culls in-view geometry by zones and portals too, so the survey's geometry is exempt from
+    // that, but for glowing meshes: a shot-out light has to go at once.
+    void EvictGoneInstances(const Frame& frame, const std::vector<SeenRigid>& seenRigid, bool surveyed)
     {
         for (auto it = worldInstances.begin(); it != worldInstances.end(); )
         {
             const auto& inst = *it;
-            if (inst.inWorldSpace || inst.lastSeenFrame >= frame.index)
-            {
-                ++it;
-                continue;
-            }
+            const bool present = inst.lastSeenFrame >= frame.index || inst.surveyFrame >= frame.index;
             bool evict = false;
-            // Instant eviction if the same BLAS reappeared nearby at a different transform (rotated door / swinging lamp / moving prop)
-            for (const auto& s : seenRigid)
+            if (present)
+                evict = false;
+            else if (surveyed)
+                evict = true;
+            else if (!inst.inWorldSpace)
             {
-                if (s.blas == inst.geometry.blas && s.instanceKey != inst.instanceKey)
+                for (const auto& s : seenRigid)
                 {
-                    const float dx = s.anchor.x - inst.worldAnchor.x;
-                    const float dy = s.anchor.y - inst.worldAnchor.y;
-                    const float dz = s.anchor.z - inst.worldAnchor.z;
-                    if (dx * dx + dy * dy + dz * dz < 260.0f * 260.0f)
+                    if (s.blas == inst.geometry.blas && s.instanceKey != inst.instanceKey)
                     {
-                        evict = true;
-                        break;
+                        const float dx = s.anchor.x - inst.worldAnchor.x;
+                        const float dy = s.anchor.y - inst.worldAnchor.y;
+                        const float dz = s.anchor.z - inst.worldAnchor.z;
+                        if (dx * dx + dy * dy + dz * dz < 260.0f * 260.0f)
+                        {
+                            evict = true;
+                            break;
+                        }
                     }
                 }
+                const bool isEmissive = (inst.emissive.x + inst.emissive.y + inst.emissive.z) > 0.05f || inst.emissiveMaskScale > 0.01f;
+                const uint64_t graceFrames = isEmissive ? 2u : 8u;
+                const bool inSurvey = inst.surveyFrame != 0 && inst.surveyFrame == lastSurveyFrame && !isEmissive;
+                if (!evict && !inSurvey && frame.index > inst.lastSeenFrame + graceFrames &&
+                    AnchorInViewFrustum(frame.camera, inst.worldAnchor))
+                    evict = true;
             }
-            // Fast eviction for destroyed/picked-up props or shot-out emissive bulbs visible inside the view frustum
-            const bool isEmissive = (inst.emissive.x + inst.emissive.y + inst.emissive.z) > 0.05f || inst.emissiveMaskScale > 0.01f;
-            const uint64_t graceFrames = isEmissive ? 2u : 8u;
-            if (!evict && frame.index > inst.lastSeenFrame + graceFrames && AnchorInViewFrustum(frame.camera, inst.worldAnchor))
-                evict = true;
 
             if (evict)
             {
@@ -750,7 +825,9 @@ namespace
         return inst;
     }
 
-    void WriteInstance(uint32_t index, const Instance& inst)
+    // drawn: the game drew it this frame. Remembered geometry it did not draw (culled, or hidden from the camera)
+    // still casts shadows and shows in bounces and reflections, but camera rays pass it by.
+    void WriteInstance(uint32_t index, const Instance& inst, bool drawn)
     {
         D3D12_RAYTRACING_INSTANCE_DESC desc{};
         for (int r = 0; r < 3; r++)
@@ -772,6 +849,7 @@ namespace
         //   Bit 1 (0x02) = shadow-casting opaque/masked geometry (hit by shadow rays 0x02)
         //   Bit 2 (0x04) = translucent water/glass/bottles (hit by primary 0x05, reflection 0x05, & F8 picker;
         //                  skipped by shadow rays 0x02 and transmission rays 0x01 so light/refractions pass through!)
+        //   Bits 3, 4 (0x08, 0x10) = bits 0 and 2 of geometry the game did not draw this frame (not hit by primary rays)
         const bool isEmissiveMesh = (inst.emissive.x + inst.emissive.y + inst.emissive.z) > 0.05f || inst.emissiveMaskScale > 0.01f;
         const bool decal = inst.decal && !translucent;
         if (!translucent && (inst.albedo || masked || decal) && color.color == NoTexture)
@@ -782,6 +860,8 @@ namespace
             desc.InstanceMask = 0x01;   // visible to camera, GI and reflections; never casts shadows
         else
             desc.InstanceMask = isEmissiveMesh ? 0x01 : 0x03;
+        if (!drawn)
+            desc.InstanceMask = (desc.InstanceMask & 0x02) | ((desc.InstanceMask & 0x05) << 3);
         desc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE |
             ((masked || decal) ? D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_NON_OPAQUE : D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_OPAQUE);
         desc.AccelerationStructure = inst.geometry.blas;
@@ -1228,12 +1308,23 @@ namespace
             // continue casting shadows, bouncing GI, and appearing in reflections.
             if (!UsesSensorMaterials(frame.camera.vision))
             {
+                const auto known = worldByKey.find(instance.instanceKey);
+                const bool fresh = known == worldByKey.end();
+                if (draw.surveyed)
+                {
+                    instance.surveyFrame = frame.index;
+                    instance.lastSeenFrame = fresh ? 0 : known->second->lastSeenFrame;
+                }
+                else if (!fresh)
+                    instance.surveyFrame = known->second->surveyFrame;
                 if (!instance.inWorldSpace)
                 {
-                    if (worldByKey.find(instance.instanceKey) == worldByKey.end())
+                    if (fresh)
                         instance.prevLocalToWorld = FindPrevTransform(instance, false);
-                    curFramePoses.push_back({ instance.geometry.blas, instance.materialHash, instance.geometry.vertexCount, instance.worldAnchor, instance.localToWorld, false, false });
-                    seenRigid.push_back({ instance.geometry.blas, instance.instanceKey, instance.worldAnchor });
+                    if (!draw.surveyed)
+                        curFramePoses.push_back({ instance.geometry.blas, instance.materialHash, instance.geometry.vertexCount, instance.worldAnchor, instance.localToWorld, false, false });
+                    if (fresh)
+                        seenRigid.push_back({ instance.geometry.blas, instance.instanceKey, instance.worldAnchor });
                 }
                 RememberWorldInstance(instance);
             }
@@ -1243,7 +1334,19 @@ namespace
             }
         }
         if (!UsesSensorMaterials(frame.camera.vision))
-            EvictMovedStaticInstances(frame, seenRigid);
+        {
+            // Only a frame that carries the survey's draws can tell what is gone
+            const bool surveyed = frame.survey != lastSurvey && frame.survey != 0 &&
+                std::any_of(frame.draws.begin(), frame.draws.end(), [](const DrawPacket& d) { return d.surveyed; });
+            if (surveyed)
+                lastSurveyFrame = frame.index;
+            lastSurvey = frame.survey;
+            EvictGoneInstances(frame, seenRigid, surveyed);
+            if (surveyed)
+                spdlog::info("PathTracing: the survey leaves {} static instances, {} of them out of the game's view",
+                    worldInstances.size(),
+                    std::count_if(worldInstances.begin(), worldInstances.end(), [&](const Instance& i) { return i.lastSeenFrame < frame.index; }));
+        }
         prevFramePoses.swap(curFramePoses);
     }
 }
@@ -1285,6 +1388,9 @@ bool pt::bk::SceneInit()
 void pt::bk::SceneBeginSlot()
 {
     paletteCursor = 0;
+    uploadPage = 0;
+    uploadUsed = 0;
+    uploads.clear();
     dynamicVertexUsed = dynamicIndexUsed = 0;
     dynamicBlasUsed = 0;
     dynamicFrame = UINT64_MAX;
@@ -1301,7 +1407,7 @@ void pt::bk::SceneDynamicDraw(List* list, Unwrapper& unwrapper, const DrawPacket
         dynamicFrame = frameIndex;
     }
 
-    uploads.clear();
+    std::erase_if(uploads, [](const BufferData& u) { return u.rewritten; });
     Counts counts;
     if (!CountDraw(draw, counts))
         return;
@@ -1332,7 +1438,7 @@ void pt::bk::SceneDynamicDraw(List* list, Unwrapper& unwrapper, const DrawPacket
 
 bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, SceneBindings& out)
 {
-    uploads.clear();
+    std::erase_if(uploads, [](const BufferData& u) { return u.rewritten; });
     uint32_t budget = MaxTextureCopies;
     for (const auto& draw : frame.draws)
         if (Traced(draw))
@@ -1358,7 +1464,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
         if (count == MaxInstances)
             break;
         submittedInstances.push_back(&inst);
-        WriteInstance(count++, inst);
+        WriteInstance(count++, inst, true);
     }
     if (!UsesSensorMaterials(frame.camera.vision))
     {
@@ -1367,7 +1473,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
             if (count == MaxInstances)
                 break;
             submittedInstances.push_back(&inst);
-            WriteInstance(count++, inst);
+            WriteInstance(count++, inst, inst.lastSeenFrame >= frame.index);
         }
     }
 
@@ -1477,10 +1583,21 @@ void pt::bk::SceneClear()
     for (auto& chunk : blasChunks)
         Release(chunk);
     blasChunks.clear();
+    for (auto& pages : uploadPages)
+    {
+        for (auto& page : pages)
+            Release(page);
+        pages.clear();
+    }
+    uploadPage = 0;
+    uploadUsed = 0;
+    uploads.clear();
     blasChunkUsed = 0;
     geometries.clear();
     worldByKey.clear();
     worldInstances.clear();
+    lastSurvey = 0;
+    lastSurveyFrame = 0;
     submittedInstances.clear();
     prevFramePoses.clear();
     curFramePoses.clear();

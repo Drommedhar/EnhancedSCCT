@@ -43,6 +43,7 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
 
     const uint2 pixel = id.xy;
+    const float3 zoneAmbient = (lightGridSide & FLAG_NO_AMBIENT) != 0u ? 0.0 : ambient;
     if (screen[S_DIFFUSE_ALBEDO][pixel].a <= 0.5 || (lightGridSide & FLAG_PARITY) != 0u)
     {
         screen[S_NOISY_INDIRECT_SPEC][pixel] = float4(0, 0, 0, 0);
@@ -64,7 +65,7 @@ void main(uint3 id : SV_DispatchThreadID)
     // Skip expensive indirect specular rays on rough matte dielectrics where glossy reflections are invisible
     if (transReflDist <= 0.01 && rough > 0.52 && Luminance(specAlb) < 0.055)
     {
-        screen[S_NOISY_INDIRECT_SPEC][pixel] = float4(ambient, 250.0);
+        screen[S_NOISY_INDIRECT_SPEC][pixel] = float4(zoneAmbient, 250.0);
         return;
     }
     const float3 face   = normalize(screen[S_FACE_NORM][pixel].xyz);
@@ -106,7 +107,7 @@ void main(uint3 id : SV_DispatchThreadID)
 
         for (uint b = 0; b < specBounces; ++b)
         {
-            const Hit h = TraceClosestMask(rayOrig, rayDir, FAR_RAY, 0x05);
+            const Hit h = TraceClosestMask(rayOrig, rayDir, FAR_RAY, MASK_REFLECTION);
             if (!h.hit)
             {
                 if (b == 0)
@@ -121,7 +122,7 @@ void main(uint3 id : SV_DispatchThreadID)
             const BounceHit bh = ShadeBounce(h, rayDir);
             const float3 direct = DirectLightAtBounce(bh, rayDir, true, rng);
             // Never inject fake outdoor sky into occluded indoor reflection hits; only true zone ambient applies
-            const float3 ambFill = bh.albedo * ambient;
+            const float3 ambFill = bh.albedo * zoneAmbient;
             specRad += throughput * (bh.emissive + direct + ambFill);
 
             if (b + 1u >= specBounces || bh.roughness > 0.35)

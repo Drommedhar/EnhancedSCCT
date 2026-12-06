@@ -46,6 +46,7 @@ namespace pt
         bool SplitViewActive();
         bool ConsumeHistoryReset();
         bool ConsumeDumpRequest();   // F11 pressed since the last call
+        bool AmbientOff();           // Pause: the game's ambient (baked) lighting left out (the default)
         void UpdatePicked(const PickedSurface& surface);
         void PollInput();
         void DrawOverlay(IDirect3DDevice9* device);

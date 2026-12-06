@@ -83,6 +83,7 @@ namespace pt
         uint64_t instanceKey = 0;
         uint32_t revision    = 0;
         bool     dynamic     = false;   // contents change per frame: gather now, never cache
+        bool     surveyed    = false;   // from the survey render (pt_capture.cpp): the game did not draw it this frame
         bool     sm3Material = false;   // true when populated by DrawBasicSM3
 
         // Geometry as bound in D3D9 at the draw
@@ -190,6 +191,7 @@ namespace pt
         Float3      ambient{ 0, 0, 0 };
         Environment env;
         bool        levelChanged = false;
+        uint32_t    survey = 0;   // the number of surveys of the level so far (pt_capture.cpp Survey)
     };
 
     // Capture side. Called from the game's render thread (the only thread that renders).
@@ -203,6 +205,8 @@ namespace pt
         void SetLights(std::vector<Light>&& lights, Float3 ambient, const Environment& env = {});
         // Records a projected spot light the game drew with, once per light and frame
         void AddCookie(const SpotCookie& cookie);
+        // A survey of the whole level was added to this frame's draws; it counts them
+        void SetSurvey(uint32_t survey);
         void LevelChanged();
         void OnDeviceReset();
         // The game draws water, glass and reflective materials over the traced image instead of the tracer

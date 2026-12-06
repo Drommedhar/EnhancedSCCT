@@ -87,6 +87,7 @@ void pt::Capture::BeginFrame()
     g_frame.levelChanged = g_levelChanged;
     if (g_levelChanged)
     {
+        g_frame.survey = 0;
         Forget();
         Backend::OnLevelChanged();
     }
@@ -158,6 +159,11 @@ void pt::Capture::AddCookie(const SpotCookie& cookie)
             return;
         }
     g_frame.cookies.push_back(cookie);
+}
+
+void pt::Capture::SetSurvey(uint32_t survey)
+{
+    g_frame.survey = survey;
 }
 
 void pt::Capture::LevelChanged()

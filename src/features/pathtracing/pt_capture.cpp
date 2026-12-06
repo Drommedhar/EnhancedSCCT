@@ -7,11 +7,14 @@
 #include "pt_material.hpp"
 #include "pt_material_overrides.hpp"
 #include "pt_scene.hpp"
+#include "pt_timing.hpp"
 
 #include <d3d9.h>
+#include <chrono>
 #include <cstring>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 bool EditorLaunchRequested();
 
@@ -61,7 +64,10 @@ namespace
         constexpr ptrdiff_t WorldToCamera  = 0x0C;
         constexpr ptrdiff_t CameraToScreen = 0x8C;
         constexpr ptrdiff_t ViewOrigin     = 0x1CC;
+        constexpr ptrdiff_t ViewZone       = 0x228;   // 0: RenderLevel walks every zone instead of the portals from the camera's
     }
+
+    constexpr ptrdiff_t ViewportPrecaching = 0x198;   // RenderLevel puts no frustum in the zone volumes (10AFA3CD)
 
     constexpr ptrdiff_t ViewportActor = 0x30;
     constexpr ptrdiff_t RendMap = 0x428;            // PlayerController.RendMap
@@ -129,7 +135,17 @@ namespace
         // Capture diagnostics, logged once per level
         uint32_t composites = 0;
         uint64_t rejectBlend = 0, rejectNoUv = 0, rejectAdditive = 0, decalDraws = 0, texgenDraws = 0;
+        // The survey: the whole level drawn unseen now and then (Survey)
+        bool     survey = false;        // inside it
+        int      surveyNested = 0;      // in a view it nests (the sky zone), which is never traced
+        uint32_t surveys = 0;           // done in this level
+        uint32_t framesToSurvey = 0;    // until the level's survey
     } s;
+
+    // One survey a level (loading a save loads the level again), once it has settled. It stalls that frame
+    // (about 100 ms on Kokubo Sosho), so it is not repeated: the tracer drops what goes away on its own.
+    constexpr uint32_t SurveyFirstFrames = 30;
+
 
     SafetyHookInline shRenderLevel{}, shOpaque{}, shEmfWorld{}, shTranslucent{}, shDraw{}, shDrawIndexed{}, shSkinPalette{};
 
@@ -471,6 +487,7 @@ namespace
     void CaptureDraw(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives,
                      uint32_t minIndex, uint32_t numVertices)
     {
+        const pt::Timing::Span span(pt::Timing::Cpu_Capture);
         auto rd = RenderDevice(renderInterface);
         auto state = [rd](State i) { return Read<uint32_t>(rd, dev::States + 4 * i); };
 
@@ -620,6 +637,10 @@ namespace
             ++s.texgenDraws;
 
         IdentifyGeometry(p, rd, attributes.layoutHash);
+        // Geometry rebuilt every frame (particles, skinned characters) is only traced as the game draws it
+        if (s.survey && (p.dynamic || p.palette))
+            return;
+        p.surveyed = s.survey;
         const int score = MaterialScore(p, isAdditivePass);
 
         // Deduplicate multi-pass draws by layout-independent instanceKey.
@@ -681,6 +702,7 @@ namespace
     void CaptureTranslucentDraw(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives,
                                 uint32_t minIndex, uint32_t numVertices)
     {
+        const pt::Timing::Span span(pt::Timing::Cpu_Capture);
         if (pt::UsesSensorMaterials(pt::Capture::Current().camera.vision))
             return;
 
@@ -789,6 +811,7 @@ namespace
         const auto vision = pt::Capture::Current().camera.vision;
         if (!s.opaque || (vision != pt::VisionMode::Normal && vision != pt::VisionMode::Night))
             return;
+        const pt::Timing::Span span(pt::Timing::Cpu_Raster);
         auto rd = RenderDevice(self);
         auto state = [rd](State i) { return Read<uint32_t>(rd, dev::States + 4 * i); };
         const uint32_t alphaFunc = state(AlphaFunc);
@@ -822,6 +845,7 @@ namespace
     // shader computes from c103..c117, five registers per light (position, u, v, distance, w) in object space.
     void CaptureCookies(const uint8_t* self)
     {
+        const pt::Timing::Span span(pt::Timing::Cpu_Cookies);
         constexpr UINT FirstSpot = 4, FirstSampler = 5, FirstRegister = 103, Spots = 3, RegistersPerSpot = 5;
         auto* device = Device(RenderDevice(self));
         BOOL spots[Spots]{};
@@ -871,8 +895,28 @@ namespace
                !s.tracedTranslucentKeys.empty();
     }
 
+
+    // A survey draw still goes through the engine, which applies its pending state there, but writes nothing
+    template <typename Draw>
+    void SurveyDraw(const uint8_t* self, Draw&& draw)
+    {
+        auto* dev = Device(RenderDevice(self));
+        static constexpr RECT emptyScissor{ 0, 0, 0, 0 };
+        dev->SetScissorRect(&emptyScissor);
+        dev->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+        draw();
+        dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+    }
+
     void __fastcall DrawPrimitive(uint8_t* self, void*, int type, int firstVertex, int primitives)
     {
+        if (s.survey)
+        {
+            SurveyDraw(self, [&] { shDraw.thiscall<void>(self, type, firstVertex, primitives); });
+            if (s.surveyNested == 0 && !s.translucent && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
+                CaptureDraw(self, type, firstVertex, primitives, 0, 0);
+            return;
+        }
         const bool suppress = ShouldSuppressTranslucentDraw(self);
         auto* dev = suppress ? Device(RenderDevice(self)) : nullptr;
         if (dev)
@@ -904,6 +948,14 @@ namespace
 
     void __fastcall DrawIndexedPrimitive(uint8_t* self, void*, int type, int firstIndex, int primitives, int minIndex, int maxIndex)
     {
+        if (s.survey)
+        {
+            SurveyDraw(self, [&] { shDrawIndexed.thiscall<void>(self, type, firstIndex, primitives, minIndex, maxIndex); });
+            if (s.surveyNested == 0 && !s.translucent && self == s.renderInterface && type >= 0 && firstIndex >= 0 &&
+                primitives > 0 && minIndex >= 0 && maxIndex >= minIndex)
+                CaptureDraw(self, type, firstIndex, primitives, minIndex, static_cast<uint32_t>(maxIndex) - minIndex + 1);
+            return;
+        }
         const bool suppress = ShouldSuppressTranslucentDraw(self);
         auto* dev = suppress ? Device(RenderDevice(self)) : nullptr;
         if (dev)
@@ -958,6 +1010,8 @@ namespace
         s.levelInfo = info;
         s.composites = 0;
         s.rejectBlend = s.rejectNoUv = s.rejectAdditive = s.decalDraws = s.texgenDraws = 0;
+        s.surveys = 0;
+        s.framesToSurvey = SurveyFirstFrames;
         s.nextTranslucentDraws.clear();
         s.tracedTranslucentKeys.clear();
         s.tracedTranslucentMats.clear();
@@ -1105,8 +1159,52 @@ namespace
         target->Release();
     }
 
+    // The engine draws only what the camera can see: the zones whose portals it looks through, the objects in the view
+    // frustum. Geometry it skips casts no shadow and shows in no reflection or bounce. The survey draws the whole level
+    // the way the engine's precache render does (viewport precaching, view zone 0: every zone, no frustum, no portals,
+    // no backface skip), out of sight. Its draws are traced as geometry the game did not draw this frame, which camera
+    // rays pass by. Hidden actors stay out, as in the precache render.
+    void Survey(uint8_t* sceneNode, uint8_t* renderInterface, int flags)
+    {
+        const auto vision = pt::Capture::Current().camera.vision;
+        if (s.surveys > 0 || (vision != pt::VisionMode::Normal && vision != pt::VisionMode::Night) || s.framesToSurvey-- > 0)
+            return;
+        auto viewport = Read<uint8_t*>(sceneNode, node::Viewport);
+        auto* precaching = reinterpret_cast<int*>(viewport + ViewportPrecaching);
+        auto* viewZone = reinterpret_cast<int*>(sceneNode + node::ViewZone);
+        const int savedPrecaching = *precaching, savedZone = *viewZone;
+        // The translucent surfaces already added this frame
+        const auto seen = s.seenDraws;
+        const bool dirty = s.dirty;
+        const size_t before = pt::Capture::Current().draws.size();
+        const auto start = std::chrono::steady_clock::now();
+
+        *precaching = 1;
+        *viewZone = 0;
+        s.survey = true;
+        shRenderLevel.ccall<int>(sceneNode, renderInterface, flags);
+        s.survey = false;
+        *precaching = savedPrecaching;
+        *viewZone = savedZone;
+        // The view's own draws are added again, as drawn. Its first nested view (the sky zone, drawn before the world)
+        // composites what was captured so far: the survey alone is nothing to composite.
+        s.seenDraws = seen;
+        s.dirty = dirty;
+        pt::Capture::SetSurvey(++s.surveys);
+
+        spdlog::info("PtCapture: survey of the level: {} draws in {:.1f} ms", pt::Capture::Current().draws.size() - before,
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+    }
+
     int __cdecl RenderLevel(uint8_t* sceneNode, uint8_t* renderInterface, int flags)
     {
+        if (s.survey)
+        {
+            ++s.surveyNested;
+            const int result = shRenderLevel.ccall<int>(sceneNode, renderInterface, flags);
+            --s.surveyNested;
+            return result;
+        }
         if (s.depth == 0 && !PathTracing_Enabled())
             return shRenderLevel.ccall<int>(sceneNode, renderInterface, flags);
 
@@ -1115,6 +1213,8 @@ namespace
             s.renderInterface = renderInterface;
             s.mainViewport = false;
             s.main = BeginMain(sceneNode, renderInterface);
+            if (s.main)
+                Survey(sceneNode, renderInterface, flags);
         }
         else
             Composite();   // a nested view (the sky zone) starts after the opaque world
@@ -1160,6 +1260,13 @@ namespace
 
     void __cdecl DrawTranslucent(void* list, int a, int b)
     {
+        if (s.survey)
+        {
+            const bool translucent = std::exchange(s.translucent, true);
+            shTranslucent.ccall<void>(list, a, b);
+            s.translucent = translucent;
+            return;
+        }
         if (s.main && s.depth == 1)
         {
             Composite();

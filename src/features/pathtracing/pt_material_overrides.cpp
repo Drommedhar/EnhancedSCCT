@@ -26,14 +26,15 @@ namespace
     bool g_splitView = false;
     bool g_pendingReset = false;
     bool g_dumpRequested = false;
+    bool g_ambientOff = true;   // the game's ambient stands in for the bounce light the tracer computes
     int  g_selectedRow = 0;
     std::string g_statusMsg;
     uint32_t g_statusFrames = 0;
     std::string g_toastMsg;
     uint32_t g_toastFrames = 0;
 
-    // Key edge tracking (F6, F10, F7/Ins, U/Num5, I/Num8, K/Num2, J/Num4, L/Num6, H/Num+, Del/Num0)
-    bool g_prevKey[11]{};
+    // Key edge tracking (F6, F10, F7/Ins, U/Num5, I/Num8, K/Num2, J/Num4, L/Num6, H/Num+, Del/Num0, F11, Home)
+    bool g_prevKey[12]{};
 
     IDirect3DTexture9* g_fontTex = nullptr;
     IDirect3DDevice9*  g_fontDevice = nullptr;
@@ -391,6 +392,11 @@ bool pt::MaterialOverrides::ConsumeDumpRequest()
     return r;
 }
 
+bool pt::MaterialOverrides::AmbientOff()
+{
+    return g_ambientOff && !g_rendererBypassed;
+}
+
 void pt::MaterialOverrides::UpdatePicked(const PickedSurface& surface)
 {
     g_picked = surface;
@@ -440,6 +446,15 @@ void pt::MaterialOverrides::PollInput()
     {
         g_dumpRequested = true;
         g_toastMsg = "DUMPED PT_DUMP_*.BMP [F11]";
+        g_toastFrames = 160;
+    }
+
+    // Pause (unbound in SCCT): the game's ambient (baked) lighting, off by default: the traced lights and bounces light alone
+    if (KeyPressed(11, VK_PAUSE) && !g_rendererBypassed)
+    {
+        g_ambientOff = !g_ambientOff;
+        g_pendingReset = true;
+        g_toastMsg = g_ambientOff ? "AMBIENT / BAKED LIGHT: OFF [PAUSE]" : "AMBIENT / BAKED LIGHT: ON [PAUSE]";
         g_toastFrames = 160;
     }
 

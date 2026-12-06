@@ -277,6 +277,14 @@ namespace pt::bk
         const CompositeSources& sources, const Frame& frame);
     void RenderReleaseScreen();
     void RenderShutdown();
+
+    // pt_backend_timing.cpp: GPU time per pass when PathTracingTiming is on (logged every few seconds)
+    enum Stamp : uint32_t { Stamp_Begin, Stamp_Scene, Stamp_Primary, Stamp_Direct, Stamp_IndirectDiffuse, Stamp_IndirectSpecular,
+                            Stamp_CompositeBegin, Stamp_CompositeEnd, Stamp_Count };
+    void TimeStamp(List* list, Stamp stamp);
+    void TimingResolve(List* list);   // the frame's last list, before it closes
+    void TimingCollect();             // once the slot's previous frame has completed
+    void TimingShutdown();
     ID3D12PipelineState* GatherPipeline();
     ID3D12RootSignature* GatherRootSignature();
 
