@@ -37,6 +37,21 @@ float3 SafeRadiance(float3 c)
     return (any(isnan(c)) || any(isinf(c))) ? 0.0 : max(c, 0.0);
 }
 
+// pt_shared.hlsli GameToLinear / LinearToGame: the game's gamma-space units and linear radiance
+float3 GameToLinear(float3 g)
+{
+    g = max(g, 0.0);
+    const float3 s = select(g <= 0.04045, g / 12.92, pow((g + 0.055) / 1.055, 2.4));
+    const float3 y = min(s - 1.0, 2.8);
+    return select(s <= 1.0, s, 1.0 + y / max(1.6 - 0.55 * y, 1e-3));
+}
+
+float3 LinearToGame(float3 c)
+{
+    c = max(c, 0.0);
+    return select(c <= 0.0031308, 12.92 * c, 1.055 * pow(c, 1.0 / 2.4) - 0.055);
+}
+
 [RootSignature(RS)]
 [numthreads(8, 8, 1)]
 void ComposeCS(uint3 id : SV_DispatchThreadID)
@@ -57,7 +72,11 @@ void ComposeCS(uint3 id : SV_DispatchThreadID)
     const float3 dirSpec = SafeRadiance(t1.Load(p).rgb);
     const float3 indDiff = SafeRadiance(t2.Load(p).rgb);
     const float3 indSpec = SafeRadiance(t3.Load(p).rgb);
-    const float3 emissive = SafeRadiance(t6.Load(p).rgb);
+    // emissive.a >= 1: glass or water in front (pt_primary.hlsl), rgb its overlay in game units, a - 1 the share of the
+    // surface behind that shows through it. The game blends glass in gamma space, so it is laid over here.
+    const float4 emissiveRaw = t6.Load(p);
+    const bool glass = emissiveRaw.a >= 0.5;
+    const float3 emissive = glass ? 0.0 : SafeRadiance(emissiveRaw.rgb);
 
     float3 color = 0.0;
     if (debugView == 1)
@@ -96,6 +115,8 @@ void ComposeCS(uint3 id : SV_DispatchThreadID)
         const float3 diffuse  = (dirDiff + indDiff) * diffAlb.rgb;
         const float3 specular = (dirSpec + indSpec) * specAlb.rgb;
         color = (diffuse + specular + emissive) * exposure;
+        if (glass)
+            color = GameToLinear(LinearToGame(SafeRadiance(color)) * saturate(emissiveRaw.a - 1.0) + SafeRadiance(emissiveRaw.rgb));
     }
 
     u0[id.xy] = float4(SafeRadiance(color), 1.0);
@@ -143,7 +164,10 @@ void FinalizeAlphaCS(uint3 id : SV_DispatchThreadID)
         }
         else
         {
-            alphaOut = 1.0;
+            // 2: glass or water in front (emissive.a >= 1), so the composite keeps this colour over the game's own;
+            // 3 + the share it lets through: in front of the sky, laid again over the game's sky once that is drawn
+            const float glassA = t6.Load(int3(rp, 0)).a;
+            alphaOut = glassA >= 2.5 ? glassA : (glassA >= 0.5 ? 2.0 : 1.0);
         }
     }
 

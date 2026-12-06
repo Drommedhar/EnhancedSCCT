@@ -31,6 +31,14 @@ namespace pt
         return mode == VisionMode::Thermal || mode == VisionMode::EMF;
     }
 
+    // The camera the game draws the sky zone with: its own place in the level, looking where the main view looks
+    struct SkyCamera
+    {
+        bool     valid = false;
+        Float3   origin{};        // world space
+        Float4x4 fromMain{};      // a main view direction (row vector, w = 0) to the sky camera's
+    };
+
     struct Camera
     {
         Float4x4 worldToView{};   // the engine's WorldToCamera
@@ -41,6 +49,7 @@ namespace pt
         uint32_t x = 0, y = 0;
         bool     valid = false;
         VisionMode vision = VisionMode::Normal;
+        SkyCamera sky;            // from the previous frame's sky zone view
     };
 
     enum class Blend : uint8_t
@@ -52,6 +61,10 @@ namespace pt
         Modulate,
         Decal,         // alpha-blended over opaque geometry: traced with stochastic coverage, casts no shadows
     };
+
+    // How the game lights a glass surface's base pass. Unknown: traced lights and the zone's ambient. Otherwise its own
+    // ambient (VS c28), and the traced lights only when the game gave it any.
+    enum class GlassLighting : uint8_t { Unknown, GameLit, GameUnlit };
 
     // A vertex attribute: D3DDECLTYPE_UNUSED marks a missing one
     struct Attribute
@@ -85,6 +98,7 @@ namespace pt
         bool     dynamic     = false;   // contents change per frame: gather now, never cache
         bool     surveyed    = false;   // from the survey render (pt_capture.cpp): the game did not draw it this frame
         bool     sm3Material = false;   // true when populated by DrawBasicSM3
+        bool     sky         = false;   // in the sky zone (pt_capture.cpp): only rays that leave the world see it
 
         // Geometry as bound in D3D9 at the draw
         Stream    streams[MaxStreams];
@@ -92,6 +106,9 @@ namespace pt
         Attribute normal;
         Attribute texcoord;
         Attribute blendIndices, blendWeights;
+        // Glass whose vertex shader reads the vertex colour (pt_capture.cpp CaptureTranslucentDraw): the game's base pass
+        // adds it to its lights and takes its alpha as opacity. Traced per vertex.
+        Attribute color;
         std::shared_ptr<const SkinPalette> palette;
         Float4    texcoordU{ 1, 0, 0, 0 };
         Float4    texcoordV{ 0, 1, 0, 0 };
@@ -123,7 +140,8 @@ namespace pt
         float    emissiveMaskScale = 0.0f;
         float    specularStrength = 0.18f;         // baseline dielectric sheen when non-basic material
         float    specularExponent = 12.0f;         // native Blinn exponent -> PBR roughness
-        Float3   specularColor{ 1, 1, 1 };
+        Float3   specularColor{ 1, 1, 1 };         // glass: the colour of the game's environment (cubemap) pass
+        Float4   envFresnel{ 0, 1, 0, 0 };         // glass: that pass's Fresnel, sat((1 - N.V)^5 * x + y); x 0 without
         float    specularMaskScale = 0.0f;
         float    specularExponentScale = 0.0f;
         float    envReflectivity = 0.0f;           // 0..1 from SCX_basic_material Environment / WaterLevel
@@ -135,6 +153,13 @@ namespace pt
         bool     twoSided  = false;
         bool     mirror    = false;                // SCX_reflection_material: true planar mirror / chrome
         float    surfaceOffset = 0.0f;             // decals: push gathered vertices along their normal (Unreal units)
+        // Glass: the surface it lies on, shared by every glass material the game layers over the same mesh (the
+        // lighthouse beach's wave layers), and its place in the game's drawing order among them
+        uint64_t layerGroup = 0;
+        uint32_t layerOrder = 0;
+        // Glass: the lighting the game's base pass gave it (pt_capture.cpp GlassPass), its ambient (VS c28) included
+        GlassLighting glassLighting = GlassLighting::Unknown;
+        Float3   glassAmbient{};
     };
 
     enum class LightKind : uint8_t { Point, Spot, Directional };
@@ -230,6 +255,9 @@ namespace pt
             const Raster::Layers& raster = {});
         // Writes the finished main view next to the dump of the frame's composite, if there was one
         void DumpFinal(IDirect3DDevice9* device, IDirect3DSurface9* target);
+        // After the game has drawn its sky zone over the composite: lays the frame's traced glass and water that stand in
+        // front of the sky over it again, blended over the game's sky (composite.hlsl, TransferGlassOverSky)
+        void CompositeGlassOverSky(IDirect3DDevice9* device, const Frame& frame, IDirect3DSurface9* target);
         void OnDeviceReset();
         void OnDeviceRelease();
     }

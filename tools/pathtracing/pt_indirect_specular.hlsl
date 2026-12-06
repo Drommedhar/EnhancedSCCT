@@ -61,9 +61,8 @@ void main(uint3 id : SV_DispatchThreadID)
     const float4 nRough = screen[S_WORLD_NORMALS_ROUGH][pixel];
     const float3 N      = normalize(nRough.xyz);
     const float  rough  = clamp(nRough.w, 0.015, 0.95);
-    const float  transReflDist = max(screen[S_EMISSIVE][pixel].a, 0.0);
     // Skip expensive indirect specular rays on rough matte dielectrics where glossy reflections are invisible
-    if (transReflDist <= 0.01 && rough > 0.52 && Luminance(specAlb) < 0.055)
+    if (rough > 0.52 && Luminance(specAlb) < 0.055)
     {
         screen[S_NOISY_INDIRECT_SPEC][pixel] = float4(zoneAmbient, 250.0);
         return;
@@ -71,10 +70,7 @@ void main(uint3 id : SV_DispatchThreadID)
     const float3 face   = normalize(screen[S_FACE_NORM][pixel].xyz);
     const float3 F0     = screen[S_F0][pixel].rgb;
     const float3 V      = normalize(cameraPos - pos);
-    // When primary ray refracted through water/glass, S_EMISSIVE.a stores the distance from water surface to floor;
-    // trace the reflection ray from the actual water/glass surface point!
-    const float3 reflPos = (transReflDist > 0.01) ? (pos + V * transReflDist) : pos;
-    const float3 origin = RayOffset(reflPos, (transReflDist > 0.01) ? N : face);
+    const float3 origin = RayOffset(pos, face);
     const float  NoV    = saturate(dot(N, V));
 
     uint rng = Hash(pixel.x * 61333u + pixel.y * 19417u + frameIndex * 52433u + 73u);
@@ -112,7 +108,7 @@ void main(uint3 id : SV_DispatchThreadID)
             {
                 if (b == 0)
                     specHitDist += 4000.0;
-                specRad += throughput * SkyRadiance(rayDir);
+                specRad += throughput * SkyRay(rayDir);
                 break;
             }
 

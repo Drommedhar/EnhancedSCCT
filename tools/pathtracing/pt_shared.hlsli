@@ -46,6 +46,42 @@ struct Triangle
     float2 nUv0, nUv1, nUv2;
 };
 
+// A normal packed octahedral as two snorm16 (gather.hlsl PackNormal); 0 for none
+float3 UnpackNormal(uint p)
+{
+    if (p == 0x80008000u)
+        return 0;
+    const float2 e = float2(int(p << 16) >> 16, int(p) >> 16) / 32767.0;
+    float3 n = float3(e, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0)
+        n.xy = (1.0 - abs(n.yx)) * select(n.xy >= 0.0, 1.0, -1.0);
+    return normalize(n);
+}
+
+float3 VertexNormal(InstanceRecord inst, uint vertex)
+{
+    if ((inst.flags & INST_FLAG_VERTEX_COLOUR) != 0u)
+        return UnpackNormal(vertices.Load(vertex * VERTEX_STRIDE + 12));
+    return asfloat(vertices.Load3(vertex * VERTEX_STRIDE + 12));
+}
+
+// Glass the game colours per vertex (INST_FLAG_VERTEX_COLOUR): the colour at a hit. Any other surface: no colour, opaque
+float4 VertexColour(InstanceRecord inst, uint primitive, float2 bary)
+{
+    if ((inst.flags & INST_FLAG_VERTEX_COLOUR) == 0u)
+        return float4(0, 0, 0, 1);
+    const uint3 idx = indices.Load3((inst.indexBase + primitive * 3) * 4) + inst.vertexBase;
+    const float3 w = float3(1.0 - bary.x - bary.y, bary.x, bary.y);
+    float4 c = 0;
+    [unroll]
+    for (uint k = 0; k < 3; ++k)
+    {
+        const uint p = vertices.Load(idx[k] * VERTEX_STRIDE + 16);
+        c += float4(p & 0xFF, (p >> 8) & 0xFF, (p >> 16) & 0xFF, p >> 24) / 255.0 * w[k];
+    }
+    return c;
+}
+
 Triangle LoadTriangle(InstanceRecord inst, uint primitive, float2 bary)
 {
     const uint3 idx = indices.Load3((inst.indexBase + primitive * 3) * 4) + inst.vertexBase;
@@ -55,9 +91,7 @@ Triangle LoadTriangle(InstanceRecord inst, uint primitive, float2 bary)
     t.p0 = asfloat(vertices.Load3(idx.x * VERTEX_STRIDE));
     t.p1 = asfloat(vertices.Load3(idx.y * VERTEX_STRIDE));
     t.p2 = asfloat(vertices.Load3(idx.z * VERTEX_STRIDE));
-    t.n = asfloat(vertices.Load3(idx.x * VERTEX_STRIDE + 12)) * w.x
-        + asfloat(vertices.Load3(idx.y * VERTEX_STRIDE + 12)) * w.y
-        + asfloat(vertices.Load3(idx.z * VERTEX_STRIDE + 12)) * w.z;
+    t.n = VertexNormal(inst, idx.x) * w.x + VertexNormal(inst, idx.y) * w.y + VertexNormal(inst, idx.z) * w.z;
     const float2 raw0 = asfloat(vertices.Load2(idx.x * VERTEX_STRIDE + 24));
     const float2 raw1 = asfloat(vertices.Load2(idx.y * VERTEX_STRIDE + 24));
     const float2 raw2 = asfloat(vertices.Load2(idx.z * VERTEX_STRIDE + 24));
@@ -72,14 +106,20 @@ Triangle LoadTriangle(InstanceRecord inst, uint primitive, float2 bary)
     return t;
 }
 
-float4 SampleAlbedo(InstanceRecord inst, float2 uv, float lod)
+// The base texture (linear), without the instance's tint
+float4 SampleTexel(InstanceRecord inst, float2 uv, float lod)
 {
     float4 texel = 1.0;
     if (inst.texture != NO_TEXTURE)
         texel = textures[NonUniformResourceIndex(inst.texture)].SampleLevel(linearWrap, uv, lod);
     if (inst.decodeSrgb)
         texel.rgb = select(texel.rgb <= 0.04045, texel.rgb / 12.92, pow((texel.rgb + 0.055) / 1.055, 2.4));
-    return texel * inst.tint;
+    return texel;
+}
+
+float4 SampleAlbedo(InstanceRecord inst, float2 uv, float lod)
+{
+    return SampleTexel(inst, uv, lod) * inst.tint;
 }
 
 bool AlphaPasses(uint instance, uint primitive, float2 bary)
@@ -522,4 +562,68 @@ GameLightConstants ReceiverConstants(uint entry)
     k.specular = asfloat(lightGrid.Load4((entry + 5u) * 4u));
     k.ramp = asfloat(lightGrid.Load4((entry + 9u) * 4u));
     return k;
+}
+
+// 0x20: the sky zone (pt_backend_scene.cpp WriteInstance), which only SkyRay looks for
+#define MASK_SKY            0x20u
+#define SKY_LAYERS          6
+
+// The vertex colour a sky draw keeps in its normal slot, packed RGBA8 (gather.hlsl)
+float4 SkyVertexColour(InstanceRecord inst, uint primitive, float2 bary)
+{
+    const uint3 idx = indices.Load3((inst.indexBase + primitive * 3) * 4) + inst.vertexBase;
+    const float3 w = float3(1.0 - bary.x - bary.y, bary.x, bary.y);
+    float4 c = 0.0;
+    [unroll]
+    for (uint k = 0; k < 3; ++k)
+    {
+        const uint p = vertices.Load(idx[k] * VERTEX_STRIDE + 12);
+        c += w[k] * float4(p & 0xFFu, (p >> 8) & 0xFFu, (p >> 16) & 0xFFu, p >> 24);
+    }
+    return c / 255.0;
+}
+
+// What a ray that leaves the world sees (linear radiance): the sky zone, seen from the camera the game draws it with
+// and in the same direction. Its surfaces are coloured as the game's sky shaders colour them (pt_capture.cpp
+// CaptureSkyDraw: texture * (vertex colour * tint + emissive), in gamma units, nothing lights them), its alpha-blended
+// layers (clouds, horizon, sea) laid over what is behind them front to back in that gamma space. Without a sky zone,
+// the procedural sky.
+float3 SkyRay(float3 dir)
+{
+    if (skyValid == 0u)
+        return SkyRadiance(dir);
+    const float3 d = normalize(float3(dot(dir, skyDirX.xyz), dot(dir, skyDirY.xyz), dot(dir, skyDirZ.xyz)));
+    float3 origin = skyOrigin;
+    float3 colour = 0.0;   // gamma units
+    float share = 1.0;     // of what is behind the layers so far
+    for (uint layer = 0; layer < SKY_LAYERS; ++layer)
+    {
+        const Hit h = TraceClosestMask(origin, d, FAR_RAY, MASK_SKY);
+        if (!h.hit)
+            break;
+        const InstanceRecord inst = instances[h.instance];
+        const Triangle t = LoadTriangle(inst, h.primitive, h.bary);
+        float4 texel = 1.0;
+        if (inst.texture != NO_TEXTURE)
+        {
+            texel = textures[NonUniformResourceIndex(inst.texture)].SampleLevel(linearWrap, t.uv, 0.0);
+            // The game's values: a view that decodes sRGB gave linear ones
+            if (inst.decodeSrgb == 0u)
+                texel.rgb = LinearToGame(texel.rgb);
+        }
+        const float4 vc = SkyVertexColour(inst, h.primitive, h.bary);
+        const float3 c = max(texel.rgb * (vc.rgb * inst.tint.rgb + inst.emissive), 0.0);
+        if ((inst.flags & INST_FLAG_TRANSLUCENT) == 0u)
+        {
+            colour += share * c;
+            break;
+        }
+        const float a = saturate(texel.a * vc.a * inst.tint.w);
+        colour += share * a * c;
+        share *= 1.0 - a;
+        if (share < 0.004)
+            break;
+        origin += d * (h.t + 0.05);
+    }
+    return GameToLinear(colour);
 }

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "pt_material_overrides.hpp"
 #include "common.hpp"
+#include "pt_scene.hpp"
 
 #include <algorithm>
 #include <array>
@@ -34,7 +35,8 @@ namespace
     uint32_t g_toastFrames = 0;
 
     // Key edge tracking (F6, F10, F7/Ins, U/Num5, I/Num8, K/Num2, J/Num4, L/Num6, H/Num+, Del/Num0, F11, Home)
-    bool g_prevKey[12]{};
+    bool g_prevKey[13]{};
+    bool g_glassSwapped = false;   // End: the other glass and water than PathTracingNativeWaterGlass picks
 
     IDirect3DTexture9* g_fontTex = nullptr;
     IDirect3DDevice9*  g_fontDevice = nullptr;
@@ -392,6 +394,11 @@ bool pt::MaterialOverrides::ConsumeDumpRequest()
     return r;
 }
 
+bool pt::MaterialOverrides::GlassSwapped()
+{
+    return g_glassSwapped;
+}
+
 bool pt::MaterialOverrides::AmbientOff()
 {
     return g_ambientOff && !g_rendererBypassed;
@@ -456,6 +463,16 @@ void pt::MaterialOverrides::PollInput()
         g_pendingReset = true;
         g_toastMsg = g_ambientOff ? "AMBIENT / BAKED LIGHT: OFF [PAUSE]" : "AMBIENT / BAKED LIGHT: ON [PAUSE]";
         g_toastFrames = 160;
+    }
+
+    // End (unbound in SCCT): the game's glass and water, or the traced ones
+    if (KeyPressed(12, VK_END) && !g_rendererBypassed)
+    {
+        g_glassSwapped = !g_glassSwapped;
+        g_pendingReset = true;
+        g_toastMsg = pt::Capture::GameDrawsTranslucency() ? "GLASS / WATER: GAME [END]" : "GLASS / WATER: TRACED [END]";
+        g_toastFrames = 160;
+        spdlog::info("PathTracing: glass and water -> {}", pt::Capture::GameDrawsTranslucency() ? "game" : "traced");
     }
 
     // F7 or Insert: Toggle Material Picker (unbound in SCCT; avoids F8 QuickLoad)

@@ -32,17 +32,21 @@ struct InstanceRecord
     uint   heightTexture;
     float  heightScale;
     uint   flags;         // bit 0: signed normal map, bit 1: 2-channel normal map (reconstruct Z)
-    uint   pad0;
+    float  envFresnelBias;   // glass: the game's environment pass Fresnel, sat((1 - N.V)^5 * scale + bias)
     float4 normalUvRowU;
     float4 normalUvRowV;
     float  roughnessOverride;
     float  metallicOverride;
     float  normalStrength;
-    float  pad1;
+    float  envFresnelScale;
     float4 prevObjRow0;
     float4 prevObjRow1;
     float4 prevObjRow2;
+    uint   nextLayer;     // glass: the layer the game drew under this one on the same surface (pt_primary.hlsl), or NO_LAYER
+    float3 glassAmbient;  // glass: its base pass's ambient (VS c28), with INST_FLAG_GAME_AMBIENT
 };
+
+#define NO_LAYER 0xFFFFFFFFu
 
 #define INST_FLAG_SIGNED_NORMAL      1u
 #define INST_FLAG_TWO_CHANNEL_NORMAL 2u
@@ -50,6 +54,10 @@ struct InstanceRecord
 #define INST_FLAG_WATER              8u
 #define INST_FLAG_DECAL              16u   // alpha-blended decal: stochastic coverage, no shadows
 #define INST_FLAG_MIRROR             32u   // SCX_reflection_material
+#define INST_FLAG_SKY                64u   // the sky zone (pt_capture.cpp CaptureSkyDraw)
+#define INST_FLAG_VERTEX_COLOUR      128u  // glass with its vertex colour: normal packed, colour beside it (gather.hlsl)
+#define INST_FLAG_GAME_AMBIENT       256u  // glass lit as the game's base pass lights it: glassAmbient, then its lights...
+#define INST_FLAG_GAME_UNLIT         512u  // ...unless the game gave it none
 
 struct LightRecord
 {
@@ -132,6 +140,11 @@ cbuffer FrameConstants : register(b0)
     float  fogEnd;
     float3 lightGridScale;
     uint   lightGridSide;
+    float3 skyOrigin;         // the camera the game draws its sky zone with (pt_shared.hlsli SkyRay)
+    uint   skyValid;          // 0: no sky zone
+    float4 skyDirX;           // a world direction of the main view to the sky camera's: dot with each
+    float4 skyDirY;
+    float4 skyDirZ;
 };
 
 RWTexture2D<float4> screen[S_COUNT] : register(u0, space1);

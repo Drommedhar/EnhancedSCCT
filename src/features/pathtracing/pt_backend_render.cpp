@@ -45,9 +45,12 @@ namespace
         float    fogEnd;
         Float3   lightGridScale;
         uint32_t lightGridSide;
+        float    skyOrigin[3];       // the sky zone's camera (Camera::sky); skyValid 0 without one
+        uint32_t skyValid;
+        float    skyDirX[4], skyDirY[4], skyDirZ[4];   // a direction of the main view to the sky camera's: dot with each
     };
-    static_assert(sizeof(FrameConstants) == 496);
-    constexpr uint64_t ConstantsStride = 512;
+    static_assert(sizeof(FrameConstants) == 560);
+    constexpr uint64_t ConstantsStride = 768;
 
     constexpr uint32_t LocalScreenCount = 3; // S_HitPos (13), S_FaceNorm (14), S_F0 (15)
     constexpr DXGI_FORMAT LocalScreenFormats[LocalScreenCount] =
@@ -464,6 +467,7 @@ namespace
     constexpr uint32_t TransferHybrid  = 0x100u;
     constexpr uint32_t TransferEffects = 0x200u;
     constexpr uint32_t TransferUnlit   = 0x400u;
+    constexpr uint32_t TransferGlassOverSky = 0x800u;
 
     void WriteNullRasterViews()
     {
@@ -571,6 +575,19 @@ namespace
         const bool hybrid = settings.renderMode == 0 && settings.debugView != Debug_Direct;
         c.lightGridSide = 12u | (hybrid ? FlagHybrid : 0u) | rasterFlags |
             (Capture::GameDrawsTranslucency() ? FlagGameTranslucency : 0u);
+        if (camera.sky.valid)
+        {
+            c.skyValid = 1;
+            c.skyOrigin[0] = camera.sky.origin.x;
+            c.skyOrigin[1] = camera.sky.origin.y;
+            c.skyOrigin[2] = camera.sky.origin.z;
+            for (int i = 0; i < 3; ++i)
+            {
+                c.skyDirX[i] = camera.sky.fromMain.m[i][0];
+                c.skyDirY[i] = camera.sky.fromMain.m[i][1];
+                c.skyDirZ[i] = camera.sky.fromMain.m[i][2];
+            }
+        }
 
         const uint64_t offset = Slot() * ConstantsStride;
         memcpy(constants.mapped + offset, &c, sizeof(c));
@@ -835,7 +852,7 @@ bool pt::bk::RenderReconstruct(ID3D12CommandQueue* queue)
 }
 
 bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, const Rect& rect, const Settings& settings,
-    const CompositeSources& sources, const Frame& frame)
+    const CompositeSources& sources, const Frame& frame, bool glassOverSky)
 {
     ID3D12Resource* depth = sources.depth;
     const Float4& depthProjection = sources.depthProjection;
@@ -869,7 +886,8 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     const UINT visionResponse = modulateSensor ? 1u : (vision == VisionMode::Night && finalLighting ? 2u : 0u);
     const bool hybridActive = (settings.renderMode == 0 && finalLighting && visionResponse == 0u);
 
-    if (hybridActive)
+    // The glass pass blends over the target as the game left it (its sky): a copy of it to read
+    if (hybridActive || glassOverSky)
     {
         if (desc.SampleDesc.Count > 1)
         {
@@ -917,8 +935,10 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
         transferMode = (format == DXGI_FORMAT_R16G16B16A16_FLOAT) ? 1u : 2u;
     if (hybridActive)
         transferMode |= TransferHybrid;
+    if (glassOverSky)
+        transferMode |= TransferGlassOverSky;
     // What the opaque pass drew that the traced image must not replace: unlit surfaces and effects
-    if (!hybridActive && finalLighting && !modulateSensor)
+    else if (!hybridActive && finalLighting && !modulateSensor)
     {
         if (BindRasterView(sources.albedo, S_RasterAlbedo) && BindRasterView(sources.unlit, S_RasterUnlit))
             transferMode |= TransferUnlit;

@@ -318,9 +318,17 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
             const uint8_t dHue = ue::Read<uint8_t>(view, specialProps.glassDiffHue).value_or(0);
             const uint8_t dSat = ue::Read<uint8_t>(view, specialProps.glassDiffSat).value_or(255);
             const Float3 c = AuthoredColor(dHue, dSat, dBri);
-            draw.tint = { c.x, c.y, c.z, std::clamp(alpha / 255.0f, 0.14f, 0.88f) };
+            // Until the game's base pass is seen (pt_capture.cpp GlassPass): its colour and opacity as the material's
+            // bytes give them
+            draw.tint = { c.x, c.y, c.z, alpha / 255.0f };
             const uint8_t envBri = ue::Read<uint8_t>(view, specialProps.glassEnvBri).value_or(180);
             draw.envReflectivity = std::max(envBri / 255.0f, 0.62f);
+            // No reflection until the game's environment pass over the glass is seen (not every glass has one)
+            draw.specularColor = { 0.0f, 0.0f, 0.0f };
+            // That pass's mask (pt_capture.cpp GlassPass)
+            draw.specularMaskScale = 0.0f;
+            draw.specularExponentScale = 1.0f;
+            draw.specularChannel = 2;
             draw.wetness = ue::Read<uint8_t>(view, specialProps.glassWater).value_or(0) / 255.0f;
             draw.specularStrength = 0.85f;
             draw.specularExponent = 148.0f;

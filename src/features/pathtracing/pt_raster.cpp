@@ -845,6 +845,11 @@ bool pt::Raster::LitWorldShader(IDirect3DPixelShader9* ps)
     return kind == Kind::VertexAmbient || kind == Kind::Character || kind == Kind::Lightmap;
 }
 
+bool pt::Raster::EnvironmentShader(IDirect3DPixelShader9* ps)
+{
+    return ps && Classify(ps) == Kind::Environment;
+}
+
 bool pt::Raster::Enabled()
 {
     return bPtRasterAlbedo != 0 && !g.failed;

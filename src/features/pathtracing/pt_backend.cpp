@@ -918,6 +918,50 @@ void pt::Backend::DumpFinal(IDirect3DDevice9* d3d9, IDirect3DSurface9* target)
     shots[Shot_Final].recorded = false;
 }
 
+void pt::Backend::CompositeGlassOverSky(IDirect3DDevice9* d3d9, const Frame& frame, IDirect3DSurface9* target)
+{
+    const Timing::Span span(Timing::Cpu_Render);
+    // Full path tracing with traced glass only: hybrid mode and the game's own glass need nothing over the sky
+    const bk::Settings settings = ReadSettings();
+    if (!d3d9 || !target || !Ready() || settings.renderMode == 0 || Capture::GameDrawsTranslucency())
+        return;
+    bk::Rect rect{};
+    auto on12Device = On12(d3d9);
+    if (!on12Device || !TargetRect(frame, target, rect))
+        return;
+    bk::List* list = BeginList();
+    if (!list)
+        return;
+
+    bk::Unwrapper unwrapper(on12Device);
+    IDirect3DSurface9* depth = nullptr;
+    IDirect3DTexture9* depthContainer = nullptr;
+    bk::CompositeSources sources;
+    D3DVIEWPORT9 viewport{};
+    if (SUCCEEDED(d3d9->GetViewport(&viewport)) && SUCCEEDED(d3d9->GetDepthStencilSurface(&depth)) && depth)
+    {
+        sources.depth = UnwrapSurface(list, unwrapper, depth, depthContainer, D3D12_RESOURCE_STATE_DEPTH_READ);
+        const auto& p = frame.camera.viewToClip.m;
+        const float range = viewport.MaxZ - viewport.MinZ;
+        sources.depthProjection = { p[2][2] * range + p[2][3] * viewport.MinZ, p[3][2] * range + p[3][3] * viewport.MinZ,
+            p[2][3], p[3][3] };
+    }
+    IDirect3DTexture9* container = nullptr;
+    ID3D12Resource* target12 = sources.depth
+        ? UnwrapSurface(list, unwrapper, target, container, D3D12_RESOURCE_STATE_RENDER_TARGET)
+        : nullptr;
+    if (target12 && (target12->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET))
+        bk::Composite(list, target12, RenderTargetFormat(target12->GetDesc().Format), rect, settings, sources, frame, true);
+
+    unwrapper.Restore(list);
+    const uint64_t submitted = Submit();
+    unwrapper.Return(submitted);
+    if (container)
+        container->Release();
+    bk::Drop(depthContainer);
+    bk::Drop(depth);
+}
+
 void pt::Backend::OnLevelChanged()
 {
     if (initialized && !disabled)

@@ -1,7 +1,7 @@
 // Pass 1: Primary ray visibility, ray-cone texture LOD, PBR material derivation,
 // octahedral normals, ApproximateBRDF specular albedo, 2.5D motion vectors, and depth buffers.
 
-#include "pt_shared.hlsli"
+#include "pt_bounce.hlsli"
 
 float TextureLod(uint textureIndex, float uvFootprint)
 {
@@ -176,6 +176,106 @@ float SelectChannel(float4 v, uint ch)
     return v.a;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Glass and water, traced (PathTracingNativeWaterGlass = 0). SCCT draws a glass surface over what is behind it as
+//   behind * (1 - alpha) + alpha * coat, then adds its environment pass: reflection * envColour * Fresnel,
+// all in gamma space (pt_capture.cpp GlassPass): coat = texture * material colour * lighting, alpha = texture.a *
+// opacity. Here the lighting is the traced lights' game terms with a shadow ray to each, the reflection a traced mirror
+// ray lit the same way: exact, so neither needs the denoiser. The denoiser gets the surface behind, and the
+// reconstructor's compose pass (reconstruct_compose.hlsl) lays the glass over it in the game's gamma space:
+// S_EMISSIVE rgb = the overlay of the glass in front (gamma units), a = 1 + the share of the surface behind that shows
+// through it; a = 0 where no glass is in front, rgb then the surface's own emission.
+
+#define GLASS_LAYERS 3
+// Glass materials the game layers over one surface, composited at one hit (pt_backend_scene.cpp LinkGlassLayers)
+#define GLASS_STACK 4
+#define GLASS_LIGHTS 8
+
+bool LightCentreVisible(LightRecord light, float3 pos, float3 n)
+{
+    if (light.castShadows == 0u)
+        return true;
+    float3 dir;
+    float dist;
+    if (light.kind == 2u)
+    {
+        dir = -light.direction;
+        dist = FAR_RAY;
+    }
+    else
+    {
+        const float3 d = light.position - pos;
+        dist = length(d);
+        dir = d / max(dist, 1e-4);
+        // The lamp's own fixture does not shadow it (SoftShadowRay)
+        const float margin = light.kind == 1u ? clamp(light.sourceRadius * 0.90, 3.0, 5.5) : clamp(light.sourceRadius * 1.15, 4.5, 8.5);
+        dist = max(dist - margin, 0.0);
+    }
+    return dist <= 0.0 || Visible(RayOffset(pos, dot(dir, n) >= 0.0 ? n : -n), dir, dist);
+}
+
+// The game's ambient plus diffuse light (gamma units) at a point: the lights of its grid cell, each shadowed
+float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided);
+
+float3 GameLighting(float3 pos, float3 n, uint receiverMask, bool twoSided)
+{
+    return ((lightGridSide & FLAG_NO_AMBIENT) != 0u ? 0.0 : LinearToGame(ambient)) + GameLights(pos, n, receiverMask, twoSided);
+}
+
+// The lights' part of GameLighting
+float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided)
+{
+    float3 sum = 0.0;
+    if (lightCount == 0u)
+        return sum;
+    const uint2 cell = LightGridCell(pos);
+    const uint count = min(cell.y, (uint)GLASS_LIGHTS);
+    const uint recMask = max(receiverMask & 3u, 1u);
+    for (uint k = 0; k < count; ++k)
+    {
+        const LightRecord light = lights[lightGrid.Load((cell.x + k) * 4u)];
+        if ((light.receiverMask & recMask) == 0u)
+            continue;
+        const float3 toLight = light.kind == 2u ? -light.direction : normalize(light.position - pos);
+        // The game lights glass from both sides (its vertex shader takes max(N.L, -N.L))
+        const float3 nl = twoSided && dot(n, toLight) < 0.0 ? -n : n;
+        const GameLightTerms t = GameLight(light, pos, nl, nl, nl, 0.0);
+        if (dot(nl, t.toLight) <= 0.0 || all(t.diffuse <= 0.0))
+            continue;
+        if (LightCentreVisible(light, pos, nl))
+            sum += t.diffuse;
+    }
+    return sum;
+}
+
+// What a mirror ray off glass or water sees (linear radiance), the surface it hits lit as GameLighting lights
+float3 MirrorRadiance(float3 pos, float3 n, float3 R)
+{
+    const Hit h = TraceClosestMask(RayOffset(pos, n), R, FAR_RAY, MASK_SECONDARY);
+    if (!h.hit)
+        return SkyRay(R);
+    const BounceHit bh = ShadeBounce(h, R);
+    return bh.emissive + GameToLinear(LinearToGame(bh.albedo) * GameLighting(bh.position, bh.normal, bh.receiverMask, false));
+}
+
+float4 MotionVector(InstanceRecord inst, float3 localPos, float3 viewPos)
+{
+    const float4 curClip = mul(float4(viewPos, 1.0), viewToClip);
+    if (historyValid == 0 || curClip.w <= 1e-5)
+        return 0.0;
+    const float2 curUV = float2(curClip.x / curClip.w * 0.5 + 0.5, 0.5 - curClip.y / curClip.w * 0.5);
+    const float3 prevWorldPos = float3(
+        dot(inst.prevObjRow0, float4(localPos, 1.0)),
+        dot(inst.prevObjRow1, float4(localPos, 1.0)),
+        dot(inst.prevObjRow2, float4(localPos, 1.0)));
+    const float3 prevView = mul(float4(prevWorldPos, 1.0), prevWorldToView).xyz;
+    const float4 prevClip = mul(float4(prevView, 1.0), prevViewToClip);
+    if (prevView.z <= 0.01 || prevClip.w <= 1e-5)
+        return 0.0;
+    const float2 prevUV = float2(prevClip.x / prevClip.w * 0.5 + 0.5, 0.5 - prevClip.y / prevClip.w * 0.5);
+    return float4(prevUV - curUV, prevView.z - max(viewPos.z, 1e-4), 0.0);
+}
+
 [RootSignature(PT_RS)]
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
@@ -191,29 +291,28 @@ void main(uint3 id : SV_DispatchThreadID)
 
     float3 rayOrig = cameraPos;
     float3 rayDir  = primaryDir;
-    // 0x01 opaque/masked + 0x04 translucent water/glass/bottles, unless the game draws those itself
-    uint   traceMask = (lightGridSide & FLAG_GAME_TRANSLUCENCY) != 0u ? 0x01 : 0x05;
+    // 0x01 opaque/masked + 0x04 glass and water, unless the game draws those itself
+    const bool tracedTranslucency = (lightGridSide & FLAG_GAME_TRANSLUCENCY) == 0u;
+    uint traceMask = tracedTranslucency ? 0x05 : 0x01;
 
-    bool   passedTrans  = false;
-    bool   transIsWater = false;
-    float  transOpacity = 0.0;
-    float  transRough   = 0.02;
-    float  transMetal   = 0.0;
-    float  transEnvRefl = 0.0;
-    float3 transNormal  = float3(0, 0, 1);
-    float3 transTint    = float3(1, 1, 1);
-    float3 transHitPos  = float3(0, 0, 0);
-    float3 transAlbedo  = float3(0, 0, 0);
-    float  transT       = 0.0;
+    // The glass and water in front of the surface: what they add (gamma units) and the share of it they let through
+    float  glassT = 1.0;
+    float3 glassOverlay = 0.0;
+    bool   inFront = false;
+    bool   refracted = false;      // through water: the raster layers do not show the surface behind
+    float  travelled = 0.0;        // ray length to this hit, for texture LOD
+    bool   waterAbove = false;     // the last surface passed was water: its depth tints what is under it
+    float3 waterTint = 1.0;
+    // The first of them, for the G-buffer where nothing is behind them
+    float3 frontPos = 0.0, frontNormal = float3(0, 0, 1), frontLocal = 0.0;
+    uint   frontInstance = 0;
 
-    // Single-RayQuery 2-layer loop: layer 0 can hit water/glass (recording F8 pick + refracting 0.05cm forward),
-    // layer 1 hits the real underwater floor or objects behind glass at full primary resolution!
-    for (int layer = 0; layer < 2; ++layer)
+    for (int layer = 0; layer <= GLASS_LAYERS; ++layer)
     {
         const Hit h = TraceClosestMask(rayOrig, rayDir, FAR_RAY, traceMask);
         if (!h.hit)
         {
-            if (!passedTrans)
+            if (!inFront)
             {
                 if (isCenterPixel)
                     pickOut.Store4(0, uint4(0xFFFFFFFFu, 0u, 0u, 0u));
@@ -231,28 +330,25 @@ void main(uint3 id : SV_DispatchThreadID)
                 return;
             }
 
-            // Refracted ray through window/water missed all geometry -> open night sky behind glass
-            const float3 viewPos = mul(float4(transHitPos, 1.0), worldToView).xyz;
-            const float linearDepth = max(viewPos.z, 1e-4);
-            const float4 curClip = mul(float4(viewPos, 1.0), viewToClip);
-            const float deviceDepth = saturate(curClip.z / max(curClip.w, 1e-6));
-            const float3 wF0 = lerp(lerp(0.022, 0.055, saturate(transEnvRefl)).xxx, transTint, transMetal);
-            const float NoV = saturate(dot(transNormal, -primaryDir));
-            const float3 specAlb = ApproximateBRDF(wF0, transRough * transRough, NoV);
-            const float skyT = saturate(rayDir.z * 0.5 + 0.5);
-            const float3 skyCol = lerp(skyHorizon, skyZenith, pow(skyT, 0.65)) * transTint * (1.0 - max(specAlb.r, max(specAlb.g, specAlb.b)));
-
-            screen[S_LINEAR_DEPTH][pixel]          = float4(linearDepth, 0, 0, 0);
-            screen[S_DEVICE_DEPTH][pixel]          = float4(deviceDepth, 0, 0, 0);
-            screen[S_MOTION_VECTORS][pixel]        = float4(0, 0, 0, 0);
-            screen[S_NORMALS_OCT_ROUGH_MAT][pixel] = float4(NormalToOctahedronUv(transNormal), transRough, 2.0 / 3.0);
-            screen[S_WORLD_NORMALS_ROUGH][pixel]   = float4(transNormal, transRough);
+            // Open sky behind the glass or water: the G-buffer is the front surface's, the overlay what the glass adds.
+            // The game draws its sky zone after the composite; the glass is laid over that sky afterwards with the share
+            // of it the glass lets through (emissive.a = 3 + that share: composite.hlsl TransferGlassOverSky).
+            const bool gameSky = !refracted;
+            if (!gameSky)
+                glassOverlay += glassT * LinearToGame(SkyRay(rayDir));
+            const float3 viewPos = mul(float4(frontPos, 1.0), worldToView).xyz;
+            const float4 clip = mul(float4(viewPos, 1.0), viewToClip);
+            screen[S_LINEAR_DEPTH][pixel]          = float4(max(viewPos.z, 1e-4), 0, 0, 0);
+            screen[S_DEVICE_DEPTH][pixel]          = float4(saturate(clip.z / max(clip.w, 1e-6)), 0, 0, 0);
+            screen[S_MOTION_VECTORS][pixel]        = MotionVector(instances[frontInstance], frontLocal, viewPos);
+            screen[S_NORMALS_OCT_ROUGH_MAT][pixel] = float4(NormalToOctahedronUv(frontNormal), 0.05, 2.0 / 3.0);
+            screen[S_WORLD_NORMALS_ROUGH][pixel]   = float4(frontNormal, 0.05);
             screen[S_DIFFUSE_ALBEDO][pixel]        = float4(0, 0, 0, 1.0);
-            screen[S_SPECULAR_ALBEDO][pixel]       = float4(specAlb, transMetal);
-            screen[S_EMISSIVE][pixel]              = float4(skyCol, 0.0);
-            screen[S_HIT_POS][pixel]               = float4(transHitPos, 0.0);
-            screen[S_FACE_NORM][pixel]             = float4(transNormal, 1.0);
-            screen[S_F0][pixel]                    = float4(wF0, 1.0);
+            screen[S_SPECULAR_ALBEDO][pixel]       = float4(0, 0, 0, 0);
+            screen[S_EMISSIVE][pixel]              = float4(glassOverlay, gameSky ? 3.0 + glassT : 1.0);
+            screen[S_HIT_POS][pixel]               = float4(frontPos, 0.0);
+            screen[S_FACE_NORM][pixel]             = float4(frontNormal, 1.0);
+            screen[S_F0][pixel]                    = float4(0, 0, 0, 0);
             return;
         }
 
@@ -272,6 +368,7 @@ void main(uint3 id : SV_DispatchThreadID)
         float3 n = dot(transformedNormal, transformedNormal) > 1e-12 ? normalize(transformedNormal) : face;
         if (dot(n, face) < 0.0)
             n = -n;
+        const float3 vertexNormal = n;
 
         const float2 d1 = t.uv1 - t.uv0;
         const float2 d2 = t.uv2 - t.uv0;
@@ -279,7 +376,7 @@ void main(uint3 id : SV_DispatchThreadID)
         const float2 nd1 = t.nUv1 - t.nUv0;
         const float2 nd2 = t.nUv2 - t.nUv0;
         const float ndet = nd1.x * nd2.y - nd2.x * nd1.y;
-        const float totalT = transT + h.t;
+        const float totalT = travelled + h.t;
         const float coneWidth = totalT * pixelSpread;
         const float grazing = sqrt(max(abs(dot(face, rayDir)), 0.12));
         const float footprint = coneWidth * sqrt(abs(det) / max(worldArea, 1e-12)) / grazing;
@@ -299,12 +396,133 @@ void main(uint3 id : SV_DispatchThreadID)
         n = ShadingNormal(inst, nUv, tangent, bitangent, hasFrame, n, face, rayDir, nFootprint, parallaxHeight, parallaxLod, normalSample);
 
         const float lod = TextureLod(inst.texture, footprint);
-        float3 baseColor = saturate(SampleAlbedo(inst, uv, max(lod, 0.0)).rgb);
+        const float4 texel = SampleAlbedo(inst, uv, max(lod, 0.0));
+        float3 baseColor = saturate(texel.rgb);
         if (inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5)
             baseColor *= lerp(0.68, 1.0, parallaxHeight);
 
         const float3 localPos = t.p0 + (t.p1 - t.p0) * h.bary.x + (t.p2 - t.p0) * h.bary.y;
         const float3 hitPos = mul(h.objectToWorld, float4(t.p0, 1.0)) + e1 * h.bary.x + e2 * h.bary.y;
+
+        const bool isTranslucent = (inst.flags & INST_FLAG_TRANSLUCENT) != 0u;
+        const bool isWater = (inst.flags & INST_FLAG_WATER) != 0u;
+
+        if (isTranslucent && layer < GLASS_LAYERS)
+        {
+            if (!inFront)
+            {
+                if (isCenterPixel)
+                    pickOut.Store4(0, uint4(h.instance, asuint(0.02), asuint(0.0), asuint(inst.envReflectivity)));
+                frontPos = hitPos;
+                frontNormal = n;
+                frontLocal = localPos;
+                frontInstance = h.instance;
+            }
+            const float NoV = saturate(dot(n, V));
+
+            if (isWater)
+            {
+                // Subtle animated micro-ripples, so even flat water planes reflect and refract with life
+                const float tAnim = float(frameIndex) * 0.035;
+                const float rx = sin(hitPos.x * 0.11 + tAnim) * cos(hitPos.y * 0.09 - tAnim * 0.7)
+                               + 0.5 * sin(hitPos.x * 0.27 - hitPos.y * 0.23 + tAnim * 1.3);
+                const float ry = cos(hitPos.x * 0.10 - tAnim * 0.8) * sin(hitPos.y * 0.13 + tAnim * 0.6)
+                               + 0.5 * cos(hitPos.x * 0.24 + hitPos.y * 0.29 - tAnim * 1.1);
+                const float3 surfN = normalize(n + float3(rx, ry, 0.0) * 0.032);
+                // Fresnel of water (IOR 1.333) scaled by the material's environment brightness
+                const float F = FresnelSchlick(0.02, saturate(dot(surfN, V))).x * lerp(0.6, 1.0, saturate(inst.envReflectivity));
+                if (glassT * F > 0.002)
+                    glassOverlay += glassT * F * LinearToGame(MirrorRadiance(hitPos, surfN, reflect(rayDir, surfN)));
+                glassT *= 1.0 - F;
+                waterAbove = true;
+                waterTint = lerp(float3(0.85, 0.92, 0.90), max(baseColor, float3(0.30, 0.35, 0.35)), 0.25);
+                const float3 refr = refract(rayDir, surfN, 1.0 / 1.333);
+                if (dot(refr, refr) > 1e-4)
+                {
+                    rayDir = normalize(lerp(rayDir, normalize(refr), 0.65));
+                    refracted = true;
+                }
+            }
+            else
+            {
+                // Glass: the coat over what is behind, lit as the game lights it (from both sides, the vertex normal),
+                // then the environment pass, here a mirror ray along the shading normal (frosted glass: its normal map)
+                // The game's base pass (its glass vertex and pixel shaders): 4 * texture * ((vertex colour + 4 lights) *
+                // c29 + c28), alpha texture.a * vertex alpha * c29.w (the vertex colour only in the variant that reads it:
+                // INST_FLAG_VERTEX_COLOUR). Here the lights are traced and shadowed. c28 and whether the game lit it at all
+                // come from that pass (INST_FLAG_GAME_AMBIENT); without them, the zone's ambient stands for c28.
+                // The materials the game layers over this surface follow, each under the one drawn after it
+                // (pt_backend_scene.cpp LinkGlassLayers); this one is the top.
+                const bool noAmbient = (lightGridSide & FLAG_NO_AMBIENT) != 0u;
+                const float3 zoneAmbient = noAmbient ? 0.0 : LinearToGame(ambient);
+                float3 lights = 0.0;
+                bool haveLights = false;
+                const float parallaxShade = inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5 ? lerp(0.68, 1.0, parallaxHeight) : 1.0;
+                const float fresnelBase = pow(1.0 - NoV, 5.0);
+                float3 reflSum = 0.0;   // every layer reflects along this hit's normal: one mirror ray for them all
+                uint layerRecord = h.instance;
+                for (uint stack = 0; stack < GLASS_STACK && layerRecord != NO_LAYER; ++stack)
+                {
+                    const InstanceRecord li = instances[layerRecord];
+                    float2 luv = uv;
+                    float llod = lod;
+                    float shade = parallaxShade;
+                    if (stack > 0)
+                    {
+                        const Triangle lt = LoadTriangle(li, h.primitive, h.bary);
+                        const float2 ld1 = lt.uv1 - lt.uv0;
+                        const float2 ld2 = lt.uv2 - lt.uv0;
+                        const float ldet = ld1.x * ld2.y - ld2.x * ld1.y;
+                        luv = lt.uv;
+                        llod = TextureLod(li.texture, coneWidth * sqrt(abs(ldet) / max(worldArea, 1e-12)) / grazing);
+                        shade = 1.0;
+                    }
+                    const float4 raw = SampleTexel(li, luv, max(llod, 0.0));
+                    const float4 vc = VertexColour(li, h.primitive, h.bary);
+                    const float alpha = saturate(raw.a * li.tint.a * vc.a);
+                    if (glassT * alpha > 0.002)
+                    {
+                        const bool gameLighting = (li.flags & INST_FLAG_GAME_AMBIENT) != 0u;
+                        float3 lit = vc.rgb;
+                        if (!gameLighting || (li.flags & INST_FLAG_GAME_UNLIT) == 0u)
+                        {
+                            if (!haveLights)
+                                lights = GameLights(hitPos, vertexNormal, inst.receiverMask, true);
+                            haveLights = true;
+                            lit += lights;
+                        }
+                        const float3 ambientTerm = gameLighting ? (noAmbient ? 0.0 : li.glassAmbient) : saturate(li.tint.rgb) * zoneAmbient;
+                        const float3 texGame = LinearToGame(saturate(raw.rgb)) * shade;
+                        glassOverlay += glassT * alpha * 4.0 * texGame * (saturate(li.tint.rgb) * lit + ambientTerm);
+                    }
+                    // Its strength: the environment pass's colour, mask (a channel of the base texture, as the game reads
+                    // it: pt_capture.cpp GlassPass, its bias times the vertex alpha when it reads that channel) and Fresnel
+                    float maskTexel = 1.0;
+                    if (li.texture != NO_TEXTURE)
+                    {
+                        const float4 raw = textures[NonUniformResourceIndex(li.texture)].SampleLevel(linearWrap, luv, max(llod, 0.0));
+                        maskTexel = li.specularChannel == 3u ? raw.a : (li.decodeSrgb != 0u ? raw.b : LinearToGame(raw.bbb).x);
+                    }
+                    const float maskBias = li.specularExponentScale * (li.specularChannel == 3u ? vc.a : 1.0);
+                    const float mask = saturate(maskTexel * li.specularMaskScale + maskBias);
+                    const float3 envColour = saturate(li.specularColor) * mask;
+                    const float fresnel = saturate(fresnelBase * li.envFresnelScale + li.envFresnelBias);
+                    reflSum += glassT * envColour * fresnel;
+                    glassT *= 1.0 - alpha;
+                    layerRecord = li.nextLayer;
+                }
+                if (max(reflSum.r, max(reflSum.g, reflSum.b)) > 0.002)
+                    glassOverlay += reflSum * LinearToGame(MirrorRadiance(hitPos, n, reflect(rayDir, n)));
+                waterAbove = false;
+            }
+
+            inFront = true;
+            travelled += h.t;
+            rayOrig = hitPos + rayDir * 0.05;
+            if (layer + 1 >= GLASS_LAYERS)
+                traceMask = 0x01;
+            continue;
+        }
 
         // Specular mask & shininess extraction from SCCT material
         float specMask = inst.specularStrength;
@@ -327,11 +545,12 @@ void main(uint3 id : SV_DispatchThreadID)
         if (inst.specularExponentScale != 0.0 && inst.normalTexture != NO_TEXTURE)
             exponent += inst.specularExponentScale * normalSample.a;
 
-        // Behind water or glass the raster data belongs to the translucent surface, not this hit
+        // Glass does not bend the view, so the raster layers (the game's opaque pass) hold the surface behind it too;
+        // behind water they hold another
         float3 raster;
         float rasterRefl;
         int3 rasterTexel;
-        const bool rasterHit = !passedTrans && RasterSurface(pixel, raster, rasterRefl, rasterTexel);
+        const bool rasterHit = !refracted && RasterSurface(pixel, raster, rasterRefl, rasterTexel);
         // The normal, specular mask and exponent the game's world shaders light this pixel with
         if (rasterHit && (lightGridSide & FLAG_RASTER_SURFACE) != 0u)
         {
@@ -360,69 +579,19 @@ void main(uint3 id : SV_DispatchThreadID)
         // The game's surfaces have no metal: the whole colour is diffuse, as the world shaders light it
         if (rasterHit)
             metallic = 0.0;
-        const float3 albedo = rasterHit ? raster : baseColor;
-
-        const bool isTranslucent = (inst.flags & INST_FLAG_TRANSLUCENT) != 0u;
-        const bool isWater = (inst.flags & INST_FLAG_WATER) != 0u;
-        // Mostly opaque glass (tinted or frosted window panes) reads as a coloured reflective surface in SCCT
-        const bool solidGlass = isTranslucent && !isWater && inst.tint.a >= 0.5;
-        if (solidGlass && inst.roughnessOverride < 0.0)
-            roughness = min(roughness, 0.06);
-
-        // Layer 0 hit a water surface or glass bottle/window: pick it for F8, refract, and trace to the opaque scene behind!
-        if (layer == 0 && isTranslucent && !solidGlass)
-        {
-            if (inst.roughnessOverride < 0.0)
-                roughness = min(roughness, 0.02);
-            if (inst.metallicOverride < 0.0)
-                metallic = 0.0;
-
-            if (isCenterPixel)
-                pickOut.Store4(0, uint4(h.instance, asuint(roughness), asuint(metallic), asuint(envRefl)));
-
-            float3 surfN = n;
-            if (isWater)
-            {
-                // Subtle animated water micro-ripples for living refraction & reflection even on flat water planes
-                const float tAnim = float(frameIndex) * 0.035;
-                const float rx = sin(hitPos.x * 0.11 + tAnim) * cos(hitPos.y * 0.09 - tAnim * 0.7)
-                               + 0.5 * sin(hitPos.x * 0.27 - hitPos.y * 0.23 + tAnim * 1.3);
-                const float ry = cos(hitPos.x * 0.10 - tAnim * 0.8) * sin(hitPos.y * 0.13 + tAnim * 0.6)
-                               + 0.5 * cos(hitPos.x * 0.24 + hitPos.y * 0.29 - tAnim * 1.1);
-                surfN = normalize(surfN + float3(rx, ry, 0.0) * 0.032);
-            }
-
-            passedTrans  = true;
-            transIsWater = isWater;
-            transOpacity = clamp(inst.tint.a, 0.06, 0.85);
-            transRough   = roughness;
-            transMetal   = metallic;
-            transEnvRefl = envRefl;
-            transNormal  = surfN;
-            transTint    = isWater ? lerp(float3(0.85, 0.92, 0.90), max(baseColor, float3(0.30, 0.35, 0.35)), 0.25)
-                                   : lerp(float3(0.95, 0.96, 0.96), max(baseColor, float3(0.20, 0.25, 0.22)), transOpacity * 0.5);
-            transHitPos  = hitPos;
-            transT       = h.t;
-            transAlbedo  = baseColor;
-
-            // Water bends the ray (Snell, IOR 1.333). Glass panes, domes and bottles are thin shells: entry and exit
-            // refraction cancel out, so the view ray continues straight through without distorting what is behind.
-            if (isWater)
-            {
-                const float3 refr = refract(rayDir, surfN, 1.0 / 1.333);
-                rayDir = (dot(refr, refr) > 1e-4) ? normalize(lerp(rayDir, normalize(refr), 0.65)) : rayDir;
-            }
-            rayOrig = hitPos + rayDir * 0.05;
-            traceMask = 0x01; // Opaque/masked geometry only behind the water/glass
-            continue;
-        }
-
-        if (!passedTrans && isCenterPixel)
+        if (!inFront && isCenterPixel)
             pickOut.Store4(0, uint4(h.instance, asuint(roughness), asuint(metallic), asuint(envRefl)));
+        const float3 albedo = rasterHit ? raster : baseColor;
 
         float3 diffuseAlbedo = albedo * (1.0 - metallic);
         const float NoV = saturate(dot(n, V));
-        float3 specularAlbedo = ApproximateBRDF(F0, roughness * roughness, NoV);
+        const float3 specularAlbedo = ApproximateBRDF(F0, roughness * roughness, NoV);
+        // Under water: Beer-Lambert by the depth through it, fading in from the shoreline
+        if (waterAbove)
+        {
+            const float shoreFade = smoothstep(0.0, 24.0, h.t);
+            diffuseAlbedo *= lerp(float3(1, 1, 1), exp(-min(h.t, 350.0) * float3(0.006, 0.0035, 0.0030)) * waterTint, shoreFade);
+        }
 
         // Emissive: base emissive + HDR glow mask texture
         float3 emissive = rasterHit ? 0.0 : max(inst.emissive, 0.0);
@@ -433,79 +602,29 @@ void main(uint3 id : SV_DispatchThreadID)
             const float mask = max(emTex.b, emTex.r);
             emissive += mask * inst.emissiveMaskScale * max(baseColor, float3(0.25, 0.25, 0.25));
         }
-
-        float3 outNormal = n;
-        float  outRough  = roughness;
-        float  outMetal  = metallic;
-        float  transReflDist = 0.0;
-        uint   outMatType = inst.materialType;
-
-        if (passedTrans)
-        {
-            // h.t is the exact refracted ray distance from the water/glass surface to the underwater floor or object behind!
-            const float depthThrough = h.t;
-            // Water tapers smoothly from 0% at the shoreline (0cm) to 100% at ~24cm depth -> seamless wet edge, zero hard border!
-            const float shoreFade = transIsWater ? smoothstep(0.0, 24.0, depthThrough) : clamp(max(transOpacity, 0.35), 0.35, 1.0);
-            // Beer-Lambert water/glass depth tint (crystal clear in shallow puddles, rich subtle cave teal in deeper water)
-            const float3 absorb = transIsWater
-                ? lerp(float3(1, 1, 1), exp(-min(depthThrough, 350.0) * float3(0.006, 0.0035, 0.0030)) * transTint, shoreFade)
-                : lerp(float3(1, 1, 1), transTint, transOpacity * 0.48);
-
-            const float3 wF0 = lerp(lerp(0.022, 0.055, saturate(transEnvRefl)).xxx, transTint, transMetal);
-            const float wNoV = saturate(dot(transNormal, -primaryDir));
-            const float3 wSpecAlb = ApproximateBRDF(wF0, transRough * transRough, wNoV) * shoreFade;
-
-            // Keep razor-sharp refracted underwater floor/behind-glass albedo while attenuating by Fresnel reflection + Beer-Lambert
-            diffuseAlbedo = diffuseAlbedo * absorb * saturate(1.0 - max(wSpecAlb.r, max(wSpecAlb.g, wSpecAlb.b)));
-            // Thin glass shows its own colour in proportion to its authored opacity
-            if (!transIsWater)
-                diffuseAlbedo = lerp(diffuseAlbedo, transAlbedo, transOpacity);
-            // Blend surface reflection properties smoothly using shoreFade so shallow water edges vanish seamlessly
-            specularAlbedo = lerp(specularAlbedo, max(specularAlbedo, wSpecAlb * 1.45), shoreFade);
-            F0        = lerp(F0, wF0, shoreFade);
-            outRough  = lerp(outRough, transRough, shoreFade);
-            outMetal  = lerp(outMetal, transMetal, shoreFade);
-            outNormal = normalize(lerp(n, transNormal, shoreFade * 0.85));
-            transReflDist = (shoreFade > 0.02) ? depthThrough : 0.0;
-            if (shoreFade > 0.25)
-                outMatType = 2u;
-        }
+        // Behind glass the slot carries the glass instead, this surface's light folded into it as seen through it
+        float4 emissiveOut = float4(emissive, 0.0);
+        if (inFront)
+            emissiveOut = float4(glassOverlay + glassT * LinearToGame(emissive), 1.0 + glassT);
 
         // World hit position & view-space depth
         const float3 viewPos = mul(float4(hitPos, 1.0), worldToView).xyz;
         const float linearDepth = max(viewPos.z, 1e-4);
-
         const float4 curClip = mul(float4(viewPos, 1.0), viewToClip);
         const float deviceDepth = saturate(curClip.z / max(curClip.w, 1e-6));
+        const float4 motion = MotionVector(inst, localPos, viewPos);
 
-        float4 motion = float4(0, 0, 0, 0);
-        if (historyValid != 0 && curClip.w > 1e-5)
-        {
-            const float2 curUV = float2(curClip.x / curClip.w * 0.5 + 0.5, 0.5 - curClip.y / curClip.w * 0.5);
-            const float3 prevWorldPos = float3(
-                dot(inst.prevObjRow0, float4(localPos, 1.0)),
-                dot(inst.prevObjRow1, float4(localPos, 1.0)),
-                dot(inst.prevObjRow2, float4(localPos, 1.0)));
-            const float3 prevView = mul(float4(prevWorldPos, 1.0), prevWorldToView).xyz;
-            const float4 prevClip = mul(float4(prevView, 1.0), prevViewToClip);
-            if (prevView.z > 0.01 && prevClip.w > 1e-5)
-            {
-                const float2 prevUV = float2(prevClip.x / prevClip.w * 0.5 + 0.5, 0.5 - prevClip.y / prevClip.w * 0.5);
-                motion = float4(prevUV - curUV, prevView.z - linearDepth, 0.0);
-            }
-        }
-
-        const float2 octNormal = NormalToOctahedronUv(outNormal);
-        const float matFrac = float(min(outMatType, 3u)) / 3.0;
+        const float2 octNormal = NormalToOctahedronUv(n);
+        const float matFrac = float(min(inst.materialType, 3u)) / 3.0;
 
         screen[S_LINEAR_DEPTH][pixel]          = float4(linearDepth, 0, 0, 0);
         screen[S_DEVICE_DEPTH][pixel]          = float4(deviceDepth, 0, 0, 0);
         screen[S_MOTION_VECTORS][pixel]        = motion;
-        screen[S_NORMALS_OCT_ROUGH_MAT][pixel] = float4(octNormal, outRough, matFrac);
-        screen[S_WORLD_NORMALS_ROUGH][pixel]   = float4(outNormal, outRough);
+        screen[S_NORMALS_OCT_ROUGH_MAT][pixel] = float4(octNormal, roughness, matFrac);
+        screen[S_WORLD_NORMALS_ROUGH][pixel]   = float4(n, roughness);
         screen[S_DIFFUSE_ALBEDO][pixel]        = float4(diffuseAlbedo, 1.0);
-        screen[S_SPECULAR_ALBEDO][pixel]       = float4(specularAlbedo, outMetal);
-        screen[S_EMISSIVE][pixel]              = float4(emissive, transReflDist);
+        screen[S_SPECULAR_ALBEDO][pixel]       = float4(specularAlbedo, metallic);
+        screen[S_EMISSIVE][pixel]              = emissiveOut;
         screen[S_HIT_POS][pixel]               = float4(hitPos, PackGameSpecular(specMask, exponent));
         screen[S_FACE_NORM][pixel]             = float4(face, float(inst.receiverMask | (rasterHit ? RECEIVER_RASTER : 0u)));
         screen[S_F0][pixel]                    = float4(F0, wet);

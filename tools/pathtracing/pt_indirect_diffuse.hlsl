@@ -68,7 +68,9 @@ void main(uint3 id : SV_DispatchThreadID)
                     diffHitDist += 4000.0;
                     rtaoSum += 1.0;
                 }
-                // The game has no sky light: open sky contributes nothing, as in its shaders
+                // Open sky: the light of the game's sky zone (SkyRay); a level without one has no sky light
+                if (skyValid != 0u)
+                    rad += throughput * SkyRay(rayDir);
                 break;
             }
 

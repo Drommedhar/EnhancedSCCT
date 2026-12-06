@@ -86,7 +86,7 @@ namespace
 
     struct Attributes
     {
-        pt::Attribute position, normal, texcoord;
+        pt::Attribute position, normal, texcoord, color;
         uint64_t layoutHash = 0;
         pt::Attribute blendIndices, blendWeights;
         bool skinned = false;
@@ -102,6 +102,7 @@ namespace
     {
         int baseReg = -1;
         int normalReg = -1;
+        int packedNormalReg = -1;   // `dp4 o0.z, r*, cN`: the environment passes' normal map UV, in o0.zw
     };
 
     struct
@@ -122,6 +123,7 @@ namespace
         std::unordered_map<IDirect3DResource9*, uint64_t> bufferIds;
         std::unordered_map<IDirect3DVertexShader9*, bool> skinShaders;
         std::unordered_map<IDirect3DVertexShader9*, UvRegs> uvConstRegs;
+        std::unordered_map<IDirect3DVertexShader9*, bool> colourShaders;   // ReadsVertexColour
         std::shared_ptr<pt::SkinPalette> palette;
         const uint8_t* paletteOwner = nullptr;
         std::unordered_map<uint64_t, SeenDraw> seenDraws;
@@ -131,7 +133,12 @@ namespace
         std::vector<pt::DrawPacket> nextTranslucentDraws;
         std::unordered_set<uint64_t> tracedTranslucentKeys;
         std::unordered_set<uint64_t> tracedTranslucentMats;
-        std::unordered_set<uint64_t> seenTranslucentThisFrame;
+        std::unordered_map<uint64_t, uint32_t> seenTranslucentThisFrame;   // into nextTranslucentDraws
+        std::unordered_set<uint64_t> loggedGlass;   // glass materials whose passes were logged this level
+        bool glassOverSkyPending = false;           // the sky zone is drawing over this frame's composite
+        // The survey's translucent surfaces, added to the frame when it ends
+        std::vector<pt::DrawPacket> surveyTranslucent;
+        std::unordered_map<uint64_t, uint32_t> surveyTranslucentIndex;
         // Capture diagnostics, logged once per level
         uint32_t composites = 0;
         uint64_t rejectBlend = 0, rejectNoUv = 0, rejectAdditive = 0, decalDraws = 0, texgenDraws = 0;
@@ -140,6 +147,13 @@ namespace
         int      surveyNested = 0;      // in a view it nests (the sky zone), which is never traced
         uint32_t surveys = 0;           // done in this level
         uint32_t framesToSurvey = 0;    // until the level's survey
+        // The sky zone: the main view's first nested view. The game draws it after the trace, so its draws and camera
+        // go into the next frame, for the rays that leave the world (pt_shared.hlsli SkyRay)
+        bool     sky = false;           // inside it
+        uint32_t nestedViews = 0;       // in the main view this frame
+        std::vector<pt::DrawPacket> nextSkyDraws;
+        std::unordered_map<uint64_t, SeenDraw> skySeen;   // into nextSkyDraws
+        pt::SkyCamera nextSkyCamera;
     } s;
 
     // One survey a level (loading a save loads the level again), once it has settled. It stalls that frame
@@ -195,6 +209,8 @@ namespace
                 it->second.normal = a;
             else if (e.Usage == D3DDECLUSAGE_TEXCOORD)
                 it->second.texcoord = a;
+            else if (e.Usage == D3DDECLUSAGE_COLOR)
+                it->second.color = a;
         }
         return it->second;
     }
@@ -395,6 +411,9 @@ namespace
         if (FAILED(shader->GetFunction(words.data(), &bytes)))
             return {};
 
+        // vs_1_x tokens carry no instruction length: there an instruction's parameters are the tokens after it with bit 31
+        // set (the glass and sky shaders: `dp4 oT0.x, v3, c12`)
+        const bool sm1 = D3DSHADER_VERSION_MAJOR(words[0]) < 2;
         size_t i = 1; // skip version token
         while (i < words.size())
         {
@@ -408,7 +427,13 @@ namespace
                 i += 1 + commentLen;
                 continue;
             }
-            const DWORD instLen = (tok & D3DSI_INSTLENGTH_MASK) >> D3DSI_INSTLENGTH_SHIFT;
+            DWORD instLen = (tok & D3DSI_INSTLENGTH_MASK) >> D3DSI_INSTLENGTH_SHIFT;
+            if (sm1)
+            {
+                instLen = 0;
+                while (i + 1 + instLen < words.size() && (words[i + 1 + instLen] & 0x80000000u))
+                    ++instLen;
+            }
             if (op == D3DSIO_DP4 && instLen >= 3 && i + 3 < words.size())
             {
                 const DWORD dst  = words[i + 1];
@@ -420,12 +445,70 @@ namespace
                 const DWORD src1Type = ((src1 & D3DSP_REGTYPE_MASK) >> D3DSP_REGTYPE_SHIFT) |
                                        ((src1 & D3DSP_REGTYPE_MASK2) >> D3DSP_REGTYPE_SHIFT2);
                 const DWORD src1Num  = src1 & D3DSP_REGNUM_MASK;
-                if (dstType == D3DSPR_OUTPUT && dstMask == 1 && src1Type == D3DSPR_CONST && src1Num <= 254)
+                const DWORD src0 = words[i + 2];
+                const DWORD src0Type = ((src0 & D3DSP_REGTYPE_MASK) >> D3DSP_REGTYPE_SHIFT) |
+                                       ((src0 & D3DSP_REGTYPE_MASK2) >> D3DSP_REGTYPE_SHIFT2);
+                if (dstType == D3DSPR_OUTPUT && dstMask == 1 && src1Type == D3DSPR_CONST && src1Num <= 254 &&
+                    (!sm1 || src0Type == D3DSPR_INPUT))
                 {
                     if (dstNum == 0 && it->second.baseReg < 0)
                         it->second.baseReg = static_cast<int>(src1Num);
                     else if (dstNum == 1 && it->second.normalReg < 0)
                         it->second.normalReg = static_cast<int>(src1Num);
+                }
+                else if (!sm1 && dstType == D3DSPR_OUTPUT && dstNum == 0 && dstMask == 4 && src1Type == D3DSPR_CONST &&
+                         src1Num <= 254 && it->second.packedNormalReg < 0)
+                    it->second.packedNormalReg = static_cast<int>(src1Num);
+            }
+            i += 1 + instLen;
+        }
+        return it->second;
+    }
+
+    // Whether a vertex shader declares a colour input (dcl_color): the glass base pass variant that adds the vertex colour
+    // to its lights and multiplies its opacity by the vertex alpha. The other variant ignores the colour stream.
+    bool ReadsVertexColour(IDirect3DVertexShader9* shader)
+    {
+        if (!shader)
+            return false;
+        auto [it, added] = s.colourShaders.try_emplace(shader, false);
+        if (!added)
+            return it->second;
+        UINT bytes = 0;
+        if (FAILED(shader->GetFunction(nullptr, &bytes)) || bytes % sizeof(DWORD) || bytes > 65536 || bytes < 8)
+            return false;
+        std::vector<DWORD> words(bytes / sizeof(DWORD));
+        if (FAILED(shader->GetFunction(words.data(), &bytes)))
+            return false;
+        const bool sm1 = D3DSHADER_VERSION_MAJOR(words[0]) < 2;
+        for (size_t i = 1; i < words.size(); )
+        {
+            const DWORD tok = words[i];
+            const DWORD op = tok & D3DSI_OPCODE_MASK;
+            if (op == D3DSIO_END)
+                break;
+            if (op == D3DSIO_COMMENT)
+            {
+                i += 1 + ((tok & D3DSI_COMMENTSIZE_MASK) >> D3DSI_COMMENTSIZE_SHIFT);
+                continue;
+            }
+            DWORD instLen = (tok & D3DSI_INSTLENGTH_MASK) >> D3DSI_INSTLENGTH_SHIFT;
+            if (sm1)
+            {
+                instLen = 0;
+                while (i + 1 + instLen < words.size() && (words[i + 1 + instLen] & 0x80000000u))
+                    ++instLen;
+            }
+            // dcl: a usage token (usage in bits 0..4), then the input register
+            if (op == D3DSIO_DCL && instLen >= 2 && i + 2 < words.size())
+            {
+                const DWORD reg = words[i + 2];
+                const DWORD regType = ((reg & D3DSP_REGTYPE_MASK) >> D3DSP_REGTYPE_SHIFT) |
+                                      ((reg & D3DSP_REGTYPE_MASK2) >> D3DSP_REGTYPE_SHIFT2);
+                if ((words[i + 1] & D3DSP_DCL_USAGE_MASK) == D3DDECLUSAGE_COLOR && regType == D3DSPR_INPUT)
+                {
+                    it->second = true;
+                    break;
                 }
             }
             i += 1 + instLen;
@@ -697,6 +780,200 @@ namespace
             pt::Backend::OnDynamicDraw(Device(rd), p, drawIndex);
     }
 
+
+    // The mean vertex colour of a draw's vertices (rgb, alpha), read once per vertex range. Glass keeps its opacity in
+    // the vertex alpha as much as in its texture (the lighthouse's DXT1 panes: alpha is all vertex alpha), and its
+    // baked lighting in the colour. (1, 1, 1, 1) when the draw has no colour stream or it cannot be read.
+    pt::Float4 MeanVertexColour(const pt::DrawPacket& p, const pt::Attribute& color)
+    {
+        const pt::Float4 white{ 1, 1, 1, 1 };
+        if (color.type == D3DDECLTYPE_UNUSED || color.stream >= pt::MaxStreams || !p.streams[color.stream].buffer)
+            return white;
+        const auto& stream = p.streams[color.stream];
+        uint32_t first = 0, count = 0;
+        if (p.indexBuffer)
+        {
+            first = static_cast<uint32_t>(std::max(p.baseVertex, 0)) + p.minIndex;
+            count = p.numVertices;
+        }
+        else
+        {
+            first = p.startIndex;
+            count = p.primitive == D3DPT_TRIANGLELIST ? p.primitiveCount * 3 : p.primitiveCount + 2;
+        }
+        if (count == 0 || stream.stride == 0)
+            return white;
+
+        static std::unordered_map<uint64_t, pt::Float4> cache;
+        const uint64_t ids[]{ reinterpret_cast<uintptr_t>(stream.buffer), first, count, stream.stride, color.offset, static_cast<uint64_t>(color.type) };
+        const uint64_t key = Hash(ids, sizeof(ids));
+        if (auto it = cache.find(key); it != cache.end())
+            return it->second;
+
+        pt::Float4 mean = white;
+        void* data = nullptr;
+        const UINT bytes = count * stream.stride;
+        if (SUCCEEDED(stream.buffer->Lock(stream.offset + first * stream.stride, bytes, &data, D3DLOCK_READONLY)) && data)
+        {
+            double sum[4]{};
+            uint32_t n = 0;
+            for (uint32_t v = 0; v < count; ++v)
+            {
+                const auto* e = static_cast<const uint8_t*>(data) + v * stream.stride + color.offset;
+                float c[4];
+                if (color.type == D3DDECLTYPE_D3DCOLOR)   // B, G, R, A bytes
+                {
+                    c[0] = e[2] / 255.0f; c[1] = e[1] / 255.0f; c[2] = e[0] / 255.0f; c[3] = e[3] / 255.0f;
+                }
+                else if (color.type == D3DDECLTYPE_UBYTE4N)
+                {
+                    c[0] = e[0] / 255.0f; c[1] = e[1] / 255.0f; c[2] = e[2] / 255.0f; c[3] = e[3] / 255.0f;
+                }
+                else if (color.type == D3DDECLTYPE_FLOAT4)
+                    std::memcpy(c, e, sizeof(c));
+                else
+                    break;
+                for (int k = 0; k < 4; ++k)
+                    sum[k] += c[k];
+                ++n;
+            }
+            stream.buffer->Unlock();
+            if (n)
+                mean = { float(sum[0] / n), float(sum[1] / n), float(sum[2] / n), float(sum[3] / n) };
+        }
+        if (cache.size() > 4096)
+            cache.clear();
+        cache.emplace(key, mean);
+        return mean;
+    }
+
+    // What one of the game's passes over a glass surface tells of its look. SCCT draws glass as an alpha blended base pass
+    // (vs_1_1 + ps_1_1: colour = 4 * texture * vertex lighting, alpha = texture.a * vertex alpha * c29.w, the lighting
+    // times the material colour VS c29), then adds its environment cubemap pass (pt_raster.cpp: cubemap * VS c20 * mask,
+    // times sat((1 - N.V)^5 * PS c1.z + c1.w) when PS b2). It never refracts.
+    struct GlassPass
+    {
+        bool base = false, environment = false;
+        float colour[4]{};        // base: VS c29; environment: VS c20
+        pt::Float4 vertex{ 1, 1, 1, 1 };   // base: the mean vertex colour (baked lighting, opacity in alpha)
+        // base: the vertex colour, traced per vertex instead of its mean, when the pass's vertex shader reads it
+        pt::Attribute color;
+        IDirect3DVertexBuffer9* colourBuffer = nullptr;
+        // base: its lighting as the game set it, when its shader is the vs_1_1 glass one: the ambient c28 and whether
+        // any of its four lights is lit
+        bool lightsKnown = false, lit = false;
+        float ambient[4]{};
+        // environment: its normal map's UV transform (it scrolls the ripples of the reflection)
+        bool normalUvKnown = false;
+        pt::Float4 normalUvU{}, normalUvV{};
+        float constants[4]{};     // environment: PS c1 (mask scale, bias, Fresnel scale, bias)
+        float vertexMask[4]{};    // environment: VS c123 (z, w: the mask's scale and bias when PS b1)
+        BOOL flags[3]{};          // environment: PS b0..b2
+
+        void Apply(pt::DrawPacket& p) const
+        {
+            auto unit = [](float v) { return std::isfinite(v) ? std::clamp(v, 0.0f, 1.0f) : 0.0f; };
+            // Opacity: texture alpha (SampleAlbedo) * vertex alpha * c29.w
+            if (base)
+                p.tint = { unit(colour[0]), unit(colour[1]), unit(colour[2]), unit(colour[3]) * unit(vertex.w) };
+            if (base && lightsKnown)
+            {
+                auto finite = [](float v) { return std::isfinite(v) ? std::max(v, 0.0f) : 0.0f; };
+                p.glassAmbient = { finite(ambient[0]), finite(ambient[1]), finite(ambient[2]) };
+                p.glassLighting = lit ? pt::GlassLighting::GameLit : pt::GlassLighting::GameUnlit;
+            }
+            // Its own geometry: gathered with the colour (pt_backend_scene.cpp RecordGather)
+            if (base && color.type != D3DDECLTYPE_UNUSED && p.color.type == D3DDECLTYPE_UNUSED &&
+                p.streams[color.stream].buffer == colourBuffer)
+            {
+                p.color = color;
+                constexpr uint64_t withColour = 0xC0105u;
+                p.geometryKey = Hash(&withColour, sizeof(withColour), p.geometryKey);
+            }
+            if (environment)
+            {
+                p.specularColor = { unit(colour[0]), unit(colour[1]), unit(colour[2]) };
+                p.envFresnel = flags[2] ? pt::Float4{ constants[2], constants[3], 0, 0 } : pt::Float4{ 0, 1, 0, 0 };
+                // Its mask: sat(texture.a * VS c123.z + c123.w) with b1, else sat(texture.b * PS c1.x + c1.y), the glass's
+                // base texture (s2). Glass has no specular mask of its own, so it travels in those fields.
+                auto finite = [](float v) { return std::isfinite(v) ? v : 0.0f; };
+                p.specularMaskScale = finite(flags[1] ? vertexMask[2] : constants[0]);
+                p.specularExponentScale = finite(flags[1] ? vertexMask[3] : constants[1]);
+                p.specularChannel = flags[1] ? 3u : 2u;
+                if (normalUvKnown)
+                {
+                    p.normalUvU = normalUvU;
+                    p.normalUvV = normalUvV;
+                }
+            }
+        }
+    };
+
+    DWORD ShaderVersion(IDirect3DVertexShader9* shader);
+
+    GlassPass ReadGlassPass(IDirect3DDevice9* device, bool alphaBlend, uint32_t srcBlend, uint32_t destBlend)
+    {
+        GlassPass pass;
+        if (alphaBlend && srcBlend == D3DBLEND_SRCALPHA && destBlend == D3DBLEND_INVSRCALPHA)
+        {
+            pass.base = SUCCEEDED(device->GetVertexShaderConstantF(29, pass.colour, 1));
+            // Its vs_1_1 shaders' lighting: four lights coloured c24..c27 and the ambient c28. All four black: the game
+            // lights this glass with nothing (the lighthouse beach's waves)
+            IDirect3DVertexShader9* vs = nullptr;
+            if (pass.base && SUCCEEDED(device->GetVertexShader(&vs)) && vs)
+            {
+                float lights[4][4]{};
+                if (ShaderVersion(vs) == D3DVS_VERSION(1, 1) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(24, &lights[0][0], 4)) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(28, pass.ambient, 1)))
+                {
+                    pass.lightsKnown = true;
+                    for (const auto& light : lights)
+                        pass.lit |= light[0] != 0.0f || light[1] != 0.0f || light[2] != 0.0f;
+                }
+                vs->Release();
+            }
+        }
+        else if (alphaBlend && srcBlend == D3DBLEND_ONE && destBlend == D3DBLEND_ONE)
+        {
+            IDirect3DPixelShader9* ps = nullptr;
+            if (SUCCEEDED(device->GetPixelShader(&ps)) && ps)
+            {
+                pass.environment = pt::Raster::EnvironmentShader(ps) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(20, pass.colour, 1)) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(123, pass.vertexMask, 1)) &&
+                    SUCCEEDED(device->GetPixelShaderConstantF(1, pass.constants, 1)) &&
+                    SUCCEEDED(device->GetPixelShaderConstantB(0, pass.flags, 3));
+                ps->Release();
+            }
+            // Its normal map's UV (o0.zw): rows cN, cN+1 times (texcoord * c22.w + position * c22.z, 1). Its own, scrolling
+            // where the base pass's texture stands still (the lighthouse's OceanWave). Only from the texcoord.
+            IDirect3DVertexShader9* vs = nullptr;
+            if (pass.environment && SUCCEEDED(device->GetVertexShader(&vs)) && vs)
+            {
+                const int reg = UvTransformRegisters(vs).packedNormalReg;
+                float mix[4]{}, rows[8]{};
+                if (reg >= 0 && SUCCEEDED(device->GetVertexShaderConstantF(22, mix, 1)) && mix[2] == 0.0f &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(static_cast<UINT>(reg), rows, 2)))
+                {
+                    bool finite = std::isfinite(mix[3]);
+                    for (float v : rows)
+                        finite &= std::isfinite(v);
+                    const float lenU = rows[0] * rows[0] + rows[1] * rows[1];
+                    const float lenV = rows[4] * rows[4] + rows[5] * rows[5];
+                    if (finite && mix[3] != 0.0f && lenU > 1e-12f && lenV > 1e-12f)
+                    {
+                        pass.normalUvKnown = true;
+                        pass.normalUvU = { rows[0] * mix[3], rows[1] * mix[3], rows[2] * mix[3], rows[3] };
+                        pass.normalUvV = { rows[4] * mix[3], rows[5] * mix[3], rows[6] * mix[3], rows[7] };
+                    }
+                }
+                vs->Release();
+            }
+        }
+        return pass;
+    }
+
     // Captures SCX_glass_material (bottles, windows), SCX_water_material (pools, puddles), and SCX_reflection_material
     // AFTER shDraw/shDrawIndexed has flushed UD3DRenderDevice's stream/index/declaration mirrors.
     void CaptureTranslucentDraw(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives,
@@ -707,11 +984,11 @@ namespace
             return;
 
         const auto matKind = pt::Material::ActiveKind(renderInterface);
+        auto rd = RenderDevice(renderInterface);
+        auto state = [rd](State i) { return Read<uint32_t>(rd, dev::States + 4 * i); };
         if (matKind != pt::Material::Kind::Glass && matKind != pt::Material::Kind::Water && matKind != pt::Material::Kind::Reflection)
             return;
 
-        auto rd = RenderDevice(renderInterface);
-        auto state = [rd](State i) { return Read<uint32_t>(rd, dev::States + 4 * i); };
         if ((state(ColorWrite) & 7) != 7)
             return;
 
@@ -795,14 +1072,78 @@ namespace
         p.twoSided = state(Cull) != D3DCULL_CW;
         IdentifyGeometry(p, rd, attributes.layoutHash);
 
-        // Deduplicate multi-pass translucent draws within the same frame
-        if (s.seenTranslucentThisFrame.insert(p.instanceKey).second)
+        // Each glass material the game layers over one surface is a surface of its own (the lighthouse beach: two wave
+        // textures over one mesh, two foam ones over another), composited in the game's drawing order (pt_backend_scene.cpp)
+        if (matKind == pt::Material::Kind::Glass)
         {
-            const uint32_t nextIndex = static_cast<uint32_t>(s.nextTranslucentDraws.size());
+            p.layerGroup = p.instanceKey;
+            p.instanceKey = Hash(&p.materialHash, sizeof(p.materialHash), p.instanceKey);
+        }
+
+        GlassPass pass = matKind == pt::Material::Kind::Glass ? ReadGlassPass(Device(rd), state(AlphaBlend) != 0,
+            state(SrcBlend), state(DestBlend)) : GlassPass{};
+        // The survey's render sets no lights: only the game's own view tells how it lights the glass
+        if (s.survey)
+            pass.lightsKnown = pass.lit = false;
+        if (pass.base)
+        {
+            const auto colourType = attributes.color.type;
+            if (!p.palette && (colourType == D3DDECLTYPE_D3DCOLOR || colourType == D3DDECLTYPE_UBYTE4N) &&
+                attributes.color.stream < pt::MaxStreams && p.streams[attributes.color.stream].buffer &&
+                ReadsVertexColour(Read<IDirect3DVertexShader9*>(rd, dev::VertexShader)))
+            {
+                pass.color = attributes.color;
+                pass.colourBuffer = p.streams[attributes.color.stream].buffer;
+            }
+            else
+                pass.vertex = MeanVertexColour(p, attributes.color);
+        }
+        // What the game's passes gave each glass material, once a level
+        if ((pass.base || pass.environment) && s.loggedGlass.size() < 64 &&
+            s.loggedGlass.insert(p.materialHash ^ (pass.base ? 1u : 2u)).second)
+        {
+            if (pass.base && pass.color.type != D3DDECLTYPE_UNUSED)
+                spdlog::info("PtCapture: glass {} base: colour {:.3f} {:.3f} {:.3f} opacity {:.3f}, vertex colour per vertex, {}, ambient {:.3f} {:.3f} {:.3f}",
+                    p.materialName, pass.colour[0], pass.colour[1], pass.colour[2], pass.colour[3],
+                    !pass.lightsKnown ? "lights unknown" : pass.lit ? "lit" : "unlit", pass.ambient[0], pass.ambient[1], pass.ambient[2]);
+            else if (pass.base)
+                spdlog::info("PtCapture: glass {} base: colour {:.3f} {:.3f} {:.3f} opacity {:.3f}, vertex colour {:.3f} {:.3f} {:.3f} alpha {:.3f}, {}, ambient {:.3f} {:.3f} {:.3f}",
+                    p.materialName, pass.colour[0], pass.colour[1], pass.colour[2], pass.colour[3], pass.vertex.x, pass.vertex.y,
+                    pass.vertex.z, pass.vertex.w, !pass.lightsKnown ? "lights unknown" : pass.lit ? "lit" : "unlit",
+                    pass.ambient[0], pass.ambient[1], pass.ambient[2]);
+            else
+                spdlog::info("PtCapture: glass {} environment: colour {:.3f} {:.3f} {:.3f}, b0-2 {}{}{}, PS c1 {:.3f} {:.3f} {:.3f} {:.3f}, VS c123 {:.3f} {:.3f} {:.3f} {:.3f}",
+                    p.materialName, pass.colour[0], pass.colour[1], pass.colour[2], pass.flags[0] ? 1 : 0, pass.flags[1] ? 1 : 0,
+                    pass.flags[2] ? 1 : 0, pass.constants[0], pass.constants[1], pass.constants[2], pass.constants[3],
+                    pass.vertexMask[0], pass.vertexMask[1], pass.vertexMask[2], pass.vertexMask[3]);
+        }
+
+        // One packet per surface, its passes merged into it
+        if (s.survey)
+        {
+            if (p.dynamic || p.palette)
+                return;
+            p.surveyed = true;
+            const auto [it, added] = s.surveyTranslucentIndex.try_emplace(p.instanceKey, static_cast<uint32_t>(s.surveyTranslucent.size()));
+            if (added)
+            {
+                p.layerOrder = it->second;
+                s.surveyTranslucent.push_back(std::move(p));
+            }
+            pass.Apply(s.surveyTranslucent[it->second]);
+            return;
+        }
+        const auto [it, added] = s.seenTranslucentThisFrame.try_emplace(p.instanceKey, static_cast<uint32_t>(s.nextTranslucentDraws.size()));
+        if (added)
+        {
+            p.layerOrder = it->second;
+            pass.Apply(p);
             s.nextTranslucentDraws.push_back(p);
             if (p.dynamic)
-                pt::Backend::OnDynamicDraw(Device(rd), p, nextIndex, pt::Capture::Current().index + 1);
+                pt::Backend::OnDynamicDraw(Device(rd), p, it->second, pt::Capture::Current().index + 1);
         }
+        else
+            pass.Apply(s.nextTranslucentDraws[it->second]);
     }
 
     // Repeats an opaque-pass draw of the main view into the raster layers (pt_raster.cpp)
@@ -908,13 +1249,157 @@ namespace
         dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
     }
 
+    DWORD ShaderVersion(IDirect3DVertexShader9* shader)
+    {
+        static std::unordered_map<IDirect3DVertexShader9*, DWORD> versions;
+        if (!shader)
+            return 0;
+        auto [it, added] = versions.try_emplace(shader, 0);
+        if (added)
+        {
+            UINT bytes = 0;
+            std::vector<DWORD> words;
+            if (SUCCEEDED(shader->GetFunction(nullptr, &bytes)) && bytes >= 4 && bytes % 4 == 0)
+            {
+                words.resize(bytes / 4);
+                if (SUCCEEDED(shader->GetFunction(words.data(), &bytes)))
+                    it->second = words[0];
+            }
+        }
+        return it->second;
+    }
+
+    // A draw of the sky zone (the main view's nested views), for the next frame. Nothing lights the sky: its surfaces
+    // are coloured by their vertex colour, which the gather keeps in place of the normal (gather.hlsl), as
+    //   colour = texture * (vertex colour * tint + emissive), alpha = texture.a * vertex alpha * tint.w   (gamma units)
+    // from the game's two kinds of sky shader:
+    //   world shader with its lights off (retail vs_3_0, ambient o9 = v2 * c123 + c125): tint c123, emissive c125
+    //   glass shader (vs_1_1 + ps_1_1: 4 * t0 * ((v2 + lights) * c29 + c28), alpha t0.a * v2.a * c29.w; the sky's lights
+    //   are off): tint 4 * c29, emissive 4 * c28
+    // Opaque draws end a sky ray, alpha-blended ones are laid over what is behind them (pt_shared.hlsli SkyRay).
+    // Additive draws (the ocean's environment pass, glow sprites) are left out.
+    void CaptureSkyDraw(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives,
+                        uint32_t minIndex, uint32_t numVertices)
+    {
+        const pt::Timing::Span span(pt::Timing::Cpu_Capture);
+        auto rd = RenderDevice(renderInterface);
+        auto state = [rd](State i) { return Read<uint32_t>(rd, dev::States + 4 * i); };
+        if ((state(ColorWrite) & 7) != 7)
+            return;
+        const bool alphaBlend = state(AlphaBlend) != 0;
+        const bool blended = alphaBlend && state(SrcBlend) == D3DBLEND_SRCALPHA && state(DestBlend) == D3DBLEND_INVSRCALPHA;
+        if (alphaBlend && !blended && !(state(SrcBlend) == D3DBLEND_ONE && state(DestBlend) == D3DBLEND_ZERO))
+            return;
+
+        pt::DrawPacket p;
+        p.primitive = static_cast<D3DPRIMITIVETYPE>(s.primitives[engineType]);
+        if (p.primitive != D3DPT_TRIANGLELIST && p.primitive != D3DPT_TRIANGLESTRIP && p.primitive != D3DPT_TRIANGLEFAN)
+            return;
+        auto declaration = Read<IDirect3DVertexDeclaration9*>(rd, dev::Declaration);
+        if (!declaration)
+            return;
+        const auto& attributes = Describe(declaration);
+        if (attributes.position.type == D3DDECLTYPE_UNUSED || attributes.texcoord.type == D3DDECLTYPE_UNUSED || attributes.skinned)
+            return;
+
+        auto* device = Device(rd);
+        auto* vs = Read<IDirect3DVertexShader9*>(rd, dev::VertexShader);
+        IDirect3DPixelShader9* ps = nullptr;
+        const bool world = SUCCEEDED(device->GetPixelShader(&ps)) && ps && pt::Raster::LitWorldShader(ps);
+        if (ps)
+            ps->Release();
+        float c[2][4]{};
+        if (world)
+        {
+            if (FAILED(device->GetVertexShaderConstantF(123, c[0], 1)) || FAILED(device->GetVertexShaderConstantF(125, c[1], 1)))
+                return;
+            p.tint = { c[0][0], c[0][1], c[0][2], 1.0f };
+            p.emissive = { c[1][0], c[1][1], c[1][2] };
+        }
+        else if (ShaderVersion(vs) == D3DVS_VERSION(1, 1))
+        {
+            if (FAILED(device->GetVertexShaderConstantF(28, &c[0][0], 2)))
+                return;
+            p.tint = { 4.0f * c[1][0], 4.0f * c[1][1], 4.0f * c[1][2], c[1][3] };
+            p.emissive = { 4.0f * c[0][0], 4.0f * c[0][1], 4.0f * c[0][2] };
+        }
+        else
+            return;
+        // Without a vertex colour the shaders read white for it; a world shader without one (lightmapped) has only c125
+        if (attributes.color.type == D3DDECLTYPE_UNUSED && world)
+            p.tint = { 0, 0, 0, 1 };
+
+        p.position = attributes.position;
+        p.normal = attributes.color;
+        p.texcoord = attributes.texcoord;
+        if (vs)
+        {
+            const auto uvRegs = UvTransformRegisters(vs);
+            float rows[8]{};
+            if (uvRegs.baseReg >= 0 && SUCCEEDED(device->GetVertexShaderConstantF(static_cast<UINT>(uvRegs.baseReg), rows, 2)) &&
+                std::isfinite(rows[0] + rows[1] + rows[4] + rows[5]) && rows[0] * rows[0] + rows[1] * rows[1] > 1e-12f &&
+                rows[4] * rows[4] + rows[5] * rows[5] > 1e-12f)
+            {
+                p.texcoordU = { rows[0], rows[1], rows[2], rows[3] };
+                p.texcoordV = { rows[4], rows[5], rows[6], rows[7] };
+            }
+            else if (p.texcoord.type == D3DDECLTYPE_SHORT2)
+            {
+                p.texcoordU = { 1.0f / 2048.0f, 0, 0, 0 };
+                p.texcoordV = { 0, 1.0f / 2048.0f, 0, 0 };
+            }
+        }
+        p.normalUvU = p.texcoordU;
+        p.normalUvV = p.texcoordV;
+        if (!ReadStreams(p, rd) || !ReadIndices(p, rd, minIndex, numVertices))
+            return;
+        p.startIndex = start;
+        p.primitiveCount = primitives;
+        std::memcpy(&p.localToWorld, renderInterface + ri::LocalToWorld, sizeof(p.localToWorld));
+        p.albedo = BaseTexture(rd);
+        p.blend = blended ? pt::Blend::Translucent : pt::Blend::Opaque;
+        p.specularStrength = 0.0f;
+        p.twoSided = true;
+        p.sky = true;
+        // For its name and hash only: the material's own idea of the surface does not apply, the shader's constants above do
+        const pt::Float4 tint = p.tint;
+        const pt::Float3 emissive = p.emissive;
+        pt::Material::Capture(p, renderInterface);
+        p.tint = tint;
+        p.emissive = emissive;
+        p.emissiveMap = p.normalMap = p.specularMap = p.heightMap = nullptr;
+        p.emissiveMaskScale = p.specularMaskScale = p.specularExponentScale = p.envReflectivity = p.wetness = 0.0f;
+        p.specularStrength = 0.0f;
+        p.mirror = false;
+        p.materialType = 0;
+        p.blend = blended ? pt::Blend::Translucent : pt::Blend::Opaque;
+        p.albedo = BaseTexture(rd);
+        p.texcoord = attributes.texcoord;
+        p.normal = attributes.color;
+        if (p.materialHash == 0)
+            p.materialHash = FallbackMaterialHash(p.albedo, false);
+        IdentifyGeometry(p, rd, attributes.layoutHash);
+        // Geometry rebuilt every frame would have to be gathered for a frame not begun yet
+        if (p.dynamic)
+            return;
+        // The first pass of a surface is its base pass
+        if (!s.skySeen.try_emplace(p.instanceKey, SeenDraw{ static_cast<uint32_t>(s.nextSkyDraws.size()), 0 }).second)
+            return;
+        s.nextSkyDraws.push_back(std::move(p));
+    }
+
     void __fastcall DrawPrimitive(uint8_t* self, void*, int type, int firstVertex, int primitives)
     {
         if (s.survey)
         {
             SurveyDraw(self, [&] { shDraw.thiscall<void>(self, type, firstVertex, primitives); });
-            if (s.surveyNested == 0 && !s.translucent && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
-                CaptureDraw(self, type, firstVertex, primitives, 0, 0);
+            if (s.surveyNested == 0 && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
+            {
+                if (s.translucent)
+                    CaptureTranslucentDraw(self, type, firstVertex, primitives, 0, 0);
+                else
+                    CaptureDraw(self, type, firstVertex, primitives, 0, 0);
+            }
             return;
         }
         const bool suppress = ShouldSuppressTranslucentDraw(self);
@@ -944,6 +1429,10 @@ namespace
                 CaptureCookies(self);
             }
         }
+        else if (s.main && s.sky && s.depth == 2 && type >= 0 && firstVertex >= 0 && primitives > 0)
+        {
+            CaptureSkyDraw(self, type, firstVertex, primitives, 0, 0);
+        }
     }
 
     void __fastcall DrawIndexedPrimitive(uint8_t* self, void*, int type, int firstIndex, int primitives, int minIndex, int maxIndex)
@@ -951,9 +1440,15 @@ namespace
         if (s.survey)
         {
             SurveyDraw(self, [&] { shDrawIndexed.thiscall<void>(self, type, firstIndex, primitives, minIndex, maxIndex); });
-            if (s.surveyNested == 0 && !s.translucent && self == s.renderInterface && type >= 0 && firstIndex >= 0 &&
+            if (s.surveyNested == 0 && self == s.renderInterface && type >= 0 && firstIndex >= 0 &&
                 primitives > 0 && minIndex >= 0 && maxIndex >= minIndex)
-                CaptureDraw(self, type, firstIndex, primitives, minIndex, static_cast<uint32_t>(maxIndex) - minIndex + 1);
+            {
+                const uint32_t vertices = static_cast<uint32_t>(maxIndex) - minIndex + 1;
+                if (s.translucent)
+                    CaptureTranslucentDraw(self, type, firstIndex, primitives, minIndex, vertices);
+                else
+                    CaptureDraw(self, type, firstIndex, primitives, minIndex, vertices);
+            }
             return;
         }
         const bool suppress = ShouldSuppressTranslucentDraw(self);
@@ -985,6 +1480,10 @@ namespace
                 CaptureCookies(self);
             }
         }
+        else if (s.main && s.sky && s.depth == 2 && type >= 0 && firstIndex >= 0 && primitives > 0 && minIndex >= 0 && maxIndex >= minIndex)
+        {
+            CaptureSkyDraw(self, type, firstIndex, primitives, minIndex, static_cast<uint32_t>(maxIndex) - minIndex + 1);
+        }
     }
 
     uint8_t* MainViewport()
@@ -1012,6 +1511,10 @@ namespace
         s.rejectBlend = s.rejectNoUv = s.rejectAdditive = s.decalDraws = s.texgenDraws = 0;
         s.surveys = 0;
         s.framesToSurvey = SurveyFirstFrames;
+        s.loggedGlass.clear();
+        s.nextSkyDraws.clear();
+        s.skySeen.clear();
+        s.nextSkyCamera = {};
         s.nextTranslucentDraws.clear();
         s.tracedTranslucentKeys.clear();
         s.tracedTranslucentMats.clear();
@@ -1071,6 +1574,7 @@ namespace
         s.bufferIds.clear();
         s.skinShaders.clear();
         s.uvConstRegs.clear();
+        s.colourShaders.clear();
         s.seenDraws.clear();
         s.depthMasks.clear();
         s.seenTranslucentThisFrame.clear();
@@ -1093,6 +1597,12 @@ namespace
             }
             s.nextTranslucentDraws.clear();
         }
+        // The sky zone as the previous frame drew it
+        for (const auto& sd : s.nextSkyDraws)
+            pt::Capture::AddDraw(sd);
+        s.nextSkyDraws.clear();
+        s.skySeen.clear();
+        s.nestedViews = 0;
 
         pt::Camera camera;
         std::memcpy(&camera.worldToView, sceneNode + node::WorldToCamera, sizeof(camera.worldToView));
@@ -1102,6 +1612,7 @@ namespace
         camera.height = height;
         camera.vision = vision;
         camera.valid = true;
+        camera.sky = std::exchange(s.nextSkyCamera, {});
         pt::Capture::SetCamera(camera);
         pt::Lights::Collect(camera);
         // The view is drawn into the scene colour surface, which is set as render target after this point
@@ -1123,6 +1634,7 @@ namespace
             return;
         const auto& frame = pt::Capture::Current();
         const bool traced = pt::Backend::RenderAndComposite(device, frame, target, true, pt::Raster::Resolve(device));
+        s.glassOverSkyPending = traced && s.depth > 1;   // composited as the sky zone starts: it will draw over the glass
 
         if (++s.composites == 300)
             spdlog::info("PtCapture: level capture stats: {} decal draws traced, {} texgen (terrain) draws traced, "
@@ -1189,11 +1701,44 @@ namespace
         // The view's own draws are added again, as drawn. Its first nested view (the sky zone, drawn before the world)
         // composites what was captured so far: the survey alone is nothing to composite.
         s.seenDraws = seen;
+        // Glass and water too, so a surface is in the scene before the game first draws it (its own capture lags a frame)
+        for (auto& p : s.surveyTranslucent)
+        {
+            if (seen.count(p.instanceKey))
+                continue;
+            s.seenDraws.emplace(p.instanceKey, SeenDraw{ static_cast<uint32_t>(pt::Capture::Current().draws.size()), 1000 });
+            pt::Capture::AddDraw(p);
+        }
+        const size_t translucent = s.surveyTranslucent.size();
+        s.surveyTranslucent.clear();
+        s.surveyTranslucentIndex.clear();
         s.dirty = dirty;
         pt::Capture::SetSurvey(++s.surveys);
 
-        spdlog::info("PtCapture: survey of the level: {} draws in {:.1f} ms", pt::Capture::Current().draws.size() - before,
+        spdlog::info("PtCapture: survey of the level: {} draws ({} glass and water) in {:.1f} ms", pt::Capture::Current().draws.size() - before, translucent,
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+    }
+
+    // The sky zone's camera: where it stands, and how a direction of the main view turns into one of its own
+    void RecordSkyCamera(const uint8_t* sceneNode)
+    {
+        pt::Float4x4 worldToSky, skyToWorld;
+        std::memcpy(&worldToSky, sceneNode + node::WorldToCamera, sizeof(worldToSky));
+        if (!pt::InverseAffine(worldToSky, skyToWorld))
+            return;
+        pt::SkyCamera sky;
+        std::memcpy(&sky.origin, sceneNode + node::ViewOrigin, sizeof(sky.origin));
+        const auto& main = pt::Capture::Current().camera.worldToView.m;
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j)
+                sky.fromMain.m[i][j] = main[i][0] * skyToWorld.m[0][j] + main[i][1] * skyToWorld.m[1][j] + main[i][2] * skyToWorld.m[2][j];
+        sky.fromMain.m[3][3] = 1.0f;
+        sky.valid = true;
+        s.nextSkyCamera = sky;
+        // Once a level, for checking which zone the rays that leave the world go on into
+        static uintptr_t loggedLevel = 0;
+        if (std::exchange(loggedLevel, s.level) != s.level)
+            spdlog::info("PtCapture: the sky zone is drawn from {:.0f} {:.0f} {:.0f}", sky.origin.x, sky.origin.y, sky.origin.z);
     }
 
     int __cdecl RenderLevel(uint8_t* sceneNode, uint8_t* renderInterface, int flags)
@@ -1217,9 +1762,33 @@ namespace
                 Survey(sceneNode, renderInterface, flags);
         }
         else
+        {
             Composite();   // a nested view (the sky zone) starts after the opaque world
+            const auto vision = pt::Capture::Current().camera.vision;
+            // The sky zone, drawn from its own camera in two nested views (the first draws nothing)
+            if (s.main && s.depth == 2 && (vision == pt::VisionMode::Normal || vision == pt::VisionMode::Night))
+            {
+                if (s.nestedViews++ == 0)
+                    RecordSkyCamera(sceneNode);
+                s.sky = true;
+            }
+        }
 
         const int result = shRenderLevel.ccall<int>(sceneNode, renderInterface, flags);
+        if (s.depth == 2)
+            s.sky = false;
+
+        // The sky zone has drawn over the composite where traced glass stands in front of the sky: lay that glass again
+        if (s.depth == 2 && std::exchange(s.glassOverSkyPending, false) && s.renderInterface)
+        {
+            auto device = Device(RenderDevice(s.renderInterface));
+            IDirect3DSurface9* target = nullptr;
+            if (SUCCEEDED(device->GetRenderTarget(0, &target)) && target)
+            {
+                pt::Backend::CompositeGlassOverSky(device, pt::Capture::Current(), target);
+                target->Release();
+            }
+        }
 
         if (s.depth-- == 1)
         {
@@ -1281,7 +1850,8 @@ namespace
 
 bool pt::Capture::GameDrawsTranslucency()
 {
-    return bPtNativeWaterGlass != 0;
+    // Hybrid mode keeps the game's own shading, its glass and water included
+    return ((bPtNativeWaterGlass != 0) != pt::MaterialOverrides::GlassSwapped()) || PathTracing_RenderMode() == 0;
 }
 
 void pt::Capture::OnDeviceReset()
@@ -1290,6 +1860,7 @@ void pt::Capture::OnDeviceReset()
     s.bufferIds.clear();
     s.skinShaders.clear();
     s.uvConstRegs.clear();
+    s.colourShaders.clear();
     s.palette.reset();
     s.paletteOwner = nullptr;
     s.seenDraws.clear();
@@ -1298,6 +1869,8 @@ void pt::Capture::OnDeviceReset()
     s.tracedTranslucentKeys.clear();
     s.tracedTranslucentMats.clear();
     s.seenTranslucentThisFrame.clear();
+    s.nextSkyDraws.clear();
+    s.skySeen.clear();
     s.dirty = false;
     pt::Raster::Release();
 }

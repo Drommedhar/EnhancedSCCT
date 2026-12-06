@@ -43,6 +43,7 @@ This document captures the current state of the DX12 Path Tracing renderer in `E
 - `F6` — Live toggle **Path Tracing ↔ Original SCCT**
 - `F10` — **Split-Screen** comparison (Original left | PT right)
 - `F11` — **Diagnostic dump**: `plugins\pt_dump_orig.bmp`, `pt_dump_albedo.bmp`, `pt_dump_pt.bmp`
+- `End` — **Glass and water: the game's or traced**, the other way than `PathTracingNativeWaterGlass` sets it (Full PT mode; Hybrid always draws the game's)
 - `Pause` — **Ambient / baked light on/off** (off by default): leaves out the game's ambient term (lightmaps, vertex colour, zone ambient), to see the traced lights and bounces alone
 - `F7` / `Insert` — **Material Picker** (`I`/`K`/`J`/`L` or `Numpad 8/2/4/6` edit, `U`/`Num5` lock, `H`/`Num+` save to `plugins\pt_materials.ini`, `Delete`/`Num0` reset)
 

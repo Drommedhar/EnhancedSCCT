@@ -99,18 +99,20 @@ namespace pt::bk
         uint32_t heightTexture;
         float    heightScale;
         uint32_t flags;         // bit 0: signed normal map, bit 1: 2-channel normal map (reconstruct Z)
-        uint32_t pad0;
+        float    envFresnelBias;    // glass: the game's environment pass Fresnel, sat((1 - N.V)^5 * scale + bias)
         float    normalUvRowU[4];
         float    normalUvRowV[4];
         float    roughnessOverride; // <0 = auto, else 0.01..1.0
         float    metallicOverride;  // <0 = auto, else 0.0..1.0
         float    normalStrength;    // 0.0..2.5 (default 1.35)
-        float    pad1;
+        float    envFresnelScale;
         float    prevObjRow0[4];
         float    prevObjRow1[4];
         float    prevObjRow2[4];
+        uint32_t nextLayer;         // glass: the record of the layer the game drew under this one on the same surface, or ~0
+        float    glassAmbient[3];   // glass: its base pass's ambient (VS c28), with flag 256
     };
-    static_assert(sizeof(InstanceRecord) == 256);
+    static_assert(sizeof(InstanceRecord) == 272);
 
     struct LightRecord
     {
@@ -273,8 +275,9 @@ namespace pt::bk
         ID3D12Resource* effects = nullptr;
         ID3D12Resource* unlit = nullptr;
     };
+    // glassOverSky: only the pixels where traced glass or water stands in front of the sky, over the target as it is now
     bool Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, const Rect& rect, const Settings& settings,
-        const CompositeSources& sources, const Frame& frame);
+        const CompositeSources& sources, const Frame& frame, bool glassOverSky = false);
     void RenderReleaseScreen();
     void RenderShutdown();
 

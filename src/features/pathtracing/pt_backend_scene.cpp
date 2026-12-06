@@ -3,6 +3,7 @@
 #include "pt_timing.hpp"
 
 #include <list>
+#include <unordered_set>
 
 // Scene side of the backend: geometry gather into the unified vertex/index arenas, BLAS cache, persistent static
 // instances, the per-frame TLAS, texture copies and light records.
@@ -78,6 +79,7 @@ namespace
         float                  emissiveMaskScale = 0;
         float                  specularStrength = 0, specularExponent = 1;
         Float3                 specularColor{ 1, 1, 1 };
+        Float4                 envFresnel{ 0, 1, 0, 0 };
         float                  specularMaskScale = 0, specularExponentScale = 0;
         float                  envReflectivity = 0;
         float                  wetness = 0;
@@ -88,7 +90,13 @@ namespace
         bool                   translucent = false;
         bool                   decal = false;
         bool                   mirror = false;
+        bool                   sky = false;      // the sky zone: only rays that leave the world see it
+        bool                   vertexColour = false;   // glass gathered with its vertex colour (RecordGather)
         float                  alphaRef = 0.5f;
+        uint64_t               layerGroup = 0;   // glass layered over the same surface (LinkGlassLayers)
+        uint32_t               layerOrder = 0;
+        GlassLighting          glassLighting = GlassLighting::Unknown;
+        Float3                 glassAmbient{};
     };
 
     struct DynamicEntry
@@ -172,6 +180,7 @@ namespace
     std::unordered_map<GeoKey, Geometry, GeoKeyHash> geometries;
     std::list<Instance> worldInstances;
     std::unordered_map<uint64_t, std::list<Instance>::iterator> worldByKey;
+    std::unordered_set<uint64_t> skyKeys;   // the sky zone's draws: kept out of the world when the survey draws them too
     uint32_t lastSurvey = 0;           // Frame::survey of the latest survey seen
     uint64_t lastSurveyFrame = 0;      // and its frame
     std::vector<PendingBuild> pending;
@@ -507,6 +516,23 @@ namespace
 
         c.posOffset = pos.offset; c.posStride = pos.stride; c.posType = pos.type; c.posLimit = pos.limit;
         c.nrmOffset = nrm.offset; c.nrmStride = nrm.stride; c.nrmType = nrm.type; c.nrmLimit = nrm.limit;
+        // The sky zone's draws carry their vertex colour in the normal slot (pt_capture.cpp CaptureSkyDraw)
+        if (draw.sky)
+            c.nrmType |= 0x100u;
+        // Glass that the game colours per vertex: the colour comes in the bone index slot, which unskinned draws leave free,
+        // and is stored with the normal packed (gather.hlsl NRM_WITH_COLOUR)
+        else if (draw.color.type != D3DDECLTYPE_UNUSED && !draw.palette)
+        {
+            Source colour;
+            if (Attribute(list, unwrapper, draw, counts, draw.color, colour))
+            {
+                bones = colour;
+                c.boneIndexOffset = colour.offset; c.boneIndexStride = colour.stride; c.boneIndexType = colour.type; c.boneIndexLimit = colour.limit;
+            }
+            else
+                c.boneIndexType = D3DDECLTYPE_UNUSED;
+            c.nrmType |= 0x200u;
+        }
         c.uvOffset  = uv.offset;  c.uvStride  = uv.stride;  c.uvType  = uv.type;  c.uvLimit  = uv.limit;
         c.primitive = static_cast<uint32_t>(draw.primitive);
         c.primCount = counts.triangles;
@@ -763,8 +789,11 @@ namespace
                     }
                 }
                 const bool isEmissive = (inst.emissive.x + inst.emissive.y + inst.emissive.z) > 0.05f || inst.emissiveMaskScale > 0.01f;
-                const uint64_t graceFrames = isEmissive ? 2u : 8u;
-                const bool inSurvey = inst.surveyFrame != 0 && inst.surveyFrame == lastSurveyFrame && !isEmissive;
+                // Glass and water the game drew, then stops drawing in view, are gone (a shot out window): camera rays
+                // see surveyed glass the game has not drawn (WriteInstance)
+                const bool goneGlass = inst.translucent && inst.lastSeenFrame != 0;
+                const uint64_t graceFrames = isEmissive || goneGlass ? 2u : 8u;
+                const bool inSurvey = inst.surveyFrame != 0 && inst.surveyFrame == lastSurveyFrame && !isEmissive && !goneGlass;
                 if (!evict && !inSurvey && frame.index > inst.lastSeenFrame + graceFrames &&
                     AnchorInViewFrustum(frame.camera, inst.worldAnchor))
                     evict = true;
@@ -810,6 +839,7 @@ namespace
         inst.specularStrength = draw.specularStrength;
         inst.specularExponent = draw.specularExponent;
         inst.specularColor = draw.specularColor;
+        inst.envFresnel = draw.envFresnel;
         inst.specularMaskScale = draw.specularMaskScale;
         inst.specularExponentScale = draw.specularExponentScale;
         inst.envReflectivity = draw.envReflectivity;
@@ -821,13 +851,53 @@ namespace
         inst.translucent = draw.blend == Blend::Translucent;
         inst.decal = draw.blend == Blend::Decal;
         inst.mirror = draw.mirror;
+        inst.sky = draw.sky;
+        inst.vertexColour = draw.color.type != D3DDECLTYPE_UNUSED && !draw.palette && !draw.sky;
         inst.alphaRef = draw.alphaRef;
+        inst.layerGroup = draw.layerGroup;
+        inst.layerOrder = draw.layerOrder;
+        inst.glassLighting = draw.glassLighting;
+        inst.glassAmbient = draw.glassAmbient;
         return inst;
+    }
+
+    // Where an instance stands among the glass materials the game layers over one surface (same mesh, same place: the
+    // lighthouse beach's waves). Rays find only the layer drawn last; each layer names the one drawn before it, which
+    // pt_primary.hlsl composites under it at the same hit, as the game's blending stacks them.
+    struct GlassLayer
+    {
+        uint32_t next = ~0u;    // the record of the layer under this one
+        bool     under = false; // not the top layer: out of every ray mask
+    };
+
+    std::vector<GlassLayer> LinkGlassLayers()
+    {
+        std::vector<GlassLayer> layers(submittedInstances.size());
+        std::unordered_map<uint64_t, std::vector<uint32_t>> groups;
+        for (uint32_t i = 0; i < submittedInstances.size(); ++i)
+        {
+            const Instance& inst = *submittedInstances[i];
+            if (inst.translucent && inst.layerGroup != 0)
+                groups[inst.layerGroup].push_back(i);
+        }
+        for (auto& [group, members] : groups)
+        {
+            if (members.size() < 2)
+                continue;
+            std::sort(members.begin(), members.end(), [&](uint32_t a, uint32_t b)
+                { return submittedInstances[a]->layerOrder > submittedInstances[b]->layerOrder; });
+            for (size_t k = 0; k < members.size(); ++k)
+            {
+                layers[members[k]].next = k + 1 < members.size() ? members[k + 1] : ~0u;
+                layers[members[k]].under = k > 0;
+            }
+        }
+        return layers;
     }
 
     // drawn: the game drew it this frame. Remembered geometry it did not draw (culled, or hidden from the camera)
     // still casts shadows and shows in bounces and reflections, but camera rays pass it by.
-    void WriteInstance(uint32_t index, const Instance& inst, bool drawn)
+    void WriteInstance(uint32_t index, const Instance& inst, bool drawn, const GlassLayer& layer)
     {
         D3D12_RAYTRACING_INSTANCE_DESC desc{};
         for (int r = 0; r < 3; r++)
@@ -860,8 +930,16 @@ namespace
             desc.InstanceMask = 0x01;   // visible to camera, GI and reflections; never casts shadows
         else
             desc.InstanceMask = isEmissiveMesh ? 0x01 : 0x03;
-        if (!drawn)
+        // Glass and water from the latest survey stay visible to the camera: the game's own capture of them lags a
+        // frame, so a pane coming into view would be missing for one (EvictGoneInstances drops the ones it stops drawing)
+        const bool surveyedGlass = translucent && inst.surveyFrame != 0 && inst.surveyFrame == lastSurveyFrame;
+        if (!drawn && !surveyedGlass)
             desc.InstanceMask = (desc.InstanceMask & 0x02) | ((desc.InstanceMask & 0x05) << 3);
+        // 0x20: the sky zone, which only rays that leave the world look for (pt_shared.hlsli SkyRay)
+        if (inst.sky)
+            desc.InstanceMask = desc.InstanceMask ? 0x20 : 0;
+        if (layer.under)
+            desc.InstanceMask = 0;
         desc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE |
             ((masked || decal) ? D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_NON_OPAQUE : D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_OPAQUE);
         desc.AccelerationStructure = inst.geometry.blas;
@@ -918,8 +996,14 @@ namespace
         record.heightScale = heightScale;
         const bool isWater = translucent && inst.wetness >= 0.95f;
         record.flags = (normalSlots.signedNormal ? 1u : 0u) | (normalSlots.twoChannelNormal ? 2u : 0u) |
-            (translucent ? 4u : 0u) | (isWater ? 8u : 0u) | (decal ? 16u : 0u) | (inst.mirror ? 32u : 0u);
-        record.pad0 = 0;
+            (translucent ? 4u : 0u) | (isWater ? 8u : 0u) | (decal ? 16u : 0u) | (inst.mirror ? 32u : 0u) | (inst.sky ? 64u : 0u) |
+            (inst.vertexColour ? 128u : 0u) | (inst.glassLighting != GlassLighting::Unknown ? 256u : 0u) |
+            (inst.glassLighting == GlassLighting::GameUnlit ? 512u : 0u);
+        record.nextLayer = layer.next;
+        record.glassAmbient[0] = inst.glassAmbient.x;
+        record.glassAmbient[1] = inst.glassAmbient.y;
+        record.glassAmbient[2] = inst.glassAmbient.z;
+        record.envFresnelBias = inst.envFresnel.y;
         record.uvRowU[0] = inst.uvRowU.x; record.uvRowU[1] = inst.uvRowU.y;
         record.uvRowU[2] = inst.uvRowU.z; record.uvRowU[3] = inst.uvRowU.w;
         record.uvRowV[0] = inst.uvRowV.x; record.uvRowV[1] = inst.uvRowV.y;
@@ -931,7 +1015,7 @@ namespace
         record.roughnessOverride = roughOv;
         record.metallicOverride = metalOv;
         record.normalStrength = normalStrength;
-        record.pad1 = 0.0f;
+        record.envFresnelScale = inst.envFresnel.x;
         for (int c = 0; c < 4; ++c)
         {
             record.prevObjRow0[c] = inst.prevLocalToWorld.m[c][0];
@@ -1304,6 +1388,20 @@ namespace
                 continue;
 
             auto instance = MakeInstance(draw, found->second, frame.index);
+            // The sky zone stands somewhere in the level, but is seen only through the sky: it is never remembered as world
+            if (draw.sky || skyKeys.count(instance.instanceKey))
+            {
+                if (!draw.sky)
+                    continue;
+                skyKeys.insert(instance.instanceKey);
+                if (const auto known = worldByKey.find(instance.instanceKey); known != worldByKey.end())
+                {
+                    worldInstances.erase(known->second);
+                    worldByKey.erase(known);
+                }
+                frameInstances.push_back(std::move(instance));
+                continue;
+            }
             // Persist all static world and StaticMesh geometry across frames so offscreen/culled objects
             // continue casting shadows, bouncing GI, and appearing in reflections.
             if (!UsesSensorMaterials(frame.camera.vision))
@@ -1314,6 +1412,12 @@ namespace
                 {
                     instance.surveyFrame = frame.index;
                     instance.lastSeenFrame = fresh ? 0 : known->second->lastSeenFrame;
+                    // The survey cannot tell how the game lights glass (pt_capture.cpp): what its own view told stays
+                    if (!fresh && instance.glassLighting == GlassLighting::Unknown)
+                    {
+                        instance.glassLighting = known->second->glassLighting;
+                        instance.glassAmbient = known->second->glassAmbient;
+                    }
                 }
                 else if (!fresh)
                     instance.surveyFrame = known->second->surveyFrame;
@@ -1458,24 +1562,28 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     FlushBuilds(list);
 
     submittedInstances.clear();
-    uint32_t count = 0;
+    std::vector<bool> drawn;
     for (const auto& inst : frameInstances)
     {
-        if (count == MaxInstances)
+        if (submittedInstances.size() == MaxInstances)
             break;
         submittedInstances.push_back(&inst);
-        WriteInstance(count++, inst, true);
+        drawn.push_back(true);
     }
     if (!UsesSensorMaterials(frame.camera.vision))
     {
         for (const auto& inst : worldInstances)
         {
-            if (count == MaxInstances)
+            if (submittedInstances.size() == MaxInstances)
                 break;
             submittedInstances.push_back(&inst);
-            WriteInstance(count++, inst, inst.lastSeenFrame >= frame.index);
+            drawn.push_back(inst.lastSeenFrame >= frame.index);
         }
     }
+    const auto layers = LinkGlassLayers();
+    const auto count = static_cast<uint32_t>(submittedInstances.size());
+    for (uint32_t i = 0; i < count; ++i)
+        WriteInstance(i, *submittedInstances[i], drawn[i], layers[i]);
 
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC desc{};
     desc.DestAccelerationStructureData = tlas.Va();
@@ -1596,6 +1704,7 @@ void pt::bk::SceneClear()
     geometries.clear();
     worldByKey.clear();
     worldInstances.clear();
+    skyKeys.clear();
     lastSurvey = 0;
     lastSurveyFrame = 0;
     submittedInstances.clear();

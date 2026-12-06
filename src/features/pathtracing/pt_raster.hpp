@@ -85,6 +85,8 @@ namespace pt::Raster
     bool Enabled();
     // One of SCCT's lit SM3 world shaders, which also project spot light textures (b4..b6, s5..s7)
     bool LitWorldShader(IDirect3DPixelShader9* ps);
+    // One of its environment cubemap passes (see pt_raster.cpp), which glass is drawn with too
+    bool EnvironmentShader(IDirect3DPixelShader9* ps);
     // Starts a frame: (re)creates the targets to match the scene colour target and clears them
     void BeginFrame(IDirect3DDevice9* device, IDirect3DSurface9* sceneTarget);
     // Repeats the draw the game just issued into the layer it belongs to, if any

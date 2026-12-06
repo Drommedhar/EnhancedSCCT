@@ -36,10 +36,12 @@ Texture2D<float4>   rasterAlbedo  : register(t1);
 Texture2D<float4>   effects       : register(t3);
 Texture2D<float4>   unlit         : register(t4);
 
-float4 WithRaster(float4 colour, float2 position)
+// glassInFront: traced glass or water covers the pixel; the game drew what is behind it (often the sky) and the traced
+// colour already holds it under the glass, so the game's colour must not replace it.
+float4 WithRaster(float4 colour, float2 position, bool glassInFront = false)
 {
     const int3 texel = int3(int2(position), 0);
-    if ((transferMode & 0x400u) != 0u && rasterAlbedo.Load(texel).a <= 1.0 / 255.0)
+    if ((transferMode & 0x400u) != 0u && !glassInFront && rasterAlbedo.Load(texel).a <= 1.0 / 255.0)
     {
         const float4 u = unlit.Load(texel);
         if (u.a < 0.5)
@@ -118,6 +120,22 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
     float4 traced = image[p];
     if (traced.a <= 0.01)
         return float4(0, 0, 0, 0);
+    // FinalizeAlphaCS: 2 where traced glass is in front, 3 + the share it lets through where it stands before the sky
+    const bool glassInFront = traced.a > 1.5;
+    const bool overSky = traced.a > 2.5;
+    const float skyShare = saturate(traced.a - 3.0);
+    traced.a = min(traced.a, 1.0);
+    // The pass after the game's sky zone: only glass before the sky, over that sky (sceneColor: the target as drawn)
+    if ((transferMode & 0x800u) != 0u)
+    {
+        if (!overSky)
+            discard;
+        const uint glassTransfer = transferMode & 0xFFu;
+        const float3 overlay = glassTransfer == 1 ? LinearToScctHdr(traced.rgb)
+                             : glassTransfer == 2 ? LinearToSrgb(AcesFilmic(traced.rgb)) : traced.rgb;
+        const float3 sky = sceneColor.Load(int3(int2(position.xy), 0)).rgb;
+        return float4(overlay + sky * skyShare, 1.0);
+    }
 
     const bool hybridMode = (transferMode & 0x100u) != 0u;
     const uint baseTransfer = transferMode & 0xFFu;
@@ -171,7 +189,7 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
     {
         // Night vision: SCCT amplifies scene luminance into green phosphor + bloom
         const float3 nv = LinearToSrgb(traced.rgb / (1.0 + dot(traced.rgb, float3(0.2126, 0.7152, 0.0722))));
-        return WithRaster(float4(nv, traced.a), position.xy);
+        return WithRaster(float4(nv, traced.a), position.xy, glassInFront);
     }
 
     if (baseTransfer == 1)
@@ -179,5 +197,5 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
     else if (baseTransfer == 2)
         traced.rgb = LinearToSrgb(AcesFilmic(traced.rgb));
 
-    return WithRaster(traced, position.xy);
+    return WithRaster(traced, position.xy, glassInFront);
 }

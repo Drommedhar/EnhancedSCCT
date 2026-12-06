@@ -148,13 +148,14 @@ float4 Decode(ByteAddressBuffer buffer, uint address, uint limit, uint type)
 // Unsigned normalized encodings store a normal as n * 0.5 + 0.5
 float3 DecodeNormal(uint vertex)
 {
-    if (nrmType == T_UNUSED)
+    const uint type = nrmType & 0xFFu;
+    if (type == T_UNUSED)
         return 0;
 
-    float3 n = Decode(nrmBuffer, nrmOffset + vertex * nrmStride, nrmLimit, nrmType).xyz;
-    if (nrmType == T_D3DCOLOR || nrmType == T_UBYTE4N || nrmType == T_USHORT2N || nrmType == T_USHORT4N)
+    float3 n = Decode(nrmBuffer, nrmOffset + vertex * nrmStride, nrmLimit, type).xyz;
+    if (type == T_D3DCOLOR || type == T_UBYTE4N || type == T_USHORT2N || type == T_USHORT4N)
         n = n * 2.0 - 1.0;
-    else if (nrmType == T_UDEC3)
+    else if (type == T_UDEC3)
         n = n / 511.5 - 1.0;
 
     const float len = length(n);
@@ -216,10 +217,43 @@ void SkinVertex(uint vertex, inout float4 position, inout float3 normal)
     normal = float3(dot(normal, row0.xyz), dot(normal, row1.xyz), dot(normal, row2.xyz));
 }
 
+// nrmType bit: the attribute is the vertex colour, stored packed (RGBA8 in the normal's first word) instead of a
+// normal: the sky zone's draws, which are coloured by it and lit by nothing (pt_shared.hlsli SkyVertexColour)
+#define NRM_VERTEX_COLOUR 0x100u
+// nrmType bit: glass the game colours per vertex. The colour comes in the bone index slot (an unskinned draw's), and is
+// stored beside the normal, which is packed octahedral as two snorm16 (pt_shared.hlsli LoadTriangle, VertexColour)
+#define NRM_WITH_COLOUR 0x200u
+
+uint PackNormal(float3 n)
+{
+    if (dot(n, n) < 1e-8)
+        return 0x80008000u;   // no normal: -32768 twice, which no normal packs to
+    n /= abs(n.x) + abs(n.y) + abs(n.z);
+    float2 e = n.xy;
+    if (n.z < 0.0)
+        e = (1.0 - abs(n.yx)) * select(n.xy >= 0.0, 1.0, -1.0);
+    const int2 q = int2(round(clamp(e, -1.0, 1.0) * 32767.0));
+    return (uint(q.x) & 0xFFFFu) | (uint(q.y) << 16);
+}
+
 void GatherVertex(uint v)
 {
     const uint vertex = firstVertex + v;
     float4 position = Decode(posBuffer, posOffset + vertex * posStride, posLimit, posType);
+    if ((nrmType & NRM_VERTEX_COLOUR) != 0u)
+    {
+        const uint type = nrmType & 0xFFu;
+        const float4 c = type == T_UNUSED ? 1.0 : saturate(Decode(nrmBuffer, nrmOffset + vertex * nrmStride, nrmLimit, type));
+        const uint4 b = uint4(round(c * 255.0));
+        float2 tc = 0;
+        if (uvType != T_UNUSED)
+            tc = Decode(uvBuffer, uvOffset + vertex * uvStride, uvLimit, uvType).xy;
+        const uint at = (outVertexBase + v) * 32;
+        outVertices.Store3(at, asuint(position.xyz));
+        outVertices.Store3(at + 12, uint3(b.r | (b.g << 8) | (b.b << 16) | (b.a << 24), 0u, 0u));
+        outVertices.Store2(at + 24, asuint(tc));
+        return;
+    }
     float3 normal = DecodeNormal(vertex);
     if (skinRowCount >= 3)
         SkinVertex(vertex, position, normal);
@@ -230,7 +264,15 @@ void GatherVertex(uint v)
 
     const uint address = (outVertexBase + v) * 32;
     outVertices.Store3(address, asuint(position.xyz));
-    outVertices.Store3(address + 12, asuint(normal));
+    if ((nrmType & NRM_WITH_COLOUR) != 0u)
+    {
+        const float4 c = boneIndexType == T_UNUSED ? 1.0
+            : saturate(Decode(boneIndices, boneIndexOffset + vertex * boneIndexStride, boneIndexLimit, boneIndexType));
+        const uint4 b = uint4(round(c * 255.0));
+        outVertices.Store3(address + 12, uint3(PackNormal(normal), b.r | (b.g << 8) | (b.b << 16) | (b.a << 24), 0u));
+    }
+    else
+        outVertices.Store3(address + 12, asuint(normal));
     outVertices.Store2(address + 24, asuint(uv));
 }
 
