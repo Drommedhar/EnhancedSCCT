@@ -160,6 +160,7 @@ namespace pt
         // Glass: the lighting the game's base pass gave it (pt_capture.cpp GlassPass), its ambient (VS c28) included
         GlassLighting glassLighting = GlassLighting::Unknown;
         Float3   glassAmbient{};
+        Float3   glassLights{};    // glass: the lights its base pass adds (VS c24..c27 summed), with glassAmbient
     };
 
     enum class LightKind : uint8_t { Point, Spot, Directional };

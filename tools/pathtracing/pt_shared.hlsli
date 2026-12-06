@@ -148,12 +148,12 @@ struct Hit
     float3x3 worldToObject;
 };
 
-Hit TraceClosestMask(float3 origin, float3 direction, float tMax, uint instanceMask)
+Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, uint instanceMask)
 {
     RayDesc ray;
     ray.Origin = origin;
     ray.Direction = direction;
-    ray.TMin = 0.0;
+    ray.TMin = tMin;
     ray.TMax = tMax;
 
     RayQuery<RAY_FLAG_NONE> q;
@@ -177,6 +177,11 @@ Hit TraceClosestMask(float3 origin, float3 direction, float tMax, uint instanceM
         h.worldToObject = (float3x3)q.CommittedWorldToObject3x4();
     }
     return h;
+}
+
+Hit TraceClosestMask(float3 origin, float3 direction, float tMax, uint instanceMask)
+{
+    return TraceClosestRange(origin, direction, 0.0, tMax, instanceMask);
 }
 
 // Instance masks (pt_backend_scene.cpp WriteInstance): 0x01 opaque, 0x02 shadow casters, 0x04 translucent; 0x08 and

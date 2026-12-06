@@ -254,6 +254,18 @@ namespace
         // SCCT binds a small 8x8 or 4x4 fallback texture for missing normal/mask slots
         return desc.Width <= 8 && desc.Height <= 8;
     }
+
+    // A colour slot's own texture can be tiny too (a flat colour with alpha: WaterBrown_LGH's 8x8 DXT3); only the
+    // engine's uncompressed fallback stands for no texture there
+    bool IsFallbackColour(IDirect3DBaseTexture9* tex)
+    {
+        if (!tex || tex->GetType() != D3DRTYPE_TEXTURE)
+            return true;
+        D3DSURFACE_DESC desc{};
+        if (FAILED(static_cast<IDirect3DTexture9*>(tex)->GetLevelDesc(0, &desc)))
+            return true;
+        return desc.Width <= 8 && desc.Height <= 8 && (desc.Format == D3DFMT_A8R8G8B8 || desc.Format == D3DFMT_X8R8G8B8);
+    }
 }
 
 pt::Material::Kind pt::Material::ActiveKind(const uint8_t* ri)
@@ -301,7 +313,7 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
             draw.blend = Blend::Translucent;
             draw.albedo = nullptr;
             const auto basePtr = ue::Read<const Texture*>(view, specialProps.glassBase).value_or(nullptr);
-            if (auto* t = CachedTexture(basePtr, tag); t && !IsDummyWhite(t))
+            if (auto* t = CachedTexture(basePtr, tag); t && !IsFallbackColour(t))
                 draw.albedo = t;
             const auto normPtr = ue::Read<const Texture*>(view, specialProps.glassNormal).value_or(nullptr);
             if (auto* t = CachedTexture(normPtr, tag); t && !IsDummyWhite(t))

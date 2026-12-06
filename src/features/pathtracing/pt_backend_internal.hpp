@@ -111,8 +111,10 @@ namespace pt::bk
         float    prevObjRow2[4];
         uint32_t nextLayer;         // glass: the record of the layer the game drew under this one on the same surface, or ~0
         float    glassAmbient[3];   // glass: its base pass's ambient (VS c28), with flag 256
+        float    glassLights[3];    // glass: the lights its base pass adds (VS c24..c27 summed), with flag 256
+        float    pad0;
     };
-    static_assert(sizeof(InstanceRecord) == 272);
+    static_assert(sizeof(InstanceRecord) == 288);
 
     struct LightRecord
     {

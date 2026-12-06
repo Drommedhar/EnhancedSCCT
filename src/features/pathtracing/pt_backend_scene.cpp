@@ -97,6 +97,7 @@ namespace
         uint32_t               layerOrder = 0;
         GlassLighting          glassLighting = GlassLighting::Unknown;
         Float3                 glassAmbient{};
+        Float3                 glassLights{};
     };
 
     struct DynamicEntry
@@ -858,6 +859,7 @@ namespace
         inst.layerOrder = draw.layerOrder;
         inst.glassLighting = draw.glassLighting;
         inst.glassAmbient = draw.glassAmbient;
+        inst.glassLights = draw.glassLights;
         return inst;
     }
 
@@ -948,7 +950,8 @@ namespace
         float envRefl = std::clamp(inst.envReflectivity, 0.f, 1.f);
         float roughOv = -1.0f;
         float metalOv = -1.0f;
-        float normalStrength = 1.35f;
+        // Glass: its normal map as the game's environment pass reads it (texture * 2 - 1, unscaled)
+        float normalStrength = translucent && (inst.wetness < 0.95f || inst.layerGroup != 0) ? 1.0f : 1.35f;
         float heightScale = inst.heightScale;
         float emissiveAdd = 0.0f;
         uint32_t matType = inst.materialType;
@@ -998,11 +1001,14 @@ namespace
         record.flags = (normalSlots.signedNormal ? 1u : 0u) | (normalSlots.twoChannelNormal ? 2u : 0u) |
             (translucent ? 4u : 0u) | (isWater ? 8u : 0u) | (decal ? 16u : 0u) | (inst.mirror ? 32u : 0u) | (inst.sky ? 64u : 0u) |
             (inst.vertexColour ? 128u : 0u) | (inst.glassLighting != GlassLighting::Unknown ? 256u : 0u) |
-            (inst.glassLighting == GlassLighting::GameUnlit ? 512u : 0u);
+            (inst.glassLighting == GlassLighting::GameUnlit ? 512u : 0u) | (inst.translucent && inst.layerGroup != 0 ? 1024u : 0u);
         record.nextLayer = layer.next;
         record.glassAmbient[0] = inst.glassAmbient.x;
         record.glassAmbient[1] = inst.glassAmbient.y;
         record.glassAmbient[2] = inst.glassAmbient.z;
+        record.glassLights[0] = inst.glassLights.x;
+        record.glassLights[1] = inst.glassLights.y;
+        record.glassLights[2] = inst.glassLights.z;
         record.envFresnelBias = inst.envFresnel.y;
         record.uvRowU[0] = inst.uvRowU.x; record.uvRowU[1] = inst.uvRowU.y;
         record.uvRowU[2] = inst.uvRowU.z; record.uvRowU[3] = inst.uvRowU.w;
@@ -1417,6 +1423,7 @@ namespace
                     {
                         instance.glassLighting = known->second->glassLighting;
                         instance.glassAmbient = known->second->glassAmbient;
+                        instance.glassLights = known->second->glassLights;
                     }
                 }
                 else if (!fresh)

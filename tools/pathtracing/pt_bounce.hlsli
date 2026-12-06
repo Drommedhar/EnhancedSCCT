@@ -145,3 +145,160 @@ float3 DirectLightAtBounce(BounceHit bh, float3 incomingDir, bool includeSpec, i
     const float pdfScale = (weightSum / chosenWeight) * (float(cellCount) / float(candidates));
     return chosenRad * pdfScale;
 }
+
+// Glass materials the game layers over one surface, composited at one hit (pt_backend_scene.cpp LinkGlassLayers)
+#define GLASS_STACK 4
+#define GLASS_LIGHTS 8
+
+bool LightCentreVisible(LightRecord light, float3 pos, float3 n)
+{
+    if (light.castShadows == 0u)
+        return true;
+    float3 dir;
+    float dist;
+    if (light.kind == 2u)
+    {
+        dir = -light.direction;
+        dist = FAR_RAY;
+    }
+    else
+    {
+        const float3 d = light.position - pos;
+        dist = length(d);
+        dir = d / max(dist, 1e-4);
+        // The lamp's own fixture does not shadow it (SoftShadowRay)
+        const float margin = light.kind == 1u ? clamp(light.sourceRadius * 0.90, 3.0, 5.5) : clamp(light.sourceRadius * 1.15, 4.5, 8.5);
+        dist = max(dist - margin, 0.0);
+    }
+    return dist <= 0.0 || Visible(RayOffset(pos, dot(dir, n) >= 0.0 ? n : -n), dir, dist);
+}
+
+// The game's ambient plus diffuse light (gamma units) at a point: the lights of its grid cell, each shadowed
+float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided);
+
+float3 GameLighting(float3 pos, float3 n, uint receiverMask, bool twoSided)
+{
+    return ((lightGridSide & FLAG_NO_AMBIENT) != 0u ? 0.0 : LinearToGame(ambient)) + GameLights(pos, n, receiverMask, twoSided);
+}
+
+// The lights' part of GameLighting
+float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided)
+{
+    float3 sum = 0.0;
+    if (lightCount == 0u)
+        return sum;
+    const uint2 cell = LightGridCell(pos);
+    const uint count = min(cell.y, (uint)GLASS_LIGHTS);
+    const uint recMask = max(receiverMask & 3u, 1u);
+    for (uint k = 0; k < count; ++k)
+    {
+        const LightRecord light = lights[lightGrid.Load((cell.x + k) * 4u)];
+        if ((light.receiverMask & recMask) == 0u)
+            continue;
+        const float3 toLight = light.kind == 2u ? -light.direction : normalize(light.position - pos);
+        // The game lights glass from both sides (its vertex shader takes max(N.L, -N.L))
+        const float3 nl = twoSided && dot(n, toLight) < 0.0 ? -n : n;
+        const GameLightTerms t = GameLight(light, pos, nl, nl, nl, 0.0);
+        if (dot(nl, t.toLight) <= 0.0 || all(t.diffuse <= 0.0))
+            continue;
+        if (LightCentreVisible(light, pos, nl))
+            sum += t.diffuse;
+    }
+    return sum;
+}
+
+// One layer of the game's glass base pass (its vs_1_1 and ps_1_1 shaders): 4 * texture * ((vertex colour + c24 + c25 +
+// c26 + c27) * c29 + c28), opacity texture.a * vertex alpha * c29.w. The vertex colour only in the variant that reads it
+// (INST_FLAG_VERTEX_COLOUR); the lights and c28 as that pass set them (INST_FLAG_GAME_AMBIENT: glassLights,
+// glassAmbient). Glass the game's view has not drawn yet: the zone's ambient stands for c28 and the traced lights light it.
+bool GlassLayerNeedsLights(InstanceRecord li)
+{
+    return (li.flags & INST_FLAG_GAME_AMBIENT) == 0u;
+}
+
+float GlassLayerAlpha(InstanceRecord li, float4 texel, float4 vertexColour)
+{
+    return saturate(texel.a * li.tint.a * vertexColour.a);
+}
+
+// The strength of the game's environment pass over a glass layer: its mask, a channel of the base texture as the game
+// reads it, scaled and biased (pt_capture.cpp GlassPass), the bias times the vertex alpha when it reads that channel
+float GlassEnvMask(InstanceRecord li, float2 uv, float lod, float4 vertexColour)
+{
+    float maskTexel = 1.0;
+    if (li.texture != NO_TEXTURE)
+    {
+        const float4 raw = textures[NonUniformResourceIndex(li.texture)].SampleLevel(linearWrap, uv, lod);
+        maskTexel = li.specularChannel == 3u ? raw.a : (li.decodeSrgb != 0u ? raw.b : LinearToGame(raw.bbb).x);
+    }
+    const float maskBias = li.specularExponentScale * (li.specularChannel == 3u ? vertexColour.a : 1.0);
+    return saturate(maskTexel * li.specularMaskScale + maskBias);
+}
+
+// What the layer adds where it is opaque (gamma units). texel: SampleTexel; lights: GameLights at the hit
+float3 GlassLayerColour(InstanceRecord li, float4 texel, float4 vertexColour, float3 lights, float shade)
+{
+    const bool noAmbient = (lightGridSide & FLAG_NO_AMBIENT) != 0u;
+    const bool gameLighting = (li.flags & INST_FLAG_GAME_AMBIENT) != 0u;
+    const float3 lit = vertexColour.rgb + (gameLighting ? li.glassLights : lights);
+    const float3 ambientTerm = noAmbient ? 0.0 : (gameLighting ? li.glassAmbient : saturate(li.tint.rgb) * LinearToGame(ambient));
+    return 4.0 * LinearToGame(saturate(texel.rgb)) * shade * (saturate(li.tint.rgb) * lit + ambientTerm);
+}
+
+// Glass and water as a secondary ray meets them: what the glass layers there add over what is behind (gamma units) and
+// the share of it they let through, the game's base passes at a coarse mip, without the environment pass. Water lets
+// everything through (its mirror and refraction are the camera's alone).
+struct GlassCoat
+{
+    float3 overlay;
+    float  transmit;
+    float3 position;
+};
+
+GlassCoat ShadeGlassCoat(Hit h, float3 rayDir)
+{
+    GlassCoat c;
+    c.overlay = 0.0;
+    c.transmit = 1.0;
+    const InstanceRecord head = instances[h.instance];
+    const Triangle t = LoadTriangle(head, h.primitive, h.bary);
+    const float3x3 rot = (float3x3)h.objectToWorld;
+    const float3 e1 = mul(rot, t.p1 - t.p0);
+    const float3 e2 = mul(rot, t.p2 - t.p0);
+    c.position = mul(h.objectToWorld, float4(t.p0, 1.0)) + e1 * h.bary.x + e2 * h.bary.y;
+    if ((head.flags & INST_FLAG_WATER) != 0u)
+        return c;
+
+    const float3 cr = cross(e1, e2);
+    float3 face = dot(cr, cr) > 1e-24 ? normalize(cr) : -rayDir;
+    if (dot(face, rayDir) > 0.0)
+        face = -face;
+    const float3 tn = mul(t.n, h.worldToObject);
+    float3 n = dot(tn, tn) > 1e-12 ? normalize(tn) : face;
+    if (dot(n, face) < 0.0)
+        n = -n;
+
+    float3 lights = 0.0;
+    bool haveLights = false;
+    uint record = h.instance;
+    for (uint stack = 0; stack < GLASS_STACK && record != NO_LAYER; ++stack)
+    {
+        const InstanceRecord li = instances[record];
+        const float2 uv = stack == 0 ? t.uv : LoadTriangle(li, h.primitive, h.bary).uv;
+        const float4 texel = SampleTexel(li, uv, 2.0);
+        const float4 vc = VertexColour(li, h.primitive, h.bary);
+        const float alpha = GlassLayerAlpha(li, texel, vc);
+        if (c.transmit * alpha > 0.002)
+        {
+            if (GlassLayerNeedsLights(li) && !haveLights)
+            {
+                lights = GameLights(c.position, n, head.receiverMask, true);
+                haveLights = true;
+            }
+            c.overlay += c.transmit * alpha * GlassLayerColour(li, texel, vc, lights, 1.0);
+        }
+        c.transmit *= 1.0 - alpha;
+        record = li.nextLayer;
+    }
+    return c;
+}

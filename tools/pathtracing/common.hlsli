@@ -44,6 +44,8 @@ struct InstanceRecord
     float4 prevObjRow2;
     uint   nextLayer;     // glass: the layer the game drew under this one on the same surface (pt_primary.hlsl), or NO_LAYER
     float3 glassAmbient;  // glass: its base pass's ambient (VS c28), with INST_FLAG_GAME_AMBIENT
+    float3 glassLights;   // glass: the lights its base pass adds (VS c24..c27 summed), with INST_FLAG_GAME_AMBIENT
+    float  pad0;
 };
 
 #define NO_LAYER 0xFFFFFFFFu
@@ -58,6 +60,7 @@ struct InstanceRecord
 #define INST_FLAG_VERTEX_COLOUR      128u  // glass with its vertex colour: normal packed, colour beside it (gather.hlsl)
 #define INST_FLAG_GAME_AMBIENT       256u  // glass lit as the game's base pass lights it: glassAmbient, then its lights...
 #define INST_FLAG_GAME_UNLIT         512u  // ...unless the game gave it none
+#define INST_FLAG_GLASS_SHADERS      1024u // drawn with the game's glass shaders (water too: puddles, streams)
 
 struct LightRecord
 {

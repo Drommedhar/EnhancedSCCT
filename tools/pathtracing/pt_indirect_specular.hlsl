@@ -3,6 +3,8 @@
 
 #include "pt_bounce.hlsli"
 
+#define SPEC_GLASS_HITS 2u   // glass a reflection ray composites before it passes the rest
+
 float3 SampleGgxVndf(float3 Vworld, float3 N, float roughness, inout uint rng)
 {
     float3 t, b;
@@ -101,19 +103,37 @@ void main(uint3 id : SV_DispatchThreadID)
         float3 throughput = demodWeight;
         float3 specRad = 0.0;
 
-        for (uint b = 0; b < specBounces; ++b)
+        uint glassHits = 0u;
+        float travelled = 0.0;
+        for (uint b = 0; b < specBounces;)
         {
-            const Hit h = TraceClosestMask(rayOrig, rayDir, FAR_RAY, MASK_REFLECTION);
+            // Glass and water on the way: their coat over what is behind (pt_bounce.hlsli ShadeGlassCoat), then on
+            // through them. The last allowed one is passed by tracing opaque surfaces only.
+            const uint mask = glassHits < SPEC_GLASS_HITS ? MASK_REFLECTION : (MASK_REFLECTION & ~0x04u);
+            const Hit h = TraceClosestMask(rayOrig, rayDir, FAR_RAY, mask);
             if (!h.hit)
             {
                 if (b == 0)
-                    specHitDist += 4000.0;
+                    specHitDist += travelled + 4000.0;
                 specRad += throughput * SkyRay(rayDir);
                 break;
             }
 
+            if ((instances[h.instance].flags & INST_FLAG_TRANSLUCENT) != 0u)
+            {
+                const GlassCoat coat = ShadeGlassCoat(h, rayDir);
+                specRad += throughput * GameToLinear(coat.overlay);
+                throughput *= coat.transmit;
+                travelled += h.t;
+                rayOrig = coat.position + rayDir * 0.05;
+                ++glassHits;
+                if (Luminance(throughput) < 1e-3)
+                    break;
+                continue;
+            }
+
             if (b == 0)
-                specHitDist += h.t;
+                specHitDist += travelled + h.t;
 
             const BounceHit bh = ShadeBounce(h, rayDir);
             const float3 direct = DirectLightAtBounce(bh, rayDir, true, rng);
@@ -136,6 +156,7 @@ void main(uint3 id : SV_DispatchThreadID)
             throughput *= F2 * G2;
             rayOrig = RayOffset(bh.position, bh.faceNormal);
             rayDir = R2;
+            ++b;
         }
 
         const float sLuma = Luminance(specRad);

@@ -863,6 +863,7 @@ namespace
         // any of its four lights is lit
         bool lightsKnown = false, lit = false;
         float ambient[4]{};
+        float lights[3]{};        // base: c24 + c25 + c26 + c27, the light its vs_1_1 shader adds to the vertex colour
         // environment: its normal map's UV transform (it scrolls the ripples of the reflection)
         bool normalUvKnown = false;
         pt::Float4 normalUvU{}, normalUvV{};
@@ -880,6 +881,7 @@ namespace
             {
                 auto finite = [](float v) { return std::isfinite(v) ? std::max(v, 0.0f) : 0.0f; };
                 p.glassAmbient = { finite(ambient[0]), finite(ambient[1]), finite(ambient[2]) };
+                p.glassLights = { finite(lights[0]), finite(lights[1]), finite(lights[2]) };
                 p.glassLighting = lit ? pt::GlassLighting::GameLit : pt::GlassLighting::GameUnlit;
             }
             // Its own geometry: gathered with the colour (pt_backend_scene.cpp RecordGather)
@@ -929,7 +931,11 @@ namespace
                 {
                     pass.lightsKnown = true;
                     for (const auto& light : lights)
+                    {
                         pass.lit |= light[0] != 0.0f || light[1] != 0.0f || light[2] != 0.0f;
+                        for (int c = 0; c < 3; c++)
+                            pass.lights[c] += light[c];
+                    }
                 }
                 vs->Release();
             }

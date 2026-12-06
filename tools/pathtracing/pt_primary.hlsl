@@ -187,67 +187,13 @@ float SelectChannel(float4 v, uint ch)
 // through it; a = 0 where no glass is in front, rgb then the surface's own emission.
 
 #define GLASS_LAYERS 3
-// Glass materials the game layers over one surface, composited at one hit (pt_backend_scene.cpp LinkGlassLayers)
-#define GLASS_STACK 4
-#define GLASS_LIGHTS 8
-
-bool LightCentreVisible(LightRecord light, float3 pos, float3 n)
-{
-    if (light.castShadows == 0u)
-        return true;
-    float3 dir;
-    float dist;
-    if (light.kind == 2u)
-    {
-        dir = -light.direction;
-        dist = FAR_RAY;
-    }
-    else
-    {
-        const float3 d = light.position - pos;
-        dist = length(d);
-        dir = d / max(dist, 1e-4);
-        // The lamp's own fixture does not shadow it (SoftShadowRay)
-        const float margin = light.kind == 1u ? clamp(light.sourceRadius * 0.90, 3.0, 5.5) : clamp(light.sourceRadius * 1.15, 4.5, 8.5);
-        dist = max(dist - margin, 0.0);
-    }
-    return dist <= 0.0 || Visible(RayOffset(pos, dot(dir, n) >= 0.0 ? n : -n), dir, dist);
-}
-
-// The game's ambient plus diffuse light (gamma units) at a point: the lights of its grid cell, each shadowed
-float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided);
-
-float3 GameLighting(float3 pos, float3 n, uint receiverMask, bool twoSided)
-{
-    return ((lightGridSide & FLAG_NO_AMBIENT) != 0u ? 0.0 : LinearToGame(ambient)) + GameLights(pos, n, receiverMask, twoSided);
-}
-
-// The lights' part of GameLighting
-float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided)
-{
-    float3 sum = 0.0;
-    if (lightCount == 0u)
-        return sum;
-    const uint2 cell = LightGridCell(pos);
-    const uint count = min(cell.y, (uint)GLASS_LIGHTS);
-    const uint recMask = max(receiverMask & 3u, 1u);
-    for (uint k = 0; k < count; ++k)
-    {
-        const LightRecord light = lights[lightGrid.Load((cell.x + k) * 4u)];
-        if ((light.receiverMask & recMask) == 0u)
-            continue;
-        const float3 toLight = light.kind == 2u ? -light.direction : normalize(light.position - pos);
-        // The game lights glass from both sides (its vertex shader takes max(N.L, -N.L))
-        const float3 nl = twoSided && dot(n, toLight) < 0.0 ? -n : n;
-        const GameLightTerms t = GameLight(light, pos, nl, nl, nl, 0.0);
-        if (dot(nl, t.toLight) <= 0.0 || all(t.diffuse <= 0.0))
-            continue;
-        if (LightCentreVisible(light, pos, nl))
-            sum += t.diffuse;
-    }
-    return sum;
-}
-
+#define COPLANAR_GLASS 0.5   // Unreal units along the ray: glass this close to a surface lies on it
+// Water darkens what is under it with depth (Beer-Lambert): at its reference depth it lets WATER_DEEP times its colour
+// through, and the ground it soaks is darker still (WET_GROUND: water fills its pores, it scatters less light)
+#define WATER_DEEP      0.6
+#define WET_GROUND      0.55
+#define SCX_WATER_DEPTH 200.0  // Unreal units: SCX water (pools, the sea)
+#define PUDDLE_DEPTH    4.0    // a puddle (water drawn with the glass shaders) where it is wettest
 // What a mirror ray off glass or water sees (linear radiance), the surface it hits lit as GameLighting lights
 float3 MirrorRadiance(float3 pos, float3 n, float3 R)
 {
@@ -256,6 +202,19 @@ float3 MirrorRadiance(float3 pos, float3 n, float3 R)
         return SkyRay(R);
     const BounceHit bh = ShadeBounce(h, R);
     return bh.emissive + GameToLinear(LinearToGame(bh.albedo) * GameLighting(bh.position, bh.normal, bh.receiverMask, false));
+}
+
+// The render pixel a point lies on (its ray: pixel - jitter, ViewRay), or the fallback off screen
+uint2 ProjectToPixel(float3 worldPos, uint2 fallback)
+{
+    const float3 viewPos = mul(float4(worldPos, 1.0), worldToView).xyz;
+    const float4 clip = mul(float4(viewPos, 1.0), viewToClip);
+    if (viewPos.z <= 0.01 || clip.w <= 1e-5)
+        return fallback;
+    const float2 at = float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5) * float2(renderSize) + jitter;
+    if (any(at < 0.0) || any(at >= float2(renderSize)))
+        return fallback;
+    return uint2(at);
 }
 
 float4 MotionVector(InstanceRecord inst, float3 localPos, float3 viewPos)
@@ -301,15 +260,44 @@ void main(uint3 id : SV_DispatchThreadID)
     bool   inFront = false;
     bool   refracted = false;      // through water: the raster layers do not show the surface behind
     float  travelled = 0.0;        // ray length to this hit, for texture LOD
-    bool   waterAbove = false;     // the last surface passed was water: its depth tints what is under it
-    float3 waterTint = 1.0;
+    bool   waterAbove = false;     // the last surface passed was water: its depth darkens and tints what is under it
+    float3 waterColour = 1.0;      // its hue: what deep water of it absorbs least (WaterAbsorption)
+    float  waterDepth = 0.0;       // a puddle's depth where its ground lies flush with it (its wetness); else 0
+    float  waterRefDepth = SCX_WATER_DEPTH;
+    float  waterMaxDepth = 350.0;
+    float  waterWet = 0.0;         // how soaked the ground under it is
+    float3 puddleGround = 0.0;     // a puddle: its ground at its depth along the bent ray (ProjectToPixel)
     // The first of them, for the G-buffer where nothing is behind them
     float3 frontPos = 0.0, frontNormal = float3(0, 0, 1), frontLocal = 0.0;
     uint   frontInstance = 0;
 
+    // Glass the game lays flush on a surface (puddles): drawn after it with a less-or-equal depth test, so on top of it.
+    // A ray meeting such a surface looks for glass about that distance, and the surface waits behind the glass.
+    Hit behindGlass = (Hit)0;
+
     for (int layer = 0; layer <= GLASS_LAYERS; ++layer)
     {
-        const Hit h = TraceClosestMask(rayOrig, rayDir, FAR_RAY, traceMask);
+        Hit h;
+        if (behindGlass.hit)
+        {
+            h = behindGlass;
+            behindGlass.hit = false;
+        }
+        else
+        {
+            h = TraceClosestMask(rayOrig, rayDir, FAR_RAY, traceMask);
+            if (h.hit && (traceMask & 0x04u) != 0u && (instances[h.instance].flags & INST_FLAG_TRANSLUCENT) == 0u)
+            {
+                const float window = COPLANAR_GLASS + h.t * 1e-3;
+                const Hit g = TraceClosestRange(rayOrig, rayDir, max(h.t - window, 0.0), h.t + window, 0x04u);
+                if (g.hit)
+                {
+                    behindGlass = h;
+                    behindGlass.t = max(h.t - g.t, 0.0);
+                    h = g;
+                }
+            }
+        }
         if (!h.hit)
         {
             if (!inFront)
@@ -422,26 +410,65 @@ void main(uint3 id : SV_DispatchThreadID)
 
             if (isWater)
             {
-                // Subtle animated micro-ripples, so even flat water planes reflect and refract with life
-                const float tAnim = float(frameIndex) * 0.035;
-                const float rx = sin(hitPos.x * 0.11 + tAnim) * cos(hitPos.y * 0.09 - tAnim * 0.7)
-                               + 0.5 * sin(hitPos.x * 0.27 - hitPos.y * 0.23 + tAnim * 1.3);
-                const float ry = cos(hitPos.x * 0.10 - tAnim * 0.8) * sin(hitPos.y * 0.13 + tAnim * 0.6)
-                               + 0.5 * cos(hitPos.x * 0.24 + hitPos.y * 0.29 - tAnim * 1.1);
-                const float3 surfN = normalize(n + float3(rx, ry, 0.0) * 0.032);
-                // Fresnel of water (IOR 1.333) scaled by the material's environment brightness
-                const float F = FresnelSchlick(0.02, saturate(dot(surfN, V))).x * lerp(0.6, 1.0, saturate(inst.envReflectivity));
+                // Water the game draws with its glass shaders (puddles, streams) is traced where the game shows it wet,
+                // its environment pass's mask (GlassEnvMask), with a mirror ray and a refracted ray in place of that
+                // pass's cubemap; under that its base pass, as the game draws it (GlassLayerColour, opacity
+                // GlassLayerAlpha). Its ripples are its normal map, already in n (the environment pass's, scrolling).
+                const bool glassShaders = (inst.flags & INST_FLAG_GLASS_SHADERS) != 0u;
+                float3 surfN = n;
+                if (inst.normalTexture == NO_TEXTURE)
+                {
+                    // No normal map: subtle animated micro-ripples, so even flat water planes reflect and refract with life
+                    const float tAnim = float(frameIndex) * 0.035;
+                    const float rx = sin(hitPos.x * 0.11 + tAnim) * cos(hitPos.y * 0.09 - tAnim * 0.7)
+                                   + 0.5 * sin(hitPos.x * 0.27 - hitPos.y * 0.23 + tAnim * 1.3);
+                    const float ry = cos(hitPos.x * 0.10 - tAnim * 0.8) * sin(hitPos.y * 0.13 + tAnim * 0.6)
+                                   + 0.5 * cos(hitPos.x * 0.24 + hitPos.y * 0.29 - tAnim * 1.1);
+                    surfN = normalize(n + float3(rx, ry, 0.0) * 0.032);
+                }
+                float4 raw = 0.0, vc = 0.0;
+                float wet = 1.0;
+                if (glassShaders)
+                {
+                    raw = SampleTexel(inst, uv, max(lod, 0.0));
+                    vc = VertexColour(inst, h.primitive, h.bary);
+                    // Without the environment pass seen yet, where the base pass lays the water
+                    wet = any(inst.specularColor > 0.0) ? GlassEnvMask(inst, uv, max(lod, 0.0), vc) : saturate(raw.a * vc.a);
+                }
+                // Fresnel of water (IOR 1.333): where the game shows it wet, or scaled by the SCX material's environment brightness
+                const float F = FresnelSchlick(0.02, saturate(dot(surfN, V))).x *
+                    (glassShaders ? wet : lerp(0.6, 1.0, saturate(inst.envReflectivity)));
                 if (glassT * F > 0.002)
                     glassOverlay += glassT * F * LinearToGame(MirrorRadiance(hitPos, surfN, reflect(rayDir, surfN)));
                 glassT *= 1.0 - F;
-                waterAbove = true;
-                waterTint = lerp(float3(0.85, 0.92, 0.90), max(baseColor, float3(0.30, 0.35, 0.35)), 0.25);
-                const float3 refr = refract(rayDir, surfN, 1.0 / 1.333);
-                if (dot(refr, refr) > 1e-4)
+                if (glassShaders)
                 {
-                    rayDir = normalize(lerp(rayDir, normalize(refr), 0.65));
-                    refracted = true;
+                    const float alpha = GlassLayerAlpha(inst, raw, vc);
+                    if (glassT * alpha > 0.002)
+                    {
+                        const float3 lights = GlassLayerNeedsLights(inst) ? GameLights(hitPos, vertexNormal, inst.receiverMask, true) : 0.0;
+                        glassOverlay += glassT * alpha * GlassLayerColour(inst, raw, vc, lights, 1.0);
+                    }
+                    glassT *= 1.0 - alpha;
                 }
+                // What is under it: darkened and tinted by its depth, its ground soaked. Its colour: a puddle's base texture
+                // (WaterBrown_LGH: brown), SCX water's own colour; only the hue, the depth sets how dark
+                const float3 hue = glassShaders ? saturate(raw.rgb) : saturate(inst.tint.rgb);
+                waterColour = hue / max(max(hue.r, max(hue.g, hue.b)), 1e-3);
+                waterAbove = wet > 0.01;
+                waterWet = glassShaders ? wet : 1.0;
+                waterDepth = glassShaders ? wet * PUDDLE_DEPTH : 0.0;
+                waterRefDepth = glassShaders ? PUDDLE_DEPTH : SCX_WATER_DEPTH;
+                waterMaxDepth = glassShaders ? 3.0 * PUDDLE_DEPTH : 350.0;
+                const float bend = 0.65 * wet;
+                const float3 refr = refract(rayDir, surfN, 1.0 / 1.333);
+                if (bend > 0.01 && dot(refr, refr) > 1e-4)
+                {
+                    rayDir = normalize(lerp(rayDir, normalize(refr), bend));
+                    refracted = !glassShaders;   // a puddle: the ground under it is the one the game drew (ProjectToPixel)
+                }
+                // Where its ground would lie at its depth along the bent ray, for the ground the game drew
+                puddleGround = hitPos + rayDir * (waterDepth / max(abs(dot(rayDir, vertexNormal)), 0.2));
             }
             else
             {
@@ -453,8 +480,6 @@ void main(uint3 id : SV_DispatchThreadID)
                 // come from that pass (INST_FLAG_GAME_AMBIENT); without them, the zone's ambient stands for c28.
                 // The materials the game layers over this surface follow, each under the one drawn after it
                 // (pt_backend_scene.cpp LinkGlassLayers); this one is the top.
-                const bool noAmbient = (lightGridSide & FLAG_NO_AMBIENT) != 0u;
-                const float3 zoneAmbient = noAmbient ? 0.0 : LinearToGame(ambient);
                 float3 lights = 0.0;
                 bool haveLights = false;
                 const float parallaxShade = inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5 ? lerp(0.68, 1.0, parallaxHeight) : 1.0;
@@ -479,32 +504,19 @@ void main(uint3 id : SV_DispatchThreadID)
                     }
                     const float4 raw = SampleTexel(li, luv, max(llod, 0.0));
                     const float4 vc = VertexColour(li, h.primitive, h.bary);
-                    const float alpha = saturate(raw.a * li.tint.a * vc.a);
+                    const float alpha = GlassLayerAlpha(li, raw, vc);
                     if (glassT * alpha > 0.002)
                     {
-                        const bool gameLighting = (li.flags & INST_FLAG_GAME_AMBIENT) != 0u;
-                        float3 lit = vc.rgb;
-                        if (!gameLighting || (li.flags & INST_FLAG_GAME_UNLIT) == 0u)
+                        if (GlassLayerNeedsLights(li) && !haveLights)
                         {
-                            if (!haveLights)
-                                lights = GameLights(hitPos, vertexNormal, inst.receiverMask, true);
+                            lights = GameLights(hitPos, vertexNormal, inst.receiverMask, true);
                             haveLights = true;
-                            lit += lights;
                         }
-                        const float3 ambientTerm = gameLighting ? (noAmbient ? 0.0 : li.glassAmbient) : saturate(li.tint.rgb) * zoneAmbient;
-                        const float3 texGame = LinearToGame(saturate(raw.rgb)) * shade;
-                        glassOverlay += glassT * alpha * 4.0 * texGame * (saturate(li.tint.rgb) * lit + ambientTerm);
+                        glassOverlay += glassT * alpha * GlassLayerColour(li, raw, vc, lights, shade);
                     }
                     // Its strength: the environment pass's colour, mask (a channel of the base texture, as the game reads
                     // it: pt_capture.cpp GlassPass, its bias times the vertex alpha when it reads that channel) and Fresnel
-                    float maskTexel = 1.0;
-                    if (li.texture != NO_TEXTURE)
-                    {
-                        const float4 raw = textures[NonUniformResourceIndex(li.texture)].SampleLevel(linearWrap, luv, max(llod, 0.0));
-                        maskTexel = li.specularChannel == 3u ? raw.a : (li.decodeSrgb != 0u ? raw.b : LinearToGame(raw.bbb).x);
-                    }
-                    const float maskBias = li.specularExponentScale * (li.specularChannel == 3u ? vc.a : 1.0);
-                    const float mask = saturate(maskTexel * li.specularMaskScale + maskBias);
+                    const float mask = GlassEnvMask(li, luv, max(llod, 0.0), vc);
                     const float3 envColour = saturate(li.specularColor) * mask;
                     const float fresnel = saturate(fresnelBase * li.envFresnelScale + li.envFresnelBias);
                     reflSum += glassT * envColour * fresnel;
@@ -550,7 +562,9 @@ void main(uint3 id : SV_DispatchThreadID)
         float3 raster;
         float rasterRefl;
         int3 rasterTexel;
-        const bool rasterHit = !refracted && RasterSurface(pixel, raster, rasterRefl, rasterTexel);
+        // Under a puddle: the ground the game drew, where the bent ray meets it (screen-space refraction)
+        const uint2 rasterPixel = waterAbove && waterDepth > 0.0 ? ProjectToPixel(h.t >= waterDepth ? hitPos : puddleGround, pixel) : pixel;
+        const bool rasterHit = !refracted && RasterSurface(rasterPixel, raster, rasterRefl, rasterTexel);
         // The normal, specular mask and exponent the game's world shaders light this pixel with
         if (rasterHit && (lightGridSide & FLAG_RASTER_SURFACE) != 0u)
         {
@@ -586,11 +600,15 @@ void main(uint3 id : SV_DispatchThreadID)
         float3 diffuseAlbedo = albedo * (1.0 - metallic);
         const float NoV = saturate(dot(n, V));
         const float3 specularAlbedo = ApproximateBRDF(F0, roughness * roughness, NoV);
-        // Under water: Beer-Lambert by the depth through it, fading in from the shoreline
+        // Under water: Beer-Lambert by the depth through it, its ground soaked. SCX water fades in from the shoreline; a
+        // puddle as the game blends it, by its wetness per pixel: the depth too, its mesh can lie above the ground at its edge
         if (waterAbove)
         {
-            const float shoreFade = smoothstep(0.0, 24.0, h.t);
-            diffuseAlbedo *= lerp(float3(1, 1, 1), exp(-min(h.t, 350.0) * float3(0.006, 0.0035, 0.0030)) * waterTint, shoreFade);
+            const float realDepth = min(h.t, waterMaxDepth);
+            const float depth = waterDepth > 0.0 ? waterWet * max(realDepth, PUDDLE_DEPTH) : realDepth;
+            const float3 absorbed = pow(max(WATER_DEEP * waterColour, 0.02), depth / waterRefDepth);
+            const float shoreFade = waterDepth > 0.0 ? 1.0 : smoothstep(0.0, 24.0, h.t);
+            diffuseAlbedo *= lerp(1.0, absorbed * lerp(1.0, WET_GROUND, waterWet), shoreFade);
         }
 
         // Emissive: base emissive + HDR glow mask texture
