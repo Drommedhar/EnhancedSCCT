@@ -269,10 +269,13 @@ namespace
         { Crc32("Lst_Antialiasing"), Crc32("B_Antialiasing") }, { Crc32("Lst_Filtering"), Crc32("B_TextureFiltering") },
         { Crc32("Lst_Shadow"), Crc32("B_ShadowResolution") },   { Crc32("Lst_ShadowDistance"), Crc32("B_ShadowDistance") },
         { Crc32("Lst_joysticks"), Crc32("B_CurrentJoystick") }, { Crc32("Lst_Microphone"), Crc32("B_Microphone") },
+        { Crc32("Lst_PTMode"), Crc32("B_PTMode") },
+        { Crc32("Lst_PTUpscaler"), Crc32("B_PTUpscaler") },     { Crc32("Lst_PTQuality"), Crc32("B_PTQuality") },
+        { Crc32("Lst_PTBounces"), Crc32("B_PTBounces") },       { Crc32("Lst_PTSharpness"), Crc32("B_PTSharpness") },
     };
 
     // A page's invisible fullscreen button, shown while one of its dropdowns is open; a click on it closes the dropdown
-    constexpr uint32_t CatchAlls[] = { Crc32("B_EmptyCatchAllButton"), Crc32("B_VoiceCatchAll") };
+    constexpr uint32_t CatchAlls[] = { Crc32("B_EmptyCatchAllButton"), Crc32("B_VoiceCatchAll"), Crc32("B_PTCatchAll") };
 
     // Lists whose ends lead somewhere the pad still needs; every other menu list wraps around while the pad is in use
     constexpr uint32_t NoWrapPages[] = { P_MenuRoomCreateLan, P_ManageGame, Crc32("P_Controls_keyboard"), Crc32("P_Controls_joystick"),
@@ -387,6 +390,7 @@ namespace
         { "P_ShaderAdvanced",    SelectBack, nullptr, AcceptMouseOnly, {}, "B_HDR_Rendering", AcceptPresses },
         { "P_VirtualKeyboard",   nullptr,    L"RT,VKeyboard_Space", {}, {}, "B_Accept" },
         { "P_VoiceOptions",      SelectBack, nullptr, AcceptMouseOnly, {}, "B_Microphone", AcceptPresses },
+        { "P_PathTracingOptions",SelectBack, nullptr, AcceptMouseOnly, {}, "B_PTMode", AcceptPresses },
         { "P_Login",             SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", LoginPresses },
         { "P_CreateAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", CreatePresses },
         { "P_ManageAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_UserNameEnter", ManagePresses },

@@ -1,0 +1,232 @@
+#pragma once
+
+// Contract between the capture side (engine hooks) and the D3D12 backend. See docs/PathTracing.md.
+// Matrices follow the engine and D3D9 convention: row vectors, v' = v * M, translation in the 4th row.
+// Unreal units and the engine's world space (Z up) are kept as is.
+
+#include "pt_raster.hpp"
+
+#include <d3d9.h>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace pt
+{
+    struct Float3 { float x, y, z; };
+    struct Float4 { float x, y, z, w; };
+    struct Float4x4 { float m[4][4]; };
+
+    // Inverse of a row-vector affine transform (3x3 linear part + translation row)
+    bool InverseAffine(const Float4x4& m, Float4x4& out);
+    // The row of a linear form on homogeneous points p, re-expressed for points q with p = q * m
+    Float4 Pullback(const Float4x4& m, const Float4& row);
+
+    // EGoggle.SwitchVisionMode passes these render-map values to SetCameraMode.
+    enum class VisionMode : uint32_t { Normal = 5, Thermal = 10, Night = 11, EMF = 42 };
+
+    constexpr bool UsesSensorMaterials(VisionMode mode)
+    {
+        return mode == VisionMode::Thermal || mode == VisionMode::EMF;
+    }
+
+    struct Camera
+    {
+        Float4x4 worldToView{};   // the engine's WorldToCamera
+        Float4x4 viewToClip{};    // the engine's CameraToScreen (D3D projection)
+        Float3   position{};      // world space
+        uint32_t width = 0;       // viewport of the main view, in pixels
+        uint32_t height = 0;
+        uint32_t x = 0, y = 0;
+        bool     valid = false;
+        VisionMode vision = VisionMode::Normal;
+    };
+
+    enum class Blend : uint8_t
+    {
+        Opaque,
+        Masked,        // alpha test; alphaRef is the cutoff
+        Translucent,   // never traced, listed so the backend can count them
+        Additive,
+        Modulate,
+        Decal,         // alpha-blended over opaque geometry: traced with stochastic coverage, casts no shadows
+    };
+
+    // A vertex attribute: D3DDECLTYPE_UNUSED marks a missing one
+    struct Attribute
+    {
+        uint8_t     stream = 0;               // index into DrawPacket::streams
+        uint16_t    offset = 0;               // bytes from the start of a vertex in that stream
+        D3DDECLTYPE type   = D3DDECLTYPE_UNUSED;
+    };
+
+    // A vertex stream as bound with SetStreamSource
+    struct Stream
+    {
+        IDirect3DVertexBuffer9* buffer = nullptr;
+        uint32_t offset = 0;   // bytes
+        uint32_t stride = 0;
+    };
+
+    constexpr size_t MaxStreams = 4;
+
+    // Vertex constants c36..c255, three float4 rows per bone.
+    constexpr uint32_t MaxPaletteRows = ((256 - 36) / 3) * 3;
+    using SkinPalette = std::vector<Float4>;
+
+    struct DrawPacket
+    {
+        // Identity for BLAS caching. Equal key and revision means the same object-space triangles.
+        uint64_t geometryKey = 0;
+        // Layout-independent draw identity (VB/IB + range + quantized localToWorld) for multi-pass deduplication and persistent caching.
+        uint64_t instanceKey = 0;
+        uint32_t revision    = 0;
+        bool     dynamic     = false;   // contents change per frame: gather now, never cache
+        bool     sm3Material = false;   // true when populated by DrawBasicSM3
+
+        // Geometry as bound in D3D9 at the draw
+        Stream    streams[MaxStreams];
+        Attribute position;
+        Attribute normal;
+        Attribute texcoord;
+        Attribute blendIndices, blendWeights;
+        std::shared_ptr<const SkinPalette> palette;
+        Float4    texcoordU{ 1, 0, 0, 0 };
+        Float4    texcoordV{ 0, 1, 0, 0 };
+        Float4    normalUvU{ 1, 0, 0, 0 };
+        Float4    normalUvV{ 0, 1, 0, 0 };
+
+        IDirect3DIndexBuffer9* indexBuffer = nullptr;
+        D3DFORMAT indexFormat = D3DFMT_INDEX16;
+        D3DPRIMITIVETYPE primitive = D3DPT_TRIANGLELIST;
+        int32_t  baseVertex   = 0;
+        uint32_t minIndex     = 0;
+        uint32_t numVertices  = 0;
+        uint32_t startIndex   = 0;
+        uint32_t primitiveCount = 0;
+
+        Float4x4 localToWorld{};
+
+        // Material
+        uint64_t materialHash = 0;
+        std::string materialName;
+        IDirect3DBaseTexture9* albedo = nullptr;
+        IDirect3DBaseTexture9* normalMap = nullptr;
+        IDirect3DBaseTexture9* specularMap = nullptr;
+        IDirect3DBaseTexture9* emissiveMap = nullptr;
+        IDirect3DBaseTexture9* heightMap = nullptr;
+        float    heightScale = 0.0f;
+        Float4   tint{ 1, 1, 1, 1 };
+        Float3   emissive{ 0, 0, 0 };
+        float    emissiveMaskScale = 0.0f;
+        float    specularStrength = 0.18f;         // baseline dielectric sheen when non-basic material
+        float    specularExponent = 12.0f;         // native Blinn exponent -> PBR roughness
+        Float3   specularColor{ 1, 1, 1 };
+        float    specularMaskScale = 0.0f;
+        float    specularExponentScale = 0.0f;
+        float    envReflectivity = 0.0f;           // 0..1 from SCX_basic_material Environment / WaterLevel
+        float    wetness = 0.0f;                   // 0..1 from StateWet/StateRain WaterLevel
+        uint32_t specularChannel = 2;              // 0=R, 1=G, 2=B, 3=Normal.A
+        uint32_t materialType = 0;                 // 0=world, 1=character, 2=reflective/metal
+        Blend    blend     = Blend::Opaque;
+        float    alphaRef  = 0.5f;
+        bool     twoSided  = false;
+        bool     mirror    = false;                // SCX_reflection_material: true planar mirror / chrome
+        float    surfaceOffset = 0.0f;             // decals: push gathered vertices along their normal (Unreal units)
+    };
+
+    enum class LightKind : uint8_t { Point, Spot, Directional };
+
+    enum LightReceiver : uint32_t { WorldReceiver = 1, CharacterReceiver = 2, AllReceivers = 3 };
+
+    struct Light
+    {
+        LightKind kind = LightKind::Point;
+        Float3   position{};       // world space, unused for Directional
+        Float3   direction{};      // unit, the direction light travels; Spot and Directional
+        Float3   color{};          // linear RGB, brightness already multiplied in
+        Float3   specularColor{};
+        float    radius = 0.0f;    // local diffuse influence in Unreal units
+        float    specularRadius = 0.0f;
+        float    sourceRadius = 12.0f; // physical emitter radius for soft area shadows
+        float    cosInner = 1.0f;  // Spot cone
+        float    cosOuter = 0.0f;
+        bool     castShadows = true;
+        bool     enableSpecular = true;
+        bool     followsActor = false;   // placed by the lamp actor it is based on
+        Float4x4 toPlaced{};             // with followsActor: from where the light is to where the game has it
+        uint32_t receiverMask = AllReceivers;
+    };
+
+    struct Environment
+    {
+        Float3 ambient{ 0.015f, 0.02f, 0.03f };
+        Float3 skyZenith{ 0.02f, 0.035f, 0.065f };
+        Float3 skyHorizon{ 0.06f, 0.08f, 0.11f };
+        Float3 fogColor{ 0.0f, 0.0f, 0.0f };
+        float  fogStart = 0.0f;
+        float  fogEnd = 0.0f;
+        float  fogDensity = 0.0f;
+        bool   interiorZone = false;
+    };
+
+    // A projected spot light of SCCT's world shader: the texture it casts (Light.SpotTexture, which also shapes the
+    // cone) and how the game projects it
+    struct SpotCookie
+    {
+        Float3 position{};   // where the game lights from, world space
+        IDirect3DBaseTexture9* texture = nullptr;
+        Float4 u{}, v{}, w{};   // homogeneous world position -> projective texture coordinates (u/w, v/w)
+    };
+
+    struct Frame
+    {
+        uint64_t index = 0;
+        Camera   camera;
+        std::vector<DrawPacket> draws;
+        std::vector<Light>      lights;
+        std::vector<SpotCookie> cookies;
+        Float3      ambient{ 0, 0, 0 };
+        Environment env;
+        bool        levelChanged = false;
+    };
+
+    // Capture side. Called from the game's render thread (the only thread that renders).
+    namespace Capture
+    {
+        void BeginFrame();
+        void EndFrame();
+        void SetCamera(const Camera& camera);
+        void AddDraw(const DrawPacket& draw);
+        void ReplaceDraw(size_t index, const DrawPacket& draw);
+        void SetLights(std::vector<Light>&& lights, Float3 ambient, const Environment& env = {});
+        // Records a projected spot light the game drew with, once per light and frame
+        void AddCookie(const SpotCookie& cookie);
+        void LevelChanged();
+        void OnDeviceReset();
+        // The game draws water, glass and reflective materials over the traced image instead of the tracer
+        bool GameDrawsTranslucency();
+        const Frame& Current();
+    }
+
+    namespace Lights
+    {
+        void Collect(const Camera& camera);
+    }
+
+    // Backend side
+    namespace Backend
+    {
+        bool Ready();
+        void OnLevelChanged();
+        void OnDynamicDraw(IDirect3DDevice9* device, const DrawPacket& draw, uint32_t drawIndex, uint64_t frameIndexOverride = UINT64_MAX);
+        // raster: SCCT's own surface layers (pt::Raster); a null layer leaves the traced surface data
+        bool RenderAndComposite(IDirect3DDevice9* device, const Frame& frame, IDirect3DSurface9* target, bool useSceneDepth = true,
+            const Raster::Layers& raster = {});
+        // Writes the finished main view next to the dump of the frame's composite, if there was one
+        void DumpFinal(IDirect3DDevice9* device, IDirect3DSurface9* target);
+        void OnDeviceReset();
+        void OnDeviceRelease();
+    }
+}

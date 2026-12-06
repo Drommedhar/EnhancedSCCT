@@ -1,0 +1,1538 @@
+#include "stdafx.h"
+#include "pt_backend_internal.hpp"
+
+#include <list>
+
+// Scene side of the backend: geometry gather into the unified vertex/index arenas, BLAS cache, persistent static
+// instances, the per-frame TLAS, texture copies and light records.
+//
+// Arena layout (vertex and index alike): [static region | dynamic region per frame slot]. Static geometry is
+// gathered once per (geometryKey, revision) and lives until the level changes; dynamic draws are gathered when they
+// are issued, into the slot of the frame that will trace them.
+
+namespace
+{
+    using namespace pt;
+    using namespace pt::bk;
+
+    constexpr uint32_t VertexStride     = 32;
+    constexpr uint32_t StaticVertices   = 1536 * 1024;   // 48 MB
+    constexpr uint32_t DynamicVertices  = 128 * 1024;    // per slot
+    constexpr uint32_t StaticIndices    = 6 * 1024 * 1024;
+    constexpr uint32_t DynamicIndices   = 384 * 1024;
+    constexpr uint32_t MaxDrawVertices  = 1 << 20;
+    constexpr uint32_t MaxDrawTriangles = 1 << 20;
+    constexpr uint64_t BlasChunkSize    = 32ull << 20;
+    constexpr size_t   MaxBlasChunks    = 16;
+    constexpr uint64_t DynamicBlasSize  = 16ull << 20;   // per slot
+    constexpr uint64_t ScratchSize      = 32ull << 20;
+    constexpr uint32_t MaxStatics       = MaxInstances - MaxDynamic;
+    constexpr uint32_t MaxTextureCopies = 512;           // per frame, the rest wait a frame
+
+    struct GeoKey
+    {
+        uint64_t key;
+        uint32_t revision;
+        bool operator==(const GeoKey&) const = default;
+    };
+
+    struct GeoKeyHash
+    {
+        size_t operator()(const GeoKey& k) const
+        {
+            return std::hash<uint64_t>()(k.key ^ (static_cast<uint64_t>(k.revision) * 0x9E3779B97F4A7C15ull));
+        }
+    };
+
+    struct Geometry
+    {
+        uint32_t vertexBase = 0, vertexCount = 0, indexBase = 0, indexCount = 0;
+        D3D12_GPU_VIRTUAL_ADDRESS blas = 0;   // 0: the gather failed, never traced
+    };
+
+    struct Instance
+    {
+        uint64_t               instanceKey = 0;
+        uint64_t               lastSeenFrame = 0;
+        uint64_t               materialHash = 0;
+        std::string            materialName;
+        Float3                 worldAnchor{};
+        bool                   inWorldSpace = false;
+        Geometry               geometry;
+        Float4x4               localToWorld{};
+        Float4x4               prevLocalToWorld{};
+        IDirect3DBaseTexture9* albedo = nullptr;
+        IDirect3DBaseTexture9* normalMap = nullptr;
+        IDirect3DBaseTexture9* specularMap = nullptr;
+        IDirect3DBaseTexture9* emissiveMap = nullptr;
+        IDirect3DBaseTexture9* heightMap = nullptr;
+        float                  heightScale = 0.0f;
+        Float4                 tint{};
+        Float4                 uvRowU{ 1, 0, 0, 0 };
+        Float4                 uvRowV{ 0, 1, 0, 0 };
+        Float4                 normalUvRowU{ 1, 0, 0, 0 };
+        Float4                 normalUvRowV{ 0, 1, 0, 0 };
+        Float3                 emissive{};
+        float                  emissiveMaskScale = 0;
+        float                  specularStrength = 0, specularExponent = 1;
+        Float3                 specularColor{ 1, 1, 1 };
+        float                  specularMaskScale = 0, specularExponentScale = 0;
+        float                  envReflectivity = 0;
+        float                  wetness = 0;
+        uint32_t               specularChannel = 2;
+        uint32_t               materialType = 0;
+        uint32_t               receiverMask = WorldReceiver;
+        bool                   masked = false;
+        bool                   translucent = false;
+        bool                   decal = false;
+        bool                   mirror = false;
+        float                  alphaRef = 0.5f;
+    };
+
+    struct DynamicEntry
+    {
+        uint32_t drawIndex;
+        Geometry geometry;
+    };
+
+    struct Counts
+    {
+        uint32_t vertices = 0, triangles = 0, firstVertex = 0;
+    };
+
+    struct PendingBuild
+    {
+        D3D12_RAYTRACING_GEOMETRY_DESC geometry;
+        bool                           dynamic;
+        D3D12_GPU_VIRTUAL_ADDRESS      dest;
+        uint64_t                       scratchSize;
+    };
+
+    // Root constants of gather.hlsl
+    struct GatherConstants
+    {
+        uint32_t posOffset, posStride, posType, posLimit;
+        uint32_t nrmOffset, nrmStride, nrmType, nrmLimit;
+        uint32_t uvOffset, uvStride, uvType, uvLimit;
+        uint32_t indexMode, indexLimit, primitive, primCount;
+        uint32_t startIndex, firstVertex, minIndex, numVertices;
+        uint32_t outVertexBase, outIndexBase, skinRowCount, surfaceOffsetBits;
+        uint32_t boneIndexOffset, boneIndexStride, boneIndexType, boneIndexLimit;
+        uint32_t weightOffset, weightStride, weightType, weightLimit;
+    };
+    static_assert(sizeof(GatherConstants) == 32 * 4);
+
+    struct Source
+    {
+        D3D12_GPU_VIRTUAL_ADDRESS va = 0;
+        uint32_t offset = 0, stride = 0, type = D3DDECLTYPE_UNUSED, limit = 0;
+    };
+
+    struct Logged
+    {
+        bool arena, blas, dynamics, lights, scratch, unwrappedBuffer, copiedBuffer, lostBuffer, cookies;
+        size_t unmatchedReceiverLights;
+    } logged{};
+
+    Buffer vertexArena, indexArena;
+    uint32_t staticVertexUsed = 0, staticIndexUsed = 0;
+    uint32_t dynamicVertexUsed = 0, dynamicIndexUsed = 0;
+    uint64_t dynamicFrame = UINT64_MAX;
+    constexpr uint32_t PalettePageRows = 4096; // one 64 KiB upload page
+    std::vector<Buffer> palettePages[FramesInFlight];
+    uint32_t paletteCursor = 0;
+    std::vector<DynamicEntry> dynamics;
+
+    std::vector<Buffer> blasChunks;
+    uint64_t blasChunkUsed = 0;
+    Buffer dynamicBlas[FramesInFlight];
+    uint64_t dynamicBlasUsed = 0;
+    Buffer scratch;
+    Buffer tlas, tlasScratch;
+    Buffer instanceDescs[FramesInFlight], records[FramesInFlight], lightBuffers[FramesInFlight];
+    constexpr uint32_t GridSide = 12;
+    constexpr uint32_t GridCells = GridSide * GridSide * GridSide;
+    constexpr uint32_t MaxGridLightEntries = 393216;
+    constexpr uint32_t MaxGridWords = GridCells * 2 + MaxGridLightEntries;
+    // After the grid, in the same buffer (pt_shared.hlsli RECEIVER_*): per receiver id its first entry's word and
+    // entry count, then the entries: light index, diffuse colour and bias, specular colour and bias, falloff plane
+    constexpr uint32_t ReceiverBase = MaxGridWords;
+    constexpr uint32_t ReceiverEntryWords = 13;
+    constexpr uint32_t MaxReceiverEntries = 16384;
+    constexpr uint32_t ReceiverWords = 2 * Raster::MaxReceivers + ReceiverEntryWords * MaxReceiverEntries;
+    constexpr uint32_t UnknownReceiver = 0xFFFFFFFF;   // entry count of a receiver left to the grid
+    // The game binds a light of this colour or less where an object has no light in a slot
+    constexpr float UnlitColour = 0.01f;
+    static_assert(ReceiverBase == 396672, "RECEIVER_BASE in pt_shared.hlsli");
+    Buffer lightGrids[FramesInFlight];
+    std::array<std::vector<uint32_t>, GridCells> cellLights;
+
+    std::unordered_map<GeoKey, Geometry, GeoKeyHash> geometries;
+    std::list<Instance> worldInstances;
+    std::unordered_map<uint64_t, std::list<Instance>::iterator> worldByKey;
+    std::vector<PendingBuild> pending;
+    std::vector<Instance> frameInstances;
+    std::vector<const Instance*> submittedInstances;
+    uint32_t buildsSinceClear = 0;
+
+    struct PrevPose
+    {
+        D3D12_GPU_VIRTUAL_ADDRESS blas = 0;
+        uint64_t                  materialHash = 0;
+        uint32_t                  vertexCount = 0;
+        Float3                    anchor{};
+        Float4x4                  localToWorld{};
+        bool                      dynamic = false;
+        bool                      matched = false;
+    };
+    std::vector<PrevPose> prevFramePoses;
+    std::vector<PrevPose> curFramePoses;
+
+    Float4x4 FindPrevTransform(const Instance& inst, bool isDynamic)
+    {
+        if (inst.inWorldSpace)
+            return inst.localToWorld;
+        constexpr float maxDistSq = 220.0f * 220.0f;
+        float bestDistSq = maxDistSq;
+        PrevPose* best = nullptr;
+        for (auto& p : prevFramePoses)
+        {
+            if (p.matched || p.dynamic != isDynamic)
+                continue;
+            if (!isDynamic && p.blas != inst.geometry.blas)
+                continue;
+            if (isDynamic && (p.materialHash != inst.materialHash || p.vertexCount != inst.geometry.vertexCount))
+                continue;
+            const float dx = p.anchor.x - inst.worldAnchor.x;
+            const float dy = p.anchor.y - inst.worldAnchor.y;
+            const float dz = p.anchor.z - inst.worldAnchor.z;
+            const float d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < bestDistSq)
+            {
+                bestDistSq = d2;
+                best = &p;
+            }
+        }
+        if (best)
+        {
+            best->matched = true;
+            return best->localToWorld;
+        }
+        return inst.localToWorld;
+    }
+
+    uint64_t Align(uint64_t value, uint64_t alignment)
+    {
+        return (value + alignment - 1) & ~(alignment - 1);
+    }
+
+    bool Traced(const DrawPacket& draw)
+    {
+        return draw.blend == Blend::Opaque || draw.blend == Blend::Masked || draw.blend == Blend::Translucent ||
+               draw.blend == Blend::Decal;
+    }
+
+    bool CountDraw(const DrawPacket& draw, Counts& c)
+    {
+        const auto& position = draw.position;
+        if (draw.primitiveCount == 0 || draw.primitiveCount > MaxDrawTriangles || position.type == D3DDECLTYPE_UNUSED ||
+            position.stream >= MaxStreams || !draw.streams[position.stream].buffer || draw.streams[position.stream].stride == 0)
+            return false;
+
+        c.triangles = draw.primitiveCount;
+        switch (draw.primitive)
+        {
+        case D3DPT_TRIANGLELIST:  c.vertices = draw.primitiveCount * 3; break;
+        case D3DPT_TRIANGLESTRIP:
+        case D3DPT_TRIANGLEFAN:   c.vertices = draw.primitiveCount + 2; break;
+        default:                  return false;
+        }
+
+        if (draw.indexBuffer)
+        {
+            c.vertices = draw.numVertices;
+            c.firstVertex = static_cast<uint32_t>(draw.baseVertex + static_cast<int32_t>(draw.minIndex));
+        }
+        else
+        {
+            c.firstVertex = draw.startIndex;
+        }
+        return c.vertices > 0 && c.vertices <= MaxDrawVertices;
+    }
+
+    struct BufferData
+    {
+        IDirect3DResource9*       resource = nullptr;
+        D3D12_GPU_VIRTUAL_ADDRESS va = 0;
+        uint32_t                  size = 0;
+    };
+    std::vector<BufferData> uploads;   // this submission's copies of managed buffers
+
+    void LogFirstBuffer(IDirect3DResource9* resource, bool unwrapped, uint64_t size)
+    {
+        bool& done = unwrapped ? logged.unwrappedBuffer : logged.copiedBuffer;
+        if (done || resource->GetType() != D3DRTYPE_VERTEXBUFFER)
+            return;
+        done = true;
+        const char* path = unwrapped ? "unwrapped" : "copied through D3D9 Lock";
+        D3DVERTEXBUFFER_DESC desc{};
+        static_cast<IDirect3DVertexBuffer9*>(resource)->GetDesc(&desc);
+        spdlog::info("PathTracing: first vertex buffer {}, D3D9 size {} usage {:#x} pool {}, D3D12 size {}",
+            path, desc.Size, desc.Usage, static_cast<int>(desc.Pool), size);
+    }
+
+    // D3D9On12 can refuse to unwrap both managed and default-pool geometry. Lock snapshots before the next discard.
+    bool UploadLocked(IDirect3DResource9* resource, BufferData& out)
+    {
+        void* data = nullptr;
+        UINT size = 0;
+        HRESULT hr = E_FAIL;
+        if (resource->GetType() == D3DRTYPE_VERTEXBUFFER)
+        {
+            auto vb = static_cast<IDirect3DVertexBuffer9*>(resource);
+            D3DVERTEXBUFFER_DESC desc{};
+            if (SUCCEEDED(vb->GetDesc(&desc)) && (desc.Pool != D3DPOOL_DEFAULT || !(desc.Usage & D3DUSAGE_WRITEONLY)))
+            {
+                size = desc.Size;
+                hr = vb->Lock(0, 0, &data, D3DLOCK_READONLY);
+            }
+        }
+        else if (resource->GetType() == D3DRTYPE_INDEXBUFFER)
+        {
+            auto ib = static_cast<IDirect3DIndexBuffer9*>(resource);
+            D3DINDEXBUFFER_DESC desc{};
+            if (SUCCEEDED(ib->GetDesc(&desc)) && (desc.Pool != D3DPOOL_DEFAULT || !(desc.Usage & D3DUSAGE_WRITEONLY)))
+            {
+                size = desc.Size;
+                hr = ib->Lock(0, 0, &data, D3DLOCK_READONLY);
+            }
+        }
+        if (FAILED(hr) || !data || size == 0)
+            return false;
+
+        Buffer copy;
+        const bool ok = CreateBuffer(copy, size, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "D3D9 geometry upload");
+        if (ok)
+            memcpy(copy.mapped, data, size);
+        if (resource->GetType() == D3DRTYPE_VERTEXBUFFER)
+            static_cast<IDirect3DVertexBuffer9*>(resource)->Unlock();
+        else
+            static_cast<IDirect3DIndexBuffer9*>(resource)->Unlock();
+        if (!ok)
+            return false;
+
+        out = { resource, copy.Va(), size };
+        Release(copy);   // kept until this submission's fence
+        return true;
+    }
+
+    bool GetBuffer(List* list, Unwrapper& unwrapper, IDirect3DResource9* resource, BufferData& out)
+    {
+        for (const auto& u : uploads)
+        {
+            if (u.resource == resource)
+            {
+                out = u;
+                return true;
+            }
+        }
+
+        if (ID3D12Resource* r = unwrapper.Get(list, resource, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE))
+        {
+            out = { resource, r->GetGPUVirtualAddress(), static_cast<uint32_t>(std::min<uint64_t>(r->GetDesc().Width, UINT32_MAX)) };
+            LogFirstBuffer(resource, true, out.size);
+            return true;
+        }
+        if (!UploadLocked(resource, out))
+        {
+            if (!logged.lostBuffer)
+                spdlog::warn("PathTracing: a buffer of type {} can be neither unwrapped nor read, its draws are not traced",
+                    static_cast<int>(resource->GetType()));
+            logged.lostBuffer = true;
+            return false;
+        }
+        LogFirstBuffer(resource, false, out.size);
+        uploads.push_back(out);
+        return true;
+    }
+
+    bool Attribute(List* list, Unwrapper& unwrapper, const DrawPacket& draw, const pt::Attribute& attribute, Source& out)
+    {
+        out = {};
+        if (attribute.type == D3DDECLTYPE_UNUSED || attribute.stream >= MaxStreams)
+            return false;
+        const Stream& stream = draw.streams[attribute.stream];
+        BufferData data;
+        if (!stream.buffer || stream.stride == 0 || !GetBuffer(list, unwrapper, stream.buffer, data))
+            return false;
+
+        out.va = data.va;
+        out.offset = stream.offset + attribute.offset;
+        out.stride = stream.stride;
+        out.type = attribute.type;
+        out.limit = data.size;
+        return true;
+    }
+
+    D3D12_GPU_VIRTUAL_ADDRESS UploadPalette(const SkinPalette& palette)
+    {
+        const auto count = static_cast<uint32_t>(palette.size());
+        if (!count || count > MaxPaletteRows)
+            return 0;
+        uint32_t offset = paletteCursor % PalettePageRows;
+        if (offset + count > PalettePageRows)
+        {
+            paletteCursor += PalettePageRows - offset;
+            offset = 0;
+        }
+        if (paletteCursor >= MaxDynamic * (MaxPaletteRows + 1u) + PalettePageRows)
+            return 0;
+        auto& pages = palettePages[Slot()];
+        if (paletteCursor / PalettePageRows == pages.size())
+        {
+            Buffer page;
+            if (!CreateBuffer(page, PalettePageRows * sizeof(Float4), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "bone palettes"))
+                return 0;
+            pages.push_back(page);
+        }
+        auto& page = pages[paletteCursor / PalettePageRows];
+        const size_t bytes = offset * sizeof(Float4);
+        memcpy(page.mapped + bytes, palette.data(), count * sizeof(Float4));
+        paletteCursor += count;
+        return page.Va() + bytes;
+    }
+
+    bool RecordGather(List* list, Unwrapper& unwrapper, const DrawPacket& draw, const Counts& counts, const Geometry& g)
+    {
+        Source pos, nrm, uv;
+        if (!Attribute(list, unwrapper, draw, draw.position, pos))
+            return false;
+        if (!Attribute(list, unwrapper, draw, draw.normal, nrm))
+            nrm = { pos.va, 0, 0, D3DDECLTYPE_UNUSED, 0 };
+        if (!Attribute(list, unwrapper, draw, draw.texcoord, uv))
+            uv = { pos.va, 0, 0, D3DDECLTYPE_UNUSED, 0 };
+
+        GatherConstants c{};
+        Source bones = pos, weights = pos;
+        D3D12_GPU_VIRTUAL_ADDRESS palette = pos.va;
+        if (draw.palette)
+        {
+            if (!Attribute(list, unwrapper, draw, draw.blendIndices, bones) || !Attribute(list, unwrapper, draw, draw.blendWeights, weights))
+                return false;
+            palette = UploadPalette(*draw.palette);
+            if (!palette)
+                return false;
+            c.skinRowCount = static_cast<uint32_t>(draw.palette->size());
+            c.boneIndexOffset = bones.offset; c.boneIndexStride = bones.stride; c.boneIndexType = bones.type; c.boneIndexLimit = bones.limit;
+            c.weightOffset = weights.offset; c.weightStride = weights.stride; c.weightType = weights.type; c.weightLimit = weights.limit;
+        }
+        D3D12_GPU_VIRTUAL_ADDRESS indexVa = pos.va;
+        if (draw.indexBuffer)
+        {
+            BufferData ib;
+            if (!GetBuffer(list, unwrapper, draw.indexBuffer, ib))
+                return false;
+            indexVa = ib.va;
+            c.indexMode = draw.indexFormat == D3DFMT_INDEX32 ? 4 : 2;
+            c.indexLimit = ib.size;
+        }
+
+        c.posOffset = pos.offset; c.posStride = pos.stride; c.posType = pos.type; c.posLimit = pos.limit;
+        c.nrmOffset = nrm.offset; c.nrmStride = nrm.stride; c.nrmType = nrm.type; c.nrmLimit = nrm.limit;
+        c.uvOffset  = uv.offset;  c.uvStride  = uv.stride;  c.uvType  = uv.type;  c.uvLimit  = uv.limit;
+        c.primitive = static_cast<uint32_t>(draw.primitive);
+        c.primCount = counts.triangles;
+        c.startIndex = draw.startIndex;
+        c.firstVertex = counts.firstVertex;
+        c.minIndex = draw.minIndex;
+        c.numVertices = counts.vertices;
+        c.outVertexBase = g.vertexBase;
+        c.outIndexBase = g.indexBase;
+        std::memcpy(&c.surfaceOffsetBits, &draw.surfaceOffset, sizeof(float));
+
+        Transition(list, vertexArena, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        Transition(list, indexArena, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        list->SetComputeRootSignature(GatherRootSignature());
+        list->SetPipelineState(GatherPipeline());
+        list->SetComputeRoot32BitConstants(0, sizeof(c) / 4, &c, 0);
+        list->SetComputeRootShaderResourceView(1, pos.va);
+        list->SetComputeRootShaderResourceView(2, nrm.va);
+        list->SetComputeRootShaderResourceView(3, uv.va);
+        list->SetComputeRootShaderResourceView(4, indexVa);
+        list->SetComputeRootUnorderedAccessView(5, vertexArena.Va());
+        list->SetComputeRootUnorderedAccessView(6, indexArena.Va());
+        list->SetComputeRootShaderResourceView(7, bones.va);
+        list->SetComputeRootShaderResourceView(8, weights.va);
+        list->SetComputeRootShaderResourceView(9, palette);
+        list->Dispatch((std::max(counts.vertices, counts.triangles) + 63) / 64, 1, 1);
+        return true;
+    }
+
+    D3D12_RAYTRACING_GEOMETRY_DESC TriangleDesc(const Geometry& g)
+    {
+        D3D12_RAYTRACING_GEOMETRY_DESC desc{};
+        desc.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
+        desc.Flags = D3D12_RAYTRACING_GEOMETRY_FLAG_NONE;   // opacity comes from the instance flags
+        desc.Triangles.VertexBuffer.StartAddress = vertexArena.Va() + static_cast<uint64_t>(g.vertexBase) * VertexStride;
+        desc.Triangles.VertexBuffer.StrideInBytes = VertexStride;
+        desc.Triangles.VertexFormat = DXGI_FORMAT_R32G32B32_FLOAT;
+        desc.Triangles.VertexCount = g.vertexCount;
+        desc.Triangles.IndexBuffer = indexArena.Va() + static_cast<uint64_t>(g.indexBase) * 4;
+        desc.Triangles.IndexFormat = DXGI_FORMAT_R32_UINT;
+        desc.Triangles.IndexCount = g.indexCount;
+        return desc;
+    }
+
+    D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS BlasInputs(const D3D12_RAYTRACING_GEOMETRY_DESC* geometry, bool dynamic)
+    {
+        D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS inputs{};
+        inputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL;
+        inputs.Flags = dynamic ? D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD
+                               : D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+        inputs.NumDescs = 1;
+        inputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
+        inputs.pGeometryDescs = geometry;
+        return inputs;
+    }
+
+    D3D12_GPU_VIRTUAL_ADDRESS AllocateStaticBlas(uint64_t size)
+    {
+        if (blasChunks.empty() || blasChunkUsed + size > blasChunks.back().size)
+        {
+            if (blasChunks.size() >= MaxBlasChunks)
+                return 0;
+            Buffer chunk;
+            if (!CreateBuffer(chunk, std::max(BlasChunkSize, size), D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                    "BLAS", D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE))
+                return 0;
+            blasChunks.push_back(chunk);
+            blasChunkUsed = 0;
+        }
+        const D3D12_GPU_VIRTUAL_ADDRESS va = blasChunks.back().Va() + blasChunkUsed;
+        blasChunkUsed += size;
+        return va;
+    }
+
+    // Reserves the BLAS memory and queues the build; sets g.blas
+    bool QueueBlas(Geometry& g, bool dynamic)
+    {
+        PendingBuild build{ TriangleDesc(g), dynamic, 0, 0 };
+        const auto inputs = BlasInputs(&build.geometry, dynamic);
+        D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO info{};
+        Dev()->GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &info);
+
+        const uint64_t size = Align(info.ResultDataMaxSizeInBytes, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT);
+        build.scratchSize = Align(info.ScratchDataSizeInBytes, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT);
+        if (size == 0 || build.scratchSize > ScratchSize)
+        {
+            if (!logged.scratch)
+                spdlog::warn("PathTracing: a mesh of {} triangles needs {} bytes of build scratch, skipped", g.indexCount / 3, build.scratchSize);
+            logged.scratch = true;
+            return false;
+        }
+
+        if (dynamic)
+        {
+            Buffer& arena = dynamicBlas[Slot()];
+            if (dynamicBlasUsed + size <= arena.size)
+            {
+                build.dest = arena.Va() + dynamicBlasUsed;
+                dynamicBlasUsed += size;
+            }
+        }
+        else
+        {
+            build.dest = AllocateStaticBlas(size);
+        }
+
+        if (!build.dest)
+        {
+            if (!logged.blas)
+                spdlog::warn("PathTracing: {} acceleration structure memory full, further meshes are not traced", dynamic ? "dynamic" : "static");
+            logged.blas = true;
+            return false;
+        }
+
+        g.blas = build.dest;
+        pending.push_back(build);
+        return true;
+    }
+
+    void FlushBuilds(List* list)
+    {
+        Transition(list, vertexArena, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        Transition(list, indexArena, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+
+        uint64_t scratchUsed = 0;
+        for (auto& build : pending)
+        {
+            // Builds sharing scratch memory must not overlap
+            if (scratchUsed + build.scratchSize > ScratchSize)
+            {
+                UavBarrier(list);
+                scratchUsed = 0;
+            }
+            D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC desc{};
+            desc.DestAccelerationStructureData = build.dest;
+            desc.Inputs = BlasInputs(&build.geometry, build.dynamic);
+            desc.ScratchAccelerationStructureData = scratch.Va() + scratchUsed;
+            list->BuildRaytracingAccelerationStructure(&desc, 0, nullptr);
+            scratchUsed += build.scratchSize;
+        }
+        if (!pending.empty())
+            UavBarrier(list);
+        pending.clear();
+    }
+
+    bool GatherStatic(List* list, Unwrapper& unwrapper, const DrawPacket& draw, Geometry& g)
+    {
+        Counts counts;
+        if (!CountDraw(draw, counts))
+            return false;
+
+        if (staticVertexUsed + counts.vertices > StaticVertices || staticIndexUsed + counts.triangles * 3 > StaticIndices)
+        {
+            if (!logged.arena)
+                spdlog::warn("PathTracing: static geometry arena full ({} vertices, {} indices), further meshes are not traced",
+                    staticVertexUsed, staticIndexUsed);
+            logged.arena = true;
+            return false;
+        }
+
+        g = { staticVertexUsed, counts.vertices, staticIndexUsed, counts.triangles * 3, 0 };
+        if (!RecordGather(list, unwrapper, draw, counts, g) || !QueueBlas(g, false))
+        {
+            g.blas = 0;
+            return false;
+        }
+        staticVertexUsed += counts.vertices;
+        staticIndexUsed += counts.triangles * 3;
+        return true;
+    }
+
+    bool InWorldSpace(const Float4x4& transform)
+    {
+        for (size_t row = 0; row < 4; ++row)
+            for (size_t column = 0; column < 4; ++column)
+                if (transform.m[row][column] != (row == column ? 1.f : 0.f))
+                    return false;
+        return true;
+    }
+
+    void RememberWorldInstance(const Instance& instance)
+    {
+        const auto existing = worldByKey.find(instance.instanceKey);
+        if (existing != worldByKey.end())
+        {
+            *existing->second = instance;
+            worldInstances.splice(worldInstances.begin(), worldInstances, existing->second);
+            return;
+        }
+        if (worldInstances.size() == MaxStatics)
+        {
+            worldByKey.erase(worldInstances.back().instanceKey);
+            worldInstances.pop_back();
+        }
+        worldInstances.push_front(instance);
+        worldByKey.emplace(instance.instanceKey, worldInstances.begin());
+    }
+
+    struct SeenRigid
+    {
+        D3D12_GPU_VIRTUAL_ADDRESS blas;
+        uint64_t                  instanceKey;
+        Float3                    anchor;
+    };
+
+    bool AnchorInViewFrustum(const Camera& cam, const Float3& p)
+    {
+        const auto& v = cam.worldToView.m;
+        const float vx = p.x * v[0][0] + p.y * v[1][0] + p.z * v[2][0] + v[3][0];
+        const float vy = p.x * v[0][1] + p.y * v[1][1] + p.z * v[2][1] + v[3][1];
+        const float vz = p.x * v[0][2] + p.y * v[1][2] + p.z * v[2][2] + v[3][2];
+        if (vz < 15.0f || vz > 2400.0f)
+            return false;
+        const auto& pr = cam.viewToClip.m;
+        const float cx = vx * pr[0][0] + vy * pr[1][0] + vz * pr[2][0] + pr[3][0];
+        const float cy = vx * pr[0][1] + vy * pr[1][1] + vz * pr[2][1] + pr[3][1];
+        const float cw = vx * pr[0][3] + vy * pr[1][3] + vz * pr[2][3] + pr[3][3];
+        if (cw <= 1e-4f)
+            return false;
+        return std::abs(cx / cw) < 0.92f && std::abs(cy / cw) < 0.92f;
+    }
+
+    // Evicts cached non-identity static meshes that moved (e.g. swinging doors, lamps, kicked barrels) or were
+    // destroyed/shot out, while preserving offscreen / portal-culled static props for shadows, reflections, and GI.
+    void EvictMovedStaticInstances(const Frame& frame, const std::vector<SeenRigid>& seenRigid)
+    {
+        for (auto it = worldInstances.begin(); it != worldInstances.end(); )
+        {
+            const auto& inst = *it;
+            if (inst.inWorldSpace || inst.lastSeenFrame >= frame.index)
+            {
+                ++it;
+                continue;
+            }
+            bool evict = false;
+            // Instant eviction if the same BLAS reappeared nearby at a different transform (rotated door / swinging lamp / moving prop)
+            for (const auto& s : seenRigid)
+            {
+                if (s.blas == inst.geometry.blas && s.instanceKey != inst.instanceKey)
+                {
+                    const float dx = s.anchor.x - inst.worldAnchor.x;
+                    const float dy = s.anchor.y - inst.worldAnchor.y;
+                    const float dz = s.anchor.z - inst.worldAnchor.z;
+                    if (dx * dx + dy * dy + dz * dz < 260.0f * 260.0f)
+                    {
+                        evict = true;
+                        break;
+                    }
+                }
+            }
+            // Fast eviction for destroyed/picked-up props or shot-out emissive bulbs visible inside the view frustum
+            const bool isEmissive = (inst.emissive.x + inst.emissive.y + inst.emissive.z) > 0.05f || inst.emissiveMaskScale > 0.01f;
+            const uint64_t graceFrames = isEmissive ? 2u : 8u;
+            if (!evict && frame.index > inst.lastSeenFrame + graceFrames && AnchorInViewFrustum(frame.camera, inst.worldAnchor))
+                evict = true;
+
+            if (evict)
+            {
+                worldByKey.erase(inst.instanceKey);
+                it = worldInstances.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
+
+    Instance MakeInstance(const DrawPacket& draw, const Geometry& g, uint64_t frameIndex)
+    {
+        Instance inst;
+        inst.instanceKey = draw.instanceKey;
+        inst.lastSeenFrame = frameIndex;
+        inst.materialHash = draw.materialHash;
+        inst.materialName = draw.materialName;
+        inst.inWorldSpace = InWorldSpace(draw.localToWorld);
+        inst.worldAnchor = { draw.localToWorld.m[3][0], draw.localToWorld.m[3][1], draw.localToWorld.m[3][2] };
+        inst.geometry = g;
+        inst.localToWorld = draw.localToWorld;
+        inst.prevLocalToWorld = draw.localToWorld;
+        inst.albedo = draw.albedo;
+        inst.normalMap = draw.normalMap;
+        inst.specularMap = draw.specularMap;
+        inst.emissiveMap = draw.emissiveMap;
+        inst.heightMap = draw.heightMap;
+        inst.heightScale = draw.heightScale;
+        inst.tint = draw.tint;
+        inst.uvRowU = draw.texcoordU;
+        inst.uvRowV = draw.texcoordV;
+        inst.normalUvRowU = draw.normalUvU;
+        inst.normalUvRowV = draw.normalUvV;
+        inst.emissive = draw.emissive;
+        inst.emissiveMaskScale = draw.emissiveMaskScale;
+        inst.specularStrength = draw.specularStrength;
+        inst.specularExponent = draw.specularExponent;
+        inst.specularColor = draw.specularColor;
+        inst.specularMaskScale = draw.specularMaskScale;
+        inst.specularExponentScale = draw.specularExponentScale;
+        inst.envReflectivity = draw.envReflectivity;
+        inst.wetness = draw.wetness;
+        inst.specularChannel = draw.specularChannel;
+        inst.materialType = draw.palette ? 1u : draw.materialType;
+        inst.receiverMask = draw.palette ? CharacterReceiver : WorldReceiver;
+        inst.masked = draw.blend == Blend::Masked;
+        inst.translucent = draw.blend == Blend::Translucent;
+        inst.decal = draw.blend == Blend::Decal;
+        inst.mirror = draw.mirror;
+        inst.alphaRef = draw.alphaRef;
+        return inst;
+    }
+
+    void WriteInstance(uint32_t index, const Instance& inst)
+    {
+        D3D12_RAYTRACING_INSTANCE_DESC desc{};
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 4; c++)
+                desc.Transform[r][c] = inst.localToWorld.m[c][r];   // row-vector matrix -> 3x4 column form
+        const MaterialOverride* ov = MaterialOverrides::Find(inst.materialHash);
+        bool masked = inst.masked;
+        bool translucent = inst.translucent;
+        if (ov)
+        {
+            if (ov->alphaMode == 1) { masked = true; translucent = false; }
+            else if (ov->alphaMode == 2) { masked = false; translucent = false; }
+        }
+
+        const auto color = TextureSlots(inst.albedo);
+        desc.InstanceID = index;
+        // 3-bit ray mask:
+        //   Bit 0 (0x01) = opaque/masked geometry (hit by primary 0x05, bounce/transmission 0x01, reflection 0x05)
+        //   Bit 1 (0x02) = shadow-casting opaque/masked geometry (hit by shadow rays 0x02)
+        //   Bit 2 (0x04) = translucent water/glass/bottles (hit by primary 0x05, reflection 0x05, & F8 picker;
+        //                  skipped by shadow rays 0x02 and transmission rays 0x01 so light/refractions pass through!)
+        const bool isEmissiveMesh = (inst.emissive.x + inst.emissive.y + inst.emissive.z) > 0.05f || inst.emissiveMaskScale > 0.01f;
+        const bool decal = inst.decal && !translucent;
+        if (!translucent && (inst.albedo || masked || decal) && color.color == NoTexture)
+            desc.InstanceMask = 0;
+        else if (translucent)
+            desc.InstanceMask = 0x04;
+        else if (decal)
+            desc.InstanceMask = 0x01;   // visible to camera, GI and reflections; never casts shadows
+        else
+            desc.InstanceMask = isEmissiveMesh ? 0x01 : 0x03;
+        desc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE |
+            ((masked || decal) ? D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_NON_OPAQUE : D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_OPAQUE);
+        desc.AccelerationStructure = inst.geometry.blas;
+        memcpy(instanceDescs[Slot()].mapped + static_cast<size_t>(index) * sizeof(desc), &desc, sizeof(desc));
+
+        float envRefl = std::clamp(inst.envReflectivity, 0.f, 1.f);
+        float roughOv = -1.0f;
+        float metalOv = -1.0f;
+        float normalStrength = 1.35f;
+        float heightScale = inst.heightScale;
+        float emissiveAdd = 0.0f;
+        uint32_t matType = inst.materialType;
+        if (ov)
+        {
+            if (ov->reflectMode == 1) { envRefl = std::max(envRefl, 0.72f); roughOv = 0.08f; matType = 2; }
+            else if (ov->reflectMode == 2) { envRefl = 1.0f; roughOv = 0.015f; metalOv = 0.95f; matType = 2; }
+            else if (ov->reflectMode == 3) { envRefl = 0.0f; roughOv = 0.85f; metalOv = 0.0f; matType = 0; }
+            if (ov->envReflectivity >= 0.0f) envRefl = std::clamp(ov->envReflectivity, 0.0f, 1.0f);
+            if (ov->roughness >= 0.0f) roughOv = std::clamp(ov->roughness, 0.01f, 1.0f);
+            if (ov->metallic >= 0.0f) metalOv = std::clamp(ov->metallic, 0.0f, 1.0f);
+            normalStrength = std::clamp(ov->normalStrength, 0.0f, 2.5f);
+            if (ov->heightScale >= 0.0f) heightScale = std::clamp(ov->heightScale, 0.0f, 0.12f);
+            emissiveAdd = std::max(ov->emissiveBoost, 0.0f);
+        }
+
+        InstanceRecord record{};
+        record.receiverMask = inst.receiverMask;
+        record.vertexBase = inst.geometry.vertexBase;
+        record.indexBase = inst.geometry.indexBase;
+        record.texture = color.color;
+        record.decodeSrgb = color.decodeSrgb;
+        record.tint[0] = inst.tint.x; record.tint[1] = inst.tint.y; record.tint[2] = inst.tint.z; record.tint[3] = inst.tint.w;
+        record.emissive[0] = inst.emissive.x + emissiveAdd;
+        record.emissive[1] = inst.emissive.y + emissiveAdd;
+        record.emissive[2] = inst.emissive.z + emissiveAdd;
+        record.alphaRef = inst.alphaRef;
+        record.specularStrength = std::clamp(inst.specularStrength, 0.f, 1.f);
+        record.specularExponent = inst.specularExponent;
+        const auto normalSlots = TextureSlots(inst.normalMap);
+        record.normalTexture = normalSlots.data;
+        record.specularTexture = TextureSlots(inst.specularMap).data;
+        record.specularColor[0] = inst.specularColor.x;
+        record.specularColor[1] = inst.specularColor.y;
+        record.specularColor[2] = inst.specularColor.z;
+        record.specularMaskScale = inst.specularMaskScale;
+        record.specularExponentScale = inst.specularExponentScale;
+        record.emissiveTexture = TextureSlots(inst.emissiveMap).data;
+        record.emissiveMaskScale = inst.emissiveMaskScale;
+        record.envReflectivity = envRefl;
+        record.wetness = std::clamp(inst.wetness, 0.f, 1.f);
+        record.specularChannel = inst.specularChannel;
+        record.materialType = matType;
+        record.heightTexture = TextureSlots(inst.heightMap).data;
+        record.heightScale = heightScale;
+        const bool isWater = translucent && inst.wetness >= 0.95f;
+        record.flags = (normalSlots.signedNormal ? 1u : 0u) | (normalSlots.twoChannelNormal ? 2u : 0u) |
+            (translucent ? 4u : 0u) | (isWater ? 8u : 0u) | (decal ? 16u : 0u) | (inst.mirror ? 32u : 0u);
+        record.pad0 = 0;
+        record.uvRowU[0] = inst.uvRowU.x; record.uvRowU[1] = inst.uvRowU.y;
+        record.uvRowU[2] = inst.uvRowU.z; record.uvRowU[3] = inst.uvRowU.w;
+        record.uvRowV[0] = inst.uvRowV.x; record.uvRowV[1] = inst.uvRowV.y;
+        record.uvRowV[2] = inst.uvRowV.z; record.uvRowV[3] = inst.uvRowV.w;
+        record.normalUvRowU[0] = inst.normalUvRowU.x; record.normalUvRowU[1] = inst.normalUvRowU.y;
+        record.normalUvRowU[2] = inst.normalUvRowU.z; record.normalUvRowU[3] = inst.normalUvRowU.w;
+        record.normalUvRowV[0] = inst.normalUvRowV.x; record.normalUvRowV[1] = inst.normalUvRowV.y;
+        record.normalUvRowV[2] = inst.normalUvRowV.z; record.normalUvRowV[3] = inst.normalUvRowV.w;
+        record.roughnessOverride = roughOv;
+        record.metallicOverride = metalOv;
+        record.normalStrength = normalStrength;
+        record.pad1 = 0.0f;
+        for (int c = 0; c < 4; ++c)
+        {
+            record.prevObjRow0[c] = inst.prevLocalToWorld.m[c][0];
+            record.prevObjRow1[c] = inst.prevLocalToWorld.m[c][1];
+            record.prevObjRow2[c] = inst.prevLocalToWorld.m[c][2];
+        }
+        memcpy(records[Slot()].mapped + static_cast<size_t>(index) * sizeof(record), &record, sizeof(record));
+    }
+
+    // Lights attached to movable meshes. SCCT never moves a Light actor with the lamp it belongs to (a swinging lamp
+    // hit by a thrown object moves, its light stays put). Lights based on a lamp actor already follow it (Lights.cpp);
+    // every other local light is bound once, while at rest, to the nearest movable mesh that plausibly carries it, and
+    // from then on follows that mesh's transform.
+    struct LightAttachment
+    {
+        uint64_t geometryKey = 0;    // 0: nothing found yet
+        Float3   meshAnchor{};       // where the mesh was last seen
+        Float3   restAnchor{};       // where the mesh was when the light was bound
+        Float3   localPos{};         // light position in the mesh's object space
+        Float3   localDir{};
+        Float3   lastPos{};
+        Float3   lastDir{};
+        uint64_t nextSearch = 0;
+    };
+    std::unordered_map<uint64_t, LightAttachment> lightAttachments;
+    std::vector<Light> frameLights;
+
+    Float3 TransformPoint(const Float3& p, const Float4x4& m)
+    {
+        return { p.x * m.m[0][0] + p.y * m.m[1][0] + p.z * m.m[2][0] + m.m[3][0],
+                 p.x * m.m[0][1] + p.y * m.m[1][1] + p.z * m.m[2][1] + m.m[3][1],
+                 p.x * m.m[0][2] + p.y * m.m[1][2] + p.z * m.m[2][2] + m.m[3][2] };
+    }
+
+    Float3 TransformDir(const Float3& d, const Float4x4& m)
+    {
+        const Float3 r{ d.x * m.m[0][0] + d.y * m.m[1][0] + d.z * m.m[2][0],
+                        d.x * m.m[0][1] + d.y * m.m[1][1] + d.z * m.m[2][1],
+                        d.x * m.m[0][2] + d.y * m.m[1][2] + d.z * m.m[2][2] };
+        const float len = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
+        return len > 1e-6f ? Float3{ r.x / len, r.y / len, r.z / len } : d;
+    }
+
+    float DistSq(const Float3& a, const Float3& b)
+    {
+        const float x = a.x - b.x, y = a.y - b.y, z = a.z - b.z;
+        return x * x + y * y + z * z;
+    }
+
+    void AttachLightsToMovers(const Frame& frame)
+    {
+        frameLights = frame.lights;
+        if (UsesSensorMaterials(frame.camera.vision))
+            return;
+
+        struct Mover { const DrawPacket* draw; Float3 anchor; bool emissive; };
+        std::vector<Mover> movers;
+        for (const auto& d : frame.draws)
+        {
+            if (d.dynamic || d.palette || !Traced(d) || d.primitiveCount > 4000 || InWorldSpace(d.localToWorld))
+                continue;
+            const bool emissive = d.emissiveMap != nullptr || d.emissiveMaskScale > 0.01f ||
+                (d.emissive.x + d.emissive.y + d.emissive.z) > 0.05f;
+            movers.push_back({ &d, { d.localToWorld.m[3][0], d.localToWorld.m[3][1], d.localToWorld.m[3][2] }, emissive });
+        }
+
+        for (auto& light : frameLights)
+        {
+            if (light.kind == LightKind::Directional || light.followsActor)
+                continue;
+            const int32_t q[3]{ static_cast<int32_t>(std::lround(light.position.x)), static_cast<int32_t>(std::lround(light.position.y)),
+                                static_cast<int32_t>(std::lround(light.position.z)) };
+            uint64_t key = 14695981039346656037ull;
+            for (int32_t v : q)
+                key = (key ^ static_cast<uint32_t>(v)) * 1099511628211ull;
+            auto& att = lightAttachments[key];
+
+            if (att.geometryKey == 0)
+            {
+                if (frame.index < att.nextSearch)
+                    continue;
+                att.nextSearch = frame.index + 60;
+                // A hanging lamp pivots at its hinge above the bulb and has a glowing bulb or shade. Only emissive
+                // meshes qualify: weapons and gadgets carried by characters are rigid meshes too.
+                const Mover* best = nullptr;
+                float bestD2 = 150.0f * 150.0f;
+                for (const auto& mv : movers)
+                {
+                    if (!mv.emissive || mv.anchor.z < light.position.z - 30.0f)
+                        continue;
+                    const float d2 = DistSq(mv.anchor, light.position);
+                    if (d2 < bestD2)
+                    {
+                        bestD2 = d2;
+                        best = &mv;
+                    }
+                }
+                Float4x4 inv;
+                if (!best || !InverseAffine(best->draw->localToWorld, inv))
+                    continue;
+                att.geometryKey = best->draw->geometryKey;
+                att.meshAnchor = best->anchor;
+                att.restAnchor = best->anchor;
+                att.localPos = TransformPoint(light.position, inv);
+                att.localDir = TransformDir(light.direction, inv);
+                att.lastPos = light.position;
+                att.lastDir = light.direction;
+                continue;
+            }
+
+            const Mover* found = nullptr;
+            float bestD2 = 300.0f * 300.0f;
+            for (const auto& mv : movers)
+            {
+                if (mv.draw->geometryKey != att.geometryKey)
+                    continue;
+                const float d2 = DistSq(mv.anchor, att.meshAnchor);
+                if (d2 < bestD2)
+                {
+                    bestD2 = d2;
+                    found = &mv;
+                }
+            }
+            if (found)
+            {
+                // A lamp swings around its hinge; anything travelling further was not the lamp. Let go of it.
+                if (DistSq(found->anchor, att.restAnchor) > 120.0f * 120.0f)
+                {
+                    att = {};
+                    att.nextSearch = UINT64_MAX;
+                    continue;
+                }
+                att.meshAnchor = found->anchor;
+                att.lastPos = TransformPoint(att.localPos, found->draw->localToWorld);
+                att.lastDir = TransformDir(att.localDir, found->draw->localToWorld);
+            }
+            light.position = att.lastPos;
+            if (light.kind == LightKind::Spot)
+                light.direction = att.lastDir;
+        }
+    }
+
+    // Where the game has the light (a light that follows its lamp is placed where it was bound)
+    Float3 PlacedPosition(const Light& light)
+    {
+        Float3 placed = light.position;
+        if (light.followsActor)
+        {
+            const auto& m = light.toPlaced.m;
+            const Float3 p = light.position;
+            placed = { p.x * m[0][0] + p.y * m[1][0] + p.z * m[2][0] + m[3][0],
+                       p.x * m[0][1] + p.y * m[1][1] + p.z * m[2][1] + m[3][1],
+                       p.x * m[0][2] + p.y * m[1][2] + p.z * m[2][2] + m[3][2] };
+        }
+        return placed;
+    }
+
+    // The texture the game projects for a light, matched by where the game has the light
+    const SpotCookie* FindCookie(const Frame& frame, const Light& light)
+    {
+        if (light.kind == LightKind::Directional || frame.cookies.empty())
+            return nullptr;
+        const Float3 placed = PlacedPosition(light);
+        for (const auto& cookie : frame.cookies)
+            if (DistSq(cookie.position, placed) < 4.0f)
+                return &cookie;
+        return nullptr;
+    }
+
+    void WriteCookie(LightRecord& r, const Frame& frame, const Light& light)
+    {
+        r.cookieTexture = NoTexture;
+        const SpotCookie* cookie = FindCookie(frame, light);
+        const auto slots = cookie ? TextureSlots(cookie->texture) : MaterialTextureSlots{};
+        if (slots.data == NoTexture)
+            return;
+        r.cookieTexture = slots.data;
+        Float4 rows[3]{ cookie->u, cookie->v, cookie->w };
+        if (light.followsActor)
+            for (auto& row : rows)
+                row = Pullback(light.toPlaced, row);
+        float* out[3]{ r.cookieU, r.cookieV, r.cookieW };
+        for (int i = 0; i < 3; ++i)
+        {
+            out[i][0] = rows[i].x; out[i][1] = rows[i].y; out[i][2] = rows[i].z; out[i][3] = rows[i].w;
+        }
+    }
+
+    uint32_t WriteLights(const Frame& frame)
+    {
+        if (frameLights.size() > MaxLights && !logged.lights)
+        {
+            spdlog::warn("PathTracing: {} lights this frame, only the first {} are traced", frameLights.size(), MaxLights);
+            logged.lights = true;
+        }
+
+        const uint32_t count = static_cast<uint32_t>(std::min<size_t>(frameLights.size(), MaxLights));
+        uint32_t cookies = 0;
+        for (uint32_t i = 0; i < count; i++)
+        {
+            const Light& light = frameLights[i];
+            Float3 dir = light.direction;
+            const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+            if (len > 0)
+                dir = { dir.x / len, dir.y / len, dir.z / len };
+
+            LightRecord r{};
+            r.position[0] = light.position.x; r.position[1] = light.position.y; r.position[2] = light.position.z;
+            r.radius = light.radius;
+            r.specularRadius = light.specularRadius;
+            r.specularColor[0] = light.specularColor.x;
+            r.specularColor[1] = light.specularColor.y;
+            r.specularColor[2] = light.specularColor.z;
+            r.direction[0] = dir.x; r.direction[1] = dir.y; r.direction[2] = dir.z;
+            r.cosInner = light.cosInner;
+            r.color[0] = light.color.x; r.color[1] = light.color.y; r.color[2] = light.color.z;
+            r.cosOuter = light.cosOuter;
+            r.kind = static_cast<uint32_t>(light.kind);
+            r.castShadows = light.castShadows ? 1 : 0;
+            r.receiverMask = light.receiverMask;
+            r.enableSpecular = light.enableSpecular ? 1 : 0;
+            r.sourceRadius = light.sourceRadius > 0.f ? light.sourceRadius : 12.f;
+            WriteCookie(r, frame, light);
+            cookies += r.cookieTexture != NoTexture;
+            memcpy(lightBuffers[Slot()].mapped + static_cast<size_t>(i) * sizeof(r), &r, sizeof(r));
+        }
+        if (!frame.cookies.empty() && !logged.cookies)
+        {
+            spdlog::info("PathTracing: {} projected spot light textures, {} of {} lights use one", frame.cookies.size(), cookies, count);
+            logged.cookies = true;
+        }
+        return count;
+    }
+
+    float LightReach(const Light& light)
+    {
+        return std::max(light.radius, light.enableSpecular ? light.specularRadius : 0.f);
+    }
+
+    void WriteLightGrid(const Frame& frame, SceneBindings& out)
+    {
+        Float3 low{}, high{};
+        bool haveLocalLight = false;
+        for (uint32_t i = 0; i < out.lightCount; ++i)
+        {
+            const auto& light = frameLights[i];
+            const float reach = LightReach(light);
+            if (light.kind == LightKind::Directional || reach <= 0)
+                continue;
+            const auto p = light.position;
+            const float pad = std::min(reach, 2500.f);
+            const Float3 pMin{ p.x - pad, p.y - pad, p.z - pad };
+            const Float3 pMax{ p.x + pad, p.y + pad, p.z + pad };
+            if (!haveLocalLight)
+            {
+                low = pMin;
+                high = pMax;
+            }
+            else
+            {
+                low = { std::min(low.x, pMin.x), std::min(low.y, pMin.y), std::min(low.z, pMin.z) };
+                high = { std::max(high.x, pMax.x), std::max(high.y, pMax.y), std::max(high.z, pMax.z) };
+            }
+            haveLocalLight = true;
+        }
+        out.lightGridOrigin = low;
+        const Float3 scale = { GridSide / std::max(1.f, high.x - low.x), GridSide / std::max(1.f, high.y - low.y),
+                               GridSide / std::max(1.f, high.z - low.z) };
+        out.lightGridScale = scale;
+        for (auto& lights : cellLights)
+            lights.clear();
+        const auto cell = [](float p, float origin, float s)
+        {
+            return static_cast<uint32_t>(std::clamp((p - origin) * s, 0.f, static_cast<float>(GridSide - 1)));
+        };
+        for (uint32_t i = 0; i < out.lightCount; ++i)
+        {
+            const auto& light = frameLights[i];
+            if (light.kind == LightKind::Directional)
+            {
+                for (auto& lights : cellLights)
+                    lights.push_back(i);
+                continue;
+            }
+            const auto p = light.position;
+            const float r = LightReach(light);
+            if (r <= 0)
+                continue;
+            const auto x0 = cell(p.x - r, low.x, scale.x), x1 = cell(p.x + r, low.x, scale.x);
+            const auto y0 = cell(p.y - r, low.y, scale.y), y1 = cell(p.y + r, low.y, scale.y);
+            const auto z0 = cell(p.z - r, low.z, scale.z), z1 = cell(p.z + r, low.z, scale.z);
+            for (auto z = z0; z <= z1; ++z)
+                for (auto y = y0; y <= y1; ++y)
+                    for (auto x = x0; x <= x1; ++x)
+                        cellLights[x + GridSide * (y + GridSide * z)].push_back(i);
+        }
+
+        auto* words = reinterpret_cast<uint32_t*>(lightGrids[Slot()].mapped);
+        uint32_t offset = 2 * GridCells;
+        uint32_t dropped = 0;
+        for (uint32_t c = 0; c < GridCells; ++c)
+        {
+            const auto& lights = cellLights[c];
+            const uint32_t avail = offset < MaxGridWords ? (MaxGridWords - offset) : 0;
+            const uint32_t count = std::min<uint32_t>(static_cast<uint32_t>(lights.size()), avail);
+            dropped += static_cast<uint32_t>(lights.size()) - count;
+            words[2 * c] = offset;
+            words[2 * c + 1] = count;
+            if (count > 0)
+                std::copy_n(lights.begin(), count, words + offset);
+            offset += count;
+        }
+        if (dropped > 0 && !logged.lights)
+        {
+            spdlog::warn("PathTracing: spatial light grid truncated {} entries (used {}/{})", dropped, offset, MaxGridWords);
+            logged.lights = true;
+        }
+        out.lightGrid = lightGrids[Slot()].Va();
+    }
+
+    D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS TlasInputs(uint32_t count)
+    {
+        D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS inputs{};
+        inputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
+        inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+        inputs.NumDescs = count;
+        inputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
+        inputs.InstanceDescs = instanceDescs[Slot()].Va();
+        return inputs;
+    }
+
+    void AddFrameDraws(List* list, Unwrapper& unwrapper, const Frame& frame)
+    {
+        const bool haveDynamics = dynamicFrame == frame.index;
+        curFramePoses.clear();
+        curFramePoses.reserve(frame.draws.size());
+        std::vector<SeenRigid> seenRigid;
+        seenRigid.reserve(frame.draws.size());
+        for (uint32_t i = 0; i < frame.draws.size(); i++)
+        {
+            const DrawPacket& draw = frame.draws[i];
+            if (!Traced(draw))
+                continue;
+
+            if (draw.dynamic)
+            {
+                if (!haveDynamics)
+                    continue;
+                auto it = std::find_if(dynamics.begin(), dynamics.end(), [&](const DynamicEntry& e) { return e.drawIndex == i; });
+                if (it != dynamics.end() && QueueBlas(it->geometry, true))
+                {
+                    auto inst = MakeInstance(draw, it->geometry, frame.index);
+                    inst.prevLocalToWorld = FindPrevTransform(inst, true);
+                    if (!inst.inWorldSpace)
+                        curFramePoses.push_back({ inst.geometry.blas, inst.materialHash, inst.geometry.vertexCount, inst.worldAnchor, inst.localToWorld, true, false });
+                    frameInstances.push_back(std::move(inst));
+                }
+                continue;
+            }
+
+            const GeoKey key{ draw.geometryKey, draw.revision };
+            auto found = geometries.find(key);
+            if (found == geometries.end())
+            {
+                Geometry g;
+                GatherStatic(list, unwrapper, draw, g);
+                found = geometries.emplace(key, g).first;
+            }
+            if (found->second.blas == 0)
+                continue;
+
+            auto instance = MakeInstance(draw, found->second, frame.index);
+            // Persist all static world and StaticMesh geometry across frames so offscreen/culled objects
+            // continue casting shadows, bouncing GI, and appearing in reflections.
+            if (!UsesSensorMaterials(frame.camera.vision))
+            {
+                if (!instance.inWorldSpace)
+                {
+                    if (worldByKey.find(instance.instanceKey) == worldByKey.end())
+                        instance.prevLocalToWorld = FindPrevTransform(instance, false);
+                    curFramePoses.push_back({ instance.geometry.blas, instance.materialHash, instance.geometry.vertexCount, instance.worldAnchor, instance.localToWorld, false, false });
+                    seenRigid.push_back({ instance.geometry.blas, instance.instanceKey, instance.worldAnchor });
+                }
+                RememberWorldInstance(instance);
+            }
+            else
+            {
+                frameInstances.push_back(std::move(instance));
+            }
+        }
+        if (!UsesSensorMaterials(frame.camera.vision))
+            EvictMovedStaticInstances(frame, seenRigid);
+        prevFramePoses.swap(curFramePoses);
+    }
+}
+
+bool pt::bk::SceneInit()
+{
+    const auto uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    if (!CreateBuffer(vertexArena, static_cast<uint64_t>(StaticVertices + DynamicVertices * FramesInFlight) * VertexStride,
+            D3D12_HEAP_TYPE_DEFAULT, uav, "vertex arena") ||
+        !CreateBuffer(indexArena, static_cast<uint64_t>(StaticIndices + DynamicIndices * FramesInFlight) * 4,
+            D3D12_HEAP_TYPE_DEFAULT, uav, "index arena") ||
+        !CreateBuffer(scratch, ScratchSize, D3D12_HEAP_TYPE_DEFAULT, uav, "BLAS scratch", D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
+        return false;
+
+    D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO info{};
+    const auto inputs = TlasInputs(MaxInstances);
+    Dev()->GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &info);
+    if (!CreateBuffer(tlas, info.ResultDataMaxSizeInBytes, D3D12_HEAP_TYPE_DEFAULT, uav, "TLAS",
+            D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE) ||
+        !CreateBuffer(tlasScratch, info.ScratchDataSizeInBytes, D3D12_HEAP_TYPE_DEFAULT, uav, "TLAS scratch",
+            D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
+        return false;
+
+    for (uint32_t i = 0; i < FramesInFlight; i++)
+    {
+        if (!CreateBuffer(dynamicBlas[i], DynamicBlasSize, D3D12_HEAP_TYPE_DEFAULT, uav, "dynamic BLAS",
+                D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE) ||
+            !CreateBuffer(instanceDescs[i], MaxInstances * sizeof(D3D12_RAYTRACING_INSTANCE_DESC), D3D12_HEAP_TYPE_UPLOAD,
+                D3D12_RESOURCE_FLAG_NONE, "instance descs") ||
+            !CreateBuffer(records[i], MaxInstances * sizeof(InstanceRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "instance records") ||
+            !CreateBuffer(lightBuffers[i], MaxLights * sizeof(LightRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "lights") ||
+            !CreateBuffer(lightGrids[i], (MaxGridWords + ReceiverWords) * sizeof(uint32_t), D3D12_HEAP_TYPE_UPLOAD,
+                D3D12_RESOURCE_FLAG_NONE, "spatial light index"))
+            return false;
+    }
+    return true;
+}
+
+void pt::bk::SceneBeginSlot()
+{
+    paletteCursor = 0;
+    dynamicVertexUsed = dynamicIndexUsed = 0;
+    dynamicBlasUsed = 0;
+    dynamicFrame = UINT64_MAX;
+    dynamics.clear();
+}
+
+void pt::bk::SceneDynamicDraw(List* list, Unwrapper& unwrapper, const DrawPacket& draw, uint32_t drawIndex, uint64_t frameIndex)
+{
+    // A frame that was never composited leaves its gathers unused; the region is free again
+    if (frameIndex != dynamicFrame)
+    {
+        dynamicVertexUsed = dynamicIndexUsed = 0;
+        dynamics.clear();
+        dynamicFrame = frameIndex;
+    }
+
+    uploads.clear();
+    Counts counts;
+    if (!CountDraw(draw, counts))
+        return;
+
+    if (dynamics.size() >= MaxDynamic || dynamicVertexUsed + counts.vertices > DynamicVertices ||
+        dynamicIndexUsed + counts.triangles * 3 > DynamicIndices)
+    {
+        if (!logged.dynamics)
+            spdlog::warn("PathTracing: dynamic geometry for this frame is full ({} draws, {} vertices), further dynamic draws are not traced",
+                dynamics.size(), dynamicVertexUsed);
+        logged.dynamics = true;
+        return;
+    }
+
+    Geometry g{ StaticVertices + Slot() * DynamicVertices + dynamicVertexUsed, counts.vertices,
+                StaticIndices + Slot() * DynamicIndices + dynamicIndexUsed, counts.triangles * 3, 0 };
+    if (!RecordGather(list, unwrapper, draw, counts, g))
+        return;
+
+    dynamicVertexUsed += counts.vertices;
+    dynamicIndexUsed += counts.triangles * 3;
+    auto existing = std::find_if(dynamics.begin(), dynamics.end(), [&](const DynamicEntry& e) { return e.drawIndex == drawIndex; });
+    if (existing != dynamics.end())
+        existing->geometry = g;
+    else
+        dynamics.push_back({ drawIndex, g });
+}
+
+bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, SceneBindings& out)
+{
+    uploads.clear();
+    uint32_t budget = MaxTextureCopies;
+    for (const auto& draw : frame.draws)
+        if (Traced(draw))
+        {
+            EnsureTexture(list, unwrapper, draw.albedo, budget);
+            EnsureTexture(list, unwrapper, draw.specularMap, budget, true);
+            EnsureTexture(list, unwrapper, draw.normalMap, budget, true);
+            EnsureTexture(list, unwrapper, draw.emissiveMap, budget, true);
+            EnsureTexture(list, unwrapper, draw.heightMap, budget, true);
+        }
+    // The game's shaders read the projected textures' stored values, without sRGB decoding
+    for (const auto& cookie : frame.cookies)
+        EnsureTexture(list, unwrapper, cookie.texture, budget, true);
+
+    frameInstances.clear();
+    AddFrameDraws(list, unwrapper, frame);
+    FlushBuilds(list);
+
+    submittedInstances.clear();
+    uint32_t count = 0;
+    for (const auto& inst : frameInstances)
+    {
+        if (count == MaxInstances)
+            break;
+        submittedInstances.push_back(&inst);
+        WriteInstance(count++, inst);
+    }
+    if (!UsesSensorMaterials(frame.camera.vision))
+    {
+        for (const auto& inst : worldInstances)
+        {
+            if (count == MaxInstances)
+                break;
+            submittedInstances.push_back(&inst);
+            WriteInstance(count++, inst);
+        }
+    }
+
+    D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC desc{};
+    desc.DestAccelerationStructureData = tlas.Va();
+    desc.Inputs = TlasInputs(count);
+    desc.ScratchAccelerationStructureData = tlasScratch.Va();
+    list->BuildRaytracingAccelerationStructure(&desc, 0, nullptr);
+    UavBarrier(list);
+
+    out.tlas = tlas.Va();
+    out.vertices = vertexArena.Va();
+    out.indices = indexArena.Va();
+    out.instances = records[Slot()].Va();
+    out.lights = lightBuffers[Slot()].Va();
+    AttachLightsToMovers(frame);
+    out.lightCount = WriteLights(frame);
+    WriteLightGrid(frame, out);
+    out.instanceCount = count;
+
+    // One summary a little after each level start, for checking what the capture delivers
+    if (++buildsSinceClear == 120)
+    {
+        uint32_t dynamic = 0, textured = 0, masked = 0;
+        for (const auto& d : frame.draws)
+        {
+            dynamic += d.dynamic;
+            textured += d.albedo != nullptr;
+            masked += d.blend == Blend::Masked;
+        }
+        const auto [seen, copied] = TextureCounts();
+        const auto& p = frame.camera.position;
+        spdlog::info("PathTracing: scene {} draws ({} dynamic, {} masked, {} with albedo), {} textures seen / {} copied, "
+            "{} geometries, {} instances ({} persistent world meshes), {} lights; camera at {:.0f},{:.0f},{:.0f}",
+            frame.draws.size(), dynamic, masked, textured, seen, copied, geometries.size(), count,
+            worldInstances.size(), out.lightCount, p.x, p.y, p.z);
+    }
+    return true;
+}
+
+bool pt::bk::SceneWriteReceivers(const std::vector<Raster::ReceiverLight>* lights)
+{
+    if (!lights || !lightGrids[Slot()].mapped)
+        return false;
+    const uint32_t count = static_cast<uint32_t>(std::min<size_t>(frameLights.size(), MaxLights));
+    std::vector<Float3> placed(count);
+    for (uint32_t i = 0; i < count; ++i)
+        placed[i] = PlacedPosition(frameLights[i]);
+
+    // Entries grouped by receiver: count per id, then each id's first entry, then fill
+    // A receiver lit by a light the tracer does not have (a character's grouped lights) keeps the light grid's lights
+    std::vector<uint32_t> match(lights->size(), NoTexture), room(Raster::MaxReceivers, 0);
+    std::vector<bool> unknown(Raster::MaxReceivers, false);
+    uint32_t unmatched = 0;
+    for (size_t e = 0; e < lights->size(); ++e)
+    {
+        const auto& light = (*lights)[e];
+        const Float3 at{ light.position[0], light.position[1], light.position[2] };
+        for (uint32_t i = 0; i < count && match[e] == NoTexture; ++i)
+            if (DistSq(placed[i], at) < 4.0f)
+                match[e] = i;
+        if (light.receiver >= Raster::MaxReceivers)
+            continue;
+        if (match[e] != NoTexture)
+            ++room[light.receiver];
+        else if (std::max({ light.diffuse[0], light.diffuse[1], light.diffuse[2] }) > UnlitColour)
+        {
+            unknown[light.receiver] = true;
+            ++unmatched;
+        }
+    }
+    auto* words = reinterpret_cast<uint32_t*>(lightGrids[Slot()].mapped);
+    uint32_t next = ReceiverBase + 2 * Raster::MaxReceivers;
+    const uint32_t end = next + ReceiverEntryWords * MaxReceiverEntries;
+    for (uint32_t id = 0; id < Raster::MaxReceivers; ++id)
+    {
+        room[id] = std::min(room[id], (end - next) / ReceiverEntryWords);
+        words[ReceiverBase + 2 * id] = next;
+        words[ReceiverBase + 2 * id + 1] = unknown[id] ? UnknownReceiver : 0;
+        next += unknown[id] ? 0 : room[id] * ReceiverEntryWords;
+    }
+    for (size_t e = 0; e < lights->size(); ++e)
+    {
+        const auto& light = (*lights)[e];
+        if (match[e] == NoTexture || light.receiver >= Raster::MaxReceivers || unknown[light.receiver])
+            continue;
+        uint32_t& filled = words[ReceiverBase + 2 * light.receiver + 1];
+        if (filled == room[light.receiver])
+            continue;
+        uint32_t* entry = words + words[ReceiverBase + 2 * light.receiver] + filled * ReceiverEntryWords;
+        entry[0] = match[e];
+        std::memcpy(entry + 1, light.diffuse, sizeof(light.diffuse));
+        std::memcpy(entry + 5, light.specular, sizeof(light.specular));
+        std::memcpy(entry + 9, light.ramp, sizeof(light.ramp));
+        ++filled;
+    }
+    if (unmatched != logged.unmatchedReceiverLights)
+    {
+        spdlog::debug("PathTracing: {} of {} lights the game lit objects with are not among the traced lights", unmatched, lights->size());
+        logged.unmatchedReceiverLights = unmatched;
+    }
+    return true;
+}
+
+void pt::bk::SceneClear()
+{
+    for (auto& chunk : blasChunks)
+        Release(chunk);
+    blasChunks.clear();
+    blasChunkUsed = 0;
+    geometries.clear();
+    worldByKey.clear();
+    worldInstances.clear();
+    submittedInstances.clear();
+    prevFramePoses.clear();
+    curFramePoses.clear();
+    lightAttachments.clear();
+    frameLights.clear();
+    dynamics.clear();
+    pending.clear();
+    staticVertexUsed = staticIndexUsed = 0;
+    dynamicVertexUsed = dynamicIndexUsed = 0;
+    dynamicFrame = UINT64_MAX;
+    logged = {};
+    buildsSinceClear = 0;
+    // The arenas are rewritten from offset 0 by the next gathers
+    ResetTextureCache();
+}
+
+void pt::bk::ForgetTexture(void* texture)
+{
+    if (!EvictTexture(texture))
+        return;
+    worldInstances.remove_if([&](Instance& instance)
+    {
+        if (instance.albedo == texture)
+        {
+            worldByKey.erase(instance.instanceKey);
+            return true;
+        }
+        if (instance.specularMap == texture)
+            instance.specularMap = nullptr;
+        if (instance.normalMap == texture)
+            instance.normalMap = nullptr;
+        if (instance.emissiveMap == texture)
+            instance.emissiveMap = nullptr;
+        if (instance.heightMap == texture)
+            instance.heightMap = nullptr;
+        return false;
+    });
+}
+
+bool pt::bk::SceneDescribeInstance(uint32_t instanceIndex, PickedSurface& out)
+{
+    if (instanceIndex >= submittedInstances.size() || !submittedInstances[instanceIndex])
+        return false;
+    const auto& inst = *submittedInstances[instanceIndex];
+    out.materialHash = inst.materialHash;
+    out.materialName = inst.materialName;
+    out.hasNormal = inst.normalMap != nullptr;
+    out.hasHeight = inst.heightMap != nullptr;
+    out.hasSpecMask = inst.specularMap != nullptr || inst.specularMaskScale > 0.001f;
+    out.hasCubemap = inst.envReflectivity > 0.01f;
+    out.isMasked = inst.masked;
+    out.liveHeightScale = inst.heightScale;
+    out.valid = true;
+    return true;
+}

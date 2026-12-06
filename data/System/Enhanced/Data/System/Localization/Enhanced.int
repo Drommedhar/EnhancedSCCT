@@ -15,6 +15,28 @@ Label=SHADOW DISTANCE
 [SMAA]
 Label=SMAA
 
+[PathTracing]
+Label=PATH TRACING
+Restart=RESTART
+OptionsButton=PATH TRACING OPTIONS
+OptionsTitle=PATH TRACING OPTIONS
+Mode=MODE
+ModeHybrid=HYBRID (ORIGINAL + RT)
+ModeFull=FULL PATH TRACING
+Upscaler=UPSCALER
+UpscalerAuto=AUTO
+UpscalerFSR=AMD FSR
+UpscalerDLSS=NVIDIA DLSS
+Quality=UPSCALE QUALITY
+QualityNative=NATIVE
+QualityQuality=QUALITY
+QualityBalanced=BALANCED
+QualityPerformance=PERFORMANCE
+QualityUltra=ULTRA PERFORMANCE
+Bounces=RAY BOUNCES
+Denoiser=RAY RECONSTRUCTION
+Sharpness=SHARPNESS
+
 [FPSLimit]
 Label=FPS LIMIT
 RefreshRate=REFRESH RATE

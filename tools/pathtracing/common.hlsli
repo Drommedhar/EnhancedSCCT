@@ -1,0 +1,224 @@
+// Shared by the path tracer's compute passes. Layouts must match pt_backend_internal.hpp and pt_backend_render.cpp.
+
+#define NO_TEXTURE 0xFFFFFFFFu
+#define VERTEX_STRIDE 32
+#define PI 3.14159265359
+
+struct InstanceRecord
+{
+    uint   vertexBase;
+    uint   indexBase;
+    uint   texture;
+    uint   decodeSrgb;
+    float4 tint;
+    float3 emissive;
+    float  alphaRef;
+    float4 uvRowU;
+    float4 uvRowV;
+    float  specularStrength;
+    float  specularExponent;
+    uint   receiverMask;
+    uint   normalTexture;
+    uint   specularTexture;
+    float3 specularColor;
+    float  specularMaskScale;
+    float  specularExponentScale;
+    uint   emissiveTexture;
+    float  emissiveMaskScale;
+    float  envReflectivity;
+    float  wetness;
+    uint   specularChannel;
+    uint   materialType;
+    uint   heightTexture;
+    float  heightScale;
+    uint   flags;         // bit 0: signed normal map, bit 1: 2-channel normal map (reconstruct Z)
+    uint   pad0;
+    float4 normalUvRowU;
+    float4 normalUvRowV;
+    float  roughnessOverride;
+    float  metallicOverride;
+    float  normalStrength;
+    float  pad1;
+    float4 prevObjRow0;
+    float4 prevObjRow1;
+    float4 prevObjRow2;
+};
+
+#define INST_FLAG_SIGNED_NORMAL      1u
+#define INST_FLAG_TWO_CHANNEL_NORMAL 2u
+#define INST_FLAG_TRANSLUCENT        4u
+#define INST_FLAG_WATER              8u
+#define INST_FLAG_DECAL              16u   // alpha-blended decal: stochastic coverage, no shadows
+#define INST_FLAG_MIRROR             32u   // SCX_reflection_material
+
+struct LightRecord
+{
+    float3 position;
+    float  radius;
+    float3 direction;
+    float  cosInner;
+    float3 color;
+    float  cosOuter;
+    uint   kind;          // 0 point, 1 spot, 2 directional
+    uint   castShadows;
+    uint   receiverMask;
+    uint   enableSpecular;
+    float3 specularColor;
+    float  specularRadius;
+    float  sourceRadius;
+    uint   cookieTexture; // NO_TEXTURE: the spot cone shapes the light
+    uint   reserved;
+    float  pad;
+    float4 cookieU;       // world position -> projective cookie coordinates (u/w, v/w)
+    float4 cookieV;
+    float4 cookieW;
+};
+
+// Screen UAV slots (0..12 shared with 64-bit reconstructor, 13..15 local pass intermediates)
+#define S_LINEAR_DEPTH          0
+#define S_DEVICE_DEPTH          1
+#define S_MOTION_VECTORS        2
+#define S_NORMALS_OCT_ROUGH_MAT 3
+#define S_WORLD_NORMALS_ROUGH   4
+#define S_DIFFUSE_ALBEDO        5
+#define S_SPECULAR_ALBEDO       6
+#define S_EMISSIVE              7
+#define S_NOISY_DIRECT_DIFFUSE  8
+#define S_NOISY_DIRECT_SPECULAR 9
+#define S_NOISY_INDIRECT_DIFF   10
+#define S_NOISY_INDIRECT_SPEC   11
+#define S_OUTPUT_HDR            12
+#define S_HIT_POS               13
+#define S_FACE_NORM             14
+#define S_F0                    15
+#define S_COUNT                 16
+
+#define DEBUG_FINAL    0
+#define DEBUG_ALBEDO   1
+#define DEBUG_NORMALS  2
+#define DEBUG_DIRECT   3
+#define DEBUG_INDIRECT 4
+#define DEBUG_SPLIT    5
+#define DEBUG_MATERIAL 6
+
+cbuffer FrameConstants : register(b0)
+{
+    row_major float4x4 viewToWorld;
+    row_major float4x4 worldToView;
+    row_major float4x4 viewToClip;
+    row_major float4x4 prevWorldToView;
+    row_major float4x4 prevViewToClip;
+    float4 proj;              // P00, P11, P20, P21
+    float3 cameraPos;
+    uint   frameIndex;
+    uint2  renderSize;
+    uint2  displaySize;
+    float2 jitter;            // subpixel jitter in render pixels
+    uint   lightCount;
+    uint   bounces;
+    uint   samples;
+    uint   debugView;
+    uint   historyValid;
+    float  pixelSpread;
+    float3 ambient;
+    float  exposure;
+    float3 skyZenith;
+    uint   interiorZone;
+    float3 skyHorizon;
+    float  fogDensity;
+    float3 fogColor;
+    float  fogStart;
+    float3 lightGridOrigin;
+    float  fogEnd;
+    float3 lightGridScale;
+    uint   lightGridSide;
+};
+
+RWTexture2D<float4> screen[S_COUNT] : register(u0, space1);
+
+float Luminance(float3 c)
+{
+    return dot(c, float3(0.2126, 0.7152, 0.0722));
+}
+
+// Primary ray direction in view space (D3D: +z forward), unnormalized with z = 1
+float3 ViewRay(float2 pixel)
+{
+    float2 ndc = (pixel + 0.5) / float2(renderSize) * 2.0 - 1.0;
+    ndc.y = -ndc.y;
+    return float3((ndc.x - proj.z) / proj.x, (ndc.y - proj.w) / proj.y, 1.0);
+}
+
+// PCG hash (uncorrelated white noise, recommended by AMD FSR Ray Regeneration spec 5.1.3)
+uint Hash(uint v)
+{
+    const uint state = v * 747796405u + 2891336453u;
+    const uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+float Random(inout uint rng)
+{
+    rng = Hash(rng);
+    return float(rng >> 8) * (1.0 / 16777216.0);
+}
+
+// Octahedral normal encoding to [0, 1]^2 (AMD FidelityFX SDK 2.4 denoising.md 5.3.1)
+float2 NormalToOctahedronUv(float3 n)
+{
+    n.xy /= max(abs(n.x) + abs(n.y) + abs(n.z), 1e-8);
+    if (n.z < 0.0)
+    {
+        const float2 s = select(n.xy >= 0.0, 1.0, -1.0);
+        n.xy = (1.0 - abs(n.yx)) * s;
+    }
+    return n.xy * 0.5 + 0.5;
+}
+
+// [Ray Tracing Gems, Chapter 32] Specular albedo approximation for FSR-RR / DLSS-RR
+float3 ApproximateBRDF(float3 F0, float alpha, float NoV)
+{
+    NoV = saturate(abs(NoV));
+    const float4 x = float4(1.0, NoV, NoV * NoV, NoV * NoV * NoV);
+    const float4 y = float4(1.0, alpha, alpha * alpha, alpha * alpha * alpha);
+
+    const float2x2 M1 = float2x2(0.99044, -1.28514,
+                                 1.29678, -0.755907);
+    const float3x3 M2 = float3x3(1.0,      2.92338,  59.4188,
+                                 20.3225, -27.0302, 222.592,
+                                 121.563,  626.13,  316.627);
+    const float2x2 M3 = float2x2(0.0365463, 3.32707,
+                                 9.0632,   -9.04756);
+    const float3x3 M4 = float3x3(1.0,      3.59685, -1.36772,
+                                 9.04401, -16.3174,  9.22949,
+                                 5.56589,  19.7886, -20.2123);
+
+    float bias = dot(mul(M1, x.xy), y.xy) * rcp(max(dot(mul(M2, x.xyw), y.xyw), 1e-6));
+    const float scale = dot(mul(M3, x.xy), y.xy) * rcp(max(dot(mul(M4, x.xzw), y.xyw), 1e-6));
+    bias *= saturate(F0.g * 50.0);
+    return max(F0 * max(0.0, scale) + max(0.0, bias), 0.0);
+}
+
+// Procedural physical sky dome for secondary GI bounces and sky reflections (SCCT world +Z is up)
+float3 SkyRadiance(float3 dir)
+{
+    const float up = saturate(dir.z);
+    const float down = saturate(-dir.z);
+    float3 sky = lerp(skyHorizon, skyZenith, pow(up, 0.55));
+    // Subtle dark ground bounce below horizon
+    sky = lerp(sky, skyHorizon * 0.25, pow(down, 0.5));
+    return max(sky, 0.0);
+}
+
+float3 RayOffset(float3 pos, float3 faceNormal)
+{
+    const float3 a = abs(pos);
+    return pos + faceNormal * (0.06 + 2e-5 * max(a.x, max(a.y, a.z)));
+}
+
+void BuildBasis(float3 n, out float3 t, out float3 b)
+{
+    const float3 up = abs(n.z) < 0.999 ? float3(0, 0, 1) : float3(1, 0, 0);
+    t = normalize(cross(up, n));
+    b = cross(n, t);
+}

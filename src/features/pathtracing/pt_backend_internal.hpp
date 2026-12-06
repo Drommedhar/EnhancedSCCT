@@ -1,0 +1,317 @@
+#pragma once
+
+// Shared between the backend's source files (pt_backend*.cpp) and pt_device.cpp. Layouts of the GPU structures
+// must match tools/pathtracing/common.hlsli.
+
+#include "pt_scene.hpp"
+#include "pt_material_overrides.hpp"
+#include "pt_raster.hpp"
+
+#include <d3d12.h>
+#include <d3d9on12.h>
+
+namespace pt::bk
+{
+    constexpr uint32_t NoTexture      = 0xFFFFFFFF;
+    constexpr uint32_t FramesInFlight = 3;
+
+    // Shader-visible CBV/SRV/UAV heap: screen UAVs/SRVs first (0..12 shared with 64-bit reconstructor,
+    // 13..15 local G-buffer, 16 native SceneColor copy SRV, 17..27 raster layer SRVs), then the bindless texture table
+    constexpr uint32_t ScreenCount    = 28;
+    constexpr uint32_t TextureBase    = 28;
+    constexpr uint32_t MaxTextures    = 8192;
+    constexpr uint32_t HeapSize       = TextureBase + MaxTextures;
+
+    constexpr uint32_t MaxInstances   = 16384;
+    constexpr uint32_t MaxDynamic     = 2048;   // instances reserved for this frame's dynamic draws
+    constexpr uint32_t MaxLights      = 512;
+
+    // Matches S_* in common.hlsli and pt::ipc::SharedTexture (0..12)
+    enum Screen : uint32_t
+    {
+        S_LinearDepth = 0,
+        S_DeviceDepth,
+        S_MotionVectors,
+        S_NormalsOctRoughMat,
+        S_WorldNormalsRough,
+        S_DiffuseAlbedo,
+        S_SpecularAlbedo,
+        S_Emissive,
+        S_NoisyDirectDiffuse,
+        S_NoisyDirectSpecular,
+        S_NoisyIndirectDiffuse,
+        S_NoisyIndirectSpecular,
+        S_OutputHdr,
+        // Local 32-bit pass intermediates (not shared with 64-bit reconstructor)
+        S_HitPos,
+        S_FaceNorm,
+        S_F0,
+        S_SceneColorCopy,
+        S_RasterAlbedo,       // pt::Raster layers, one table in this order: the tracing passes read all eleven, the
+        S_RasterReflection,   // composite the first four
+        S_RasterEffects,
+        S_RasterUnlit,
+        S_RasterNormal,
+        S_RasterSpecular,
+        S_RasterAmbient,
+        S_RasterReceiver,
+        S_RasterVertexNormal,
+        S_RasterOmniFalloff,
+        S_RasterGameSpecular,
+    };
+
+    enum DebugView : uint32_t
+    {
+        Debug_Final    = 0,
+        Debug_Albedo   = 1,
+        Debug_Normals  = 2,
+        Debug_Direct   = 3,
+        Debug_Indirect = 4,
+        Debug_Split    = 5,
+        Debug_Material = 6,
+    };
+
+    struct InstanceRecord
+    {
+        uint32_t vertexBase;
+        uint32_t indexBase;
+        uint32_t texture;
+        uint32_t decodeSrgb;
+        float    tint[4];
+        float    emissive[3];
+        float    alphaRef;
+        float    uvRowU[4];
+        float    uvRowV[4];
+        float    specularStrength;
+        float    specularExponent;
+        uint32_t receiverMask;
+        uint32_t normalTexture;
+        uint32_t specularTexture;
+        float    specularColor[3];
+        float    specularMaskScale;
+        float    specularExponentScale;
+        uint32_t emissiveTexture;
+        float    emissiveMaskScale;
+        float    envReflectivity;
+        float    wetness;
+        uint32_t specularChannel;
+        uint32_t materialType;
+        uint32_t heightTexture;
+        float    heightScale;
+        uint32_t flags;         // bit 0: signed normal map, bit 1: 2-channel normal map (reconstruct Z)
+        uint32_t pad0;
+        float    normalUvRowU[4];
+        float    normalUvRowV[4];
+        float    roughnessOverride; // <0 = auto, else 0.01..1.0
+        float    metallicOverride;  // <0 = auto, else 0.0..1.0
+        float    normalStrength;    // 0.0..2.5 (default 1.35)
+        float    pad1;
+        float    prevObjRow0[4];
+        float    prevObjRow1[4];
+        float    prevObjRow2[4];
+    };
+    static_assert(sizeof(InstanceRecord) == 256);
+
+    struct LightRecord
+    {
+        float    position[3];
+        float    radius;
+        float    direction[3];
+        float    cosInner;
+        float    color[3];
+        float    cosOuter;
+        uint32_t kind;
+        uint32_t castShadows;
+        uint32_t receiverMask;
+        uint32_t enableSpecular;
+        float    specularColor[3];
+        float    specularRadius;
+        float    sourceRadius;
+        uint32_t cookieTexture;
+        uint32_t reserved;
+        float    pad;
+        float    cookieU[4];
+        float    cookieV[4];
+        float    cookieW[4];
+    };
+    static_assert(sizeof(LightRecord) == 144);
+
+    struct Settings
+    {
+        uint32_t bounces        = 2;
+        uint32_t samples        = 1;
+        uint32_t debugView      = 0;
+        bool     denoise        = true;
+        float    exposure       = 1.0f;
+        uint32_t upscalerMode   = 0;   // pt::ipc::UpscalerMode
+        uint32_t upscaleQuality = 1;   // pt::ipc::QualityMode (default Quality)
+        float    sharpness      = 0.25f;
+        uint32_t renderMode     = 0;   // 0 = Hybrid (Original SCCT shading + PT GI/RTAO/Reflections), 1 = Full PT
+    };
+
+    struct Buffer
+    {
+        ID3D12Resource*       resource = nullptr;
+        uint64_t              size     = 0;
+        D3D12_RESOURCE_STATES state    = D3D12_RESOURCE_STATE_COMMON;
+        uint8_t*              mapped   = nullptr;
+
+        D3D12_GPU_VIRTUAL_ADDRESS Va() const { return resource ? resource->GetGPUVirtualAddress() : 0; }
+    };
+
+    using List = ID3D12GraphicsCommandList4;
+
+    // pt_backend.cpp: device objects, submission, resource lifetime
+    ID3D12Device5* Dev();
+    uint32_t Slot();                         // ring index of the frame being recorded
+    bool Fail(HRESULT hr, const char* what); // true on failure; the first one is logged and disables the tracer
+    bool CreateBuffer(Buffer& buffer, uint64_t size, D3D12_HEAP_TYPE heap, D3D12_RESOURCE_FLAGS flags, const char* name,
+        D3D12_RESOURCE_STATES initial = D3D12_RESOURCE_STATE_COMMON);   // initial: default heap only
+    void DeferRelease(IUnknown* object, uint32_t freedTextureSlot = NoTexture);
+    void Release(Buffer& buffer);
+    void Transition(List* list, ID3D12Resource* resource, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after);
+    void Transition(List* list, Buffer& buffer, D3D12_RESOURCE_STATES after);
+    void UavBarrier(List* list);
+    D3D12_CPU_DESCRIPTOR_HANDLE CpuHandle(uint32_t index);
+    D3D12_GPU_DESCRIPTOR_HANDLE GpuHandle(uint32_t index);
+    ID3D12DescriptorHeap* Heap();
+    void WaitIdle();
+    bool WaitForSubmissions();
+    template <typename T>
+    void Drop(T*& object)
+    {
+        if (object)
+            object->Release();
+        object = nullptr;
+    }
+
+    // D3D9 resources borrowed for one submission: unwrapped once each, back in COMMON and returned with the
+    // submission's fence
+    class Unwrapper
+    {
+    public:
+        explicit Unwrapper(IDirect3DDevice9On12* on12) : on12(on12) {}
+        ~Unwrapper();
+
+        // The D3D12 resource, transitioned to `state` (upload-heap resources stay GENERIC_READ). Null on failure.
+        ID3D12Resource* Get(List* list, IDirect3DResource9* resource, D3D12_RESOURCE_STATES state);
+        void Restore(List* list);                // back to COMMON, before the list closes
+        void Return(uint64_t fenceValue);        // 0: nothing of ours to wait for
+
+    private:
+        struct Item
+        {
+            IDirect3DResource9*   d3d9;
+            ID3D12Resource*       d3d12;
+            D3D12_RESOURCE_STATES state;
+            bool                  upload;
+        };
+        IDirect3DDevice9On12* on12;
+        std::vector<Item> items;
+    };
+
+    struct MaterialTextureSlots
+    {
+        uint32_t color = NoTexture;
+        uint32_t data = NoTexture;
+        bool decodeSrgb = false;
+        bool signedNormal = false;
+        bool twoChannelNormal = false;
+    };
+    void EnsureTexture(List* list, Unwrapper& unwrapper, IDirect3DBaseTexture9* texture, uint32_t& budget, bool data = false);
+    MaterialTextureSlots TextureSlots(IDirect3DBaseTexture9* texture);
+    std::pair<size_t, size_t> TextureCounts();
+    bool EvictTexture(void* texture);
+    void ResetTextureCache();
+
+    // pt_backend_scene.cpp: geometry, acceleration structures, textures, lights
+    struct SceneBindings
+    {
+        D3D12_GPU_VIRTUAL_ADDRESS tlas = 0, vertices = 0, indices = 0, instances = 0, lights = 0, lightGrid = 0;
+        Float3 lightGridOrigin{}, lightGridScale{};
+        uint32_t lightCount = 0;
+        uint32_t instanceCount = 0;
+    };
+    bool SceneInit();
+    void SceneBeginSlot();
+    void SceneDynamicDraw(List* list, Unwrapper& unwrapper, const DrawPacket& draw, uint32_t drawIndex, uint64_t frameIndex);
+    bool SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, SceneBindings& out);
+    // After SceneBuild: the lights the game lit each object in the raster receiver layer with, as the light buffer's
+    // indices with the game's colours for that object (pt_shared.hlsli ReceiverLights). False when there are none.
+    bool SceneWriteReceivers(const std::vector<Raster::ReceiverLight>* lights);
+    void SceneClear();
+    void SceneFreeTextureSlot(uint32_t slot);   // a deferred release reached its fence
+    void ForgetTexture(void* texture);
+    bool SceneDescribeInstance(uint32_t instanceIndex, PickedSurface& out);
+
+    // pt_backend_render.cpp: 3-pass ray tracing, 64-bit FSR/DLSS reconstruction, composite
+    struct Rect { uint32_t x, y, width, height; };
+    bool RenderInit();
+    // pt::Raster layers read by the tracing passes, in NON_PIXEL_SHADER_RESOURCE state, or null
+    struct RasterSurface
+    {
+        ID3D12Resource* albedo = nullptr;
+        ID3D12Resource* reflection = nullptr;
+        ID3D12Resource* normal = nullptr;
+        ID3D12Resource* specular = nullptr;
+        ID3D12Resource* ambient = nullptr;
+        ID3D12Resource* receiver = nullptr;   // bound only with the receivers' lights written
+        ID3D12Resource* vertexNormal = nullptr;
+        ID3D12Resource* omniFalloff = nullptr;
+        ID3D12Resource* gameSpecular = nullptr;
+    };
+    bool RenderTrace(List* list, const Frame& frame, const SceneBindings& scene, const Settings& settings, const Rect& rect,
+        bool historyReset, const RasterSurface& raster);
+    bool RenderReconstruct(ID3D12CommandQueue* queue);
+    // What the composite reads besides the traced image
+    struct CompositeSources
+    {
+        ID3D12Resource* depth = nullptr;     // the scene depth buffer in DEPTH_READ state, or null
+        Float4          depthProjection{ 0, 0, 0, 1 };
+        // pt::Raster layers in PIXEL_SHADER_RESOURCE state, or null
+        ID3D12Resource* albedo = nullptr;
+        ID3D12Resource* effects = nullptr;
+        ID3D12Resource* unlit = nullptr;
+    };
+    bool Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, const Rect& rect, const Settings& settings,
+        const CompositeSources& sources, const Frame& frame);
+    void RenderReleaseScreen();
+    void RenderShutdown();
+    ID3D12PipelineState* GatherPipeline();
+    ID3D12RootSignature* GatherRootSignature();
+
+    // pt_reconstruct_client.cpp: 64-bit FSR Ray Regeneration + FSR 4 / DLSS-RR + DLSS companion bridge
+    struct ReconstructFrameParams
+    {
+        uint32_t frameIndex = 0;
+        bool     resetHistory = false;
+        uint32_t debugView = 0;
+        uint32_t renderMode = 0;
+        Float4x4 worldToView{};
+        Float4x4 viewToClip{};
+        Float4x4 prevWorldToView{};
+        Float4x4 prevViewToClip{};
+        Float3   cameraPos{};
+        Float3   cameraPosDelta{};
+        Float3   cameraFwd{};
+        Float3   cameraUp{};
+        Float3   cameraRight{};
+        float    cameraNear = 1.0f;
+        float    cameraFar = 50000.0f;
+        float    cameraFovY = 1.0472f;
+        float    frameTimeMs = 16.67f;
+        float    exposure = 1.0f;
+        float    jitterX = 0.0f;
+        float    jitterY = 0.0f;
+        float    sharpness = 0.25f;
+    };
+    bool ReconstructInit();
+    bool ReconstructEnsure(uint32_t displayW, uint32_t displayH, const Settings& settings,
+        uint32_t& outRenderW, uint32_t& outRenderH, ID3D12Resource* outTextures[13]);
+    bool ReconstructDispatch(ID3D12CommandQueue* queue, const ReconstructFrameParams& params);
+    void ReconstructReleaseResources();
+    void ReconstructShutdown();
+
+    // pt_selftest.cpp: PathTracingSelfTest, a synthetic scene traced at Present
+    void SelfTestInstall(IDirect3DDevice9* device);
+}

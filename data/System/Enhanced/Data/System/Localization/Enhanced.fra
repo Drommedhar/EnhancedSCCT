@@ -15,6 +15,28 @@ Label=DISTANCE DE L'OMBRE
 [SMAA]
 Label=SMAA
 
+[PathTracing]
+Label=PATH TRACING
+Restart=REDÉMARRER
+OptionsButton=OPTIONS PATH TRACING
+OptionsTitle=OPTIONS PATH TRACING
+Mode=MODE
+ModeHybrid=HYBRIDE (ORIGINAL + RT)
+ModeFull=PATH TRACING COMPLET
+Upscaler=MISE À L'ÉCHELLE
+UpscalerAuto=AUTO
+UpscalerFSR=AMD FSR
+UpscalerDLSS=NVIDIA DLSS
+Quality=QUALITÉ D'ÉCHELLE
+QualityNative=NATIF
+QualityQuality=QUALITÉ
+QualityBalanced=ÉQUILIBRÉ
+QualityPerformance=PERFORMANCES
+QualityUltra=ULTRA PERFORMANCES
+Bounces=REBONDS DE RAYONS
+Denoiser=RAY RECONSTRUCTION
+Sharpness=NETTETÉ
+
 [FPSLimit]
 Label=LIMITE DE FPS
 RefreshRate=TAUX DE RAFRAÎCHISSEMENT

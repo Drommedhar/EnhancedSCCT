@@ -1,0 +1,171 @@
+// Pass 2: direct lighting as SCCT's world shaders compute it (pt_shared.hlsli GameLight), with ray-traced shadows.
+// The game lights in gamma space: colour = albedo * (ambient + sum of diffuse) + mask * sum of specular. This pass forms
+// that sum with each light's visibility, then turns it into linear radiance (GameToLinear), so an unshadowed pixel gets
+// exactly the game's value. The dominant light is shadowed deterministically, the rest by one RIS-chosen light.
+// Ambient: the game's own ambient term on its surfaces (raster ambient layer: vertex colour, lightmap or constant),
+// else the zone's. A character's blended vertex lights are part of it, and their specular is added as the game adds it.
+// Lights: on the game's surfaces the ones the game lit that object with, with the colours it gave them for it (SCCT
+// keeps a light list per object, and scales some objects' lighting); elsewhere the light grid's.
+
+#include "pt_shared.hlsli"
+
+#define RIS_CANDIDATES 16
+
+[RootSignature(PT_RS)]
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= renderSize))
+        return;
+
+    const uint2 pixel = id.xy;
+    const float4 diffAlb = screen[S_DIFFUSE_ALBEDO][pixel];
+    if (diffAlb.a <= 0.5)
+    {
+        screen[S_NOISY_DIRECT_DIFFUSE][pixel]  = float4(0, 0, 0, 0);
+        screen[S_NOISY_DIRECT_SPECULAR][pixel] = float4(0, 0, 0, 0);
+        return;
+    }
+
+    const float4 hitPos   = screen[S_HIT_POS][pixel];
+    const float3 pos      = hitPos.xyz;
+    const float3 N        = normalize(screen[S_WORLD_NORMALS_ROUGH][pixel].xyz);
+    const float4 faceMask = screen[S_FACE_NORM][pixel];
+    const float3 face     = normalize(faceMask.xyz);
+    const uint   receiver = uint(faceMask.w + 0.5);
+    const uint   recMask  = max(receiver & 3u, 1u);
+    const bool   gameSurface = (receiver & RECEIVER_RASTER) != 0u;
+    const float3 specAlb  = screen[S_SPECULAR_ALBEDO][pixel].rgb;
+    const float3 V        = normalize(cameraPos - pos);
+    // The frame the game's lights halve the light and view vectors in: on its surfaces the interpolated vertex normal
+    // and its normal as it lights with it: the normal map's texel as stored, not normalized
+    float3 frameN = face;
+    float3 gameN = N;
+    if (gameSurface && (lightGridSide & FLAG_RASTER_SURFACE) != 0u)
+    {
+        const float3 vertexNormal = rasterVertexNormal.Load(RasterTexel(pixel)).xyz;
+        if (dot(vertexNormal, vertexNormal) > 0.25)
+            frameN = normalize(vertexNormal);
+        const float3 shading = rasterNormal.Load(RasterTexel(pixel)).xyz;
+        if (dot(shading, shading) > 0.01)
+            gameN = shading;
+    }
+    const float3 R        = GameReflection(gameN, V, frameN);
+    const float3 shadowOrigin = RayOffset(pos, face);
+    float mask, exponent;
+    UnpackGameSpecular(hitPos.w, mask, exponent);
+
+    // and the specular it adds unshadowed (a character's blended vertex lights), already times its mask
+    float3 ambientTerm = LinearToGame(ambient);
+    float3 gameSpecular = 0.0;
+    if (gameSurface && (lightGridSide & FLAG_RASTER_AMBIENT) != 0u)
+    {
+        ambientTerm = max(rasterAmbient.Load(RasterTexel(pixel)).rgb, 0.0);
+        gameSpecular = max(rasterGameSpecular.Load(RasterTexel(pixel)).rgb, 0.0);
+    }
+    const float3 albedoGame = LinearToGame(diffAlb.rgb);
+
+    uint rng = Hash(pixel.x * 1973u + pixel.y * 9277u + frameIndex * 26699u + 11u);
+
+    // Unshadowed terms of the object's lights, or those of this cell: the strongest kept, the rest one weighted pick
+    uint   topIdx = 0;
+    float  topW = 0.0;
+    float3 topDiff = 0.0, topSpec = 0.0;
+    float  tailWeightSum = 0.0, tailChosenW = 0.0;
+    uint   tailIdx = 0;
+    float3 tailDiff = 0.0, tailSpec = 0.0;
+
+    uint listFirst, listCount;
+    const bool listed = gameSurface && ReceiverLights(pixel, listFirst, listCount);
+    // The listed omnis' range terms as the game interpolates them (raster omni falloff layer, bound with the receivers)
+    const float4 omniFalloff = listed ? rasterOmniFalloff.Load(RasterTexel(pixel)) : float4(-1.0, -1.0, -1.0, -1.0);
+    const uint2 cell = listed ? uint2(listFirst, listCount) : lightCount > 0 ? LightGridCell(pos) : uint2(0, 0);
+    const uint scanCount = min(cell.y, (uint)RIS_CANDIDATES);
+    const bool exhaustive = cell.y <= (uint)RIS_CANDIDATES;
+    const float cellScale = exhaustive ? 1.0 : float(cell.y) / float(max(scanCount, 1u));
+    for (uint k = 0; k < scanCount; ++k)
+    {
+        const uint pick = exhaustive ? k : min(uint(Random(rng) * float(cell.y)), cell.y - 1u);
+        const uint entry = listed ? cell.x + pick * RECEIVER_ENTRY_WORDS : cell.x + pick;
+        const uint lightIdx = listed ? ReceiverLightIndex(entry) : lightGrid.Load(entry * 4u);
+        const LightRecord light = lights[lightIdx];
+        if (!listed && (light.receiverMask & recMask) == 0u)
+            continue;
+        GameLightConstants constants = GameLightDefaults(light);
+        float range = -1.0;
+        if (listed)
+        {
+            constants = ReceiverConstants(entry);
+            const uint channel = uint(constants.ramp.x + 0.5);
+            if (light.kind == 0u && channel >= 1u && channel <= 4u)
+                range = omniFalloff[channel - 1u];
+        }
+        const GameLightTerms t = GameLightWith(light, constants, pos, gameN, frameN, R, exponent, range);
+        // The game's omnis end at the vertex normal's plane (OmniAlpha), its spots do not
+        if (!listed && dot(frameN, t.toLight) <= 0.0)
+            continue;
+        const float3 dTerm = t.diffuse;
+        const float3 sTerm = t.specular * mask;
+        const float w = Luminance(dTerm * albedoGame + sTerm);
+        if (w <= 1e-6)
+            continue;
+        uint   evIdx = lightIdx;
+        float  evW = w;
+        float3 evDiff = dTerm, evSpec = sTerm;
+        if (evW > topW)
+        {
+            const uint i0 = topIdx; const float w0 = topW; const float3 d0 = topDiff, s0 = topSpec;
+            topIdx = evIdx; topW = evW; topDiff = evDiff; topSpec = evSpec;
+            evIdx = i0; evW = w0; evDiff = d0; evSpec = s0;
+        }
+        if (evW > 1e-6)
+        {
+            tailWeightSum += evW;
+            if (Random(rng) * tailWeightSum < evW)
+            {
+                tailIdx = evIdx;
+                tailChosenW = evW;
+                tailDiff = evDiff;
+                tailSpec = evSpec;
+            }
+        }
+    }
+
+    // One shadow-ray loop (a single RayQuery site): the strongest light, then the tail pick
+    float3 sumDiff = 0.0, sumSpec = 0.0;
+    for (uint i = 0; i < 2u; ++i)
+    {
+        const bool tail = i == 1u;
+        if (tail ? tailChosenW <= 0.0 : topW <= 0.0)
+            continue;
+        const uint lIdx = tail ? tailIdx : topIdx;
+        const float scale = (tail ? tailWeightSum / tailChosenW : 1.0) * cellScale;
+        const LightRecord light = lights[lIdx];
+        bool lit = true;
+        if (light.castShadows != 0)
+        {
+            float3 sDir;
+            float sDist;
+            SoftShadowRay(light, shadowOrigin, rng, sDir, sDist);
+            if (dot(sDir, face) <= 0.0)
+                lit = false;
+            else if (sDist > 0.0)
+                lit = Visible(shadowOrigin, sDir, sDist);
+        }
+        if (lit)
+        {
+            sumDiff += (tail ? tailDiff : topDiff) * scale;
+            sumSpec += (tail ? tailSpec : topSpec) * scale;
+        }
+    }
+
+    // The game's sum, then linear radiance split into the demodulated diffuse and specular signals
+    const float3 diffuseGame = albedoGame * (ambientTerm + sumDiff);
+    const float3 diffuseLinear = GameToLinear(diffuseGame);
+    const float3 specularLinear = max(GameToLinear(diffuseGame + sumSpec + gameSpecular) - diffuseLinear, 0.0);
+    const float3 dirDiff = min(diffuseLinear / max(diffAlb.rgb, 0.004), 64.0);
+    const float3 dirSpec = min(specularLinear / max(specAlb, 0.004), 64.0);
+
+    screen[S_NOISY_DIRECT_DIFFUSE][pixel]  = float4(dirDiff, 0.0);
+    screen[S_NOISY_DIRECT_SPECULAR][pixel] = float4(dirSpec, 0.0);
+}

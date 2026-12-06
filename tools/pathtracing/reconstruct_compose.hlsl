@@ -1,0 +1,160 @@
+// Companion helper shaders for 64-bit reconstructor:
+// 1. ComposeCS: combines FSR Ray Regeneration's 4 denoised demodulated signals with diffuse/specular albedo + emissive
+//    into linear HDR render-resolution radiance (exact AMD FidelityFX SDK 2.4 section 5.1.1 step), or outputs debug views.
+// 2. FinalizeAlphaCS: writes hit mask (1 = traced surface, 0 = sky/miss) into OutputHdr.a at display resolution,
+//    and optionally copies render-res color directly when upscaling is bypassed or debug view is active.
+
+#define RS "RootConstants(num32BitConstants=8, b0), " \
+    "DescriptorTable(SRV(t0, numDescriptors=8, flags=DESCRIPTORS_VOLATILE)), " \
+    "DescriptorTable(UAV(u0, numDescriptors=1, flags=DESCRIPTORS_VOLATILE))"
+
+cbuffer Params : register(b0)
+{
+    uint2 renderSize;
+    uint2 displaySize;
+    uint  debugView;      // 0 final, 1 albedo, 2 normals, 3 direct, 4 indirect, 5 split, 6 spec/rough
+    float exposure;
+    uint  copyRgb;        // 1 = copy nearest/bilinear RGB from t0 into u0 (when upscaler bypassed)
+    uint  renderMode;     // 0 = Hybrid (Original SCCT SM3 shading + PT GI/RTAO/Reflections), 1 = Full PT
+};
+
+// ComposeCS bindings:
+// t0 = directDiffuse, t1 = directSpecular, t2 = indirectDiffuse, t3 = indirectSpecular
+// t4 = diffuseAlbedo (a = hit mask), t5 = specularAlbedo, t6 = emissive, t7 = worldNormalsRough
+// u0 = composedColor (renderSize)
+Texture2D<float4> t0 : register(t0);
+Texture2D<float4> t1 : register(t1);
+Texture2D<float4> t2 : register(t2);
+Texture2D<float4> t3 : register(t3);
+Texture2D<float4> t4 : register(t4);
+Texture2D<float4> t5 : register(t5);
+Texture2D<float4> t6 : register(t6);
+Texture2D<float4> t7 : register(t7);
+RWTexture2D<float4> u0 : register(u0);
+
+float3 SafeRadiance(float3 c)
+{
+    return (any(isnan(c)) || any(isinf(c))) ? 0.0 : max(c, 0.0);
+}
+
+[RootSignature(RS)]
+[numthreads(8, 8, 1)]
+void ComposeCS(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= renderSize))
+        return;
+
+    const int3 p = int3(id.xy, 0);
+    const float4 diffAlb = t4.Load(p);
+    if (diffAlb.a <= 0.0)
+    {
+        u0[id.xy] = float4(0, 0, 0, 0);
+        return;
+    }
+
+    const float4 specAlb = t5.Load(p);
+    const float3 dirDiff = SafeRadiance(t0.Load(p).rgb);
+    const float3 dirSpec = SafeRadiance(t1.Load(p).rgb);
+    const float3 indDiff = SafeRadiance(t2.Load(p).rgb);
+    const float3 indSpec = SafeRadiance(t3.Load(p).rgb);
+    const float3 emissive = SafeRadiance(t6.Load(p).rgb);
+
+    float3 color = 0.0;
+    if (debugView == 1)
+    {
+        color = diffAlb.rgb;
+    }
+    else if (debugView == 2)
+    {
+        color = t7.Load(p).xyz * 0.5 + 0.5;
+    }
+    else if (debugView == 3)
+    {
+        color = (dirDiff * diffAlb.rgb + dirSpec * specAlb.rgb) * exposure;
+    }
+    else if (debugView == 4)
+    {
+        color = (indDiff * diffAlb.rgb + indSpec * specAlb.rgb) * exposure;
+    }
+    else if (debugView == 6)
+    {
+        // Visualize specular albedo & roughness (R=roughness, G=specAlb luma, B=metallic)
+        const float rough = t7.Load(p).w;
+        color = float3(rough, dot(specAlb.rgb, float3(0.3, 0.6, 0.1)), specAlb.a);
+    }
+    else if (renderMode == 0)
+    {
+        // Hybrid mode: output FSR-RR / DLSS-RR denoised Path-Traced Indirect GI + Multi-Bounce Specular Reflections.
+        // SCCT's original SM3 surface shading (normal maps, heightmaps, authored lights, stencil shadows) is
+        // combined with this upscaled RT layer + denoised RTAO at full native resolution in composite.hlsl.
+        const float3 rtGi   = indDiff * diffAlb.rgb;
+        const float3 rtRefl = indSpec * specAlb.rgb * 1.20;
+        color = (rtGi + rtRefl) * exposure;
+    }
+    else
+    {
+        const float3 diffuse  = (dirDiff + indDiff) * diffAlb.rgb;
+        const float3 specular = (dirSpec + indSpec) * specAlb.rgb;
+        color = (diffuse + specular + emissive) * exposure;
+    }
+
+    u0[id.xy] = float4(SafeRadiance(color), 1.0);
+}
+
+// FinalizeAlphaCS bindings:
+// t0 = composedColor (renderSize), t1 = denoisedRtao (renderSize, .r = RTAO in Hybrid mode),
+// t4 = diffuseAlbedo (renderSize, a = hit mask)
+// u0 = OutputHdr (displaySize)
+[RootSignature(RS)]
+[numthreads(8, 8, 1)]
+void FinalizeAlphaCS(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= displaySize))
+        return;
+
+    const float2 uv = (float2(id.xy) + 0.5) / float2(displaySize);
+    const int2 rp = clamp(int2(uv * float2(renderSize)), int2(0, 0), int2(renderSize) - 1);
+    const float hitMask = t4.Load(int3(rp, 0)).a;
+
+    float alphaOut = 0.0;
+    if (hitMask > 0.5)
+    {
+        if (renderMode == 0)
+        {
+            // Light 3x3 smoothing over denoised RTAO for silky contact shadows across upscaled edges
+            float aoSum = 0.0;
+            float wSum = 0.0;
+            [unroll]
+            for (int dy = -1; dy <= 1; ++dy)
+            {
+                [unroll]
+                for (int dx = -1; dx <= 1; ++dx)
+                {
+                    const int2 sp = clamp(rp + int2(dx, dy), int2(0, 0), int2(renderSize) - 1);
+                    if (t4.Load(int3(sp, 0)).a > 0.5)
+                    {
+                        aoSum += saturate(t1.Load(int3(sp, 0)).r);
+                        wSum += 1.0;
+                    }
+                }
+            }
+            const float ao = wSum > 0.0 ? (aoSum / wSum) : 1.0;
+            alphaOut = lerp(0.62, 1.0, ao);
+        }
+        else
+        {
+            alphaOut = 1.0;
+        }
+    }
+
+    if (copyRgb != 0)
+    {
+        const float3 rgb = SafeRadiance(t0.Load(int3(rp, 0)).rgb);
+        u0[id.xy] = float4(rgb, alphaOut);
+    }
+    else
+    {
+        const float3 rgb = SafeRadiance(u0[id.xy].rgb);
+        u0[id.xy] = float4(rgb, alphaOut);
+    }
+}

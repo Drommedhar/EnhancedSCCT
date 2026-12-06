@@ -1,0 +1,45 @@
+#pragma once
+
+#include "pt_scene.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace pt
+{
+    inline float SrgbChannelToLinear(float c)
+    {
+        c = std::clamp(c, 0.0f, 1.0f);
+        return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+    }
+
+    // Retail FGetHSV (109752D0) treats saturation 255 as white.
+    // Converts chromaticity (hue/saturation) to linear space while keeping brightness linear,
+    // so colored lights retain rich physical saturation without crushing mid-brightness emitters.
+    inline Float3 AuthoredColor(uint8_t hue, uint8_t sat, uint8_t brightness, float scale = 1.0f)
+    {
+        const float h = hue * (6.0f / 256.0f);
+        const int sector = std::clamp(static_cast<int>(h), 0, 5);
+        const float fraction = h - sector;
+        const float s = (255 - sat) / 255.0f;
+        const float p = 1.0f - s;
+        const float q = 1.0f - s * fraction;
+        const float t = 1.0f - s * (1.0f - fraction);
+        const Float3 chroma[] = { { 1.0f, t, p }, { q, 1.0f, p }, { p, 1.0f, t }, { p, q, 1.0f }, { t, p, 1.0f }, { 1.0f, p, q } };
+        const Float3 c = chroma[sector];
+        const float intensity = (brightness / 255.0f) * scale;
+        return {
+            SrgbChannelToLinear(c.x) * intensity,
+            SrgbChannelToLinear(c.y) * intensity,
+            SrgbChannelToLinear(c.z) * intensity,
+        };
+    }
+
+    namespace Material
+    {
+        enum class Kind : uint8_t { None, Basic, Glass, Water, Reflection };
+
+        void Install(const uintptr_t* renderInterfaceVtable);
+        Kind ActiveKind(const uint8_t* renderInterface);
+        void Capture(DrawPacket& draw, const uint8_t* renderInterface);
+    }
+}

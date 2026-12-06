@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -36,7 +36,7 @@
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)src\core;$(ProjectDir)src\engine;$(ProjectDir)src\features;$(ProjectDir)external\injector\include;$(ProjectDir)external\injector\safetyhook\include;$(ProjectDir)external\injector\zydis;$(ProjectDir)external\hooking;$(ProjectDir)external\spdlog\include;$(ProjectDir)external\inipp;$(ProjectDir)external\SDL3\include;$(ProjectDir)external\opus\include;$(ProjectDir)external\miniupnpc\include;$(ProjectDir)external\steamworks\public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)src\core;$(ProjectDir)src\engine;$(ProjectDir)src\features;$(ProjectDir)src\features\pathtracing;$(ProjectDir)external\injector\include;$(ProjectDir)external\injector\safetyhook\include;$(ProjectDir)external\injector\zydis;$(ProjectDir)external\hooking;$(ProjectDir)external\spdlog\include;$(ProjectDir)external\inipp;$(ProjectDir)external\SDL3\include;$(ProjectDir)external\opus\include;$(ProjectDir)external\miniupnpc\include;$(ProjectDir)external\steamworks\public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;MINIUPNP_STATICLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <!-- Not _DEBUG: that switches the CRT headers to libcpmtd, which /MT can't satisfy -->
       <PreprocessorDefinitions Condition="'$(Configuration)'=='Debug'">ENHANCED_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -63,6 +63,21 @@
     <ClCompile Include="src\core\logging.cpp" />
     <ClCompile Include="src\dllmain.cpp" />
     <ClCompile Include="src\engine\scct_globals.cpp" />
+    <ClCompile Include="src\engine\ue_reflect.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_frame.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_device.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_backend.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_backend_scene.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_material_textures.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_backend_render.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_reconstruct_client.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_selftest.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_raster.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_capture.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_material.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_material_overrides.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_lights.cpp" />
+    <ClCompile Include="src\features\pathtracing\pathtracing.cpp" />
     <ClCompile Include="src\features\bink_resolution.cpp" />
     <ClCompile Include="src\features\briefing_names.cpp" />
     <ClCompile Include="src\features\console_restore.cpp" />
@@ -1134,6 +1149,16 @@
     <ClInclude Include="src\core\version.h" />
     <ClInclude Include="src\engine\scct_addrs.h" />
     <ClInclude Include="src\engine\scct_globals.hpp" />
+    <ClInclude Include="src\engine\ue_reflect.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_scene.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_material.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_raster.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_material_overrides.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_device.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_backend_internal.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_reconstruct_ipc.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_shaders.h" />
+    <ClInclude Include="src\features\pathtracing\pathtracing.hpp" />
     <ClInclude Include="src\features\sdl_controller.hpp" />
     <ClInclude Include="src\features\smaa_shaders.h" />
     <ClInclude Include="src\features\smaa_textures.h" />

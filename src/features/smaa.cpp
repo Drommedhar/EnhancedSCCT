@@ -2,6 +2,7 @@
 #include "config.hpp"
 #include "feature.hpp"
 #include "smaa.hpp"
+#include "pathtracing/pt_scene.hpp"
 
 #include <d3d9.h>
 
@@ -307,12 +308,16 @@ namespace
     void __fastcall ResetDevice(uint8_t* self, void*, void* presentParameters)
     {
         ReleaseAll();
+        pt::Capture::EndFrame();
+        pt::Backend::OnDeviceReset();
         shReset.thiscall<void>(self, presentParameters);
     }
 
     void __fastcall ReleaseDevice(uint8_t* self, void*)
     {
         ReleaseAll();
+        pt::Capture::EndFrame();
+        pt::Backend::OnDeviceRelease();
         shRelease.thiscall<void>(self);
     }
 }

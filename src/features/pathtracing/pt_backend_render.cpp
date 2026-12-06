@@ -1,0 +1,1015 @@
+#include "stdafx.h"
+#include "config.hpp"
+#include "pt_backend_internal.hpp"
+
+#include "pt_shaders.h"
+
+// Screen-space side of the backend: 3-pass PBR path tracer (primary G-buffer, direct RIS + soft shadows,
+// decoupled multi-bounce indirect diffuse GI + GGX VNDF reflections), 64-bit FSR Ray Regeneration + FSR 4 /
+// DLSS-RR + DLSS reconstruction bridge, and final HDR/vision-mode composite into SCCT's scene colour target.
+
+namespace
+{
+    using namespace pt;
+    using namespace pt::bk;
+
+    // Matches FrameConstants in common.hlsli
+    struct FrameConstants
+    {
+        Float4x4 viewToWorld;
+        Float4x4 worldToView;
+        Float4x4 viewToClip;
+        Float4x4 prevWorldToView;
+        Float4x4 prevViewToClip;
+        float    proj[4];
+        float    cameraPos[3];
+        uint32_t frameIndex;
+        uint32_t renderSize[2];
+        uint32_t displaySize[2];
+        float    jitter[2];
+        uint32_t lightCount;
+        uint32_t bounces;
+        uint32_t samples;
+        uint32_t debugView;
+        uint32_t historyValid;
+        float    pixelSpread;
+        float    ambient[3];
+        float    exposure;
+        float    skyZenith[3];
+        uint32_t interiorZone;
+        float    skyHorizon[3];
+        float    fogDensity;
+        float    fogColor[3];
+        float    fogStart;
+        Float3   lightGridOrigin;
+        float    fogEnd;
+        Float3   lightGridScale;
+        uint32_t lightGridSide;
+    };
+    static_assert(sizeof(FrameConstants) == 496);
+    constexpr uint64_t ConstantsStride = 512;
+
+    constexpr uint32_t LocalScreenCount = 3; // S_HitPos (13), S_FaceNorm (14), S_F0 (15)
+    constexpr DXGI_FORMAT LocalScreenFormats[LocalScreenCount] =
+    {
+        DXGI_FORMAT_R32G32B32A32_FLOAT,   // S_HitPos
+        DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_FaceNorm
+        DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_F0
+    };
+
+    struct GraphicsPipeline
+    {
+        DXGI_FORMAT          format;
+        DXGI_FORMAT          depthFormat;
+        DXGI_SAMPLE_DESC     samples;
+        bool                 modulateSensor;
+        ID3D12PipelineState* pso;
+    };
+
+    ID3D12RootSignature* gatherRS = nullptr;
+    ID3D12RootSignature* ptRS = nullptr;
+    ID3D12RootSignature* compositeRS = nullptr;
+    ID3D12PipelineState* gatherPSO = nullptr;
+    ID3D12PipelineState* primaryPSO = nullptr;
+    ID3D12PipelineState* directPSO = nullptr;
+    ID3D12PipelineState* indirectDiffPSO = nullptr;
+    ID3D12PipelineState* indirectSpecPSO = nullptr;
+    std::vector<GraphicsPipeline> compositePSOs;
+    ID3D12DescriptorHeap* rtvHeap = nullptr;
+    ID3D12DescriptorHeap* dsvHeap = nullptr;
+
+    ID3D12Resource* sharedScreen[13]{};
+    ID3D12Resource* localScreen[LocalScreenCount]{};
+    ID3D12Resource* sceneColorCopy = nullptr;
+    bool rasterLogged = false;
+    uint32_t sceneCopyW = 0, sceneCopyH = 0;
+    DXGI_FORMAT sceneCopyFormat = DXGI_FORMAT_UNKNOWN;
+    uint32_t renderWidth = 0, renderHeight = 0;
+    uint32_t displayWidth = 0, displayHeight = 0;
+    Buffer constants;
+    Buffer pickGpu, pickReadback[FramesInFlight];
+    bool   pickValid[FramesInFlight]{};
+
+    Float4x4 prevWorldToView{};
+    Float4x4 prevViewToClip{};
+    Float3   prevCameraPos{};
+    bool     historyValid = false;
+    bool     lastDenoise = true;
+    uint32_t lastDebugView = 0;
+    uint32_t lastRenderMode = 0;
+    VisionMode lastVision = VisionMode::Normal;
+    uint32_t jitterIndex = 0;
+
+    struct TrackedLight
+    {
+        Float3 pos;
+        float  luma;
+    };
+    std::vector<TrackedLight> prevNearbyLights;
+
+    bool DetectAbruptLightChange(const Frame& frame, const Float3& camPos)
+    {
+        constexpr float CheckDistSq = 1500.0f * 1500.0f;
+        constexpr float MatchDistSq = 140.0f * 140.0f;
+        auto distSq = [](const Float3& a, const Float3& b)
+        {
+            const float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+            return dx * dx + dy * dy + dz * dz;
+        };
+
+        std::vector<TrackedLight> curLights;
+        curLights.reserve(frame.lights.size());
+        for (const auto& l : frame.lights)
+        {
+            const float luma = l.color.x * 0.2126f + l.color.y * 0.7152f + l.color.z * 0.0722f;
+            if (luma > 0.02f)
+                curLights.push_back({ l.position, luma });
+        }
+
+        bool changed = false;
+        if (historyValid)
+        {
+            // Did any light that was active near the current camera disappear (shot out / switched off)?
+            for (const auto& prev : prevNearbyLights)
+            {
+                if (distSq(prev.pos, camPos) > CheckDistSq)
+                    continue;
+                bool found = false;
+                for (const auto& cur : curLights)
+                {
+                    if (distSq(prev.pos, cur.pos) <= MatchDistSq)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    changed = true;
+                    break;
+                }
+            }
+            // Did a new light suddenly turn on near the previous camera position?
+            if (!changed)
+            {
+                for (const auto& cur : curLights)
+                {
+                    if (distSq(cur.pos, prevCameraPos) > CheckDistSq)
+                        continue;
+                    bool found = false;
+                    for (const auto& prev : prevNearbyLights)
+                    {
+                        if (distSq(prev.pos, cur.pos) <= MatchDistSq)
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found)
+                    {
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+        prevNearbyLights.swap(curLights);
+        return changed;
+    }
+    LARGE_INTEGER qpcFreq{};
+    LARGE_INTEGER qpcPrev{};
+    bool compositeLogged = false;
+    bool cameraLogged = false;
+
+    ReconstructFrameParams pendingReconstruct{};
+    Float4x4 pendingWorldToView{};
+    Float4x4 pendingViewToClip{};
+    Float3   pendingCameraPos{};
+    bool     pendingValid = false;
+
+    float Halton(uint32_t index, uint32_t base)
+    {
+        float f = 1.0f;
+        float r = 0.0f;
+        while (index > 0)
+        {
+            f /= static_cast<float>(base);
+            r += f * static_cast<float>(index % base);
+            index /= base;
+        }
+        return r;
+    }
+
+    template <size_t N>
+    ID3D12RootSignature* RootSignature(const unsigned char (&code)[N], const char* name)
+    {
+        ID3D12RootSignature* rs = nullptr;
+        if (Fail(Dev()->CreateRootSignature(0, code, N, __uuidof(ID3D12RootSignature), reinterpret_cast<void**>(&rs)), name))
+            return nullptr;
+        return rs;
+    }
+
+    template <size_t N>
+    ID3D12PipelineState* ComputePipeline(ID3D12RootSignature* rs, const unsigned char (&code)[N], const char* name)
+    {
+        D3D12_COMPUTE_PIPELINE_STATE_DESC desc{};
+        desc.pRootSignature = rs;
+        desc.CS = { code, N };
+        ID3D12PipelineState* pso = nullptr;
+        const HRESULT hr = Dev()->CreateComputePipelineState(&desc, __uuidof(ID3D12PipelineState), reinterpret_cast<void**>(&pso));
+        if (FAILED(hr))
+        {
+            MEMORYSTATUSEX ms{ sizeof(ms) };
+            GlobalMemoryStatusEx(&ms);
+            spdlog::error("PathTracing: {} failed ({:08X}), availVA={}MB", name, static_cast<uint32_t>(hr),
+                ms.ullAvailVirtual >> 20);
+            Fail(hr, name);
+            return nullptr;
+        }
+        return pso;
+    }
+
+    DXGI_FORMAT DepthFormat(DXGI_FORMAT format)
+    {
+        switch (format)
+        {
+        case DXGI_FORMAT_R16_TYPELESS:
+        case DXGI_FORMAT_D16_UNORM: return DXGI_FORMAT_D16_UNORM;
+        case DXGI_FORMAT_R32_TYPELESS:
+        case DXGI_FORMAT_D32_FLOAT: return DXGI_FORMAT_D32_FLOAT;
+        case DXGI_FORMAT_R24G8_TYPELESS:
+        case DXGI_FORMAT_D24_UNORM_S8_UINT: return DXGI_FORMAT_D24_UNORM_S8_UINT;
+        case DXGI_FORMAT_R32G8X24_TYPELESS:
+        case DXGI_FORMAT_D32_FLOAT_S8X24_UINT: return DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+        default: return DXGI_FORMAT_UNKNOWN;
+        }
+    }
+
+    ID3D12PipelineState* CompositePipeline(DXGI_FORMAT format, DXGI_FORMAT depthFormat, DXGI_SAMPLE_DESC samples, bool modulateSensor)
+    {
+        for (auto& p : compositePSOs)
+            if (p.format == format && p.depthFormat == depthFormat && p.samples.Count == samples.Count &&
+                p.samples.Quality == samples.Quality && p.modulateSensor == modulateSensor)
+                return p.pso;
+
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+        desc.pRootSignature = compositeRS;
+        desc.VS = { PtCompositeVS, sizeof(PtCompositeVS) };
+        desc.PS = { PtCompositePS, sizeof(PtCompositePS) };
+        auto& blend = desc.BlendState.RenderTarget[0];
+        blend.BlendEnable = TRUE;
+        blend.SrcBlend = modulateSensor ? D3D12_BLEND_ZERO : D3D12_BLEND_SRC_ALPHA;
+        blend.DestBlend = modulateSensor ? D3D12_BLEND_SRC_COLOR : D3D12_BLEND_INV_SRC_ALPHA;
+        blend.BlendOp = D3D12_BLEND_OP_ADD;
+        blend.SrcBlendAlpha = D3D12_BLEND_ONE;
+        blend.DestBlendAlpha = D3D12_BLEND_ZERO;
+        blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+        blend.LogicOp = D3D12_LOGIC_OP_NOOP;
+        blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED | D3D12_COLOR_WRITE_ENABLE_GREEN | D3D12_COLOR_WRITE_ENABLE_BLUE;
+        desc.SampleMask = UINT_MAX;
+        desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+        desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        desc.RasterizerState.DepthClipEnable = TRUE;
+        desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        desc.NumRenderTargets = 1;
+        desc.RTVFormats[0] = format;
+        desc.SampleDesc = samples;
+        desc.DSVFormat = depthFormat;
+        desc.DepthStencilState.DepthEnable = depthFormat != DXGI_FORMAT_UNKNOWN;
+        desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+        desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+
+        ID3D12PipelineState* pso = nullptr;
+        const HRESULT hr = Dev()->CreateGraphicsPipelineState(&desc, __uuidof(ID3D12PipelineState), reinterpret_cast<void**>(&pso));
+        if (FAILED(hr))
+        {
+            spdlog::error("PathTracing: composite pipeline for DXGI format {} x{} failed ({:08X})", static_cast<int>(format), samples.Count,
+                static_cast<uint32_t>(hr));
+            pso = nullptr;
+        }
+        compositePSOs.push_back({ format, depthFormat, samples, modulateSensor, pso });
+        return pso;
+    }
+
+    bool EnsureLocalScreen(uint32_t rw, uint32_t rh)
+    {
+        if (localScreen[0] && rw == renderWidth && rh == renderHeight)
+            return true;
+
+        if (localScreen[0] && !WaitForSubmissions())
+            return false;
+        for (auto& tex : localScreen)
+        {
+            DeferRelease(tex);
+            tex = nullptr;
+        }
+
+        D3D12_HEAP_PROPERTIES props{ D3D12_HEAP_TYPE_DEFAULT };
+        for (uint32_t i = 0; i < LocalScreenCount; ++i)
+        {
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            desc.Width = rw;
+            desc.Height = rh;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = 1;
+            desc.Format = LocalScreenFormats[i];
+            desc.SampleDesc.Count = 1;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            if (Fail(Dev()->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                    __uuidof(ID3D12Resource), reinterpret_cast<void**>(&localScreen[i])), "local G-buffer target"))
+                return false;
+
+            D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};
+            uav.Format = LocalScreenFormats[i];
+            uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+            Dev()->CreateUnorderedAccessView(localScreen[i], nullptr, &uav, CpuHandle(13 + i));
+        }
+        renderWidth = rw;
+        renderHeight = rh;
+        return true;
+    }
+
+    bool EnsureSceneColorCopy(uint32_t w, uint32_t h, DXGI_FORMAT format)
+    {
+        if (sceneColorCopy && w == sceneCopyW && h == sceneCopyH && format == sceneCopyFormat)
+            return true;
+        if (sceneColorCopy)
+        {
+            DeferRelease(sceneColorCopy);
+            sceneColorCopy = nullptr;
+        }
+        D3D12_HEAP_PROPERTIES props{ D3D12_HEAP_TYPE_DEFAULT };
+        D3D12_RESOURCE_DESC desc{};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        desc.Width = w;
+        desc.Height = h;
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.Format = format;
+        desc.SampleDesc.Count = 1;
+        desc.Flags = D3D12_RESOURCE_FLAG_NONE;
+        if (Fail(Dev()->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                nullptr, __uuidof(ID3D12Resource), reinterpret_cast<void**>(&sceneColorCopy)), "scene color copy"))
+            return false;
+
+        D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+        srv.Format = format;
+        srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srv.Texture2D.MipLevels = 1;
+        Dev()->CreateShaderResourceView(sceneColorCopy, &srv, CpuHandle(S_SceneColorCopy));
+        sceneCopyW = w;
+        sceneCopyH = h;
+        sceneCopyFormat = format;
+        return true;
+    }
+
+    bool EnsureTargets(uint32_t dw, uint32_t dh, const Settings& settings)
+    {
+        uint32_t rw = dw, rh = dh;
+        if (!ReconstructEnsure(dw, dh, settings, rw, rh, sharedScreen))
+            return false;
+        const bool resized = (rw != renderWidth || rh != renderHeight || dw != displayWidth || dh != displayHeight);
+        if (!EnsureLocalScreen(rw, rh))
+            return false;
+        displayWidth = dw;
+        displayHeight = dh;
+        if (resized)
+        {
+            historyValid = false;
+            jitterIndex = 0;
+        }
+        return true;
+    }
+
+    Float4x4 Inverse(const Float4x4& matrix)
+    {
+        float m[16];
+        memcpy(m, matrix.m, sizeof(m));
+        float inv[16];
+        inv[0]  =  m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
+        inv[4]  = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
+        inv[8]  =  m[4] * m[9]  * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
+        inv[12] = -m[4] * m[9]  * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+        inv[1]  = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
+        inv[5]  =  m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
+        inv[9]  = -m[0] * m[9]  * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
+        inv[13] =  m[0] * m[9]  * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+        inv[2]  =  m[1] * m[6]  * m[15] - m[1] * m[7]  * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7]  - m[13] * m[3] * m[6];
+        inv[6]  = -m[0] * m[6]  * m[15] + m[0] * m[7]  * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7]  + m[12] * m[3] * m[6];
+        inv[10] =  m[0] * m[5]  * m[15] - m[0] * m[7]  * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7]  - m[12] * m[3] * m[5];
+        inv[14] = -m[0] * m[5]  * m[14] + m[0] * m[6]  * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6]  + m[12] * m[2] * m[5];
+        inv[3]  = -m[1] * m[6]  * m[11] + m[1] * m[7]  * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9]  * m[2] * m[7]  + m[9]  * m[3] * m[6];
+        inv[7]  =  m[0] * m[6]  * m[11] - m[0] * m[7]  * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8]  * m[2] * m[7]  - m[8]  * m[3] * m[6];
+        inv[11] = -m[0] * m[5]  * m[11] + m[0] * m[7]  * m[9]  + m[4] * m[1] * m[11] - m[4] * m[3] * m[9]  - m[8]  * m[1] * m[7]  + m[8]  * m[3] * m[5];
+        inv[15] =  m[0] * m[5]  * m[10] - m[0] * m[6]  * m[9]  - m[4] * m[1] * m[10] + m[4] * m[2] * m[9]  + m[8]  * m[1] * m[6]  - m[8]  * m[2] * m[5];
+
+        Float4x4 r{};
+        const float det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+        if (std::fabs(det) < 1e-20f)
+        {
+            for (int i = 0; i < 4; i++)
+                r.m[i][i] = 1.0f;
+            return r;
+        }
+        for (int i = 0; i < 16; i++)
+            r.m[i / 4][i % 4] = inv[i] / det;
+        return r;
+    }
+
+    Float3 Normalize3(Float3 v, Float3 fallback)
+    {
+        const float len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+        return len > 1e-6f ? Float3{ v.x / len, v.y / len, v.z / len } : fallback;
+    }
+
+    void TransitionShared(List* list, uint32_t begin, uint32_t end, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
+    {
+        if (before == after)
+            return;
+        D3D12_RESOURCE_BARRIER barriers[13]{};
+        uint32_t count = 0;
+        for (uint32_t i = begin; i < end; ++i)
+        {
+            if (!sharedScreen[i])
+                continue;
+            auto& b = barriers[count++];
+            b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            b.Transition.pResource = sharedScreen[i];
+            b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            b.Transition.StateBefore = before;
+            b.Transition.StateAfter = after;
+        }
+        if (count > 0)
+            list->ResourceBarrier(count, barriers);
+    }
+
+    // Bits above the light grid side in FrameConstants.lightGridSide (matches pt_shared.hlsli)
+    constexpr uint32_t FlagHybrid           = 1u << 16;
+    constexpr uint32_t FlagRasterAlbedo     = 1u << 17;
+    constexpr uint32_t FlagRasterReflection = 1u << 18;
+    constexpr uint32_t FlagGameTranslucency = 1u << 19;
+    constexpr uint32_t FlagRasterSurface    = 1u << 20;
+    constexpr uint32_t FlagRasterAmbient    = 1u << 21;
+    constexpr uint32_t FlagParity           = 1u << 22;
+    constexpr uint32_t FlagRasterReceiver   = 1u << 23;
+
+    // Test setting: direct light only (no bounces), for comparing the traced image with the
+    // native one pixel by pixel
+    Config::Value bPtParity("Graphics", "PathTracingParity", 0);
+
+    // transferMode bits of composite.hlsl above the transfer function
+    constexpr uint32_t TransferHybrid  = 0x100u;
+    constexpr uint32_t TransferEffects = 0x200u;
+    constexpr uint32_t TransferUnlit   = 0x400u;
+
+    void WriteNullRasterViews()
+    {
+        D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+        srv.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srv.Texture2D.MipLevels = 1;
+        for (uint32_t slot : { S_RasterAlbedo, S_RasterReflection, S_RasterEffects, S_RasterUnlit, S_RasterNormal, S_RasterSpecular, S_RasterAmbient, S_RasterReceiver, S_RasterVertexNormal, S_RasterOmniFalloff, S_RasterGameSpecular })
+            Dev()->CreateShaderResourceView(nullptr, &srv, CpuHandle(slot));
+    }
+
+    // Rewritten every frame: the D3D9 target behind it can be recreated at any time
+    bool BindRasterView(ID3D12Resource* layer, uint32_t slot)
+    {
+        if (!layer)
+            return false;
+        const D3D12_RESOURCE_DESC desc = layer->GetDesc();
+        D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+        switch (desc.Format)
+        {
+        case DXGI_FORMAT_R16G16B16A16_TYPELESS: srv.Format = DXGI_FORMAT_R16G16B16A16_FLOAT; break;
+        case DXGI_FORMAT_B8G8R8A8_TYPELESS:     srv.Format = DXGI_FORMAT_B8G8R8A8_UNORM; break;
+        case DXGI_FORMAT_R8G8B8A8_TYPELESS:     srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM; break;
+        case DXGI_FORMAT_R10G10B10A2_TYPELESS:  srv.Format = DXGI_FORMAT_R10G10B10A2_UNORM; break;
+        default:                                srv.Format = desc.Format; break;
+        }
+        srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srv.Texture2D.MipLevels = 1;
+        Dev()->CreateShaderResourceView(layer, &srv, CpuHandle(slot));
+        if (!rasterLogged)
+            spdlog::info("PathTracing: raster layers bound, {}x{} DXGI format {}", desc.Width, desc.Height, static_cast<int>(srv.Format));
+        rasterLogged = true;
+        return true;
+    }
+
+    D3D12_GPU_VIRTUAL_ADDRESS WriteConstants(const Frame& frame, const SceneBindings& scene, const Settings& settings,
+        const Float4x4& viewToWorld, const float (&jitter)[2], uint32_t rasterFlags)
+    {
+        const Camera& camera = frame.camera;
+        FrameConstants c{};
+        c.viewToWorld = viewToWorld;
+        c.worldToView = camera.worldToView;
+        c.viewToClip = camera.viewToClip;
+        c.prevWorldToView = historyValid ? prevWorldToView : camera.worldToView;
+        c.prevViewToClip = historyValid ? prevViewToClip : camera.viewToClip;
+        c.proj[0] = camera.viewToClip.m[0][0];
+        c.proj[1] = camera.viewToClip.m[1][1];
+        c.proj[2] = camera.viewToClip.m[2][0];
+        c.proj[3] = camera.viewToClip.m[2][1];
+        if (c.proj[0] == 0.0f || c.proj[1] == 0.0f)
+            c.proj[0] = c.proj[1] = 1.0f;
+
+        c.cameraPos[0] = viewToWorld.m[3][0];
+        c.cameraPos[1] = viewToWorld.m[3][1];
+        c.cameraPos[2] = viewToWorld.m[3][2];
+        if (!cameraLogged && camera.valid)
+        {
+            const auto& v = camera.viewToClip.m;
+            spdlog::info("PathTracing: camera origin {:.0f},{:.0f},{:.0f}; proj diag {:.3f} {:.3f} {:.4f} {:.3f}",
+                c.cameraPos[0], c.cameraPos[1], c.cameraPos[2], v[0][0], v[1][1], v[2][2], v[3][2]);
+            cameraLogged = true;
+        }
+
+        c.frameIndex = static_cast<uint32_t>(frame.index);
+        c.renderSize[0] = renderWidth;
+        c.renderSize[1] = renderHeight;
+        c.displaySize[0] = displayWidth;
+        c.displaySize[1] = displayHeight;
+        c.jitter[0] = jitter[0];
+        c.jitter[1] = jitter[1];
+        c.lightCount = scene.lightCount;
+        c.bounces = settings.bounces;
+        c.samples = settings.samples;
+        c.debugView = settings.debugView;
+        c.historyValid = historyValid ? 1u : 0u;
+        c.pixelSpread = 2.0f / (std::fabs(c.proj[1]) * static_cast<float>(renderHeight));
+
+        const Float3 amb = (frame.env.ambient.x > 0 || frame.env.ambient.y > 0 || frame.env.ambient.z > 0)
+            ? frame.env.ambient : frame.ambient;
+        c.ambient[0] = amb.x;
+        c.ambient[1] = amb.y;
+        c.ambient[2] = amb.z;
+        c.exposure = settings.exposure;
+        c.skyZenith[0] = frame.env.skyZenith.x;
+        c.skyZenith[1] = frame.env.skyZenith.y;
+        c.skyZenith[2] = frame.env.skyZenith.z;
+        c.interiorZone = frame.env.interiorZone ? 1u : 0u;
+        c.skyHorizon[0] = frame.env.skyHorizon.x;
+        c.skyHorizon[1] = frame.env.skyHorizon.y;
+        c.skyHorizon[2] = frame.env.skyHorizon.z;
+        c.fogDensity = frame.env.fogDensity;
+        c.fogColor[0] = frame.env.fogColor.x;
+        c.fogColor[1] = frame.env.fogColor.y;
+        c.fogColor[2] = frame.env.fogColor.z;
+        c.fogStart = frame.env.fogStart;
+        c.lightGridOrigin = scene.lightGridOrigin;
+        c.fogEnd = frame.env.fogEnd;
+        c.lightGridScale = scene.lightGridScale;
+        const bool hybrid = settings.renderMode == 0 && settings.debugView != Debug_Direct;
+        c.lightGridSide = 12u | (hybrid ? FlagHybrid : 0u) | rasterFlags |
+            (Capture::GameDrawsTranslucency() ? FlagGameTranslucency : 0u);
+
+        const uint64_t offset = Slot() * ConstantsStride;
+        memcpy(constants.mapped + offset, &c, sizeof(c));
+        return constants.Va() + offset;
+    }
+}
+
+bool pt::bk::RenderInit()
+{
+    QueryPerformanceFrequency(&qpcFreq);
+    QueryPerformanceCounter(&qpcPrev);
+
+    gatherRS = RootSignature(PtGatherCS, "gather root signature");
+    ptRS = RootSignature(PtPrimaryCS, "path trace root signature");
+    compositeRS = RootSignature(PtCompositeVS, "composite root signature");
+    if (!gatherRS || !ptRS || !compositeRS)
+        return false;
+
+    gatherPSO = ComputePipeline(gatherRS, PtGatherCS, "gather pipeline");
+    primaryPSO = ComputePipeline(ptRS, PtPrimaryCS, "primary ray pipeline");
+    directPSO = ComputePipeline(ptRS, PtDirectCS, "direct lighting pipeline");
+    indirectDiffPSO = ComputePipeline(ptRS, PtIndirectDiffuseCS, "indirect diffuse GI pipeline");
+    indirectSpecPSO = ComputePipeline(ptRS, PtIndirectSpecularCS, "indirect specular reflection pipeline");
+    if (!gatherPSO || !primaryPSO || !directPSO || !indirectDiffPSO || !indirectSpecPSO)
+        return false;
+
+    D3D12_DESCRIPTOR_HEAP_DESC rtv{};
+    rtv.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+    rtv.NumDescriptors = 1;
+    if (Fail(Dev()->CreateDescriptorHeap(&rtv, __uuidof(ID3D12DescriptorHeap), reinterpret_cast<void**>(&rtvHeap)), "RTV heap"))
+        return false;
+    D3D12_DESCRIPTOR_HEAP_DESC dsv = rtv;
+    dsv.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
+    if (Fail(Dev()->CreateDescriptorHeap(&dsv, __uuidof(ID3D12DescriptorHeap), reinterpret_cast<void**>(&dsvHeap)), "DSV heap"))
+        return false;
+
+    if (!CreateBuffer(constants, ConstantsStride * FramesInFlight, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "constants"))
+        return false;
+    WriteNullRasterViews();
+    if (!CreateBuffer(pickGpu, 64, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, "material pick UAV",
+            D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
+        return false;
+    for (uint32_t i = 0; i < FramesInFlight; ++i)
+    {
+        if (!CreateBuffer(pickReadback[i], 64, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, "material pick readback"))
+            return false;
+        pickValid[i] = false;
+    }
+
+    // Launch the 64-bit reconstructor helper now so FSR/DLSS libraries are warm before the first frame
+    if (!ReconstructInit())
+        return false;
+
+    return true;
+}
+
+bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& scene, const Settings& settings, const Rect& rect,
+    bool historyReset, const RasterSurface& raster)
+{
+    if (!EnsureTargets(rect.width, rect.height, settings))
+        return false;
+
+    const Float4x4 viewToWorld = Inverse(frame.camera.worldToView);
+    const Float3 camPos{ viewToWorld.m[3][0], viewToWorld.m[3][1], viewToWorld.m[3][2] };
+    const bool lightToggleReset = DetectAbruptLightChange(frame, camPos);
+
+    const bool reset = historyReset || lightToggleReset || settings.denoise != lastDenoise || settings.debugView != lastDebugView ||
+        settings.renderMode != lastRenderMode || frame.camera.vision != lastVision || !frame.camera.valid || !historyValid;
+    if (reset)
+    {
+        historyValid = false;
+        jitterIndex = 0;
+    }
+    lastDenoise = settings.denoise;
+    lastDebugView = settings.debugView;
+    lastRenderMode = settings.renderMode;
+    lastVision = frame.camera.vision;
+
+    // Halton(2, 3) subpixel jitter phase count per AMD FSR recommendation: ceil(8 * scale^2)
+    float jx = 0.0f, jy = 0.0f;
+    const bool applyJitter = (settings.debugView == Debug_Final || settings.debugView == Debug_Split);
+    if (applyJitter)
+    {
+        const float scale = static_cast<float>(displayWidth) / std::max(1.0f, static_cast<float>(renderWidth));
+        const uint32_t phaseCount = std::max(16u, static_cast<uint32_t>(std::ceil(8.0f * scale * scale)));
+        const uint32_t idx = (jitterIndex++ % phaseCount) + 1u;
+        jx = Halton(idx, 2) - 0.5f;
+        jy = Halton(idx, 3) - 0.5f;
+    }
+
+    uint32_t rasterFlags = 0;
+    if (BindRasterView(raster.albedo, S_RasterAlbedo))
+    {
+        rasterFlags |= FlagRasterAlbedo | (BindRasterView(raster.reflection, S_RasterReflection) ? FlagRasterReflection : 0u);
+        if (BindRasterView(raster.normal, S_RasterNormal) && BindRasterView(raster.specular, S_RasterSpecular) &&
+            BindRasterView(raster.vertexNormal, S_RasterVertexNormal))
+            rasterFlags |= FlagRasterSurface;
+        if (BindRasterView(raster.ambient, S_RasterAmbient) && BindRasterView(raster.gameSpecular, S_RasterGameSpecular))
+            rasterFlags |= FlagRasterAmbient;
+        if (BindRasterView(raster.receiver, S_RasterReceiver) && BindRasterView(raster.omniFalloff, S_RasterOmniFalloff))
+            rasterFlags |= FlagRasterReceiver;
+    }
+    if (bPtParity != 0)
+        rasterFlags |= FlagParity;
+    const D3D12_GPU_VIRTUAL_ADDRESS cb = WriteConstants(frame, scene, settings, viewToWorld, { jx, jy }, rasterFlags);
+
+    // Transition shared G-buffer & noisy signal textures (0..11) from COMMON -> UNORDERED_ACCESS
+    TransitionShared(list, 0, 12, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+    const uint32_t gx = (renderWidth + 7) / 8;
+    const uint32_t gy = (renderHeight + 7) / 8;
+
+    // Read back previous completed slot's center-pixel pick result (zero GPU stall) when F8 picker is active
+    const uint32_t curSlot = Slot();
+    if (MaterialOverrides::PickerActive() && pickValid[curSlot] && pickReadback[curSlot].resource)
+    {
+        void* mapped = nullptr;
+        D3D12_RANGE range{ 0, 16 };
+        if (SUCCEEDED(pickReadback[curSlot].resource->Map(0, &range, &mapped)) && mapped)
+        {
+            uint32_t words[4]{};
+            std::memcpy(words, mapped, sizeof(words));
+            D3D12_RANGE empty{ 0, 0 };
+            pickReadback[curSlot].resource->Unmap(0, &empty);
+            PickedSurface surf{};
+            if (words[0] != 0xFFFFFFFFu && SceneDescribeInstance(words[0], surf))
+            {
+                std::memcpy(&surf.liveRoughness, &words[1], sizeof(float));
+                std::memcpy(&surf.liveMetallic, &words[2], sizeof(float));
+                std::memcpy(&surf.liveEnvRefl, &words[3], sizeof(float));
+                MaterialOverrides::UpdatePicked(surf);
+            }
+            else
+            {
+                MaterialOverrides::UpdatePicked({});
+            }
+        }
+    }
+
+    list->SetComputeRootSignature(ptRS);
+    list->SetComputeRootConstantBufferView(0, cb);
+    list->SetComputeRootShaderResourceView(1, scene.tlas);
+    list->SetComputeRootShaderResourceView(2, scene.vertices);
+    list->SetComputeRootShaderResourceView(3, scene.indices);
+    list->SetComputeRootShaderResourceView(4, scene.instances);
+    list->SetComputeRootShaderResourceView(5, scene.lights);
+    list->SetComputeRootShaderResourceView(6, scene.lightGrid);
+    list->SetComputeRootDescriptorTable(7, GpuHandle(0));
+    list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
+    list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
+    list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
+
+    // Pass 1: Primary G-buffer
+    list->SetPipelineState(primaryPSO);
+    list->Dispatch(gx, gy, 1);
+    UavBarrier(list);
+
+    if (MaterialOverrides::PickerActive() && pickGpu.resource && pickReadback[curSlot].resource)
+    {
+        Transition(list, pickGpu, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        list->CopyBufferRegion(pickReadback[curSlot].resource, 0, pickGpu.resource, 0, 16);
+        Transition(list, pickGpu, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        pickValid[curSlot] = true;
+    }
+    else
+    {
+        pickValid[curSlot] = false;
+    }
+
+    // Pass 2: Direct lighting (skipped in Hybrid mode where SCCT's native SM3 shading supplies direct light
+    // and Pass 3a writes RTAO into S_NOISY_DIRECT_DIFFUSE for FSR-RR temporal denoising)
+    if (settings.renderMode != 0 || settings.debugView == Debug_Direct)
+    {
+        list->SetPipelineState(directPSO);
+        list->Dispatch(gx, gy, 1);
+        UavBarrier(list);
+    }
+
+    // Pass 3a: Multi-bounce Indirect Diffuse GI (+ RTAO in Hybrid mode)
+    list->SetPipelineState(indirectDiffPSO);
+    list->Dispatch(gx, gy, 1);
+    UavBarrier(list);
+
+    // Pass 3b: Multi-bounce GGX VNDF Specular Reflections
+    list->SetPipelineState(indirectSpecPSO);
+    list->Dispatch(gx, gy, 1);
+    UavBarrier(list);
+
+    // Transition shared inputs (0..11) back to COMMON for zero-copy handoff to 64-bit reconstructor
+    TransitionShared(list, 0, 12, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
+
+    // Compute real frame time delta
+    LARGE_INTEGER now{};
+    QueryPerformanceCounter(&now);
+    const float frameMs = qpcFreq.QuadPart > 0
+        ? std::clamp(static_cast<float>(now.QuadPart - qpcPrev.QuadPart) * 1000.0f / static_cast<float>(qpcFreq.QuadPart), 1.0f, 100.0f)
+        : 16.67f;
+    qpcPrev = now;
+
+    // Extract camera near, far, FOV, and world basis from projection & viewToWorld
+    const auto& p = frame.camera.viewToClip.m;
+    const float p11 = std::fabs(p[1][1]) > 1e-4f ? std::fabs(p[1][1]) : 1.0f;
+    const float fovY = 2.0f * std::atan(1.0f / p11);
+    float camNear = 1.0f;
+    float camFar = 50000.0f;
+    if (std::fabs(p[2][2]) > 1e-5f && std::fabs(p[3][2]) > 1e-5f)
+    {
+        camNear = std::clamp(-p[3][2] / p[2][2], 0.1f, 100.0f);
+        const float denom = std::max(std::fabs(p[2][2] - 1.0f), 1e-5f);
+        camFar = std::clamp(camNear * p[2][2] / denom, camNear + 100.0f, 100000.0f);
+    }
+
+    pendingReconstruct = {};
+    pendingReconstruct.frameIndex = static_cast<uint32_t>(frame.index);
+    pendingReconstruct.resetHistory = reset;
+    pendingReconstruct.debugView = settings.debugView;
+    pendingReconstruct.renderMode = settings.renderMode;
+    pendingReconstruct.worldToView = frame.camera.worldToView;
+    pendingReconstruct.viewToClip = frame.camera.viewToClip;
+    pendingReconstruct.prevWorldToView = historyValid ? prevWorldToView : frame.camera.worldToView;
+    pendingReconstruct.prevViewToClip = historyValid ? prevViewToClip : frame.camera.viewToClip;
+    pendingReconstruct.cameraPos = camPos;
+    pendingReconstruct.cameraPosDelta = historyValid
+        ? Float3{ prevCameraPos.x - camPos.x, prevCameraPos.y - camPos.y, prevCameraPos.z - camPos.z }
+        : Float3{ 0, 0, 0 };
+    pendingReconstruct.cameraRight = Normalize3({ viewToWorld.m[0][0], viewToWorld.m[0][1], viewToWorld.m[0][2] }, { 1, 0, 0 });
+    pendingReconstruct.cameraUp    = Normalize3({ viewToWorld.m[1][0], viewToWorld.m[1][1], viewToWorld.m[1][2] }, { 0, 0, 1 });
+    pendingReconstruct.cameraFwd   = Normalize3({ viewToWorld.m[2][0], viewToWorld.m[2][1], viewToWorld.m[2][2] }, { 0, 1, 0 });
+    pendingReconstruct.cameraNear = camNear;
+    pendingReconstruct.cameraFar = camFar;
+    pendingReconstruct.cameraFovY = fovY;
+    pendingReconstruct.frameTimeMs = frameMs;
+    pendingReconstruct.exposure = settings.exposure;
+    pendingReconstruct.jitterX = jx;
+    pendingReconstruct.jitterY = jy;
+    pendingReconstruct.sharpness = settings.sharpness;
+
+    pendingWorldToView = frame.camera.worldToView;
+    pendingViewToClip = frame.camera.viewToClip;
+    pendingCameraPos = camPos;
+    pendingValid = frame.camera.valid;
+    return true;
+}
+
+bool pt::bk::RenderReconstruct(ID3D12CommandQueue* queue)
+{
+    if (!ReconstructDispatch(queue, pendingReconstruct))
+        return false;
+
+    prevWorldToView = pendingWorldToView;
+    prevViewToClip = pendingViewToClip;
+    prevCameraPos = pendingCameraPos;
+    historyValid = pendingValid;
+    return true;
+}
+
+bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, const Rect& rect, const Settings& settings,
+    const CompositeSources& sources, const Frame& frame)
+{
+    ID3D12Resource* depth = sources.depth;
+    const Float4& depthProjection = sources.depthProjection;
+    const D3D12_RESOURCE_DESC desc = target->GetDesc();
+    DXGI_FORMAT depthFormat = DXGI_FORMAT_UNKNOWN;
+    const auto depthHandle = dsvHeap->GetCPUDescriptorHandleForHeapStart();
+    if (depth)
+    {
+        const auto d = depth->GetDesc();
+        depthFormat = DepthFormat(d.Format);
+        if (!(d.Flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) || depthFormat == DXGI_FORMAT_UNKNOWN ||
+            d.SampleDesc.Count != desc.SampleDesc.Count || d.SampleDesc.Quality != desc.SampleDesc.Quality ||
+            d.Width != desc.Width || d.Height != desc.Height)
+            return false;
+        D3D12_DEPTH_STENCIL_VIEW_DESC dsv{};
+        dsv.Format = depthFormat;
+        dsv.ViewDimension = d.SampleDesc.Count > 1 ? D3D12_DSV_DIMENSION_TEXTURE2DMS : D3D12_DSV_DIMENSION_TEXTURE2D;
+        dsv.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH;
+        if (depthFormat == DXGI_FORMAT_D24_UNORM_S8_UINT || depthFormat == DXGI_FORMAT_D32_FLOAT_S8X24_UINT)
+            dsv.Flags |= D3D12_DSV_FLAG_READ_ONLY_STENCIL;
+        Dev()->CreateDepthStencilView(depth, &dsv, depthHandle);
+    }
+
+    // Always ensure sceneColorCopy exists so composite.hlsl's t0 descriptor is valid even in Full PT mode
+    if (!EnsureSceneColorCopy(static_cast<uint32_t>(desc.Width), desc.Height, format))
+        return false;
+
+    const VisionMode vision = frame.camera.vision;
+    const bool finalLighting = settings.debugView == Debug_Final || settings.debugView == Debug_Split;
+    const bool modulateSensor = UsesSensorMaterials(vision) && finalLighting;
+    const UINT visionResponse = modulateSensor ? 1u : (vision == VisionMode::Night && finalLighting ? 2u : 0u);
+    const bool hybridActive = (settings.renderMode == 0 && finalLighting && visionResponse == 0u);
+
+    if (hybridActive)
+    {
+        if (desc.SampleDesc.Count > 1)
+        {
+            Transition(list, target, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
+            Transition(list, sceneColorCopy, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST);
+            list->ResolveSubresource(sceneColorCopy, 0, target, 0, format);
+            Transition(list, target, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            Transition(list, sceneColorCopy, D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        }
+        else
+        {
+            Transition(list, target, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            Transition(list, sceneColorCopy, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+            list->CopyResource(sceneColorCopy, target);
+            Transition(list, target, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            Transition(list, sceneColorCopy, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        }
+    }
+
+    ID3D12PipelineState* pso = CompositePipeline(format, depthFormat, desc.SampleDesc, modulateSensor);
+    if (!pso)
+        return false;
+
+    // Transition reconstructed OutputHdr, LinearDepth, and SpecularAlbedo from COMMON -> UNORDERED_ACCESS for composite read
+    Transition(list, sharedScreen[S_OutputHdr], D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    Transition(list, sharedScreen[S_LinearDepth], D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    Transition(list, sharedScreen[S_SpecularAlbedo], D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+    D3D12_RENDER_TARGET_VIEW_DESC rtv{};
+    rtv.Format = format;
+    rtv.ViewDimension = desc.SampleDesc.Count > 1 ? D3D12_RTV_DIMENSION_TEXTURE2DMS : D3D12_RTV_DIMENSION_TEXTURE2D;
+    const D3D12_CPU_DESCRIPTOR_HANDLE handle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
+    Dev()->CreateRenderTargetView(target, &rtv, handle);
+
+    D3D12_VIEWPORT viewport{ static_cast<float>(rect.x), static_cast<float>(rect.y), static_cast<float>(rect.width),
+        static_cast<float>(rect.height), 0.0f, 1.0f };
+    D3D12_RECT scissor{ static_cast<LONG>(rect.x), static_cast<LONG>(rect.y), static_cast<LONG>(rect.x + rect.width),
+        static_cast<LONG>(rect.y + rect.height) };
+    // Split view: native raster on the left, path traced on the right
+    if (settings.debugView == Debug_Split)
+        scissor.left += static_cast<LONG>(rect.width / 2);
+
+    UINT transferMode = 0u;
+    if (settings.debugView != Debug_Normals && settings.debugView != Debug_Material && visionResponse == 0u)
+        transferMode = (format == DXGI_FORMAT_R16G16B16A16_FLOAT) ? 1u : 2u;
+    if (hybridActive)
+        transferMode |= TransferHybrid;
+    // What the opaque pass drew that the traced image must not replace: unlit surfaces and effects
+    if (!hybridActive && finalLighting && !modulateSensor)
+    {
+        if (BindRasterView(sources.albedo, S_RasterAlbedo) && BindRasterView(sources.unlit, S_RasterUnlit))
+            transferMode |= TransferUnlit;
+        if (BindRasterView(sources.effects, S_RasterEffects))
+            transferMode |= TransferEffects;
+    }
+
+    const float fogScale = (finalLighting && frame.env.fogDensity > 0.0f && frame.env.fogEnd > frame.env.fogStart)
+        ? (1.0f / std::max(frame.env.fogEnd - frame.env.fogStart, 1.0f))
+        : 0.0f;
+
+    struct CompositeParams
+    {
+        int32_t  origin[2];
+        uint32_t displaySize[2];
+        float    depthProjection[4];
+        uint32_t renderSize[2];
+        uint32_t visionResponse;
+        uint32_t transferMode;
+        float    fogColor[3];
+        float    fogScale;
+        float    fogStart;
+        float    fogPad[3];
+    };
+    static_assert(sizeof(CompositeParams) == 80);
+
+    CompositeParams cp{};
+    cp.origin[0] = static_cast<int32_t>(rect.x);
+    cp.origin[1] = static_cast<int32_t>(rect.y);
+    cp.displaySize[0] = rect.width;
+    cp.displaySize[1] = rect.height;
+    cp.depthProjection[0] = depthProjection.x;
+    cp.depthProjection[1] = depthProjection.y;
+    cp.depthProjection[2] = depthProjection.z;
+    cp.depthProjection[3] = depthProjection.w;
+    cp.renderSize[0] = renderWidth;
+    cp.renderSize[1] = renderHeight;
+    cp.visionResponse = visionResponse;
+    cp.transferMode = transferMode;
+    cp.fogColor[0] = frame.env.fogColor.x;
+    cp.fogColor[1] = frame.env.fogColor.y;
+    cp.fogColor[2] = frame.env.fogColor.z;
+    cp.fogScale = fogScale;
+    cp.fogStart = frame.env.fogStart;
+
+    list->OMSetRenderTargets(1, &handle, FALSE, depth ? &depthHandle : nullptr);
+    list->RSSetViewports(1, &viewport);
+    list->RSSetScissorRects(1, &scissor);
+    list->SetGraphicsRootSignature(compositeRS);
+    list->SetPipelineState(pso);
+    list->SetGraphicsRoot32BitConstants(0, sizeof(CompositeParams) / 4, &cp, 0);
+    list->SetGraphicsRootDescriptorTable(1, GpuHandle(S_OutputHdr));
+    list->SetGraphicsRootDescriptorTable(2, GpuHandle(S_LinearDepth));
+    list->SetGraphicsRootDescriptorTable(3, GpuHandle(S_SpecularAlbedo));
+    list->SetGraphicsRootDescriptorTable(4, GpuHandle(S_SceneColorCopy));
+    list->SetGraphicsRootDescriptorTable(5, GpuHandle(S_RasterAlbedo));
+    list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    list->DrawInstanced(3, 1, 0, 0);
+
+    // Transition shared textures back to COMMON
+    Transition(list, sharedScreen[S_OutputHdr], D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
+    Transition(list, sharedScreen[S_LinearDepth], D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
+    Transition(list, sharedScreen[S_SpecularAlbedo], D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
+
+    if (!compositeLogged)
+        spdlog::info("PathTracing: first composite, DXGI format {} x{}, scene depth format {}, transfer {}",
+            static_cast<int>(format), desc.SampleDesc.Count, static_cast<int>(depthFormat), transferMode);
+    compositeLogged = true;
+    return true;
+}
+
+void pt::bk::RenderReleaseScreen()
+{
+    for (auto& texture : localScreen)
+    {
+        DeferRelease(texture);
+        texture = nullptr;
+    }
+    DeferRelease(sceneColorCopy);
+    sceneColorCopy = nullptr;
+    sceneCopyW = sceneCopyH = 0;
+    WriteNullRasterViews();
+    sceneCopyFormat = DXGI_FORMAT_UNKNOWN;
+    ReconstructReleaseResources();
+    for (auto& s : sharedScreen)
+        s = nullptr;
+    renderWidth = renderHeight = displayWidth = displayHeight = 0;
+    historyValid = false;
+    jitterIndex = 0;
+}
+
+void pt::bk::RenderShutdown()
+{
+    RenderReleaseScreen();
+    ReconstructShutdown();
+}
+
+ID3D12PipelineState* pt::bk::GatherPipeline()
+{
+    return gatherPSO;
+}
+
+ID3D12RootSignature* pt::bk::GatherRootSignature()
+{
+    return gatherRS;
+}

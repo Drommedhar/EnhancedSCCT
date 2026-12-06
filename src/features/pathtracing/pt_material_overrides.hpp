@@ -1,0 +1,54 @@
+#pragma once
+
+#include <d3d9.h>
+#include <cstdint>
+#include <string>
+
+namespace pt
+{
+    struct MaterialOverride
+    {
+        std::string name;
+        int   reflectMode       = 0;      // 0=Auto, 1=Reflective, 2=Mirror/Chrome, 3=Matte
+        float roughness         = -1.0f;  // <0 = Auto, else 0.01..1.0
+        float metallic          = -1.0f;  // <0 = Auto, else 0.0..1.0
+        float envReflectivity   = -1.0f;  // <0 = Auto, else 0.0..1.0
+        float normalStrength    = 1.25f;  // 0.0..2.5
+        float heightScale       = -1.0f;  // <0 = Auto, else 0.0..0.12
+        float emissiveBoost     = 0.0f;   // 0.0..5.0
+        int   alphaMode         = 0;      // 0=Auto, 1=Force Masked, 2=Force Opaque
+    };
+
+    struct PickedSurface
+    {
+        uint64_t    materialHash = 0;
+        std::string materialName;
+        bool        hasNormal = false;
+        bool        hasHeight = false;
+        bool        hasSpecMask = false;
+        bool        hasCubemap = false;
+        bool        isMasked = false;
+        float       liveRoughness = 0.5f;
+        float       liveMetallic = 0.0f;
+        float       liveEnvRefl = 0.0f;
+        float       liveHeightScale = 0.0f;
+        bool        valid = false;
+    };
+
+    namespace MaterialOverrides
+    {
+        void Load();
+        bool Save();
+        const MaterialOverride* Find(uint64_t materialHash);
+        bool PickerActive();
+        bool PickerLocked();
+        bool RendererBypassed();
+        bool SplitViewActive();
+        bool ConsumeHistoryReset();
+        bool ConsumeDumpRequest();   // F11 pressed since the last call
+        void UpdatePicked(const PickedSurface& surface);
+        void PollInput();
+        void DrawOverlay(IDirect3DDevice9* device);
+        void OnDeviceLost();
+    }
+}
