@@ -42,8 +42,8 @@ namespace
     constexpr size_t    Screen_Visible   = 3;
     constexpr size_t    RenDev_Present   = 60;
     constexpr ptrdiff_t RenDev_Direct3D  = 0x4D3C;
-    constexpr ptrdiff_t Viewport_SizeX   = 0x8C;
-    constexpr ptrdiff_t Viewport_SizeY   = 0x90;
+    constexpr ptrdiff_t RenDev_SizeX     = 0x46C0;
+    constexpr ptrdiff_t RenDev_SizeY     = 0x46C4;
 
     // The load bar as the load draws it, full, in 640x480 page units
     constexpr float     BarLeft = 56.0f, BarTop = 355.0f, BarWidth = 259.0f, BarHeight = 4.0f;
@@ -214,10 +214,13 @@ namespace
 
     // The load draws its bar straight into the frame, and solo's held screen keeps it because the world is not
     // drawn under the page. The world is drawn during this hold, so the bar is redrawn full at every present.
-    void DrawBar(IDirect3DDevice9* device, const uint8_t* viewport)
+    
+    // The device's size is used rather than the viewport's, since in co-op these values switch to the partner's 
+    // screen while their player is being processed.
+    void DrawBar(IDirect3DDevice9* device, const uint8_t* renDev)
     {
-        auto viewW = static_cast<float>(Field<int32_t>(viewport, Viewport_SizeX));
-        auto viewH = static_cast<float>(Field<int32_t>(viewport, Viewport_SizeY));
+        auto viewW = static_cast<float>(Field<int32_t>(renDev, RenDev_SizeX));
+        auto viewH = static_cast<float>(Field<int32_t>(renDev, RenDev_SizeY));
         IDirect3DSurface9* backBuffer = nullptr;
         if (viewW <= 0 || viewH <= 0 || device->TestCooperativeLevel() != D3D_OK ||
             FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)))
@@ -256,7 +259,7 @@ namespace
             auto vtable = reinterpret_cast<const uintptr_t*>(scct::VTableOf(g_screen));
             auto device = Field<IDirect3DDevice9*>(renDev, RenDev_Direct3D);
             if (device && reinterpret_cast<Visible_t>(vtable[Screen_Visible])(g_screen))
-                DrawBar(device, viewport);
+                DrawBar(device, renDev);
         }
         g_present(renDev, viewport, force);
     }
