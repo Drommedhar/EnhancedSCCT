@@ -18,7 +18,7 @@
 
 bool EditorLaunchRequested();
 
-static Config::Value bPtNativeWaterGlass("Graphics", "PathTracingNativeWaterGlass", true);
+static Config::Value bPtNativeWaterGlass("Graphics", "PathTracingNativeWaterGlass", false);
 
 // Capture of the main 3D view for the path tracer.
 // RenderLevel (cdecl: FSceneNode*, FRenderInterface*, int) draws one view; the sky zone is a nested call. Its opaque
@@ -859,11 +859,14 @@ namespace
         // base: the vertex colour, traced per vertex instead of its mean, when the pass's vertex shader reads it
         pt::Attribute color;
         IDirect3DVertexBuffer9* colourBuffer = nullptr;
-        // base: its lighting as the game set it, when its shader is the vs_1_1 glass one: the ambient c28 and whether
-        // any of its four lights is lit
+        // base: its lighting as the game set it, when its shader is the vs_1_1 glass one: the ambient c28, its four
+        // lights (pt_scene.hpp GlassVertexLights; positions here in the object's space) and whether any of them is lit
         bool lightsKnown = false, lit = false;
         float ambient[4]{};
-        float lights[3]{};        // base: c24 + c25 + c26 + c27, the light its vs_1_1 shader adds to the vertex colour
+        float lightPosition[4][4]{};   // c20..c23
+        float lightColour[4][4]{};     // c24..c27
+        float falloff[4]{};            // c4
+        float shape[4]{};              // c1.x * c7.w (the distance scale), c5.x, c5.y, c0.x
         // environment: its normal map's UV transform (it scrolls the ripples of the reflection)
         bool normalUvKnown = false;
         pt::Float4 normalUvU{}, normalUvV{};
@@ -879,9 +882,23 @@ namespace
                 p.tint = { unit(colour[0]), unit(colour[1]), unit(colour[2]), unit(colour[3]) * unit(vertex.w) };
             if (base && lightsKnown)
             {
-                auto finite = [](float v) { return std::isfinite(v) ? std::max(v, 0.0f) : 0.0f; };
-                p.glassAmbient = { finite(ambient[0]), finite(ambient[1]), finite(ambient[2]) };
-                p.glassLights = { finite(lights[0]), finite(lights[1]), finite(lights[2]) };
+                auto positive = [](float v) { return std::isfinite(v) ? std::max(v, 0.0f) : 0.0f; };
+                auto finite = [](float v) { return std::isfinite(v) ? v : 0.0f; };
+                p.glassAmbient = { positive(ambient[0]), positive(ambient[1]), positive(ambient[2]) };
+                // Into world space by the object's transform (row vectors); its distances by its scale
+                const auto& m = p.localToWorld.m;
+                pt::GlassVertexLights& l = p.glassLights;
+                for (int k = 0; k < 4; k++)
+                {
+                    const float* q = lightPosition[k];
+                    l.position[k] = { finite(q[0] * m[0][0] + q[1] * m[1][0] + q[2] * m[2][0] + m[3][0]),
+                                      finite(q[0] * m[0][1] + q[1] * m[1][1] + q[2] * m[2][1] + m[3][1]),
+                                      finite(q[0] * m[0][2] + q[1] * m[1][2] + q[2] * m[2][2] + m[3][2]), finite(q[3]) };
+                    l.colour[k] = { positive(lightColour[k][0]), positive(lightColour[k][1]), positive(lightColour[k][2]), 0.0f };
+                }
+                const float scale = std::sqrt(m[0][0] * m[0][0] + m[0][1] * m[0][1] + m[0][2] * m[0][2]);
+                l.falloff = { finite(falloff[0]), finite(falloff[1]), finite(falloff[2]), finite(falloff[3]) };
+                l.shape = { scale > 1e-6f ? finite(shape[0] / scale) : 0.0f, finite(shape[1]), finite(shape[2]), finite(shape[3]) };
                 p.glassLighting = lit ? pt::GlassLighting::GameLit : pt::GlassLighting::GameUnlit;
             }
             // Its own geometry: gathered with the colour (pt_backend_scene.cpp RecordGather)
@@ -919,23 +936,30 @@ namespace
         if (alphaBlend && srcBlend == D3DBLEND_SRCALPHA && destBlend == D3DBLEND_INVSRCALPHA)
         {
             pass.base = SUCCEEDED(device->GetVertexShaderConstantF(29, pass.colour, 1));
-            // Its vs_1_1 shaders' lighting: four lights coloured c24..c27 and the ambient c28. All four black: the game
-            // lights this glass with nothing (the lighthouse beach's waves)
+            // Its vs_1_1 shaders' lighting: four point lights at c20..c23 coloured c24..c27, their falloff c4 and the
+            // ambient c28 (pt_scene.hpp GlassVertexLights). All four black: the game lights this glass with nothing (the
+            // lighthouse beach's waves)
             IDirect3DVertexShader9* vs = nullptr;
             if (pass.base && SUCCEEDED(device->GetVertexShader(&vs)) && vs)
             {
-                float lights[4][4]{};
+                float c0[4]{}, c1[4]{}, c5[4]{}, c7[4]{};
                 if (ShaderVersion(vs) == D3DVS_VERSION(1, 1) &&
-                    SUCCEEDED(device->GetVertexShaderConstantF(24, &lights[0][0], 4)) &&
-                    SUCCEEDED(device->GetVertexShaderConstantF(28, pass.ambient, 1)))
+                    SUCCEEDED(device->GetVertexShaderConstantF(20, &pass.lightPosition[0][0], 4)) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(24, &pass.lightColour[0][0], 4)) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(28, pass.ambient, 1)) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(4, pass.falloff, 1)) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(0, c0, 1)) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(1, c1, 1)) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(5, c5, 1)) &&
+                    SUCCEEDED(device->GetVertexShaderConstantF(7, c7, 1)))
                 {
                     pass.lightsKnown = true;
-                    for (const auto& light : lights)
-                    {
+                    for (const auto& light : pass.lightColour)
                         pass.lit |= light[0] != 0.0f || light[1] != 0.0f || light[2] != 0.0f;
-                        for (int c = 0; c < 3; c++)
-                            pass.lights[c] += light[c];
-                    }
+                    pass.shape[0] = c1[0] * c7[3];
+                    pass.shape[1] = c5[0];
+                    pass.shape[2] = c5[1];
+                    pass.shape[3] = c0[0];
                 }
                 vs->Release();
             }

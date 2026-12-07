@@ -44,8 +44,12 @@ struct InstanceRecord
     float4 prevObjRow2;
     uint   nextLayer;     // glass: the layer the game drew under this one on the same surface (pt_primary.hlsl), or NO_LAYER
     float3 glassAmbient;  // glass: its base pass's ambient (VS c28), with INST_FLAG_GAME_AMBIENT
-    float3 glassLights;   // glass: the lights its base pass adds (VS c24..c27 summed), with INST_FLAG_GAME_AMBIENT
-    float  pad0;
+    // glass: the four lights its base pass adds (pt_bounce.hlsli GlassVertexLights), with INST_FLAG_GAME_AMBIENT
+    float4 glassLightPosition[4];   // world space, the falloff's bias in w
+    float4 glassLightColour[4];
+    float4 glassLightFalloff;       // VS c4
+    float4 glassLightShape;         // the distance scale per world unit, the normal scale, the back side, the floor
+    uint   windowMap;     // a building wall: the windows in its mask (pt_window_map.cpp, pt_primary.hlsl InteriorRoom)
 };
 
 #define NO_LAYER 0xFFFFFFFFu
@@ -61,7 +65,7 @@ struct InstanceRecord
 #define INST_FLAG_GAME_AMBIENT       256u  // glass lit as the game's base pass lights it: glassAmbient, then its lights...
 #define INST_FLAG_GAME_UNLIT         512u  // ...unless the game gave it none
 #define INST_FLAG_GLASS_SHADERS      1024u // drawn with the game's glass shaders (water too: puddles, streams)
-
+#define INST_FLAG_FACADE             2048u // a building's outside wall: rooms behind its window panes (pt_primary.hlsl InteriorRoom)
 struct LightRecord
 {
     float3 position;
@@ -148,6 +152,7 @@ cbuffer FrameConstants : register(b0)
     float4 skyDirX;           // a world direction of the main view to the sky camera's: dot with each
     float4 skyDirY;
     float4 skyDirZ;
+    uint4  roomTextures;      // rooms behind windows (pt_primary.hlsl InteriorRoom): wall, floor, ceiling, their sRGB bits
 };
 
 RWTexture2D<float4> screen[S_COUNT] : register(u0, space1);

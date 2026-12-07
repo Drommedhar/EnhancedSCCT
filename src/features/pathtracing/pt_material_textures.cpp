@@ -17,6 +17,10 @@ namespace
         bool            decodeSrgb = false;
         bool            signedNormal = false;
         bool            twoChannelNormal = false;
+        // The windows in it, when a building wall uses it as its mask (EnsureWindowMap)
+        ID3D12Resource* windowMap = nullptr;
+        uint32_t        windowSlot = NoTexture;
+        bool            windowTried = false;
     };
 
     std::unordered_map<void*, Texture> textures;
@@ -323,6 +327,77 @@ void pt::bk::EnsureTexture(List* list, Unwrapper& unwrapper, IDirect3DBaseTextur
     Dev()->CreateShaderResourceView(entry.copy, &srv, CpuHandle(TextureBase + slot));
 }
 
+void pt::bk::EnsureWindowMap(List* list, IDirect3DBaseTexture9* mask, uint32_t channel, const std::string& material)
+{
+    if (!mask || mask->GetType() != D3DRTYPE_TEXTURE)
+        return;
+    const auto it = textures.find(mask);
+    if (it == textures.end() || it->second.windowTried)
+        return;
+    Texture& entry = it->second;
+    entry.windowTried = true;
+
+    WindowMap map;
+    if (!BuildWindowMap(static_cast<IDirect3DTexture9*>(mask), channel, map))
+    {
+        spdlog::info("PathTracing: no window map for {}: its mask cannot be read", material);
+        return;
+    }
+
+    D3D12_RESOURCE_DESC desc{};
+    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    desc.Width = map.width;
+    desc.Height = map.height;
+    desc.DepthOrArraySize = 1;
+    desc.MipLevels = 1;
+    desc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+    desc.SampleDesc.Count = 1;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+    UINT rows = 0;
+    UINT64 rowBytes = 0, total = 0;
+    Dev()->GetCopyableFootprints(&desc, 0, 1, 0, &footprint, &rows, &rowBytes, &total);
+    Buffer upload;
+    if (!CreateBuffer(upload, total, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "window map upload"))
+        return;
+    for (UINT r = 0; r < rows; ++r)
+        memcpy(upload.mapped + footprint.Offset + static_cast<size_t>(r) * footprint.Footprint.RowPitch,
+            map.texels.data() + static_cast<size_t>(r) * map.width * 4, static_cast<size_t>(map.width) * 16);
+    ID3D12Resource* copy = CreateTextureCopy(desc);
+    if (!copy)
+    {
+        Release(upload);
+        return;
+    }
+    D3D12_TEXTURE_COPY_LOCATION dst{ copy, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
+    D3D12_TEXTURE_COPY_LOCATION src{ upload.resource, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
+    src.PlacedFootprint = footprint;
+    list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    Release(upload);   // kept until this submission's fence
+    Transition(list, copy, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+
+    const uint32_t slot = AllocateSlot();
+    if (slot == NoTexture)
+    {
+        DeferRelease(copy);
+        return;
+    }
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+    srv.Format = desc.Format;
+    srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srv.Texture2D.MipLevels = 1;
+    Dev()->CreateShaderResourceView(copy, &srv, CpuHandle(TextureBase + slot));
+    entry.windowMap = copy;
+    entry.windowSlot = slot;
+    spdlog::info("PathTracing: window map for {}: {} panes in its mask's mip {}", material, map.panes, map.mip);
+}
+
+uint32_t pt::bk::WindowMapSlot(IDirect3DBaseTexture9* mask)
+{
+    const auto it = textures.find(mask);
+    return it == textures.end() ? NoTexture : it->second.windowSlot;
+}
+
 pt::bk::MaterialTextureSlots pt::bk::TextureSlots(IDirect3DBaseTexture9* texture)
 {
     const auto it = textures.find(texture);
@@ -350,6 +425,7 @@ bool pt::bk::EvictTexture(void* texture)
         return false;
     DeferRelease(it->second.copy, it->second.slot);
     DeferRelease(nullptr, it->second.dataSlot);
+    DeferRelease(it->second.windowMap, it->second.windowSlot);
     textures.erase(it);
     return true;
 }
@@ -360,6 +436,7 @@ void pt::bk::ResetTextureCache()
     {
         DeferRelease(texture.copy, texture.slot);
         DeferRelease(nullptr, texture.dataSlot);
+        DeferRelease(texture.windowMap, texture.windowSlot);
     }
     textures.clear();
     WaitIdle();

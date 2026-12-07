@@ -256,10 +256,11 @@ namespace
             *static_cast<uint32_t*>(lr.pBits) = 0xFFFFFFFF;
             g.whiteFlat->UnlockRect(0);
         }
+        // No discard: on D3D9On12 a discarding lock of one face renames the whole cube, losing the faces before it
         for (int face = D3DCUBEMAP_FACE_POSITIVE_X; face <= D3DCUBEMAP_FACE_NEGATIVE_Z; ++face)
         {
             const auto f = static_cast<D3DCUBEMAP_FACES>(face);
-            if (SUCCEEDED(g.white->LockRect(f, 0, &lr, nullptr, D3DLOCK_DISCARD)))
+            if (SUCCEEDED(g.white->LockRect(f, 0, &lr, nullptr, 0)))
             {
                 *static_cast<uint32_t*>(lr.pBits) = 0xFFFFFFFF;
                 g.white->UnlockRect(f, 0);

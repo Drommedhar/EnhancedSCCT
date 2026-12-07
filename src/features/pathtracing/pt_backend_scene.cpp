@@ -91,13 +91,14 @@ namespace
         bool                   decal = false;
         bool                   mirror = false;
         bool                   sky = false;      // the sky zone: only rays that leave the world see it
+        bool                   facade = false;   // a building's outside wall, rooms behind its window panes (IsFacade)
         bool                   vertexColour = false;   // glass gathered with its vertex colour (RecordGather)
         float                  alphaRef = 0.5f;
         uint64_t               layerGroup = 0;   // glass layered over the same surface (LinkGlassLayers)
         uint32_t               layerOrder = 0;
         GlassLighting          glassLighting = GlassLighting::Unknown;
         Float3                 glassAmbient{};
-        Float3                 glassLights{};
+        GlassVertexLights      glassLights{};
     };
 
     struct DynamicEntry
@@ -188,6 +189,7 @@ namespace
     std::vector<Instance> frameInstances;
     std::vector<const Instance*> submittedInstances;
     uint32_t buildsSinceClear = 0;
+    std::string roomNames;             // the rooms' materials last logged
 
     struct PrevPose
     {
@@ -812,6 +814,17 @@ namespace
         }
     }
 
+    // Buildings' outside walls, by the game's material names (Build*, Windows*): where the game reflects its cubemap on
+    // them, a window pane with a room behind it (pt_primary.hlsl InteriorRoom)
+    bool IsFacade(const DrawPacket& draw)
+    {
+        const std::string_view name = draw.materialName;
+        return !draw.dynamic && !draw.palette && (name.starts_with("Build") || name.starts_with("Windows"));
+    }
+
+    // Room surfaces from the level's own interior materials, by their names' prefixes: walls, floor, ceiling
+    constexpr std::string_view RoomPrefixes[3]{ "WallPaint", "Floor", "Ceiling" };
+
     Instance MakeInstance(const DrawPacket& draw, const Geometry& g, uint64_t frameIndex)
     {
         Instance inst;
@@ -819,6 +832,7 @@ namespace
         inst.lastSeenFrame = frameIndex;
         inst.materialHash = draw.materialHash;
         inst.materialName = draw.materialName;
+        inst.facade = IsFacade(draw);
         inst.inWorldSpace = InWorldSpace(draw.localToWorld);
         inst.worldAnchor = { draw.localToWorld.m[3][0], draw.localToWorld.m[3][1], draw.localToWorld.m[3][2] };
         inst.geometry = g;
@@ -984,6 +998,8 @@ namespace
         const auto normalSlots = TextureSlots(inst.normalMap);
         record.normalTexture = normalSlots.data;
         record.specularTexture = TextureSlots(inst.specularMap).data;
+        record.windowMap = !inst.facade ? NoTexture
+            : WindowMapSlot(inst.specularChannel == 3 && inst.normalMap ? inst.normalMap : inst.specularMap);
         record.specularColor[0] = inst.specularColor.x;
         record.specularColor[1] = inst.specularColor.y;
         record.specularColor[2] = inst.specularColor.z;
@@ -1001,14 +1017,14 @@ namespace
         record.flags = (normalSlots.signedNormal ? 1u : 0u) | (normalSlots.twoChannelNormal ? 2u : 0u) |
             (translucent ? 4u : 0u) | (isWater ? 8u : 0u) | (decal ? 16u : 0u) | (inst.mirror ? 32u : 0u) | (inst.sky ? 64u : 0u) |
             (inst.vertexColour ? 128u : 0u) | (inst.glassLighting != GlassLighting::Unknown ? 256u : 0u) |
-            (inst.glassLighting == GlassLighting::GameUnlit ? 512u : 0u) | (inst.translucent && inst.layerGroup != 0 ? 1024u : 0u);
+            (inst.glassLighting == GlassLighting::GameUnlit ? 512u : 0u) | (inst.translucent && inst.layerGroup != 0 ? 1024u : 0u) |
+            (inst.facade && !translucent ? 2048u : 0u);
         record.nextLayer = layer.next;
         record.glassAmbient[0] = inst.glassAmbient.x;
         record.glassAmbient[1] = inst.glassAmbient.y;
         record.glassAmbient[2] = inst.glassAmbient.z;
-        record.glassLights[0] = inst.glassLights.x;
-        record.glassLights[1] = inst.glassLights.y;
-        record.glassLights[2] = inst.glassLights.z;
+        static_assert(sizeof(GlassVertexLights) == sizeof(float) * 40);
+        memcpy(record.glassLightPosition, &inst.glassLights, sizeof(GlassVertexLights));
         record.envFresnelBias = inst.envFresnel.y;
         record.uvRowU[0] = inst.uvRowU.x; record.uvRowU[1] = inst.uvRowU.y;
         record.uvRowU[2] = inst.uvRowU.z; record.uvRowU[3] = inst.uvRowU.w;
@@ -1559,6 +1575,12 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
             EnsureTexture(list, unwrapper, draw.normalMap, budget, true);
             EnsureTexture(list, unwrapper, draw.emissiveMap, budget, true);
             EnsureTexture(list, unwrapper, draw.heightMap, budget, true);
+            if (IsFacade(draw))
+            {
+                const bool normalAlpha = draw.specularChannel == 3 && draw.normalMap;
+                EnsureWindowMap(list, normalAlpha ? draw.normalMap : draw.specularMap, normalAlpha ? 3u : draw.specularChannel,
+                    draw.materialName);
+            }
         }
     // The game's shaders read the projected textures' stored values, without sRGB decoding
     for (const auto& cookie : frame.cookies)
@@ -1591,6 +1613,33 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     const auto count = static_cast<uint32_t>(submittedInstances.size());
     for (uint32_t i = 0; i < count; ++i)
         WriteInstance(i, *submittedInstances[i], drawn[i], layers[i]);
+
+    // The rooms' surfaces: of each kind the textured material first by name, so the choice holds from frame to frame
+    {
+        const Instance* chosen[3]{};
+        for (const Instance* inst : submittedInstances)
+        {
+            if (!inst->albedo || inst->translucent)
+                continue;
+            for (int k = 0; k < 3; ++k)
+                if (inst->materialName.starts_with(RoomPrefixes[k]) && (!chosen[k] || inst->materialName < chosen[k]->materialName))
+                    chosen[k] = inst;
+        }
+        out.roomTextures[3] = 0;
+        std::string names;
+        for (int k = 0; k < 3; ++k)
+        {
+            const auto slots = chosen[k] ? TextureSlots(chosen[k]->albedo) : MaterialTextureSlots{};
+            out.roomTextures[k] = slots.color;
+            out.roomTextures[3] |= slots.decodeSrgb ? 1u << k : 0u;
+            names += (k ? ", " : "") + (chosen[k] ? chosen[k]->materialName : std::string("none"));
+        }
+        if (names != roomNames)
+        {
+            roomNames = names;
+            spdlog::info("PathTracing: rooms behind windows: walls, floor, ceiling from {}", names);
+        }
+    }
 
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC desc{};
     desc.DestAccelerationStructureData = tlas.Va();

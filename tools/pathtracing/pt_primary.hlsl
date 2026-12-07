@@ -176,6 +176,237 @@ float SelectChannel(float4 v, uint ch)
     return v.a;
 }
 
+// ---- Rooms behind windows (interior mapping) ----
+// A building's outside wall (INST_FLAG_FACADE) shows a room through each window: where the game reflects its cubemap on
+// the wall. The windows are found once per mask texture (pt_window_map.cpp): its panes, the areas of the mask over the
+// threshold, joined into windows across the bars between them for every count of the gaps between panes joined. Here the
+// counts come from this wall's scale, so every pixel of a window finds the same window. The room is a box around it,
+// wider than it, its floor below the sill and its ceiling above the top, as deep as it is wide.
+
+#define ROOM_GAP_UP      40.0   // world units: a bar across a window up to this wide joins its panes above each other...
+#define ROOM_GAP_ACROSS  40.0   // ...and this wide its panes side by side, into one window with one room
+#define ROOM_MAX_GAPS    16u    // distinct gaps the map keeps along each axis (pt_window_map.cpp MaxGaps)
+#define ROOM_SIDE        0.35   // the room past the window's sides, by its width
+#define ROOM_BELOW       0.55   // its floor below the window, by its height
+#define ROOM_ABOVE       0.30   // its ceiling above it
+#define ROOM_LIT_SHARE   0.18   // rooms with their light on
+#define ROOM_LAMP        1.2    // a lit room's ceiling light, linear radiance on a white surface under it
+#define ROOM_PAINTED     0.25   // the game's painted pane over the room
+
+// The window map of a wall's mask (pt_window_map.cpp BuildWindowMap)
+struct WindowMap
+{
+    uint  slot;
+    int2  size;       // texels of the mask's mip it was found in
+    uint  mip;
+    uint  panes;
+    uint2 gaps;       // distinct gaps between panes side by side (u) and above each other (v)
+    uint  tableRow;   // the first row of the table after the panes' texels
+};
+
+// Texel n of the table
+float4 WindowTable(WindowMap m, uint n)
+{
+    return textures[NonUniformResourceIndex(m.slot)].Load(int3(int(n % uint(m.size.x)), int(m.tableRow + n / uint(m.size.x)), 0));
+}
+
+uint PaneAt(WindowMap m, int2 texel)
+{
+    const int2 t = ((texel % m.size) + m.size) % m.size;
+    return uint(textures[NonUniformResourceIndex(m.slot)].Load(int3(t.x, t.y + 1, 0)).x + 0.5);
+}
+
+// How many of one axis' gaps (0: u, 1: v), smallest first, are no wider than limit texels
+uint GapsWithin(WindowMap m, uint axis, float limit)
+{
+    uint n = 0u;
+    [unroll]
+    for (uint k = 0u; k < ROOM_MAX_GAPS / 4u; ++k)
+        n += uint(dot(float4(WindowTable(m, axis * (ROOM_MAX_GAPS / 4u) + k) <= limit), float4(1, 1, 1, 1)) + 0.5);
+    return min(n, axis == 0u ? m.gaps.x : m.gaps.y);
+}
+
+float3 RoomTexture(uint k, float2 world, float3 fallback, float coneWidth)
+{
+    // Selects, not roomTextures[k]: a cbuffer vector indexed by a value that differs per lane becomes an indexed local
+    // array, and with that in the shader whole waves of this pass came out as garbage (AMD RDNA4)
+    const uint slot = k == 0u ? roomTextures.x : (k == 1u ? roomTextures.y : roomTextures.z);
+    if (slot == NO_TEXTURE)
+        return fallback;
+    uint w, h, levels;
+    textures[NonUniformResourceIndex(slot)].GetDimensions(0, w, h, levels);
+    // Unreal maps a texel to a world unit at scale 1
+    const float2 size = float2(max(w, 1u), max(h, 1u));
+    const float lod = max(log2(max(coneWidth, 1e-4)), 0.0);
+    float3 c = textures[NonUniformResourceIndex(slot)].SampleLevel(linearWrap, world / size, lod).rgb;
+    if ((roomTextures.w >> k) & 1u)
+        c = select(c <= 0.04045, c / 12.92, pow((c + 0.055) / 1.055, 2.4));
+    return saturate(c);
+}
+
+struct Room
+{
+    bool   valid;
+    float3 albedo;   // what the room shows, as an albedo the window's light lights
+    float3 glow;     // its own light when it is on (linear radiance)
+    float  cover;    // how much of the pane the hit is on: the mask fades out at its border
+};
+
+// uv, dPdu, dPdv: the mask's texture coordinates at the hit and the world per unit of them; outward: the wall's normal
+// towards the viewer
+Room InteriorRoom(InstanceRecord inst, bool normalAlpha, float2 uv, float3 dPdu, float3 dPdv, float3 outward,
+                  float3 rayDir, float3 hitPos, float coneWidth)
+{
+    Room room = (Room)0;
+    const float lu = length(dPdu), lv = length(dPdv);
+    if (inst.windowMap == NO_TEXTURE || lu < 1e-3 || lv < 1e-3)
+        return room;
+    WindowMap m;
+    m.slot = inst.windowMap;
+    const float4 header = textures[NonUniformResourceIndex(m.slot)].Load(int3(0, 0, 0));
+    const float4 counts = textures[NonUniformResourceIndex(m.slot)].Load(int3(1, 0, 0));
+    m.size = max(int2(header.xy), 1);
+    m.panes = uint(header.z);
+    m.mip = uint(header.w);
+    m.gaps = uint2(counts.xy);
+    m.tableRow = 1u + uint(header.y);
+
+    // The pane under the hit; on the soft border of one, the pane next to it
+    const float2 pos = uv * float2(m.size);
+    const int2 texel = int2(floor(pos));
+    uint pane = PaneAt(m, texel);
+    int2 found = texel;
+    [unroll]
+    for (int k = 0; k < 8; ++k)
+    {
+        if (pane != 0u)
+            break;
+        const int2 o = int2(k < 3 ? k - 1 : (k < 5 ? (k == 3 ? -1 : 1) : k - 6), k < 3 ? -1 : (k < 5 ? 0 : 1));
+        pane = PaneAt(m, texel + o);
+        found = texel + o;
+    }
+    if (pane == 0u)
+        return room;
+
+    // How much of the pane the hit is on, by the mask as the game reads it (its threshold: pt_window_map.cpp)
+    const uint maskSlot = normalAlpha ? inst.normalTexture : inst.specularTexture;
+    const float raw = SelectChannel(textures[NonUniformResourceIndex(maskSlot)].SampleLevel(linearWrap, uv, float(m.mip)),
+        normalAlpha ? 3u : inst.specularChannel);
+    room.cover = saturate(raw / 0.25);
+
+    // The room's axes: across the wall, up, into it. Whichever texture axis is nearer the vertical runs up.
+    const float3 up = float3(0, 0, 1);
+    const float3 U = dPdu / lu, Vt = dPdv / lv;
+    const bool vUp = abs(dot(Vt, up)) >= abs(dot(U, up));
+    // The bars joining its panes into one window, in texels at this wall's scale: the rails between sashes, the posts
+    // between panes side by side
+    const float limitU = (vUp ? ROOM_GAP_ACROSS : ROOM_GAP_UP) * float(m.size.x) / lu;
+    const float limitV = (vUp ? ROOM_GAP_UP : ROOM_GAP_ACROSS) * float(m.size.y) / lv;
+    // The window the pane is in with this many gaps joined along each axis, moved to the pane's own copy of the texture
+    const uint iu = GapsWithin(m, 0u, limitU), iv = GapsWithin(m, 1u, limitV);
+    const uint entriesAt = 2u * (ROOM_MAX_GAPS / 4u);
+    const float4 entry = WindowTable(m, entriesAt + ((pane - 1u) * (m.gaps.x + 1u) + iu) * (m.gaps.y + 1u) + iv);
+    const uint index = uint(entry.x + 0.5);
+    if (index == 0u)
+        return room;
+    const uint windowsAt = entriesAt + m.panes * (m.gaps.x + 1u) * (m.gaps.y + 1u);
+    const float2 shift = entry.yz * float2(m.size);
+    const float4 window = WindowTable(m, windowsAt + index - 1u) - float4(shift, shift);
+
+    // The hit in the window's copy of the texture: the tile of the wall it is in, by the pane's texel, inside the window
+    // (a hit on its soft border just outside it would round to the copy next to it)
+    float2 p = pos;
+    const float2 size = float2(m.size);
+    const float2 tile = floor((float2(found) + 0.5 - window.xy) / size);
+    p -= tile * size;
+    // The window around the hit point, in world units along u and v; a hit on its soft border just outside it is taken
+    // onto its edge
+    const float uNeg = max(p.x - window.x, 0.0) / size.x * lu, uPos = max(window.z - p.x, 0.0) / size.x * lu;
+    const float vNeg = max(p.y - window.y, 0.0) / size.y * lv, vPos = max(window.w - p.y, 0.0) / size.y * lv;
+
+    const float3 upAxis = vUp ? Vt : U;
+    const float upSign = dot(upAxis, up) >= 0.0 ? 1.0 : -1.0;
+    const float3 acrossAxis = vUp ? U : Vt;
+    // The window around the hit point, in world units along them
+    float h0 = vUp ? -uNeg : -vNeg, h1 = vUp ? uPos : vPos;
+    float w0 = vUp ? -vNeg : -uNeg, w1 = vUp ? vPos : uPos;
+    // The window's centre from the hit point, from its rectangle as it is: the same from every pixel of it, those on its
+    // soft border outside it too
+    const float uMid = (0.5 * (window.x + window.z) - p.x) / size.x * lu, vMid = (0.5 * (window.y + window.w) - p.y) / size.y * lv;
+    const float hMid = vUp ? uMid : vMid;
+    float wMid = vUp ? vMid : uMid;
+    if (upSign < 0.0)
+    {
+        const float t0 = w0;
+        w0 = -w1;
+        w1 = -t0;
+        wMid = -wMid;
+    }
+    const float paneW = h1 - h0, paneH = w1 - w0;
+    // A sliver of mask is no window
+    if (paneW < 4.0 || paneH < 4.0)
+        return room;
+    const float hMin = h0 - ROOM_SIDE * paneW, hMax = h1 + ROOM_SIDE * paneW;
+    const float wMin = w0 - ROOM_BELOW * paneH, wMax = w1 + ROOM_ABOVE * paneH;
+    const float depth = hMax - hMin;
+
+    // Along the ray from the hit point, in those coordinates
+    const float3 inward = -outward;
+    const float3 d = float3(dot(rayDir, acrossAxis), dot(rayDir, upAxis) * upSign, dot(rayDir, inward));
+    if (d.z <= 1e-4)
+        return room;
+    const float th = abs(d.x) > 1e-6 ? (d.x > 0.0 ? hMax : hMin) / d.x : 1e30;
+    const float tw = abs(d.y) > 1e-6 ? (d.y > 0.0 ? wMax : wMin) / d.y : 1e30;
+    const float td = depth / d.z;
+    const float t = min(th, min(tw, td));
+    const float3 q = d * t;   // across, up, in
+    // The same point from the pane's centre: the room's textures hold still on it, whichever pixel looks in
+    const float3 r = q - float3(hMid, wMid, 0.0);
+
+    // The surface met, its texture in world units, how much of the window's light reaches it
+    float3 colour;
+    float shade;
+    float edge;
+    if (t == td)
+    {
+        colour = RoomTexture(0, float2(r.x, r.y), 0.45, coneWidth);
+        shade = 0.8;
+        edge = min(min(q.x - hMin, hMax - q.x), min(q.y - wMin, wMax - q.y));
+    }
+    else if (t == tw)
+    {
+        const bool floorHit = d.y < 0.0;
+        colour = RoomTexture(floorHit ? 1 : 2, float2(r.x, r.z), floorHit ? 0.3 : 0.55, coneWidth);
+        shade = floorHit ? 0.9 : 0.6;
+        edge = min(min(q.x - hMin, hMax - q.x), depth - q.z);
+    }
+    else
+    {
+        colour = RoomTexture(0, float2(r.z, r.y), 0.45, coneWidth);
+        shade = 0.75;
+        edge = min(min(q.y - wMin, wMax - q.y), depth - q.z);
+    }
+    // Darker away from the window and into the corners
+    const float ao = lerp(0.55, 1.0, saturate(edge / max(0.15 * paneH, 1.0)));
+    room.albedo = colour * shade * ao * lerp(1.0, 0.3, saturate(q.z / depth));
+
+    // Some rooms have their light on, chosen by where the pane is, so it holds from frame to frame
+    const float3 centre = hitPos + acrossAxis * hMid + upAxis * upSign * wMid;
+    const int3 cell = int3(floor(centre / 48.0));
+    uint seed = Hash(uint(cell.x) * 73856093u ^ uint(cell.y) * 19349663u ^ uint(cell.z) * 83492791u);
+    if (Random(seed) < ROOM_LIT_SHARE)
+    {
+        const float3 lampColour = Random(seed) < 0.7 ? float3(1.0, 0.72, 0.42) : float3(0.85, 0.95, 1.0);
+        const float3 lamp = float3(0.5 * (hMin + hMax), wMax - 0.08 * (wMax - wMin), 0.5 * depth);
+        const float reach = 0.8 * (wMax - wMin);
+        const float3 toLamp = lamp - q;
+        const float falloff = 1.0 / (1.0 + dot(toLamp, toLamp) / (reach * reach));
+        room.glow = colour * ao * lampColour * (ROOM_LAMP * falloff);
+    }
+    room.valid = true;
+    return room;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Glass and water, traced (PathTracingNativeWaterGlass = 0). SCCT draws a glass surface over what is behind it as
 //   behind * (1 - alpha) + alpha * coat, then adds its environment pass: reflection * envColour * Fresnel,
@@ -446,7 +677,9 @@ void main(uint3 id : SV_DispatchThreadID)
                     const float alpha = GlassLayerAlpha(inst, raw, vc);
                     if (glassT * alpha > 0.002)
                     {
-                        const float3 lights = GlassLayerNeedsLights(inst) ? GameLights(hitPos, vertexNormal, inst.receiverMask, true) : 0.0;
+                        float3 traced = 0.0;
+                        bool haveTraced = false;
+                        const float3 lights = GlassLayerLights(inst, hitPos, vertexNormal, inst.receiverMask, traced, haveTraced);
                         glassOverlay += glassT * alpha * GlassLayerColour(inst, raw, vc, lights, 1.0);
                     }
                     glassT *= 1.0 - alpha;
@@ -474,10 +707,10 @@ void main(uint3 id : SV_DispatchThreadID)
             {
                 // Glass: the coat over what is behind, lit as the game lights it (from both sides, the vertex normal),
                 // then the environment pass, here a mirror ray along the shading normal (frosted glass: its normal map)
-                // The game's base pass (its glass vertex and pixel shaders): 4 * texture * ((vertex colour + 4 lights) *
+                // The game's base pass (its glass vertex and pixel shaders): 4 * texture * sat((vertex colour + 4 lights) *
                 // c29 + c28), alpha texture.a * vertex alpha * c29.w (the vertex colour only in the variant that reads it:
-                // INST_FLAG_VERTEX_COLOUR). Here the lights are traced and shadowed. c28 and whether the game lit it at all
-                // come from that pass (INST_FLAG_GAME_AMBIENT); without them, the zone's ambient stands for c28.
+                // INST_FLAG_VERTEX_COLOUR). Its lights and c28 as that pass set them (INST_FLAG_GAME_AMBIENT:
+                // GlassVertexLights); without them, the traced lights and the zone's ambient for c28.
                 // The materials the game layers over this surface follow, each under the one drawn after it
                 // (pt_backend_scene.cpp LinkGlassLayers); this one is the top.
                 float3 lights = 0.0;
@@ -507,12 +740,8 @@ void main(uint3 id : SV_DispatchThreadID)
                     const float alpha = GlassLayerAlpha(li, raw, vc);
                     if (glassT * alpha > 0.002)
                     {
-                        if (GlassLayerNeedsLights(li) && !haveLights)
-                        {
-                            lights = GameLights(hitPos, vertexNormal, inst.receiverMask, true);
-                            haveLights = true;
-                        }
-                        glassOverlay += glassT * alpha * GlassLayerColour(li, raw, vc, lights, shade);
+                        const float3 layerLights = GlassLayerLights(li, hitPos, vertexNormal, inst.receiverMask, lights, haveLights);
+                        glassOverlay += glassT * alpha * GlassLayerColour(li, raw, vc, layerLights, shade);
                     }
                     // Its strength: the environment pass's colour, mask (a channel of the base texture, as the game reads
                     // it: pt_capture.cpp GlassPass, its bias times the vertex alpha when it reads that channel) and Fresnel
@@ -621,6 +850,31 @@ void main(uint3 id : SV_DispatchThreadID)
             emissive += mask * inst.emissiveMaskScale * max(baseColor, float3(0.25, 0.25, 0.25));
         }
         // Behind glass the slot carries the glass instead, this surface's light folded into it as seen through it
+        // A window pane in a building's wall: the room behind it, through the glass (what its reflection leaves), the
+        // game's painted pane a thin layer over it
+        const float pane = (inst.flags & INST_FLAG_FACADE) != 0u && rasterHit && abs(vertexNormal.z) < 0.35
+            ? smoothstep(0.05, 0.25, rasterRefl) : 0.0;
+        if (pane > 0.0)
+        {
+            const bool normalAlpha = inst.specularChannel == 3 && inst.normalTexture != NO_TEXTURE;
+            const bool masked = normalAlpha || inst.specularTexture != NO_TEXTURE;
+            const float2 m1 = normalAlpha ? nd1 : d1, m2 = normalAlpha ? nd2 : d2;
+            const float mdet = normalAlpha ? ndet : det;
+            if (masked && abs(mdet) > 1e-12)
+            {
+                const float3 dPdu = (e1 * m2.y - e2 * m1.y) / mdet;
+                const float3 dPdv = (e2 * m1.x - e1 * m2.x) / mdet;
+                const Room room = InteriorRoom(inst, normalAlpha, normalAlpha ? t.nUv : t.uv, dPdu, dPdv, vertexNormal,
+                    rayDir, hitPos, coneWidth);
+                if (room.valid && all(isfinite(room.albedo)) && all(isfinite(room.glow)))
+                {
+                    const float through = 1.0 - Luminance(FresnelSchlick(F0, NoV));
+                    const float share = pane * room.cover;
+                    diffuseAlbedo = lerp(diffuseAlbedo, lerp(room.albedo, albedo, ROOM_PAINTED) * through, share);
+                    emissive += room.glow * (through * share);
+                }
+            }
+        }
         float4 emissiveOut = float4(emissive, 0.0);
         if (inFront)
             emissiveOut = float4(glassOverlay + glassT * LinearToGame(emissive), 1.0 + glassT);

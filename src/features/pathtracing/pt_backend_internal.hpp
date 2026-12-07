@@ -111,10 +111,14 @@ namespace pt::bk
         float    prevObjRow2[4];
         uint32_t nextLayer;         // glass: the record of the layer the game drew under this one on the same surface, or ~0
         float    glassAmbient[3];   // glass: its base pass's ambient (VS c28), with flag 256
-        float    glassLights[3];    // glass: the lights its base pass adds (VS c24..c27 summed), with flag 256
-        float    pad0;
+        // glass: the four lights its base pass adds (pt_scene.hpp GlassVertexLights), with flag 256
+        float    glassLightPosition[4][4];
+        float    glassLightColour[4][4];
+        float    glassLightFalloff[4];
+        float    glassLightShape[4];
+        uint32_t windowMap;         // a building wall: the windows in its mask (pt_window_map.cpp), or NoTexture
     };
-    static_assert(sizeof(InstanceRecord) == 288);
+    static_assert(sizeof(InstanceRecord) == 436);
 
     struct LightRecord
     {
@@ -228,6 +232,18 @@ namespace pt::bk
     bool EvictTexture(void* texture);
     void ResetTextureCache();
 
+    // pt_window_map.cpp: the windows in a building wall's mask (channel 0..3 of it), for the rooms behind them
+    struct WindowMap
+    {
+        uint32_t width = 0, height = 0;   // of the map texture
+        uint32_t mip = 0, panes = 0;
+        std::vector<float> texels;        // RGBA32F
+    };
+    bool BuildWindowMap(IDirect3DTexture9* texture, uint32_t channel, WindowMap& out);
+    // pt_material_textures.cpp: the map of a mask texture, built and uploaded once; NoTexture without one
+    void EnsureWindowMap(List* list, IDirect3DBaseTexture9* mask, uint32_t channel, const std::string& material);
+    uint32_t WindowMapSlot(IDirect3DBaseTexture9* mask);
+
     // pt_backend_scene.cpp: geometry, acceleration structures, textures, lights
     struct SceneBindings
     {
@@ -235,6 +251,8 @@ namespace pt::bk
         Float3 lightGridOrigin{}, lightGridScale{};
         uint32_t lightCount = 0;
         uint32_t instanceCount = 0;
+        // Rooms behind windows (pt_primary.hlsl InteriorRoom): wall, floor and ceiling texture slots, sRGB bits in [3]
+        uint32_t roomTextures[4]{ NoTexture, NoTexture, NoTexture, 0 };
     };
     bool SceneInit();
     void SceneBeginSlot();

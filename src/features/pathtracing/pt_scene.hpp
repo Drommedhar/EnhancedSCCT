@@ -62,9 +62,20 @@ namespace pt
         Decal,         // alpha-blended over opaque geometry: traced with stochastic coverage, casts no shadows
     };
 
-    // How the game lights a glass surface's base pass. Unknown: traced lights and the zone's ambient. Otherwise its own
-    // ambient (VS c28), and the traced lights only when the game gave it any.
+    // How the game lights a glass surface's base pass. Unknown: traced lights and the zone's ambient. Otherwise as its
+    // vertex shader does: its ambient (VS c28) and its four lights (GlassVertexLights).
     enum class GlassLighting : uint8_t { Unknown, GameLit, GameUnlit };
+
+    // The four point lights of the game's glass vertex shader (vs_1_1), per vertex: each adds its colour (c24..c27) times
+    // max(c4.x r + c4.y r^2 + c4.z r + bias, c0.x) * max(N.L, c5.y N.L), r = min(1 / (distance * c1.x * c7.w), c4.w).
+    // Positions in world space (the shader has them in the object's), the bias in w.
+    struct GlassVertexLights
+    {
+        Float4 position[4]{};   // c20..c23
+        Float4 colour[4]{};     // c24..c27
+        Float4 falloff{};       // c4
+        Float4 shape{};         // the distance scale per world unit, the normal scale c5.x, the back side c5.y, the floor c0.x
+    };
 
     // A vertex attribute: D3DDECLTYPE_UNUSED marks a missing one
     struct Attribute
@@ -160,7 +171,7 @@ namespace pt
         // Glass: the lighting the game's base pass gave it (pt_capture.cpp GlassPass), its ambient (VS c28) included
         GlassLighting glassLighting = GlassLighting::Unknown;
         Float3   glassAmbient{};
-        Float3   glassLights{};    // glass: the lights its base pass adds (VS c24..c27 summed), with glassAmbient
+        GlassVertexLights glassLights{};   // glass: the four lights its base pass adds, with glassAmbient
     };
 
     enum class LightKind : uint8_t { Point, Spot, Directional };

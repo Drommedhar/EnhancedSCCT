@@ -48,8 +48,9 @@ namespace
         float    skyOrigin[3];       // the sky zone's camera (Camera::sky); skyValid 0 without one
         uint32_t skyValid;
         float    skyDirX[4], skyDirY[4], skyDirZ[4];   // a direction of the main view to the sky camera's: dot with each
+        uint32_t roomTextures[4];    // SceneBindings::roomTextures
     };
-    static_assert(sizeof(FrameConstants) == 560);
+    static_assert(sizeof(FrameConstants) == 576);
     constexpr uint64_t ConstantsStride = 768;
 
     constexpr uint32_t LocalScreenCount = 3; // S_HitPos (13), S_FaceNorm (14), S_F0 (15)
@@ -588,6 +589,8 @@ namespace
                 c.skyDirZ[i] = camera.sky.fromMain.m[i][2];
             }
         }
+
+        std::memcpy(c.roomTextures, scene.roomTextures, sizeof(c.roomTextures));
 
         const uint64_t offset = Slot() * ConstantsStride;
         memcpy(constants.mapped + offset, &c, sizeof(c));

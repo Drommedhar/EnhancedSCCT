@@ -244,12 +244,18 @@ ScctSpec ScctSpecular(InstanceRecord inst, float specMask, float exponent, float
     const float alpha = sqrt(2.0 / (n + 2.0));
     float rough = sqrt(alpha);
     // SpecularBrightness 128 is SCCT's nominal 1.0 (bytes are scaled by 2/255); 0 disables the authored highlight
-    float f0 = 0.02 + saturate(specMask) * min(6.0 / (n + 2.0), 0.30) * saturate(tintMax * 2.0);
+    const float highlight = saturate(specMask) * saturate(tintMax * 2.0);
+    float f0 = 0.02 + highlight * min(6.0 / (n + 2.0), 0.30);
+    // What the game gives no highlight (its mask or colour 0: brick, plaster) it lights matte: rough, so its exponent
+    // never makes a mirror of it at grazing angles
+    rough = lerp(0.9, rough, smoothstep(0.0, 0.25, highlight));
 
-    if (envRefl > 0.01)
+    // The game's environment pass is a sharp cubemap lookup along the reflected view: where it draws one, the traced
+    // reflection is sharp too, as strong as its mask and colour make it (pt_raster.cpp RedrawReflection)
+    if (envRefl > 0.0)
     {
         f0 += envRefl * 0.18;
-        rough = min(rough, lerp(0.55, 0.16, envRefl));
+        rough = lerp(rough, min(rough, 0.03), smoothstep(0.0, 0.05, envRefl));
     }
     if (wet > 0.01)
     {

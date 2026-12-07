@@ -207,13 +207,46 @@ float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided)
     return sum;
 }
 
-// One layer of the game's glass base pass (its vs_1_1 and ps_1_1 shaders): 4 * texture * ((vertex colour + c24 + c25 +
-// c26 + c27) * c29 + c28), opacity texture.a * vertex alpha * c29.w. The vertex colour only in the variant that reads it
-// (INST_FLAG_VERTEX_COLOUR); the lights and c28 as that pass set them (INST_FLAG_GAME_AMBIENT: glassLights,
+// One layer of the game's glass base pass (its vs_1_1 and ps_1_1 shaders): 4 * texture * sat((vertex colour + its four
+// lights) * c29 + c28), opacity texture.a * vertex alpha * c29.w. The vertex colour only in the variant that reads it
+// (INST_FLAG_VERTEX_COLOUR); the lights and c28 as that pass set them (INST_FLAG_GAME_AMBIENT: GlassVertexLights,
 // glassAmbient). Glass the game's view has not drawn yet: the zone's ambient stands for c28 and the traced lights light it.
-bool GlassLayerNeedsLights(InstanceRecord li)
+
+// The four point lights of the game's glass vertex shader at a point (pt_scene.hpp GlassVertexLights): each its colour
+// times max(c4.x r + c4.y r^2 + c4.z r + bias, floor) * max(N.L, back * N.L), r = min(1 / scaled distance, c4.w).
+// Unshadowed, as the game lights them.
+float3 GlassVertexLights(InstanceRecord li, float3 pos, float3 n)
 {
-    return (li.flags & INST_FLAG_GAME_AMBIENT) == 0u;
+    float3 sum = 0.0;
+    [unroll]
+    for (uint k = 0; k < 4u; ++k)
+    {
+        const float3 colour = li.glassLightColour[k].rgb;
+        if (all(colour <= 0.0))
+            continue;
+        const float4 light = li.glassLightPosition[k];
+        const float3 d = (light.xyz - pos) * li.glassLightShape.x;
+        const float inverse = rsqrt(max(dot(d, d), 1e-12));
+        const float r = min(inverse, li.glassLightFalloff.w);
+        const float falloff = max(dot(li.glassLightFalloff.xyz, float3(r, r * r, r)) + light.w, li.glassLightShape.w);
+        const float nl = dot(d * inverse, n) * li.glassLightShape.y;
+        sum += falloff * max(nl, nl * li.glassLightShape.z) * colour;
+    }
+    return sum;
+}
+
+// The lights on a glass layer at a hit: the game's own when its base pass told them, else the traced ones (GameLights,
+// looked up once a hit: traced, haveTraced)
+float3 GlassLayerLights(InstanceRecord li, float3 pos, float3 n, uint receiverMask, inout float3 traced, inout bool haveTraced)
+{
+    if ((li.flags & INST_FLAG_GAME_AMBIENT) != 0u)
+        return GlassVertexLights(li, pos, n);
+    if (!haveTraced)
+    {
+        traced = GameLights(pos, n, receiverMask, true);
+        haveTraced = true;
+    }
+    return traced;
 }
 
 float GlassLayerAlpha(InstanceRecord li, float4 texel, float4 vertexColour)
@@ -235,14 +268,14 @@ float GlassEnvMask(InstanceRecord li, float2 uv, float lod, float4 vertexColour)
     return saturate(maskTexel * li.specularMaskScale + maskBias);
 }
 
-// What the layer adds where it is opaque (gamma units). texel: SampleTexel; lights: GameLights at the hit
+// What the layer adds where it is opaque (gamma units). texel: SampleTexel; lights: GlassLayerLights at the hit. The
+// vertex shader's colour saturates, as its output does.
 float3 GlassLayerColour(InstanceRecord li, float4 texel, float4 vertexColour, float3 lights, float shade)
 {
     const bool noAmbient = (lightGridSide & FLAG_NO_AMBIENT) != 0u;
     const bool gameLighting = (li.flags & INST_FLAG_GAME_AMBIENT) != 0u;
-    const float3 lit = vertexColour.rgb + (gameLighting ? li.glassLights : lights);
     const float3 ambientTerm = noAmbient ? 0.0 : (gameLighting ? li.glassAmbient : saturate(li.tint.rgb) * LinearToGame(ambient));
-    return 4.0 * LinearToGame(saturate(texel.rgb)) * shade * (saturate(li.tint.rgb) * lit + ambientTerm);
+    return 4.0 * LinearToGame(saturate(texel.rgb)) * shade * saturate(saturate(li.tint.rgb) * (vertexColour.rgb + lights) + ambientTerm);
 }
 
 // Glass and water as a secondary ray meets them: what the glass layers there add over what is behind (gamma units) and
@@ -290,12 +323,8 @@ GlassCoat ShadeGlassCoat(Hit h, float3 rayDir)
         const float alpha = GlassLayerAlpha(li, texel, vc);
         if (c.transmit * alpha > 0.002)
         {
-            if (GlassLayerNeedsLights(li) && !haveLights)
-            {
-                lights = GameLights(c.position, n, head.receiverMask, true);
-                haveLights = true;
-            }
-            c.overlay += c.transmit * alpha * GlassLayerColour(li, texel, vc, lights, 1.0);
+            const float3 layerLights = GlassLayerLights(li, c.position, n, head.receiverMask, lights, haveLights);
+            c.overlay += c.transmit * alpha * GlassLayerColour(li, texel, vc, layerLights, 1.0);
         }
         c.transmit *= 1.0 - alpha;
         record = li.nextLayer;
