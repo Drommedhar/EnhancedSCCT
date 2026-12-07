@@ -729,3 +729,26 @@ float3 SkyRay(float3 dir)
         colour += share * lerp(LinearToGame(SkyMapSample(dir)), skyFogColour.rgb, domeFog);
     return GameToLinear(colour);
 }
+
+// A reflected ray that leaves the world, under the volumetric fog (pt_fog.hlsl) as the composite lays it over the sky:
+// the fog's whole depth (volumeRange.y) out from the ray's start, lit by its light from everywhere (volumeLight). The sky
+// zone has no fog of its own on some maps (the lighthouse's sea below the horizon), which the main view sees only through
+// this fog. Without the fog (volumeShape.x 0) the sky as it is.
+float3 FogSkyRay(float3 radiance, float3 origin, float3 dir)
+{
+    const float sigma = volumeShape.x;
+    if (!(sigma > 0.0))
+        return radiance;
+    const float dist = volumeRange.y;
+    float depth = sigma * dist;
+    // Thinning with height: the density's integral along the ray from its start's height (above the base)
+    if (volumeShape.y > 0.0)
+    {
+        const float k = volumeShape.y;
+        const float rise = k * dir.z * dist;
+        depth *= exp(-k * max(origin.z - volumeShape.z, 0.0)) * (abs(rise) > 1e-4 ? (1.0 - exp(-rise)) / rise : 1.0);
+        depth = min(depth, sigma * dist);
+    }
+    const float through = exp(-depth);
+    return radiance * through + volumeLight.rgb * (1.0 - through);
+}

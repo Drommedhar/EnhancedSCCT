@@ -1393,9 +1393,20 @@ namespace
         }
     }
 
+    // Glass or water the main view draws outside its opaque and translucent lists (the lighthouse's Ocean_LGH, its sea): taken
+    // as the translucent list's, traced and its own draw left out, so the fog and the light lie on it as on the rest
+    bool LooseTranslucent(const uint8_t* self)
+    {
+        if (!s.main || s.depth != 1 || s.opaque || s.translucent || self != s.renderInterface)
+            return false;
+        const auto kind = pt::Material::ActiveKind(self);
+        return kind == pt::Material::Kind::Glass || kind == pt::Material::Kind::Water;
+    }
+
     bool ShouldSuppressTranslucentDraw(const uint8_t* self)
     {
-        if (pt::Capture::GameDrawsTranslucency() || !s.main || s.depth != 1 || !s.translucent || self != s.renderInterface)
+        if (pt::Capture::GameDrawsTranslucency() || !s.main || s.depth != 1 || !(s.translucent || LooseTranslucent(self)) ||
+            self != s.renderInterface)
             return false;
         if (pt::UsesSensorMaterials(pt::Capture::Current().camera.vision))
             return false;
@@ -1707,7 +1718,7 @@ namespace
         {
             SurveyFogDraw(self, primitives, true);
             RedrawRaster(self, type, { .start = static_cast<UINT>(firstVertex), .count = static_cast<UINT>(primitives) });
-            if (s.translucent)
+            if (s.translucent || LooseTranslucent(self))
                 CaptureTranslucentDraw(self, type, firstVertex, primitives, 0, 0);
             else
             {
@@ -1750,7 +1761,7 @@ namespace
             RedrawRaster(self, type, { .indexed = true, .minIndex = static_cast<UINT>(minIndex),
                 .numVertices = static_cast<UINT>(maxIndex - minIndex + 1), .start = static_cast<UINT>(firstIndex),
                 .count = static_cast<UINT>(primitives) });
-            if (s.translucent)
+            if (s.translucent || LooseTranslucent(self))
                 CaptureTranslucentDraw(self, type, firstIndex, primitives, minIndex, static_cast<uint32_t>(maxIndex) - minIndex + 1);
             else
             {

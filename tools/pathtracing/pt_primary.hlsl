@@ -430,7 +430,7 @@ float3 MirrorRadiance(float3 pos, float3 n, float3 R)
 {
     const Hit h = TraceClosestMask(RayOffset(pos, n), R, FAR_RAY, MASK_SECONDARY);
     if (!h.hit)
-        return SkyRay(R);
+        return FogSkyRay(SkyRay(R), pos, R);
     const BounceHit bh = ShadeBounce(h, R);
     return bh.emissive + GameToLinear(LinearToGame(bh.albedo) * GameLighting(bh.position, bh.normal, bh.receiverMask, false));
 }

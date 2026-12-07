@@ -115,7 +115,7 @@ void main(uint3 id : SV_DispatchThreadID)
             {
                 if (b == 0)
                     specHitDist += travelled + 4000.0;
-                specRad += throughput * SkyRay(rayDir);
+                specRad += throughput * FogSkyRay(SkyRay(rayDir), rayOrig, rayDir);
                 break;
             }
 
