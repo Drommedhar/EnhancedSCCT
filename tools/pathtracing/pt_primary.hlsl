@@ -606,9 +606,22 @@ void main(uint3 id : SV_DispatchThreadID)
         const float3 V = -rayDir;
         float parallaxHeight = 1.0;
         float parallaxLod = 4.0;
-        const float2 nUv = hasFrame
+        // Relief that is geometry (INST_FLAG_DISPLACED) is not shifted again: its height still shades and bumps it
+        const bool displaced = (inst.flags & INST_FLAG_DISPLACED) != 0u;
+        // The raster layers show the same relief: the game's surface is where the ray meets it
+        const bool rasterRelief = !displaced || (inst.flags & INST_FLAG_RELIEF_RASTER) != 0u;
+        const float2 nUv = hasFrame && !displaced
             ? ApplyParallax(inst.heightTexture, inst.heightScale, t.nUv, V, tangent, bitangent, n, nFootprint, parallaxHeight, parallaxLod)
             : t.nUv;
+        if (hasFrame && displaced)
+        {
+            const float lod = max(TextureLod(inst.heightTexture, nFootprint) - 0.5, 0.0);
+            if (saturate(1.0 - lod * 0.32) > 0.08)
+            {
+                parallaxLod = lod;
+                parallaxHeight = SampleHeight(inst.heightTexture, nUv, lod);
+            }
+        }
         const float2 uv = t.uv + (nUv - t.nUv);
 
         float4 normalSample;
@@ -617,7 +630,7 @@ void main(uint3 id : SV_DispatchThreadID)
         const float lod = TextureLod(inst.texture, footprint);
         const float4 texel = SampleAlbedo(inst, uv, max(lod, 0.0));
         float3 baseColor = saturate(texel.rgb);
-        if (inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5)
+        if (inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5 && !displaced)
             baseColor *= lerp(0.68, 1.0, parallaxHeight);
 
         const float3 localPos = t.p0 + (t.p1 - t.p0) * h.bary.x + (t.p2 - t.p0) * h.bary.y;
@@ -666,12 +679,25 @@ void main(uint3 id : SV_DispatchThreadID)
                     // Without the environment pass seen yet, where the base pass lays the water
                     wet = any(inst.specularColor > 0.0) ? GlassEnvMask(inst, uv, max(lod, 0.0), vc) : saturate(raw.a * vc.a);
                 }
-                // Fresnel of water (IOR 1.333): where the game shows it wet, or scaled by the SCX material's environment brightness
-                const float F = FresnelSchlick(0.02, saturate(dot(surfN, V))).x *
-                    (glassShaders ? wet : lerp(0.6, 1.0, saturate(inst.envReflectivity)));
-                if (glassT * F > 0.002)
-                    glassOverlay += glassT * F * LinearToGame(MirrorRadiance(hitPos, surfN, reflect(rayDir, surfN)));
-                glassT *= 1.0 - F;
+                if (glassShaders && any(inst.specularColor > 0.0))
+                {
+                    // As the game adds its environment pass (retail-ps3.asm 0x1112d158): the cubemap along the view
+                    // reflected about its normal map's normal, times the pass's colour, its mask and, with b2, its Fresnel
+                    // term; here a mirror ray. Both of a puddle's passes are in the colour (pt_backend_scene.cpp)
+                    const float fresnel = saturate(pow(1.0 - saturate(dot(surfN, V)), 5.0) * inst.envFresnelScale + inst.envFresnelBias);
+                    const float3 strength = max(inst.specularColor, 0.0) * wet * fresnel;
+                    if (glassT * max(strength.r, max(strength.g, strength.b)) > 0.002)
+                        glassOverlay += glassT * strength * LinearToGame(MirrorRadiance(hitPos, surfN, reflect(rayDir, surfN)));
+                }
+                else
+                {
+                    // Fresnel of water (IOR 1.333): where the game shows it wet, or scaled by the SCX material's environment brightness
+                    const float F = FresnelSchlick(0.02, saturate(dot(surfN, V))).x *
+                        (glassShaders ? wet : lerp(0.6, 1.0, saturate(inst.envReflectivity)));
+                    if (glassT * F > 0.002)
+                        glassOverlay += glassT * F * LinearToGame(MirrorRadiance(hitPos, surfN, reflect(rayDir, surfN)));
+                    glassT *= 1.0 - F;
+                }
                 if (glassShaders)
                 {
                     const float alpha = GlassLayerAlpha(inst, raw, vc);
@@ -799,8 +825,20 @@ void main(uint3 id : SV_DispatchThreadID)
         {
             const float4 surface = rasterSpecular.Load(rasterTexel);
             const float3 shading = rasterNormal.Load(rasterTexel).xyz;
-            if (dot(shading, shading) > 0.25)
+            // Real relief: the game's pixel shows the surface where its parallax put it, not where the ray meets it, until
+            // the layers draw the relief too
+            if (dot(shading, shading) > 0.25 && rasterRelief)
                 n = VisibleNormal(normalize(shading), face, rayDir);
+            // The game's normal-mapped environment passes reflect about their own normal map (on wet ground its rain
+            // ripples, rendered every frame): the traced reflection too, their normals weighted by how much each adds
+            // and the rest of the reflection, from passes without a normal map, about the shading normal
+            const float4 reflectionNormal = rasterReflectionNormal.Load(rasterTexel);
+            if (reflectionNormal.a > 1e-3 && rasterRefl > 0.0 && rasterRelief)
+            {
+                const float3 blended = reflectionNormal.xyz + n * max(rasterRefl - reflectionNormal.a, 0.0);
+                if (dot(blended, blended) > 1e-8)
+                    n = VisibleNormal(normalize(blended), face, rayDir);
+            }
             if (surface.a > 0.5)
             {
                 specMask = saturate(surface.r);
@@ -824,7 +862,7 @@ void main(uint3 id : SV_DispatchThreadID)
             metallic = 0.0;
         if (!inFront && isCenterPixel)
             pickOut.Store4(0, uint4(h.instance, asuint(roughness), asuint(metallic), asuint(envRefl)));
-        const float3 albedo = rasterHit ? raster : baseColor;
+        const float3 albedo = rasterHit && rasterRelief ? raster : baseColor;
 
         float3 diffuseAlbedo = albedo * (1.0 - metallic);
         const float NoV = saturate(dot(n, V));
@@ -874,6 +912,13 @@ void main(uint3 id : SV_DispatchThreadID)
                     emissive += room.glow * (through * share);
                 }
             }
+        }
+        // An unlit surface (a light tube, a bulb) sends the colour the game shows it in and takes no light. Where the game
+        // shows it, the composite lays that colour over the traced one (composite.hlsl WithRaster).
+        if ((inst.flags & INST_FLAG_UNLIT) != 0u)
+        {
+            emissive = GameToLinear(saturate(baseColor * max(inst.emissive, 0.0)));
+            diffuseAlbedo = 0.0;
         }
         float4 emissiveOut = float4(emissive, 0.0);
         if (inFront)

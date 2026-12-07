@@ -5,7 +5,9 @@
 #include <vector>
 
 // Surface data rendered by SCCT's own shaders for the path tracer. During the main view's opaque pass some draws the
-// game issues are repeated into offscreen targets that match the scene colour surface and share its depth buffer:
+// game issues are repeated into offscreen targets that match the scene colour surface. They have their own depth buffer,
+// which the game's depth draws are repeated into too: a surface with real relief (displace.hlsl) is drawn as its displaced
+// mesh in every one of them, with the game's parallax off, so that the layers show it where the rays meet it.
 //   albedo      the lit world draws, with the shader's lights, specular and fog off and its ambient term forced to
 //               white: exactly what the game samples for the surface (UV transforms, texgen, parallax, vertex colour,
 //               decals) without lighting. Read as the primary hit's albedo.
@@ -44,8 +46,32 @@ namespace pt::Raster
         bool              alphaTest = false;   // the alpha test discards pixels
         bool              depthWrite = false;
         uint64_t          geometryKey = 0;     // the same mesh, range and transform in every pass of an object
+        uint64_t          instanceKey = 0;     // as the capture's (pt::DrawPacket::instanceKey): its displaced mesh
         float             localToWorld[4][4]{};   // the engine's object transform (row vectors)
+        // The geometry the engine set for it (its streams' offsets are always 0), not referenced
+        static constexpr UINT Streams = 4;
+        IDirect3DVertexDeclaration9* declaration = nullptr;
+        IDirect3DVertexBuffer9*      streams[Streams]{};
+        UINT                         strides[Streams]{};
+        IDirect3DIndexBuffer9*       indices = nullptr;
     };
+
+    // A displaced mesh (Graphics.PathTracingDisplacement) in the vertex layout of the game's draw: its streams in place of
+    // the game's, drawn as a triangle list of `triangles` from `startIndex`
+    constexpr UINT ReliefStreams = Draw::Streams;
+    struct ReliefMesh
+    {
+        IDirect3DVertexBuffer9* streams[ReliefStreams]{};   // null: a stream the draw does not read
+        UINT                    offsets[ReliefStreams]{};
+        UINT                    strides[ReliefStreams]{};
+        IDirect3DIndexBuffer9*  indices = nullptr;
+        UINT                    startIndex = 0;
+        UINT                    vertices = 0;
+        UINT                    triangles = 0;
+    };
+    // pt_backend_scene.cpp: the displaced mesh the draw is to show, false when it has none or its copy is not made yet (it
+    // is asked for). The device's vertex declaration and streams are the draw's.
+    bool FindRelief(IDirect3DDevice9* device, const Draw& draw, ReliefMesh& out);
 
     // A light the game lit an object with: its position in world space and the constants of the pass: colours (rgb,
     // and w the pixel shader's bias: c6 + 2k diffuse, c7 + 2k specular, specular 0 when off) and for a projected spot
@@ -75,6 +101,10 @@ namespace pt::Raster
         IDirect3DTexture9* normal = nullptr;     // present whenever albedo is
         IDirect3DTexture9* specular = nullptr;
         IDirect3DTexture9* vertexNormal = nullptr;   // present whenever normal is
+        IDirect3DTexture9* rainNormal = nullptr;     // the normal the game's specular reflects about, with the rain's; present whenever normal is
+        // The normal the game's normal-mapped environment passes reflect about (its rain ripples on wet ground), times their
+        // strength, which alpha holds; present whenever normal is
+        IDirect3DTexture9* reflectionNormal = nullptr;
         IDirect3DTexture9* ambient = nullptr;    // the ambient term the game multiplies the surface colour by
         IDirect3DTexture9* receiver = nullptr;   // present whenever albedo is
         IDirect3DTexture9* omniFalloff = nullptr;   // present whenever albedo is
@@ -82,9 +112,23 @@ namespace pt::Raster
         const std::vector<ReceiverLight>* receiverLights = nullptr;
     };
 
+    // The game's distance fog as its world shaders apply it: a world point's fog coordinate u = P . plane.xyz + plane.w,
+    // its factor sat(sat(u) * scale + bias), the colour blended towards in the game's gamma space
+    struct Fog
+    {
+        bool  valid = false;
+        float plane[4]{};
+        float scale = 0.0f, bias = 0.0f;
+        float colour[3]{};
+    };
+    // The fog of the last frame that drew with it
+    Fog CurrentFog();
+
     bool Enabled();
     // One of SCCT's lit SM3 world shaders, which also project spot light textures (b4..b6, s5..s7)
     bool LitWorldShader(IDirect3DPixelShader9* ps);
+    // Its unlit shader: colour = texture (s0) * PS c0, nothing lights it
+    bool UnlitShader(IDirect3DPixelShader9* ps);
     // One of its environment cubemap passes (see pt_raster.cpp), which glass is drawn with too
     bool EnvironmentShader(IDirect3DPixelShader9* ps);
     // Starts a frame: (re)creates the targets to match the scene colour target and clears them

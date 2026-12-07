@@ -6,7 +6,7 @@
     "DescriptorTable(UAV(u0, space=1, numDescriptors=16, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
     "DescriptorTable(SRV(t0, space=2, numDescriptors=unbounded, flags=DESCRIPTORS_VOLATILE)), " \
     "UAV(u0, space=3), " \
-    "DescriptorTable(SRV(t0, space=4, numDescriptors=11, flags=DESCRIPTORS_VOLATILE)), " \
+    "DescriptorTable(SRV(t0, space=4, numDescriptors=13, flags=DESCRIPTORS_VOLATILE)), " \
     "StaticSampler(s0, filter=FILTER_MIN_MAG_MIP_LINEAR, addressU=TEXTURE_ADDRESS_WRAP, addressV=TEXTURE_ADDRESS_WRAP, addressW=TEXTURE_ADDRESS_WRAP)"
 
 #define FAR_RAY 1.0e6
@@ -34,6 +34,12 @@ Texture2D<float4> rasterReceiver   : register(t7, space4);
 Texture2D<float4> rasterVertexNormal : register(t8, space4);
 Texture2D<float4> rasterOmniFalloff  : register(t9, space4);
 Texture2D<float4> rasterGameSpecular : register(t10, space4);   // with FLAG_RASTER_AMBIENT
+// Rain normal: the normal the game's specular reflects the view about, the normal map blended towards the rain's
+// droplets on surfaces facing up into it (raster_surface.hlsl COLOR3). Diffuse light keeps rasterNormal.
+Texture2D<float4> rasterRainNormal   : register(t11, space4);
+// The normal the game's normal-mapped environment passes reflect about times their strength, alpha that strength
+// (raster_reflection.hlsl); with FLAG_RASTER_SURFACE
+Texture2D<float4> rasterReflectionNormal : register(t12, space4);
 SamplerState linearWrap : register(s0);
 
 struct Triangle
@@ -99,9 +105,15 @@ Triangle LoadTriangle(InstanceRecord inst, uint primitive, float2 bary)
     t.uv1 = float2(dot(float4(raw1, 0.0, 1.0), inst.uvRowU), dot(float4(raw1, 0.0, 1.0), inst.uvRowV));
     t.uv2 = float2(dot(float4(raw2, 0.0, 1.0), inst.uvRowU), dot(float4(raw2, 0.0, 1.0), inst.uvRowV));
     t.uv = t.uv0 * w.x + t.uv1 * w.y + t.uv2 * w.z;
-    t.nUv0 = float2(dot(float4(raw0, 0.0, 1.0), inst.normalUvRowU), dot(float4(raw0, 0.0, 1.0), inst.normalUvRowV));
-    t.nUv1 = float2(dot(float4(raw1, 0.0, 1.0), inst.normalUvRowU), dot(float4(raw1, 0.0, 1.0), inst.normalUvRowV));
-    t.nUv2 = float2(dot(float4(raw2, 0.0, 1.0), inst.normalUvRowU), dot(float4(raw2, 0.0, 1.0), inst.normalUvRowV));
+    // The normal map's UV from the texcoord, or from the object-space position (a puddle's ripples, its glass
+    // environment pass: retail-vs3.asm 0x11120588 o0.zw with c22.z set)
+    const bool fromPosition = (inst.flags & INST_FLAG_NORMAL_UV_POSITION) != 0u;
+    const float4 n0 = fromPosition ? float4(t.p0, 1.0) : float4(raw0, 0.0, 1.0);
+    const float4 n1 = fromPosition ? float4(t.p1, 1.0) : float4(raw1, 0.0, 1.0);
+    const float4 n2 = fromPosition ? float4(t.p2, 1.0) : float4(raw2, 0.0, 1.0);
+    t.nUv0 = float2(dot(n0, inst.normalUvRowU), dot(n0, inst.normalUvRowV));
+    t.nUv1 = float2(dot(n1, inst.normalUvRowU), dot(n1, inst.normalUvRowV));
+    t.nUv2 = float2(dot(n2, inst.normalUvRowU), dot(n2, inst.normalUvRowV));
     t.nUv = t.nUv0 * w.x + t.nUv1 * w.y + t.nUv2 * w.z;
     return t;
 }
@@ -194,7 +206,29 @@ Hit TraceClosest(float3 origin, float3 direction, float tMax)
     return TraceClosestMask(origin, direction, tMax, MASK_SECONDARY);
 }
 
-bool Visible(float3 origin, float3 direction, float distance)
+// A cut-out layer laid on a surface (a crater or its rim over a floor) casts no shadow onto the surface it lies on: the
+// game's shadows never catch it, and its parallax shows the layer sunk into that surface. The layers of one crater lie
+// up to some 30 units off each other's planes. The surface lit (origin, its normal receiverN) lies within LAYER_GAP of
+// the layer's plane and faces as the layer does: a grass card or a fence stands across the ground and still shadows it.
+// receiverN zero (a point in the air): no layer is skipped.
+#define LAYER_GAP 30.0
+#define LAYER_PARALLEL 0.9
+
+bool OnLayerPlane(uint instance, uint primitive, float3x4 objectToWorld, float3 origin, float3 receiverN)
+{
+    const InstanceRecord inst = instances[instance];
+    const uint3 idx = indices.Load3((inst.indexBase + primitive * 3) * 4) + inst.vertexBase;
+    const float3 p0 = mul(objectToWorld, float4(asfloat(vertices.Load3(idx.x * VERTEX_STRIDE)), 1.0));
+    const float3 p1 = mul(objectToWorld, float4(asfloat(vertices.Load3(idx.y * VERTEX_STRIDE)), 1.0));
+    const float3 p2 = mul(objectToWorld, float4(asfloat(vertices.Load3(idx.z * VERTEX_STRIDE)), 1.0));
+    const float3 c = cross(p1 - p0, p2 - p0);
+    const float area = length(c);
+    const float receiverLength = length(receiverN);
+    return area > 1e-8 && receiverLength > 1e-4 && abs(dot(c, receiverN)) > LAYER_PARALLEL * area * receiverLength &&
+        abs(dot(origin - p0, c)) < LAYER_GAP * area;
+}
+
+bool Visible(float3 origin, float3 direction, float distance, float3 receiverN)
 {
     RayDesc ray;
     ray.Origin = origin;
@@ -209,6 +243,7 @@ bool Visible(float3 origin, float3 direction, float distance)
     while (q.Proceed())
     {
         if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+            !OnLayerPlane(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(), origin, receiverN) &&
             AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
             q.CommitNonOpaqueTriangleHit();
     }
@@ -575,8 +610,11 @@ GameLightConstants ReceiverConstants(uint entry)
     return k;
 }
 
-// 0x20: the sky zone (pt_backend_scene.cpp WriteInstance), which only SkyRay looks for
+#include "pt_sky.hlsli"
+
+// 0x20: the sky zone (pt_backend_scene.cpp WriteInstance), which only SkyRay looks for; 0x40 its dome
 #define MASK_SKY            0x20u
+#define MASK_SKY_DOME       0x40u
 #define SKY_LAYERS          6
 
 // The vertex colour a sky draw keeps in its normal slot, packed RGBA8 (gather.hlsl)
@@ -594,25 +632,51 @@ float4 SkyVertexColour(InstanceRecord inst, uint primitive, float2 bary)
     return c / 255.0;
 }
 
-// What a ray that leaves the world sees (linear radiance): the sky zone, seen from the camera the game draws it with
-// and in the same direction. Its surfaces are coloured as the game's sky shaders colour them (pt_capture.cpp
-// CaptureSkyDraw: texture * (vertex colour * tint + emissive), in gamma units, nothing lights them), its alpha-blended
-// layers (clouds, horizon, sea) laid over what is behind them front to back in that gamma space. Without a sky zone,
-// the procedural sky.
-float3 SkyRay(float3 dir)
+// The sky zone's fog at a point of it, seen from the sky camera (pt::SkyCamera::fog): the share of its colour
+float SkyFog(float3 p)
 {
-    if (skyValid == 0u)
-        return SkyRadiance(dir);
+    if (skyFogColour.w < 0.5)
+        return 0.0;
+    const float u = skyFogShape.y + length(p - skyOrigin) * skyFogShape.x;
+    return saturate(saturate(u) * skyFogShape.z + skyFogShape.w);
+}
+
+// The sky zone's layers in a direction, front to back, as the game's sky shaders colour them (pt_capture.cpp
+// CaptureSkyDraw: texture * (vertex colour * tint + emissive), in gamma units, nothing lights them), seen from the camera
+// the game draws the sky zone with: an opaque one ends the ray, alpha-blended ones (clouds, horizon, sea) are laid over
+// what is behind them in that gamma space. share: of what lies behind the layers; domeCover: the share of it the dome's
+// own blended layers (its clouds) cover. physical: the physical sky replaces the dome and all behind it (a backdrop the
+// dome hides), so the ray ends at the dome.
+// skip: instance flags of layers to look through (pt_sky.hlsl GameMapCS: the game's painted moon glow).
+// fog: the zone's layers fogged as the game draws them (SkyFog); domeFog, with physical: the zone's fog where the ray
+// ends at the dome, for the physical sky in its place (pt_sky.hlsl measures the sky without fog)
+float3 SkyLayersFull(float3 dir, bool physical, uint skip, bool fog, out float share, out float domeCover, out float domeFog)
+{
     const float3 d = normalize(float3(dot(dir, skyDirX.xyz), dot(dir, skyDirY.xyz), dot(dir, skyDirZ.xyz)));
     float3 origin = skyOrigin;
+    domeFog = 0.0;
     float3 colour = 0.0;   // gamma units
-    float share = 1.0;     // of what is behind the layers so far
+    share = 1.0;
+    float domeShare = 1.0;
     for (uint layer = 0; layer < SKY_LAYERS; ++layer)
     {
-        const Hit h = TraceClosestMask(origin, d, FAR_RAY, MASK_SKY);
+        const Hit h = TraceClosestMask(origin, d, FAR_RAY, MASK_SKY | MASK_SKY_DOME);
         if (!h.hit)
             break;
         const InstanceRecord inst = instances[h.instance];
+        if (physical && (inst.flags & INST_FLAG_SKY_DOME) != 0u)
+        {
+            // The zone's fog as it lies over its dome there: the dome's first layer may be one of its glass shaders'
+            // (Seoul's clouds), which the game does not fog, laid over a fogged one behind it
+            if (fog)
+                domeFog = SkyFog(origin + d * h.t);
+            break;
+        }
+        if ((inst.flags & skip) != 0u)
+        {
+            origin += d * (h.t + 0.05);
+            continue;
+        }
         const Triangle t = LoadTriangle(inst, h.primitive, h.bary);
         float4 texel = 1.0;
         if (inst.texture != NO_TEXTURE)
@@ -623,18 +687,46 @@ float3 SkyRay(float3 dir)
                 texel.rgb = LinearToGame(texel.rgb);
         }
         const float4 vc = SkyVertexColour(inst, h.primitive, h.bary);
-        const float3 c = max(texel.rgb * (vc.rgb * inst.tint.rgb + inst.emissive), 0.0);
+        float3 c = max(texel.rgb * (vc.rgb * inst.tint.rgb + inst.emissive), 0.0);
+        if (fog && (inst.flags & INST_FLAG_SKY_FOG) != 0u)
+            c = lerp(c, skyFogColour.rgb, SkyFog(origin + d * h.t));
         if ((inst.flags & INST_FLAG_TRANSLUCENT) == 0u)
         {
             colour += share * c;
+            share = 0.0;
             break;
         }
         const float a = saturate(texel.a * vc.a * inst.tint.w);
         colour += share * a * c;
         share *= 1.0 - a;
+        if ((inst.flags & INST_FLAG_SKY_DOME) != 0u)
+            domeShare *= 1.0 - a;
         if (share < 0.004)
             break;
         origin += d * (h.t + 0.05);
     }
+    domeCover = 1.0 - domeShare;
+    return colour;
+}
+
+// The sky zone as the game draws it, fog and all
+float3 SkyLayers(float3 dir, out float share, out float domeCover)
+{
+    float domeFog;
+    return SkyLayersFull(dir, false, 0u, true, share, domeCover, domeFog);
+}
+
+// What a ray that leaves the world sees (linear radiance): the sky zone, seen from the camera the game draws it with
+// and in the same direction (SkyLayers). With the physical sky (pt_sky.hlsli), its map in place of the sky zone's dome,
+// behind what else the zone holds. Without a sky zone, the procedural sky.
+float3 SkyRay(float3 dir)
+{
+    if (skyValid == 0u)
+        return SkyRadiance(dir);
+    float share, domeCover, domeFog;
+    const bool physical = PhysicalSkyOn();
+    float3 colour = SkyLayersFull(dir, physical, 0u, true, share, domeCover, domeFog);
+    if (physical && share > 0.0)
+        colour += share * lerp(LinearToGame(SkyMapSample(dir)), skyFogColour.rgb, domeFog);
     return GameToLinear(colour);
 }

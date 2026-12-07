@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "config.hpp"
 #include "pt_backend_internal.hpp"
+#include "pt_raster.hpp"
 
 #include "pt_shaders.h"
 
@@ -49,8 +50,18 @@ namespace
         uint32_t skyValid;
         float    skyDirX[4], skyDirY[4], skyDirZ[4];   // a direction of the main view to the sky camera's: dot with each
         uint32_t roomTextures[4];    // SceneBindings::roomTextures
+        float    fogPlane[4];        // the game's fog (pt_fog.hlsl, pt::Raster::Fog)
+        float    fogScale;
+        float    fogBias;
+        uint32_t fogMode;            // FogOn, FogHistory
+        uint32_t fogPad;
+        uint32_t skyMode;            // 1: the physical sky (pt_sky.hlsli), Graphics.PathTracingSky; | 2: a painted moon glow
+        float    skyTime;            // seconds, the clouds' drift
+        float    skyPad[2];
+        float    skyFogShape[4];     // SkyCamera::fog: distance's weight, u at the sky camera, scale, bias
+        float    skyFogColour[4];    // its colour (gamma), w = 1 with fog
     };
-    static_assert(sizeof(FrameConstants) == 576);
+    static_assert(sizeof(FrameConstants) == 656);
     constexpr uint64_t ConstantsStride = 768;
 
     constexpr uint32_t LocalScreenCount = 3; // S_HitPos (13), S_FaceNorm (14), S_F0 (15)
@@ -67,13 +78,28 @@ namespace
         DXGI_FORMAT          depthFormat;
         DXGI_SAMPLE_DESC     samples;
         bool                 modulateSensor;
+        bool                 depthTest;
         ID3D12PipelineState* pso;
     };
 
     ID3D12RootSignature* gatherRS = nullptr;
     ID3D12RootSignature* ptRS = nullptr;
     ID3D12RootSignature* compositeRS = nullptr;
+    ID3D12RootSignature* fogRS = nullptr;
+    ID3D12PipelineState* fogPSO = nullptr;
+    // pt_sky.hlsl, with the fog's root signature: the game's sky measured, the sky map for rays, the camera's view of it
+    ID3D12PipelineState* skyGameMapPSO = nullptr;
+    ID3D12PipelineState* skyStatsPSO = nullptr;
+    ID3D12PipelineState* skyMapPSO = nullptr;
+    ID3D12PipelineState* skyViewPSO = nullptr;
+    bool skyActive = false;   // this frame's: the physical sky replaces the game's (skyMode), the composite shows S_SkyView
+    LARGE_INTEGER skyEpoch{};
     ID3D12PipelineState* gatherPSO = nullptr;
+    // displace.hlsl (Graphics.PathTracingDisplacement): its passes in DisplacePass order
+    ID3D12RootSignature* displaceRS = nullptr;
+    ID3D12PipelineState* displacePSO[5]{};
+    ID3D12RootSignature* reliefCopyRS = nullptr;
+    ID3D12PipelineState* reliefCopyPSO = nullptr;
     ID3D12PipelineState* primaryPSO = nullptr;
     ID3D12PipelineState* directPSO = nullptr;
     ID3D12PipelineState* indirectDiffPSO = nullptr;
@@ -84,6 +110,15 @@ namespace
 
     ID3D12Resource* sharedScreen[13]{};
     ID3D12Resource* localScreen[LocalScreenCount]{};
+    // pt_fog.hlsl: its output and its two histories (S_Fog, S_FogHistoryA, S_FogHistoryB), then pt_sky.hlsl's view
+    // (S_SkyView), render size
+    constexpr uint32_t FogScreenCount = 4;
+    ID3D12Resource* fogScreen[FogScreenCount]{};
+    bool fogRan = false;   // the fog pass ran last frame: its history holds that frame
+    bool fogActive = false;   // this frame's: the fog pass runs and the composite blends the fog
+    float fogColour[3]{};     // the colour the composite blends towards, in the game's gamma space
+    // FrameConstants::fogMode
+    constexpr uint32_t FogOn = 1u, FogHistory = 2u;
     ID3D12Resource* sceneColorCopy = nullptr;
     bool rasterLogged = false;
     uint32_t sceneCopyW = 0, sceneCopyH = 0;
@@ -104,82 +139,6 @@ namespace
     VisionMode lastVision = VisionMode::Normal;
     uint32_t jitterIndex = 0;
 
-    struct TrackedLight
-    {
-        Float3 pos;
-        float  luma;
-    };
-    std::vector<TrackedLight> prevNearbyLights;
-
-    bool DetectAbruptLightChange(const Frame& frame, const Float3& camPos)
-    {
-        constexpr float CheckDistSq = 1500.0f * 1500.0f;
-        constexpr float MatchDistSq = 140.0f * 140.0f;
-        auto distSq = [](const Float3& a, const Float3& b)
-        {
-            const float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
-            return dx * dx + dy * dy + dz * dz;
-        };
-
-        std::vector<TrackedLight> curLights;
-        curLights.reserve(frame.lights.size());
-        for (const auto& l : frame.lights)
-        {
-            const float luma = l.color.x * 0.2126f + l.color.y * 0.7152f + l.color.z * 0.0722f;
-            if (luma > 0.02f)
-                curLights.push_back({ l.position, luma });
-        }
-
-        bool changed = false;
-        if (historyValid)
-        {
-            // Did any light that was active near the current camera disappear (shot out / switched off)?
-            for (const auto& prev : prevNearbyLights)
-            {
-                if (distSq(prev.pos, camPos) > CheckDistSq)
-                    continue;
-                bool found = false;
-                for (const auto& cur : curLights)
-                {
-                    if (distSq(prev.pos, cur.pos) <= MatchDistSq)
-                    {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found)
-                {
-                    changed = true;
-                    break;
-                }
-            }
-            // Did a new light suddenly turn on near the previous camera position?
-            if (!changed)
-            {
-                for (const auto& cur : curLights)
-                {
-                    if (distSq(cur.pos, prevCameraPos) > CheckDistSq)
-                        continue;
-                    bool found = false;
-                    for (const auto& prev : prevNearbyLights)
-                    {
-                        if (distSq(prev.pos, cur.pos) <= MatchDistSq)
-                        {
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found)
-                    {
-                        changed = true;
-                        break;
-                    }
-                }
-            }
-        }
-        prevNearbyLights.swap(curLights);
-        return changed;
-    }
     LARGE_INTEGER qpcFreq{};
     LARGE_INTEGER qpcPrev{};
     bool compositeLogged = false;
@@ -227,6 +186,7 @@ namespace
             GlobalMemoryStatusEx(&ms);
             spdlog::error("PathTracing: {} failed ({:08X}), availVA={}MB", name, static_cast<uint32_t>(hr),
                 ms.ullAvailVirtual >> 20);
+            LogAddressSpace("at the failure");
             Fail(hr, name);
             return nullptr;
         }
@@ -249,11 +209,13 @@ namespace
         }
     }
 
-    ID3D12PipelineState* CompositePipeline(DXGI_FORMAT format, DXGI_FORMAT depthFormat, DXGI_SAMPLE_DESC samples, bool modulateSensor)
+    // depthTest false: the physical sky's pass (TransferPhysicalSky), over the sky zone, whose depth would hide the sky
+    ID3D12PipelineState* CompositePipeline(DXGI_FORMAT format, DXGI_FORMAT depthFormat, DXGI_SAMPLE_DESC samples, bool modulateSensor,
+        bool depthTest = true)
     {
         for (auto& p : compositePSOs)
             if (p.format == format && p.depthFormat == depthFormat && p.samples.Count == samples.Count &&
-                p.samples.Quality == samples.Quality && p.modulateSensor == modulateSensor)
+                p.samples.Quality == samples.Quality && p.modulateSensor == modulateSensor && p.depthTest == depthTest)
                 return p.pso;
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
@@ -279,7 +241,7 @@ namespace
         desc.RTVFormats[0] = format;
         desc.SampleDesc = samples;
         desc.DSVFormat = depthFormat;
-        desc.DepthStencilState.DepthEnable = depthFormat != DXGI_FORMAT_UNKNOWN;
+        desc.DepthStencilState.DepthEnable = depthFormat != DXGI_FORMAT_UNKNOWN && depthTest;
         desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
         desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
 
@@ -291,7 +253,7 @@ namespace
                 static_cast<uint32_t>(hr));
             pso = nullptr;
         }
-        compositePSOs.push_back({ format, depthFormat, samples, modulateSensor, pso });
+        compositePSOs.push_back({ format, depthFormat, samples, modulateSensor, depthTest, pso });
         return pso;
     }
 
@@ -307,6 +269,12 @@ namespace
             DeferRelease(tex);
             tex = nullptr;
         }
+        for (auto& tex : fogScreen)
+        {
+            DeferRelease(tex);
+            tex = nullptr;
+        }
+        fogRan = false;
 
         D3D12_HEAP_PROPERTIES props{ D3D12_HEAP_TYPE_DEFAULT };
         for (uint32_t i = 0; i < LocalScreenCount; ++i)
@@ -328,6 +296,25 @@ namespace
             uav.Format = LocalScreenFormats[i];
             uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
             Dev()->CreateUnorderedAccessView(localScreen[i], nullptr, &uav, CpuHandle(13 + i));
+        }
+        for (uint32_t i = 0; i < FogScreenCount; ++i)
+        {
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            desc.Width = rw;
+            desc.Height = rh;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = 1;
+            desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            desc.SampleDesc.Count = 1;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            if (Fail(Dev()->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                    __uuidof(ID3D12Resource), reinterpret_cast<void**>(&fogScreen[i])), "fog target"))
+                return false;
+            D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};
+            uav.Format = desc.Format;
+            uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+            Dev()->CreateUnorderedAccessView(fogScreen[i], nullptr, &uav, CpuHandle(S_Fog + i));
         }
         renderWidth = rw;
         renderHeight = rh;
@@ -469,6 +456,8 @@ namespace
     constexpr uint32_t TransferEffects = 0x200u;
     constexpr uint32_t TransferUnlit   = 0x400u;
     constexpr uint32_t TransferGlassOverSky = 0x800u;
+    // With TransferGlassOverSky: the physical sky (S_SkyView) in place of the game's
+    constexpr uint32_t TransferPhysicalSky = 0x1000u;
 
     void WriteNullRasterViews()
     {
@@ -477,7 +466,7 @@ namespace
         srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         srv.Texture2D.MipLevels = 1;
-        for (uint32_t slot : { S_RasterAlbedo, S_RasterReflection, S_RasterEffects, S_RasterUnlit, S_RasterNormal, S_RasterSpecular, S_RasterAmbient, S_RasterReceiver, S_RasterVertexNormal, S_RasterOmniFalloff, S_RasterGameSpecular })
+        for (uint32_t slot : { S_RasterAlbedo, S_RasterReflection, S_RasterEffects, S_RasterUnlit, S_RasterNormal, S_RasterSpecular, S_RasterAmbient, S_RasterReceiver, S_RasterVertexNormal, S_RasterOmniFalloff, S_RasterGameSpecular, S_RasterRainNormal, S_RasterReflectionNormal })
             Dev()->CreateShaderResourceView(nullptr, &srv, CpuHandle(slot));
     }
 
@@ -582,6 +571,12 @@ namespace
             c.skyOrigin[0] = camera.sky.origin.x;
             c.skyOrigin[1] = camera.sky.origin.y;
             c.skyOrigin[2] = camera.sky.origin.z;
+            if (camera.sky.fog)
+            {
+                std::memcpy(c.skyFogShape, camera.sky.fogShape, sizeof(c.skyFogShape));
+                std::memcpy(c.skyFogColour, camera.sky.fogColour, sizeof(camera.sky.fogColour));
+                c.skyFogColour[3] = 1.0f;
+            }
             for (int i = 0; i < 3; ++i)
             {
                 c.skyDirX[i] = camera.sky.fromMain.m[i][0];
@@ -591,6 +586,60 @@ namespace
         }
 
         std::memcpy(c.roomTextures, scene.roomTextures, sizeof(c.roomTextures));
+
+        // The physical sky, where there is a sky zone to measure (pt_sky.hlsl StatsCS) and the final image shows it
+        // Full path tracing with traced glass: the pass that lays it over the game's sky runs only then (CompositeGlassOverSky)
+        skyActive = settings.sky && camera.sky.valid && fogScreen[3] && settings.renderMode != 0 && !Capture::GameDrawsTranslucency() &&
+            (settings.debugView == Debug_Final || settings.debugView == Debug_Split);
+        c.skyMode = skyActive ? (scene.skyGlow ? 3u : 1u) : 0u;
+        {
+            static int loggedSky = -1;
+            if (loggedSky != static_cast<int>(skyActive))
+                spdlog::info("PathTracing: physical sky {} (setting {}, sky zone {}, view {}, debug view {}, render mode {}, game translucency {})",
+                    skyActive ? "on" : "off", settings.sky, camera.sky.valid, fogScreen[3] != nullptr, settings.debugView,
+                    settings.renderMode, Capture::GameDrawsTranslucency());
+            loggedSky = static_cast<int>(skyActive);
+        }
+        {
+            LARGE_INTEGER now{};
+            QueryPerformanceCounter(&now);
+            const double seconds = qpcFreq.QuadPart > 0 ? static_cast<double>(now.QuadPart - skyEpoch.QuadPart) / static_cast<double>(qpcFreq.QuadPart) : 0.0;
+            c.skyTime = static_cast<float>(std::fmod(seconds, 20000.0));
+        }
+
+        // The game's fog as its world shaders drew it this frame; without the raster layers, the zone's as a plane of
+        // view depth: none before its start, the density at its end
+        const Raster::Fog gameFog = Raster::CurrentFog();
+        if (gameFog.valid)
+        {
+            std::memcpy(c.fogPlane, gameFog.plane, sizeof(c.fogPlane));
+            c.fogScale = gameFog.scale;
+            c.fogBias = gameFog.bias;
+            c.fogMode = FogOn;
+        }
+        else if (frame.env.fogDensity > 0.0f && frame.env.fogEnd > frame.env.fogStart)
+        {
+            const float inv = 1.0f / (frame.env.fogEnd - frame.env.fogStart);
+            const Float3 fwd = Normalize3({ viewToWorld.m[2][0], viewToWorld.m[2][1], viewToWorld.m[2][2] }, { 0, 1, 0 });
+            c.fogPlane[0] = fwd.x * inv;
+            c.fogPlane[1] = fwd.y * inv;
+            c.fogPlane[2] = fwd.z * inv;
+            c.fogPlane[3] = -((c.cameraPos[0] * fwd.x + c.cameraPos[1] * fwd.y + c.cameraPos[2] * fwd.z) + frame.env.fogStart) * inv;
+            c.fogScale = frame.env.fogDensity;
+            c.fogBias = 0.0f;
+            c.fogMode = FogOn;
+        }
+        if (c.fogMode != 0 && fogRan)
+            c.fogMode |= FogHistory;
+        fogActive = c.fogMode != 0;
+        if (gameFog.valid)
+            std::memcpy(fogColour, gameFog.colour, sizeof(fogColour));
+        else
+        {
+            const float linear[3]{ frame.env.fogColor.x, frame.env.fogColor.y, frame.env.fogColor.z };
+            for (int i = 0; i < 3; ++i)
+                fogColour[i] = linear[i] <= 0.0031308f ? 12.92f * linear[i] : 1.055f * std::pow(linear[i], 1.0f / 2.4f) - 0.055f;
+        }
 
         const uint64_t offset = Slot() * ConstantsStride;
         memcpy(constants.mapped + offset, &c, sizeof(c));
@@ -602,11 +651,26 @@ bool pt::bk::RenderInit()
 {
     QueryPerformanceFrequency(&qpcFreq);
     QueryPerformanceCounter(&qpcPrev);
+    skyEpoch = qpcPrev;
 
     gatherRS = RootSignature(PtGatherCS, "gather root signature");
     ptRS = RootSignature(PtPrimaryCS, "path trace root signature");
     compositeRS = RootSignature(PtCompositeVS, "composite root signature");
-    if (!gatherRS || !ptRS || !compositeRS)
+    fogRS = RootSignature(PtFogCS, "fog root signature");
+    displaceRS = RootSignature(PtDisplaceCS, "displace root signature");
+    if (!gatherRS || !ptRS || !compositeRS || !fogRS || !displaceRS)
+        return false;
+    displacePSO[0] = ComputePipeline(displaceRS, PtDisplaceClearCS, "displace clear pipeline");
+    displacePSO[1] = ComputePipeline(displaceRS, PtDisplaceInsertCS, "displace edge insert pipeline");
+    displacePSO[2] = ComputePipeline(displaceRS, PtDisplaceClassifyCS, "displace edge classify pipeline");
+    displacePSO[3] = ComputePipeline(displaceRS, PtDisplaceCornersCS, "displace corners pipeline");
+    displacePSO[4] = ComputePipeline(displaceRS, PtDisplaceCS, "displace pipeline");
+    for (auto* pso : displacePSO)
+        if (!pso)
+            return false;
+    reliefCopyRS = RootSignature(PtReliefCopyCS, "relief copy root signature");
+    reliefCopyPSO = reliefCopyRS ? ComputePipeline(reliefCopyRS, PtReliefCopyCS, "relief copy pipeline") : nullptr;
+    if (!reliefCopyPSO)
         return false;
 
     gatherPSO = ComputePipeline(gatherRS, PtGatherCS, "gather pipeline");
@@ -614,7 +678,13 @@ bool pt::bk::RenderInit()
     directPSO = ComputePipeline(ptRS, PtDirectCS, "direct lighting pipeline");
     indirectDiffPSO = ComputePipeline(ptRS, PtIndirectDiffuseCS, "indirect diffuse GI pipeline");
     indirectSpecPSO = ComputePipeline(ptRS, PtIndirectSpecularCS, "indirect specular reflection pipeline");
-    if (!gatherPSO || !primaryPSO || !directPSO || !indirectDiffPSO || !indirectSpecPSO)
+    fogPSO = ComputePipeline(fogRS, PtFogCS, "fog pipeline");
+    skyGameMapPSO = ComputePipeline(fogRS, PtSkyGameMapCS, "game sky map pipeline");
+    skyStatsPSO = ComputePipeline(fogRS, PtSkyStatsCS, "sky stats pipeline");
+    skyMapPSO = ComputePipeline(fogRS, PtSkyMapCS, "sky map pipeline");
+    skyViewPSO = ComputePipeline(fogRS, PtSkyViewCS, "sky view pipeline");
+    if (!gatherPSO || !primaryPSO || !directPSO || !indirectDiffPSO || !indirectSpecPSO || !fogPSO || !skyGameMapPSO || !skyStatsPSO || !skyMapPSO ||
+        !skyViewPSO)
         return false;
 
     D3D12_DESCRIPTOR_HEAP_DESC rtv{};
@@ -630,8 +700,10 @@ bool pt::bk::RenderInit()
     if (!CreateBuffer(constants, ConstantsStride * FramesInFlight, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "constants"))
         return false;
     WriteNullRasterViews();
-    if (!CreateBuffer(pickGpu, 64, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, "material pick UAV",
-            D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
+    // The picker's result (16 bytes), then the physical sky's measure of the game's sky, its map and the game's sky's
+    // (pt_sky.hlsli SKY_STATS, SKY_MAP: 128 x 64 float4, SKY_GAME: 32 x 16 float4)
+    if (!CreateBuffer(pickGpu, 256 + 128 * 64 * 16 + 32 * 16 * 16, D3D12_HEAP_TYPE_DEFAULT,
+            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, "material pick UAV", D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
         return false;
     for (uint32_t i = 0; i < FramesInFlight; ++i)
     {
@@ -655,9 +727,8 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
 
     const Float4x4 viewToWorld = Inverse(frame.camera.worldToView);
     const Float3 camPos{ viewToWorld.m[3][0], viewToWorld.m[3][1], viewToWorld.m[3][2] };
-    const bool lightToggleReset = DetectAbruptLightChange(frame, camPos);
 
-    const bool reset = historyReset || lightToggleReset || settings.denoise != lastDenoise || settings.debugView != lastDebugView ||
+    const bool reset = historyReset || settings.denoise != lastDenoise || settings.debugView != lastDebugView ||
         settings.renderMode != lastRenderMode || frame.camera.vision != lastVision || !frame.camera.valid || !historyValid;
     if (reset)
     {
@@ -686,7 +757,8 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     {
         rasterFlags |= FlagRasterAlbedo | (BindRasterView(raster.reflection, S_RasterReflection) ? FlagRasterReflection : 0u);
         if (BindRasterView(raster.normal, S_RasterNormal) && BindRasterView(raster.specular, S_RasterSpecular) &&
-            BindRasterView(raster.vertexNormal, S_RasterVertexNormal))
+            BindRasterView(raster.vertexNormal, S_RasterVertexNormal) && BindRasterView(raster.rainNormal, S_RasterRainNormal) &&
+            BindRasterView(raster.reflectionNormal, S_RasterReflectionNormal))
             rasterFlags |= FlagRasterSurface;
         if (BindRasterView(raster.ambient, S_RasterAmbient) && BindRasterView(raster.gameSpecular, S_RasterGameSpecular))
             rasterFlags |= FlagRasterAmbient;
@@ -731,6 +803,40 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
                 MaterialOverrides::UpdatePicked({});
             }
         }
+    }
+
+    // The passes with the fog's root signature: the tracer's, and the fog's own screens and the sky's view (S_Fog..S_SkyView)
+    const auto bindFogSignature = [&]
+    {
+        list->SetComputeRootSignature(fogRS);
+        list->SetComputeRootConstantBufferView(0, cb);
+        list->SetComputeRootShaderResourceView(1, scene.tlas);
+        list->SetComputeRootShaderResourceView(2, scene.vertices);
+        list->SetComputeRootShaderResourceView(3, scene.indices);
+        list->SetComputeRootShaderResourceView(4, scene.instances);
+        list->SetComputeRootShaderResourceView(5, scene.lights);
+        list->SetComputeRootShaderResourceView(6, scene.lightGrid);
+        list->SetComputeRootDescriptorTable(7, GpuHandle(0));
+        list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
+        list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
+        list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
+        list->SetComputeRootDescriptorTable(11, GpuHandle(S_Fog));
+    };
+
+    // Pass 0: the physical sky: the game's sky measured (its light, the moon's direction, its clouds), then the map of the
+    // physical sky every ray that leaves the world reads (pt_sky.hlsl)
+    if (skyActive)
+    {
+        bindFogSignature();
+        list->SetPipelineState(skyGameMapPSO);
+        list->Dispatch(32 / 8, 16 / 8, 1);
+        UavBarrier(list);
+        list->SetPipelineState(skyStatsPSO);
+        list->Dispatch(1, 1, 1);
+        UavBarrier(list);
+        list->SetPipelineState(skyMapPSO);
+        list->Dispatch(128 / 8, 64 / 8, 1);
+        UavBarrier(list);
     }
 
     list->SetComputeRootSignature(ptRS);
@@ -785,6 +891,28 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);
     TimeStamp(list, Stamp_IndirectSpecular);
+
+    // Pass 4: the game's fog, lit (Full PT: the game's own image holds its fog in Hybrid mode)
+    const bool hybridFrame = settings.renderMode == 0 && settings.debugView != Debug_Direct;
+    fogActive = fogActive && !hybridFrame && settings.debugView == Debug_Final && fogScreen[0];
+    if (fogActive)
+    {
+        bindFogSignature();
+        list->SetPipelineState(fogPSO);
+        list->Dispatch(gx, gy, 1);
+        UavBarrier(list);
+    }
+    fogRan = fogActive;
+    // The physical sky where the camera sees it, in full (pt_sky.hlsl ViewCS): the composite lays it over the game's sky
+    if (skyActive)
+    {
+        if (!fogActive)
+            bindFogSignature();
+        list->SetPipelineState(skyViewPSO);
+        list->Dispatch((renderWidth / 2 + 8) / 8, (renderHeight / 2 + 8) / 8, 1);
+        UavBarrier(list);
+    }
+    TimeStamp(list, Stamp_Fog);
 
     // Transition shared inputs (0..11) back to COMMON for zero-copy handoff to 64-bit reconstructor
     TransitionShared(list, 0, 12, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
@@ -910,7 +1038,9 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
         }
     }
 
-    ID3D12PipelineState* pso = CompositePipeline(format, depthFormat, desc.SampleDesc, modulateSensor);
+
+    const bool physicalSky = glassOverSky && skyActive && finalLighting && visionResponse == 0u;
+    ID3D12PipelineState* pso = CompositePipeline(format, depthFormat, desc.SampleDesc, modulateSensor, !physicalSky);
     if (!pso)
         return false;
 
@@ -939,7 +1069,7 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     if (hybridActive)
         transferMode |= TransferHybrid;
     if (glassOverSky)
-        transferMode |= TransferGlassOverSky;
+        transferMode |= TransferGlassOverSky | (physicalSky ? TransferPhysicalSky : 0u);
     // What the opaque pass drew that the traced image must not replace: unlit surfaces and effects
     else if (!hybridActive && finalLighting && !modulateSensor)
     {
@@ -949,10 +1079,6 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
             transferMode |= TransferEffects;
     }
 
-    const float fogScale = (finalLighting && frame.env.fogDensity > 0.0f && frame.env.fogEnd > frame.env.fogStart)
-        ? (1.0f / std::max(frame.env.fogEnd - frame.env.fogStart, 1.0f))
-        : 0.0f;
-
     struct CompositeParams
     {
         int32_t  origin[2];
@@ -961,10 +1087,9 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
         uint32_t renderSize[2];
         uint32_t visionResponse;
         uint32_t transferMode;
-        float    fogColor[3];
-        float    fogScale;
-        float    fogStart;
-        float    fogPad[3];
+        float    fogColor[3];        // the game's gamma space
+        uint32_t fogOn;              // blend the fog pass's (S_Fog)
+        float    fogPad[4];
     };
     static_assert(sizeof(CompositeParams) == 80);
 
@@ -981,11 +1106,8 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     cp.renderSize[1] = renderHeight;
     cp.visionResponse = visionResponse;
     cp.transferMode = transferMode;
-    cp.fogColor[0] = frame.env.fogColor.x;
-    cp.fogColor[1] = frame.env.fogColor.y;
-    cp.fogColor[2] = frame.env.fogColor.z;
-    cp.fogScale = fogScale;
-    cp.fogStart = frame.env.fogStart;
+    std::memcpy(cp.fogColor, fogColour, sizeof(cp.fogColor));
+    cp.fogOn = fogActive && finalLighting ? 1u : 0u;
 
     list->OMSetRenderTargets(1, &handle, FALSE, depth ? &depthHandle : nullptr);
     list->RSSetViewports(1, &viewport);
@@ -998,6 +1120,7 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     list->SetGraphicsRootDescriptorTable(3, GpuHandle(S_SpecularAlbedo));
     list->SetGraphicsRootDescriptorTable(4, GpuHandle(S_SceneColorCopy));
     list->SetGraphicsRootDescriptorTable(5, GpuHandle(S_RasterAlbedo));
+    list->SetGraphicsRootDescriptorTable(6, GpuHandle(S_Fog));
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     list->DrawInstanced(3, 1, 0, 0);
 
@@ -1020,6 +1143,12 @@ void pt::bk::RenderReleaseScreen()
         DeferRelease(texture);
         texture = nullptr;
     }
+    for (auto& texture : fogScreen)
+    {
+        DeferRelease(texture);
+        texture = nullptr;
+    }
+    fogRan = false;
     DeferRelease(sceneColorCopy);
     sceneColorCopy = nullptr;
     sceneCopyW = sceneCopyH = 0;
@@ -1048,4 +1177,29 @@ ID3D12PipelineState* pt::bk::GatherPipeline()
 ID3D12RootSignature* pt::bk::GatherRootSignature()
 {
     return gatherRS;
+}
+
+ID3D12PipelineState* pt::bk::DisplacePipeline(DisplacePass pass)
+{
+    return displacePSO[static_cast<size_t>(pass)];
+}
+
+ID3D12RootSignature* pt::bk::DisplaceRootSignature()
+{
+    return displaceRS;
+}
+
+ID3D12PipelineState* pt::bk::ReliefCopyPipeline()
+{
+    return reliefCopyPSO;
+}
+
+ID3D12RootSignature* pt::bk::ReliefCopyRootSignature()
+{
+    return reliefCopyRS;
+}
+
+uint32_t pt::bk::RenderHeight()
+{
+    return renderHeight;
 }

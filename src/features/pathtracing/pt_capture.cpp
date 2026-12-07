@@ -118,6 +118,9 @@ namespace
         std::unordered_set<pt::VisionMode> loggedFailures;
         uint8_t* renderInterface = nullptr;   // the main view's
         uintptr_t level = 0, levelInfo = 0;
+        // A save was loaded (GameLoaded). One in the map that is already loaded restores it in place: the level and
+        // its LevelInfo keep their addresses, so only this tells CheckLevel that the level is new
+        bool saveLoaded = false;
         const uint32_t* primitives = nullptr;   // engine primitive type -> D3DPRIMITIVETYPE
         std::unordered_map<IDirect3DVertexDeclaration9*, Attributes> declarations;
         std::unordered_map<IDirect3DResource9*, uint64_t> bufferIds;
@@ -162,6 +165,7 @@ namespace
 
 
     SafetyHookInline shRenderLevel{}, shOpaque{}, shEmfWorld{}, shTranslucent{}, shDraw{}, shDrawIndexed{}, shSkinPalette{};
+    SafetyHookMid shGameLoaded{};
 
     uint8_t* RenderDevice(const uint8_t* renderInterface)
     {
@@ -287,6 +291,8 @@ namespace
         if (p.emissiveMap) score += 8;
         if (p.blend == pt::Blend::Masked) score += 5;
         if (!isAdditivePass) score += 2;
+        // Any lit pass of an object is what the game shows of it: an unlit pass drawn before it is overdrawn
+        if (p.unlit) score -= 1000;
         return score;
     }
 
@@ -315,6 +321,23 @@ namespace
         return it->second;
     }
 
+    // Layout-independent draw identity: same VB/IB + range + quantized transform. Deduplicates multi-pass draws even when
+    // ambient/depth/SM3 passes use different vertex declarations.
+    uint64_t InstanceKey(const uint32_t (&range)[7], uint64_t indices, uint64_t positions, const pt::Float4x4& localToWorld)
+    {
+        uint64_t idHash = Hash(range, sizeof(range));
+        idHash = Hash(&indices, sizeof(indices), idHash);
+        idHash = Hash(&positions, sizeof(positions), idHash);
+        int32_t qMat[16];
+        for (int r = 0; r < 4; ++r)
+        {
+            const float scale = (r == 3) ? 100.0f : 1000.0f;
+            for (int c = 0; c < 4; ++c)
+                qMat[r * 4 + c] = static_cast<int32_t>(std::lround(std::clamp(localToWorld.m[r][c] * scale, -2e9f, 2e9f)));
+        }
+        return Hash(qMat, sizeof(qMat), idHash);
+    }
+
     void IdentifyGeometry(pt::DrawPacket& p, const uint8_t* rd, uint64_t layoutHash)
     {
         const auto dynamicVertices = DynamicBuffer(rd, dev::DynamicVertices);
@@ -339,19 +362,37 @@ namespace
             p.dynamic |= dynamicVertices && stream.buffer == dynamicVertices;
         }
 
-        // Layout-independent draw identity: same VB/IB + range + quantized transform.
-        // Deduplicates multi-pass draws even when ambient/depth/SM3 passes use different vertex declarations.
-        uint64_t idHash = Hash(range, sizeof(range));
-        idHash = Hash(&indices, sizeof(indices), idHash);
-        idHash = Hash(&posBufId, sizeof(posBufId), idHash);
-        int32_t qMat[16];
-        for (int r = 0; r < 4; ++r)
+        p.instanceKey = InstanceKey(range, indices, posBufId, p.localToWorld);
+    }
+
+    // The draw's instance key (IdentifyGeometry) from the render device's state, for the raster layers to find its
+    // displaced mesh by
+    uint64_t RedrawInstanceKey(const uint8_t* self, const uint8_t* rd, const pt::Raster::Draw& draw)
+    {
+        auto declaration = Read<IDirect3DVertexDeclaration9*>(rd, dev::Declaration);
+        if (!declaration)
+            return 0;
+        const auto& attributes = Describe(declaration);
+        if (attributes.position.type == D3DDECLTYPE_UNUSED || attributes.position.stream >= pt::MaxStreams)
+            return 0;
+        bool dynamic = false;
+        D3DFORMAT indexFormat = pt::DrawPacket{}.indexFormat;
+        IDirect3DIndexBuffer9* indexBuffer = nullptr;
+        if (draw.indexed)
         {
-            const float scale = (r == 3) ? 100.0f : 1000.0f;
-            for (int c = 0; c < 4; ++c)
-                qMat[r * 4 + c] = static_cast<int32_t>(std::lround(std::clamp(p.localToWorld.m[r][c] * scale, -2e9f, 2e9f)));
+            indexBuffer = Read<IDirect3DIndexBuffer9*>(rd, dev::Indices);
+            D3DINDEXBUFFER_DESC desc{};
+            if (!indexBuffer || FAILED(indexBuffer->GetDesc(&desc)))
+                return 0;
+            indexFormat = desc.Format;
         }
-        p.instanceKey = Hash(qMat, sizeof(qMat), idHash);
+        const uint32_t range[]{ static_cast<uint32_t>(draw.primitive), static_cast<uint32_t>(draw.baseVertex), draw.start,
+            draw.count, draw.minIndex, draw.numVertices, static_cast<uint32_t>(indexFormat) };
+        const auto indices = BufferId(indexBuffer, dynamic);
+        const auto positions = BufferId(Read<IDirect3DVertexBuffer9*>(rd, dev::Streams + 8 * attributes.position.stream), dynamic);
+        pt::Float4x4 localToWorld;
+        std::memcpy(&localToWorld, self + ri::LocalToWorld, sizeof(localToWorld));
+        return InstanceKey(range, indices, positions, localToWorld);
     }
 
     bool ReadStreams(pt::DrawPacket& p, const uint8_t* rd)
@@ -567,6 +608,8 @@ namespace
         return true;
     }
 
+    void CaptureParallax(pt::DrawPacket& p, IDirect3DDevice9* device);
+
     void CaptureDraw(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives,
                      uint32_t minIndex, uint32_t numVertices)
     {
@@ -685,12 +728,34 @@ namespace
             // reports its real EnvBrightness through pt::Material::Capture.
             if (hasCube && !p.sm3Material && p.envReflectivity < 0.01f)
                 p.envReflectivity = !p.albedo ? 0.85f : 0.45f;
+            // An unlit surface (a light tube, a bulb) shows its texture * PS c0 whatever lights it: that is its light
+            IDirect3DPixelShader9* ps = nullptr;
+            if (SUCCEEDED(Device(rd)->GetPixelShader(&ps)) && ps)
+            {
+                float c0[4]{};
+                if (pt::Raster::UnlitShader(ps) && SUCCEEDED(Device(rd)->GetPixelShaderConstantF(0, c0, 1)) &&
+                    std::isfinite(c0[0] + c0[1] + c0[2]))
+                {
+                    p.unlit = true;
+                    p.unlitColour = { std::max(c0[0], 0.0f), std::max(c0[1], 0.0f), std::max(c0[2], 0.0f) };
+                    p.albedo = BaseTexture(rd);
+                    p.tint = { 1, 1, 1, p.tint.w };
+                    p.emissive = { 0, 0, 0 };
+                    p.emissiveMap = p.normalMap = p.specularMap = p.heightMap = nullptr;
+                    p.emissiveMaskScale = p.specularMaskScale = p.specularExponentScale = p.envReflectivity = p.wetness = 0.0f;
+                    p.specularStrength = 0.0f;
+                    p.mirror = false;
+                }
+                ps->Release();
+            }
             if (p.materialHash == 0)
             {
                 p.materialHash = FallbackMaterialHash(p.albedo, hasCube);
                 if (p.materialName.empty())
                     p.materialName = !p.albedo && hasCube ? "CUBEMAP_MIRROR" : "TEX_MATERIAL";
             }
+            if (p.heightMap)
+                CaptureParallax(p, Device(rd));
         }
 
         if (alphaTestCuts)
@@ -868,8 +933,11 @@ namespace
         float falloff[4]{};            // c4
         float shape[4]{};              // c1.x * c7.w (the distance scale), c5.x, c5.y, c0.x
         // environment: its normal map's UV transform (it scrolls the ripples of the reflection)
-        bool normalUvKnown = false;
+        bool normalUvKnown = false, normalUvFromPosition = false;
         pt::Float4 normalUvU{}, normalUvV{};
+        // environment: its normal map (s0) when the game renders it every frame, the material having none of its own
+        // (puddles: a 64x64 ripple target)
+        IDirect3DBaseTexture9* renderedNormal = nullptr;
         float constants[4]{};     // environment: PS c1 (mask scale, bias, Fresnel scale, bias)
         float vertexMask[4]{};    // environment: VS c123 (z, w: the mask's scale and bias when PS b1)
         BOOL flags[3]{};          // environment: PS b0..b2
@@ -911,6 +979,7 @@ namespace
             }
             if (environment)
             {
+                p.environmentPasses |= renderedNormal ? 2u : 1u;
                 p.specularColor = { unit(colour[0]), unit(colour[1]), unit(colour[2]) };
                 p.envFresnel = flags[2] ? pt::Float4{ constants[2], constants[3], 0, 0 } : pt::Float4{ 0, 1, 0, 0 };
                 // Its mask: sat(texture.a * VS c123.z + c123.w) with b1, else sat(texture.b * PS c1.x + c1.y), the glass's
@@ -919,10 +988,18 @@ namespace
                 p.specularMaskScale = finite(flags[1] ? vertexMask[2] : constants[0]);
                 p.specularExponentScale = finite(flags[1] ? vertexMask[3] : constants[1]);
                 p.specularChannel = flags[1] ? 3u : 2u;
-                if (normalUvKnown)
+                // A surface the game gives a rendered normal map in one of its environment passes (a puddle: the
+                // material's own pass, then the ripples') keeps that pass's UV, whichever pass comes last
+                if (normalUvKnown && (renderedNormal || !p.normalMapRendered))
                 {
                     p.normalUvU = normalUvU;
                     p.normalUvV = normalUvV;
+                    p.normalUvFromPosition = normalUvFromPosition;
+                    if (renderedNormal)
+                    {
+                        p.normalMap = renderedNormal;
+                        p.normalMapRendered = true;
+                    }
                 }
             }
         }
@@ -976,29 +1053,46 @@ namespace
                     SUCCEEDED(device->GetPixelShaderConstantB(0, pass.flags, 3));
                 ps->Release();
             }
-            // Its normal map's UV (o0.zw): rows cN, cN+1 times (texcoord * c22.w + position * c22.z, 1). Its own, scrolling
-            // where the base pass's texture stands still (the lighthouse's OceanWave). Only from the texcoord.
+            // Its normal map's UV (o0.zw): rows cN, cN+1 times (texcoord * c22.w + position * c22.z, 1) (retail-vs3.asm
+            // 0x11120588). Its own, scrolling where the base pass's texture stands still (the lighthouse's OceanWave), or laid
+            // over the object's position (WaterBrown_LGH's ripples, c22.z 0.01). Taken when only one of the two is in.
             IDirect3DVertexShader9* vs = nullptr;
             if (pass.environment && SUCCEEDED(device->GetVertexShader(&vs)) && vs)
             {
                 const int reg = UvTransformRegisters(vs).packedNormalReg;
                 float mix[4]{}, rows[8]{};
-                if (reg >= 0 && SUCCEEDED(device->GetVertexShaderConstantF(22, mix, 1)) && mix[2] == 0.0f &&
+                if (reg >= 0 && SUCCEEDED(device->GetVertexShaderConstantF(22, mix, 1)) && (mix[2] == 0.0f) != (mix[3] == 0.0f) &&
                     SUCCEEDED(device->GetVertexShaderConstantF(static_cast<UINT>(reg), rows, 2)))
                 {
-                    bool finite = std::isfinite(mix[3]);
+                    const bool fromPosition = mix[2] != 0.0f;
+                    const float scale = fromPosition ? mix[2] : mix[3];
+                    bool finite = std::isfinite(scale);
                     for (float v : rows)
                         finite &= std::isfinite(v);
-                    const float lenU = rows[0] * rows[0] + rows[1] * rows[1];
-                    const float lenV = rows[4] * rows[4] + rows[5] * rows[5];
-                    if (finite && mix[3] != 0.0f && lenU > 1e-12f && lenV > 1e-12f)
+                    // A texcoord has two components, a position three
+                    const float lenU = rows[0] * rows[0] + rows[1] * rows[1] + (fromPosition ? rows[2] * rows[2] : 0.0f);
+                    const float lenV = rows[4] * rows[4] + rows[5] * rows[5] + (fromPosition ? rows[6] * rows[6] : 0.0f);
+                    if (finite && lenU > 1e-12f && lenV > 1e-12f)
                     {
                         pass.normalUvKnown = true;
-                        pass.normalUvU = { rows[0] * mix[3], rows[1] * mix[3], rows[2] * mix[3], rows[3] };
-                        pass.normalUvV = { rows[4] * mix[3], rows[5] * mix[3], rows[6] * mix[3], rows[7] };
+                        pass.normalUvFromPosition = fromPosition;
+                        pass.normalUvU = { rows[0] * scale, rows[1] * scale, rows[2] * scale, rows[3] };
+                        pass.normalUvV = { rows[4] * scale, rows[5] * scale, rows[6] * scale, rows[7] };
                     }
                 }
                 vs->Release();
+            }
+            // Its normal map, s0 at o0.zw (retail-ps3.asm 0x1112d158): a texture the game renders into each frame stands for
+            // ripples the material has no texture of (WaterBrown_LGH: 64x64). The game keeps it bound for the draw.
+            IDirect3DBaseTexture9* normal = nullptr;
+            if (pass.normalUvKnown && SUCCEEDED(device->GetTexture(0, &normal)) && normal)
+            {
+                D3DSURFACE_DESC level{};
+                if (normal->GetType() == D3DRTYPE_TEXTURE &&
+                    SUCCEEDED(static_cast<IDirect3DTexture9*>(normal)->GetLevelDesc(0, &level)) &&
+                    (level.Usage & D3DUSAGE_RENDERTARGET) != 0)
+                    pass.renderedNormal = normal;
+                normal->Release();
             }
         }
         return pass;
@@ -1198,7 +1292,16 @@ namespace
         const uint32_t range[]{ draw.indexed, draw.start, draw.count, static_cast<uint32_t>(draw.baseVertex), draw.minIndex };
         const void* buffers[]{ Read<void*>(rd, dev::Indices), Read<void*>(rd, dev::Streams) };
         draw.geometryKey = Hash(buffers, sizeof(buffers), Hash(range, sizeof(range), Hash(self + ri::LocalToWorld, sizeof(pt::Float4x4))));
+        draw.instanceKey = RedrawInstanceKey(self, rd, draw);
         std::memcpy(draw.localToWorld, self + ri::LocalToWorld, sizeof(draw.localToWorld));
+        draw.declaration = Read<IDirect3DVertexDeclaration9*>(rd, dev::Declaration);
+        const auto streams = std::min<uint32_t>(Read<uint32_t>(rd, dev::StreamCount), pt::Raster::Draw::Streams);
+        for (uint32_t i = 0; i < streams; ++i)
+        {
+            draw.streams[i] = Read<IDirect3DVertexBuffer9*>(rd, dev::Streams + 8 * i);
+            draw.strides[i] = Read<uint32_t>(rd, dev::Streams + 8 * i + 4);
+        }
+        draw.indices = Read<IDirect3DIndexBuffer9*>(rd, dev::Indices);
         pt::Raster::OnDraw(Device(rd), draw);
     }
 
@@ -1210,6 +1313,28 @@ namespace
         const bool world = pt::Raster::LitWorldShader(ps);
         ps->Release();
         return world;
+    }
+
+    // The game's parallax for the material, as its lit world shaders do it (b15): the height map's green channel h shifts
+    // the texture coordinates by (h * c4.x - c4.y) * normalize(view * c4.zzw).xy. The draws that do not set it (the
+    // survey's) take what the material's last lit draw had.
+    void CaptureParallax(pt::DrawPacket& p, IDirect3DDevice9* device)
+    {
+        static std::unordered_map<uint64_t, pt::Float4> known;
+        BOOL on = FALSE;
+        float c4[4]{};
+        if (LitWorldDraw(device) && SUCCEEDED(device->GetPixelShaderConstantB(15, &on, 1)) && on &&
+            SUCCEEDED(device->GetPixelShaderConstantF(4, c4, 1)) && std::isfinite(c4[0] + c4[1] + c4[2] + c4[3]) && c4[3] > 1e-6f)
+        {
+            const pt::Float4 parallax{ c4[0], c4[1], c4[2], c4[3] };
+            const auto [it, fresh] = known.insert_or_assign(p.materialHash, parallax);
+            if (fresh)
+                spdlog::info("PtCapture: parallax of {}: offset = (h * {:.4f} - {:.4f}) * normalize(view * ({:.3f}, {:.3f}, {:.3f})).xy",
+                    p.materialName, c4[0], c4[1], c4[2], c4[2], c4[3]);
+            p.parallax = parallax;
+        }
+        else if (const auto it = known.find(p.materialHash); it != known.end())
+            p.parallax = it->second;
     }
 
     // Projected spot lights of the lit world shader (b4..b6): the texture on s5..s7 and the projection the vertex
@@ -1297,6 +1422,33 @@ namespace
             }
         }
         return it->second;
+    }
+
+    // Of the sky zone's draws, the ones that paint the sky itself (the dome, its cloud layers, the moon's glow, the haze
+    // band at the horizon, the fades over it), by their materials' names: SkyBox_lgh, SkyBoxClouds01_LGH, SkyBoxMoonFade-01_CAR,
+    // SkyBoxHorizon-01_CAR, SkyBoxBaseCloud_PTH, SkyboxCV4_PTH, Skybox01_BASIC_HOK, SkyBoxCloud01_HOK, Skybox01d_DPL,
+    // Nuages_DPL, BlackFade_HOK, Skybox_BH, Cloud_BH, Skynight_KKS... The rest stays (mountains, the sea, buildings, painted backdrops,
+    // the black below the horizon): the physical sky (Graphics.PathTracingSky) is seen behind them.
+    bool SkyDome(const std::string& name)
+    {
+        std::string lower(name);
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        for (const char* keep : { "background", "backgrd", "mountain", "ocean", "water", "wave", "build", "facade" })
+            if (lower.find(keep) != std::string::npos)
+                return false;
+        for (const char* dome : { "sky", "cloud", "nuage", "fade", "moon" })
+            if (lower.find(dome) != std::string::npos)
+                return true;
+        return false;
+    }
+
+    // Of the dome, a moon's glow the game painted on a card (Cargo Ship's SkyBoxMoonFade, HDR): the physical sky's moon
+    // draws its own, so the game's sky that lights its clouds is taken without it (pt_sky.hlsl GameMapCS)
+    bool SkyGlow(const std::string& name)
+    {
+        std::string lower(name);
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return lower.find("moon") != std::string::npos;
     }
 
     // A draw of the sky zone (the main view's nested views), for the next frame. Nothing lights the sky: its surfaces
@@ -1406,6 +1558,46 @@ namespace
         p.albedo = BaseTexture(rd);
         p.texcoord = attributes.texcoord;
         p.normal = attributes.color;
+        p.skyDome = SkyDome(p.materialName);
+        p.skyGlow = p.skyDome && SkyGlow(p.materialName);
+        // The zone's fog, as its world shaders apply it (pt::Raster::Fog: a plane in object space taken to the world);
+        // the glass shaders' sky layers have none
+        if (world)
+        {
+            BOOL fogOn = FALSE;
+            float plane[4]{}, factor[4]{}, colour[4]{};
+            pt::Float4x4 toObject;
+            if (SUCCEEDED(device->GetPixelShaderConstantB(13, &fogOn, 1)) && fogOn &&
+                SUCCEEDED(device->GetVertexShaderConstantF(118, plane, 1)) && SUCCEEDED(device->GetPixelShaderConstantF(1, factor, 1)) &&
+                SUCCEEDED(device->GetPixelShaderConstantF(14, colour, 1)) && pt::InverseAffine(p.localToWorld, toObject))
+            {
+                p.skyFog = true;
+                auto& sky = s.nextSkyCamera;
+                if (sky.valid && !sky.fog)
+                {
+                    float world4[4]{};
+                    for (int i = 0; i < 4; ++i)
+                        world4[i] = toObject.m[i][0] * plane[0] + toObject.m[i][1] * plane[1] + toObject.m[i][2] * plane[2] + toObject.m[i][3] * plane[3];
+                    sky.fogShape[0] = std::sqrt(world4[0] * world4[0] + world4[1] * world4[1] + world4[2] * world4[2]);
+                    sky.fogShape[1] = sky.origin.x * world4[0] + sky.origin.y * world4[1] + sky.origin.z * world4[2] + world4[3];
+                    sky.fogShape[2] = factor[0];
+                    sky.fogShape[3] = factor[1];
+                    for (int i = 0; i < 3; ++i)
+                        sky.fogColour[i] = colour[i];
+                    sky.fog = std::isfinite(sky.fogShape[0] + sky.fogShape[1] + sky.fogShape[2] + sky.fogShape[3]);
+                    static uintptr_t loggedLevel = 0;
+                    if (sky.fog && std::exchange(loggedLevel, s.level) != s.level)
+                        spdlog::info("PtCapture: the sky zone's fog: u = {:.3f} + distance * {:.3g}, factor sat(sat(u) * {:.3f} + {:.3f}), colour {:.3f} {:.3f} {:.3f}",
+                            sky.fogShape[1], sky.fogShape[0], sky.fogShape[2], sky.fogShape[3], sky.fogColour[0], sky.fogColour[1], sky.fogColour[2]);
+                }
+            }
+        }
+        {
+            static std::unordered_set<std::string> named;
+            if (named.size() < 256 && named.insert(p.materialName).second)
+                spdlog::info("PathTracing: sky draw {} ({}{})", p.materialName.empty() ? "unnamed" : p.materialName,
+                    p.skyGlow ? "dome, glow" : p.skyDome ? "dome" : "kept", p.skyFog ? ", fogged" : "");
+        }
         if (p.materialHash == 0)
             p.materialHash = FallbackMaterialHash(p.albedo, false);
         IdentifyGeometry(p, rd, attributes.layoutHash);
@@ -1533,7 +1725,8 @@ namespace
         auto actors = levelPtr && Read<int>(levelPtr, LevelActors + sizeof(void*)) > 0
             ? Read<uintptr_t*>(levelPtr, LevelActors) : nullptr;
         auto info = actors ? actors[0] : 0;
-        if (level == s.level && info == s.levelInfo)
+        const bool saveLoaded = std::exchange(s.saveLoaded, false);
+        if (!saveLoaded && level == s.level && info == s.levelInfo)
             return;
         s.level = level;
         s.levelInfo = info;
@@ -1549,7 +1742,14 @@ namespace
         s.tracedTranslucentKeys.clear();
         s.tracedTranslucentMats.clear();
         pt::Capture::LevelChanged();
-        spdlog::info("PtCapture: level changed, GLevel {:08X}", level);
+        spdlog::info("PtCapture: level changed, GLevel {:08X}{}", level, saveLoaded ? " (a save was loaded)" : "");
+    }
+
+    // UGameEngine::Tick, after it has run a pending LOADGAME (quickload or the menu's load) through the engine's
+    // LoadGame. The load is finished before the next frame is drawn.
+    void GameLoaded(SafetyHookContext&)
+    {
+        s.saveLoaded = true;
     }
 
     bool SurfaceSize(IDirect3DSurface9* surface, UINT& width, UINT& height)
@@ -1956,6 +2156,12 @@ FEATURE(PreInit, PtCapture)
         shEmfWorld = safetyhook::create_inline(drawEmfWorld.get_first(), DrawEmfWorld);
     if (!shEmfWorld)
         spdlog::warn("PtCapture: EMF world pass unavailable, EMF uses game rendering");
+    // mov edx, [esi]; push eax; mov ecx, esi; call [edx+0xEC] (LoadGame); mov ecx, [esi+0x44]; ...
+    auto gameLoaded = hook::pattern("8B 16 50 8B CE FF 92 EC 00 00 00 8B 4E 44 8B 51 2C 8B 0A 8B 49 30 8B 99 98 03 00 00");
+    if (gameLoaded.size() == 1)
+        shGameLoaded = safetyhook::create_mid(gameLoaded.get_first(11), GameLoaded);
+    if (!shGameLoaded)
+        spdlog::warn("PtCapture: save loads not hooked, a quickload in the map already loaded keeps the tracer's level state");
     pt::Material::Install(vtable);
     spdlog::info("PtCapture: installed");
 }

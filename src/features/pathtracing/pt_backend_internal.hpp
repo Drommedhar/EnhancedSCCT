@@ -16,9 +16,10 @@ namespace pt::bk
     constexpr uint32_t FramesInFlight = 3;
 
     // Shader-visible CBV/SRV/UAV heap: screen UAVs/SRVs first (0..12 shared with 64-bit reconstructor,
-    // 13..15 local G-buffer, 16 native SceneColor copy SRV, 17..27 raster layer SRVs), then the bindless texture table
-    constexpr uint32_t ScreenCount    = 28;
-    constexpr uint32_t TextureBase    = 28;
+    // 13..15 local G-buffer, 16 native SceneColor copy SRV, 17..29 raster layer SRVs, 30..32 the fog's UAVs, 33 the physical sky's view), then the
+    // bindless texture table
+    constexpr uint32_t ScreenCount    = 34;
+    constexpr uint32_t TextureBase    = 34;
     constexpr uint32_t MaxTextures    = 8192;
     constexpr uint32_t HeapSize       = TextureBase + MaxTextures;
 
@@ -47,7 +48,7 @@ namespace pt::bk
         S_FaceNorm,
         S_F0,
         S_SceneColorCopy,
-        S_RasterAlbedo,       // pt::Raster layers, one table in this order: the tracing passes read all eleven, the
+        S_RasterAlbedo,       // pt::Raster layers, one table in this order: the tracing passes read all twelve, the
         S_RasterReflection,   // composite the first four
         S_RasterEffects,
         S_RasterUnlit,
@@ -58,6 +59,12 @@ namespace pt::bk
         S_RasterVertexNormal,
         S_RasterOmniFalloff,
         S_RasterGameSpecular,
+        S_RasterRainNormal,
+        S_RasterReflectionNormal,
+        S_Fog,               // pt_fog.hlsl: its output, then its two alternating histories
+        S_FogHistoryA,
+        S_FogHistoryB,
+        S_SkyView,            // pt_sky.hlsl ViewCS: the physical sky where the camera sees it, the game's gamma space
     };
 
     enum DebugView : uint32_t
@@ -155,6 +162,7 @@ namespace pt::bk
         uint32_t upscaleQuality = 1;   // pt::ipc::QualityMode (default Quality)
         float    sharpness      = 0.25f;
         uint32_t renderMode     = 0;   // 0 = Hybrid (Original SCCT shading + PT GI/RTAO/Reflections), 1 = Full PT
+        bool     sky            = false;   // the physical sky in place of the game's sky dome (pt_sky.hlsl)
     };
 
     struct Buffer
@@ -226,7 +234,9 @@ namespace pt::bk
         bool signedNormal = false;
         bool twoChannelNormal = false;
     };
-    void EnsureTexture(List* list, Unwrapper& unwrapper, IDirect3DBaseTexture9* texture, uint32_t& budget, bool data = false);
+    void EnsureTexture(List* list, Unwrapper& unwrapper, IDirect3DBaseTexture9* texture, uint32_t& budget, bool data = false,
+        bool rendered = false);
+    void NextTextureFrame();   // before a frame's EnsureTexture calls: rendered textures are copied again once a frame
     MaterialTextureSlots TextureSlots(IDirect3DBaseTexture9* texture);
     std::pair<size_t, size_t> TextureCounts();
     bool EvictTexture(void* texture);
@@ -253,11 +263,12 @@ namespace pt::bk
         uint32_t instanceCount = 0;
         // Rooms behind windows (pt_primary.hlsl InteriorRoom): wall, floor and ceiling texture slots, sRGB bits in [3]
         uint32_t roomTextures[4]{ NoTexture, NoTexture, NoTexture, 0 };
+        bool skyGlow = false;   // the sky zone has a moon glow painted on its own card (pt_capture.cpp SkyGlow)
     };
     bool SceneInit();
     void SceneBeginSlot();
     void SceneDynamicDraw(List* list, Unwrapper& unwrapper, const DrawPacket& draw, uint32_t drawIndex, uint64_t frameIndex);
-    bool SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, SceneBindings& out);
+    bool SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, SceneBindings& out, IDirect3DDevice9* d3d9);
     // After SceneBuild: the lights the game lit each object in the raster receiver layer with, as the light buffer's
     // indices with the game's colours for that object (pt_shared.hlsli ReceiverLights). False when there are none.
     bool SceneWriteReceivers(const std::vector<Raster::ReceiverLight>* lights);
@@ -265,10 +276,10 @@ namespace pt::bk
     void SceneFreeTextureSlot(uint32_t slot);   // a deferred release reached its fence
     void ForgetTexture(void* texture);
     bool SceneDescribeInstance(uint32_t instanceIndex, PickedSurface& out);
-
     // pt_backend_render.cpp: 3-pass ray tracing, 64-bit FSR/DLSS reconstruction, composite
     struct Rect { uint32_t x, y, width, height; };
     bool RenderInit();
+    void LogAddressSpace(const char* when);   // the process's address space, for out-of-memory failures (32-bit)
     // pt::Raster layers read by the tracing passes, in NON_PIXEL_SHADER_RESOURCE state, or null
     struct RasterSurface
     {
@@ -281,6 +292,8 @@ namespace pt::bk
         ID3D12Resource* vertexNormal = nullptr;
         ID3D12Resource* omniFalloff = nullptr;
         ID3D12Resource* gameSpecular = nullptr;
+        ID3D12Resource* rainNormal = nullptr;
+        ID3D12Resource* reflectionNormal = nullptr;
     };
     bool RenderTrace(List* list, const Frame& frame, const SceneBindings& scene, const Settings& settings, const Rect& rect,
         bool historyReset, const RasterSurface& raster);
@@ -303,13 +316,23 @@ namespace pt::bk
 
     // pt_backend_timing.cpp: GPU time per pass when PathTracingTiming is on (logged every few seconds)
     enum Stamp : uint32_t { Stamp_Begin, Stamp_Scene, Stamp_Primary, Stamp_Direct, Stamp_IndirectDiffuse, Stamp_IndirectSpecular,
-                            Stamp_CompositeBegin, Stamp_CompositeEnd, Stamp_Count };
+                            Stamp_Fog, Stamp_CompositeBegin, Stamp_CompositeEnd, Stamp_Count };
     void TimeStamp(List* list, Stamp stamp);
     void TimingResolve(List* list);   // the frame's last list, before it closes
     void TimingCollect();             // once the slot's previous frame has completed
     void TimingShutdown();
     ID3D12PipelineState* GatherPipeline();
     ID3D12RootSignature* GatherRootSignature();
+    // displace.hlsl's passes (Graphics.PathTracingDisplacement)
+    enum class DisplacePass { Clear, Insert, Classify, Corners, Displace };
+    ID3D12PipelineState* DisplacePipeline(DisplacePass pass);
+    ID3D12RootSignature* DisplaceRootSignature();
+    // relief_copy.hlsl: the displaced meshes in the game's vertex layouts, for the raster layers
+    ID3D12PipelineState* ReliefCopyPipeline();
+    ID3D12RootSignature* ReliefCopyRootSignature();
+    bool DisplacementEnabled();   // pt_backend.cpp: Graphics.PathTracingDisplacement, read once
+    float DisplacementPixels();   // pt_backend.cpp: Graphics.PathTracingDisplacementPixels, screen pixels per step of relief
+    uint32_t RenderHeight();      // pt_backend_render.cpp: the traced image's height in pixels, 0 before the first frame
 
     // pt_reconstruct_client.cpp: 64-bit FSR Ray Regeneration + FSR 4 / DLSS-RR + DLSS companion bridge
     struct ReconstructFrameParams

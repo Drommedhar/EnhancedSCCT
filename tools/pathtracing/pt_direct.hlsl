@@ -39,8 +39,10 @@ void main(uint3 id : SV_DispatchThreadID)
     const float3 V        = normalize(cameraPos - pos);
     // The frame the game's lights halve the light and view vectors in: on its surfaces the interpolated vertex normal
     // and its normal as it lights with it: the normal map's texel as stored, not normalized
+    // and the normal its specular reflects about, with the rain's droplets
     float3 frameN = face;
     float3 gameN = N;
+    float3 specularN = N;
     if (gameSurface && (lightGridSide & FLAG_RASTER_SURFACE) != 0u)
     {
         const float3 vertexNormal = rasterVertexNormal.Load(RasterTexel(pixel)).xyz;
@@ -49,8 +51,10 @@ void main(uint3 id : SV_DispatchThreadID)
         const float3 shading = rasterNormal.Load(RasterTexel(pixel)).xyz;
         if (dot(shading, shading) > 0.01)
             gameN = shading;
+        const float3 rain = rasterRainNormal.Load(RasterTexel(pixel)).xyz;
+        specularN = dot(rain, rain) > 0.01 ? rain : gameN;
     }
-    const float3 R        = GameReflection(gameN, V, frameN);
+    const float3 R        = GameReflection(specularN, V, frameN);
     const float3 shadowOrigin = RayOffset(pos, face);
     float mask, exponent;
     UnpackGameSpecular(hitPos.w, mask, exponent);
@@ -133,28 +137,51 @@ void main(uint3 id : SV_DispatchThreadID)
         }
     }
 
-    // One shadow-ray loop (a single RayQuery site): the strongest light, then the tail pick
+    // The moon, with the physical sky (pt_sky.hlsli): a light of the world, not of the game, so added in linear below
+    float3 toMoon;
+    const float3 moon = MoonLight(pos, rng, toMoon);
+    const float moonNoL = saturate(dot(N, toMoon));
+    const bool moonLit = any(moon > 0.0) && moonNoL > 0.0 && dot(toMoon, face) > 0.0;
+    float3 moonDiffuse = 0.0;
+
+    // One shadow-ray loop (a single RayQuery site): the strongest light, then the tail pick, then the moon
     float3 sumDiff = 0.0, sumSpec = 0.0;
-    for (uint i = 0; i < 2u; ++i)
+    for (uint i = 0; i < 3u; ++i)
     {
+        bool lit = true, traced = false;
+        float3 sDir = toMoon;
+        float sDist = FAR_RAY;
+        float scale = 1.0;
         const bool tail = i == 1u;
-        if (tail ? tailChosenW <= 0.0 : topW <= 0.0)
-            continue;
-        const uint lIdx = tail ? tailIdx : topIdx;
-        const float scale = (tail ? tailWeightSum / tailChosenW : 1.0) * cellScale;
-        const LightRecord light = lights[lIdx];
-        bool lit = true;
-        if (light.castShadows != 0)
+        if (i == 2u)
         {
-            float3 sDir;
-            float sDist;
-            SoftShadowRay(light, shadowOrigin, rng, sDir, sDist);
-            if (dot(sDir, face) <= 0.0)
-                lit = false;
-            else if (sDist > 0.0)
-                lit = Visible(shadowOrigin, sDir, sDist);
+            if (!moonLit)
+                continue;
+            traced = true;
         }
-        if (lit)
+        else
+        {
+            if (tail ? tailChosenW <= 0.0 : topW <= 0.0)
+                continue;
+            const uint lIdx = tail ? tailIdx : topIdx;
+            scale = (tail ? tailWeightSum / tailChosenW : 1.0) * cellScale;
+            const LightRecord light = lights[lIdx];
+            if (light.castShadows != 0)
+            {
+                SoftShadowRay(light, shadowOrigin, rng, sDir, sDist);
+                if (dot(sDir, face) <= 0.0)
+                    lit = false;
+                else
+                    traced = sDist > 0.0;
+            }
+        }
+        if (lit && traced)
+            lit = Visible(shadowOrigin, sDir, sDist, face);
+        if (!lit)
+            continue;
+        if (i == 2u)
+            moonDiffuse = moon * moonNoL;
+        else
         {
             sumDiff += (tail ? tailDiff : topDiff) * scale;
             sumSpec += (tail ? tailSpec : topSpec) * scale;
@@ -163,8 +190,9 @@ void main(uint3 id : SV_DispatchThreadID)
 
     // The game's sum, then linear radiance split into the demodulated diffuse and specular signals
     const float3 diffuseGame = albedoGame * (ambientTerm + sumDiff);
-    const float3 diffuseLinear = GameToLinear(diffuseGame);
-    const float3 specularLinear = max(GameToLinear(diffuseGame + sumSpec + gameSpecular) - diffuseLinear, 0.0);
+    const float3 gameDiffuseLinear = GameToLinear(diffuseGame);
+    const float3 specularLinear = max(GameToLinear(diffuseGame + sumSpec + gameSpecular) - gameDiffuseLinear, 0.0);
+    const float3 diffuseLinear = gameDiffuseLinear + diffAlb.rgb * moonDiffuse;
     const float3 dirDiff = min(diffuseLinear / max(diffAlb.rgb, 0.004), 64.0);
     const float3 dirSpec = min(specularLinear / max(specAlb, 0.004), 64.0);
 

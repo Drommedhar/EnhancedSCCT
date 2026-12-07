@@ -65,6 +65,14 @@ struct InstanceRecord
 #define INST_FLAG_GAME_AMBIENT       256u  // glass lit as the game's base pass lights it: glassAmbient, then its lights...
 #define INST_FLAG_GAME_UNLIT         512u  // ...unless the game gave it none
 #define INST_FLAG_GLASS_SHADERS      1024u // drawn with the game's glass shaders (water too: puddles, streams)
+#define INST_FLAG_EMITTER            8192u // an unlit surface rays look for (pt_bounce.hlsli EmitterLight)
+#define INST_FLAG_UNLIT              4096u // drawn with the game's unlit shader: it gives texture * emissive (gamma units) as light
+#define INST_FLAG_SKY_DOME           16384u // of the sky zone, its dome: the physical sky replaces it (pt_capture.cpp SkyDome)
+#define INST_FLAG_SKY_GLOW           32768u // of the dome, a moon's glow the game painted (pt_capture.cpp SkyGlow)
+#define INST_FLAG_SKY_FOG            65536u // of the sky zone, fogged as the game fogs it (pt_shared.hlsli SkyFog)
+#define INST_FLAG_DISPLACED          131072u // its height map is real relief (displace.hlsl): no parallax on it
+#define INST_FLAG_RELIEF_RASTER      262144u // and the raster layers drew that relief, every pass (pt_backend_scene.cpp UpdateReliefCopies)
+#define INST_FLAG_NORMAL_UV_POSITION 524288u // its normal map's UV maps the object-space position, not the texcoord (a puddle's ripples)
 #define INST_FLAG_FACADE             2048u // a building's outside wall: rooms behind its window panes (pt_primary.hlsl InteriorRoom)
 struct LightRecord
 {
@@ -153,6 +161,17 @@ cbuffer FrameConstants : register(b0)
     float4 skyDirY;
     float4 skyDirZ;
     uint4  roomTextures;      // rooms behind windows (pt_primary.hlsl InteriorRoom): wall, floor, ceiling, their sRGB bits
+    float4 fogPlane;          // the game's fog (pt_fog.hlsl): a world point's fog coordinate P . xyz + w...
+    float  fogScale;          // ...its factor sat(sat(u) * scale + bias)
+    float  fogBias;
+    uint   fogMode;           // bit 0: fog, bit 1: pt_fog.hlsl's history is from the last frame
+    uint   fogPad;
+    uint   skyMode;           // 1: the physical sky (pt_sky.hlsli) in place of the game's sky dome; | 2: the zone has a
+                              //    moon glow painted on its own card (pt_capture.cpp SkyGlow)
+    float  skyTime;           // seconds: the clouds' drift
+    float2 skyPad;
+    float4 skyFogShape;       // the sky zone's fog (pt_shared.hlsli SkyFog): distance's weight, u at the sky camera, scale, bias
+    float4 skyFogColour;      // its colour (gamma), w = 1 with fog
 };
 
 RWTexture2D<float4> screen[S_COUNT] : register(u0, space1);

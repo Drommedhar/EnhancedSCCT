@@ -21,11 +21,15 @@ namespace
         ID3D12Resource* windowMap = nullptr;
         uint32_t        windowSlot = NoTexture;
         bool            windowTried = false;
+        // A render target the game redraws every frame (a puddle's ripples): copied again each frame it is used
+        bool            rendered = false;
+        uint32_t        copiedFrame = 0;
     };
 
     std::unordered_map<void*, Texture> textures;
     std::vector<uint32_t> freeSlots;
     uint32_t nextSlot = 0;
+    uint32_t textureFrame = 1;
 
     std::optional<uint32_t> TextureMapping(D3DFORMAT format, DXGI_FORMAT dxgi, bool allowBump)
     {
@@ -252,18 +256,24 @@ namespace
         return copy;
     }
 
-    // Copies a D3D9 texture into a resource of ours the first time a traced draw uses it. Render targets and
-    // dynamic textures change every frame and stay on the native rendering path.
+    // Copies a D3D9 texture into a resource of ours the first time a traced draw uses it. Render targets change every
+    // frame and stay on the native rendering path, except those the capture marks as redrawn each frame (rendered):
+    // those are copied again every frame (EnsureTexture).
     // Returns true when permanently unsupported (should cache as skipped), false on transient failure (retry later).
-    bool CopyMaterialTexture(List* list, Unwrapper& unwrapper, IDirect3DBaseTexture9* base, Texture& entry, bool allowBump)
+    bool CopyMaterialTexture(List* list, Unwrapper& unwrapper, IDirect3DBaseTexture9* base, Texture& entry, bool allowBump,
+        bool rendered)
     {
         if (base->GetType() != D3DRTYPE_TEXTURE)
             return true;
 
         auto texture = static_cast<IDirect3DTexture9*>(base);
         D3DSURFACE_DESC level{};
-        if (FAILED(texture->GetLevelDesc(0, &level)) || (level.Usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL)) ||
+        if (FAILED(texture->GetLevelDesc(0, &level)) || (level.Usage & D3DUSAGE_DEPTHSTENCIL) ||
+            ((level.Usage & D3DUSAGE_RENDERTARGET) && !rendered) ||
             !TextureMapping(level.Format, DxgiFormat(level.Format), allowBump))
+            return true;
+        entry.rendered = (level.Usage & D3DUSAGE_RENDERTARGET) != 0;
+        if (entry.rendered && level.Pool != D3DPOOL_DEFAULT)
             return true;
 
         D3D12_RESOURCE_DESC desc{};
@@ -285,7 +295,12 @@ namespace
     }
 }
 
-void pt::bk::EnsureTexture(List* list, Unwrapper& unwrapper, IDirect3DBaseTexture9* base, uint32_t& budget, bool data)
+void pt::bk::NextTextureFrame()
+{
+    ++textureFrame;
+}
+
+void pt::bk::EnsureTexture(List* list, Unwrapper& unwrapper, IDirect3DBaseTexture9* base, uint32_t& budget, bool data, bool rendered)
 {
     if (!base)
         return;
@@ -295,14 +310,35 @@ void pt::bk::EnsureTexture(List* list, Unwrapper& unwrapper, IDirect3DBaseTextur
         if (!budget || (nextSlot >= MaxTextures && freeSlots.empty()))
             return;
         Texture entry{};
-        const bool permanent = CopyMaterialTexture(list, unwrapper, base, entry, data);
+        const bool permanent = CopyMaterialTexture(list, unwrapper, base, entry, data, rendered);
         if (!entry.copy && !permanent)
             return;
+        entry.copiedFrame = textureFrame;
         it = textures.emplace(base, entry).first;
         if (it->second.copy)
+        {
             --budget;
+            if (entry.rendered)
+            {
+                const auto desc = entry.copy->GetDesc();
+                spdlog::info("PathTracing: a rendered normal map ({}x{}, format {}) is copied every frame", desc.Width, desc.Height,
+                    static_cast<int>(desc.Format));
+            }
+        }
     }
     auto& entry = it->second;
+    // What the game rendered into it since: its latest contents, once a frame
+    if (entry.rendered && entry.copy && entry.copiedFrame != textureFrame)
+    {
+        ID3D12Resource* source = unwrapper.Get(list, static_cast<IDirect3DTexture9*>(base), D3D12_RESOURCE_STATE_COPY_SOURCE);
+        if (source)
+        {
+            Transition(list, entry.copy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+            list->CopyResource(entry.copy, source);
+            Transition(list, entry.copy, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            entry.copiedFrame = textureFrame;
+        }
+    }
     uint32_t& slot = data ? entry.dataSlot : entry.slot;
     if (!entry.copy || slot != NoTexture)
         return;

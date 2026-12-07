@@ -15,6 +15,15 @@ static Config::Value  bPtBounces("Graphics", "PathTracingBounces", 2);
 static Config::Value  bPtSamples("Graphics", "PathTracingSamples", 1);
 static Config::Value  bPtDenoiser("Graphics", "PathTracingDenoiser", true);
 static Config::Value  bPtDebugView("Graphics", "PathTracingDebugView", 0);
+// The physical sky (pt_sky.hlsl): the moon as a light, clouds, the sky's light, in place of the game's sky dome. It changes
+// the game's look on purpose, so it is off unless asked for.
+static Config::Value  bPtSky("Graphics", "PathTracingSky", 0);
+// Real relief for the game's parallax surfaces (displace.hlsl): their meshes refined and displaced by their height maps,
+// in place of the parallax the primary rays fake it with. It changes what rays meet, so it is off unless asked for.
+static Config::Value  bPtDisplacement("Graphics", "PathTracingDisplacement", 0);
+// How fine the relief is: a step every this many pixels of the traced image where a surface is nearest the camera, and
+// never finer than a texel of its height map. Farther surfaces get fewer steps.
+static Config::Float  fPtDisplacementPixels("Graphics", "PathTracingDisplacementPixels", 1.0f);
 static Config::Float  fPtExposure("Graphics", "PathTracingExposure", 1.0f);
 static Config::String sPtUpscaler("Graphics", "PathTracingUpscaler", "auto");
 static Config::String sPtQuality("Graphics", "PathTracingUpscaleQuality", "quality");
@@ -47,6 +56,7 @@ namespace
 
     bool initialized = false;
     bool disabled = false;
+    uint32_t addressLogIn = 300;   // frames until the address space is logged, a level in (OnLevelChanged)
 
     ID3D12Device5*        device = nullptr;
     ID3D12CommandQueue*   queue = nullptr;
@@ -253,6 +263,7 @@ namespace
         s.upscaleQuality = ParseQualityMode(sPtQuality);
         s.sharpness      = std::clamp(static_cast<float>(fPtSharpness), 0.0f, 1.0f);
         s.renderMode     = ParseRenderMode(sPtMode);
+        s.sky            = bPtSky != 0;
         return s;
     }
 
@@ -282,8 +293,13 @@ namespace
         for (uint32_t i = 0; i < pt::bk::MaxTextures; i++)
             device->CreateShaderResourceView(nullptr, &nullSrv, pt::bk::CpuHandle(pt::bk::TextureBase + i));
 
-        if (!pt::bk::RenderInit() || !pt::bk::SceneInit())
+        pt::bk::LogAddressSpace("before the path tracer");
+        if (!pt::bk::RenderInit())
             return false;
+        pt::bk::LogAddressSpace("with its pipelines");
+        if (!pt::bk::SceneInit())
+            return false;
+        pt::bk::LogAddressSpace("with its scene buffers");
 
         spdlog::info("PathTracing: backend ready");
         return true;
@@ -471,7 +487,11 @@ namespace
             if (shots[i].recorded)
                 WriteBmp(shots[i], sAsiPath / (hotkey ? HotkeyNames[i] : FrameNames[i]));
             shots[i].recorded = false;
+            // A readback buffer takes about 30 MB of the 32-bit address space: none is kept between screenshots
+            if (shots[i].buffer.resource)
+                pt::bk::Release(shots[i].buffer);
         }
+        pt::bk::LogAddressSpace("after screenshots");
     }
 
     bool TargetRect(const pt::Frame& frame, IDirect3DSurface9* target, pt::bk::Rect& rect)
@@ -491,6 +511,61 @@ namespace
         }
         return false;
     }
+}
+
+// The 32-bit process's address space: what is free (and its largest piece, which a big allocation needs whole), what is
+// in use by kind, and the largest allocations. The game, D3D9On12, the driver and the backend share it.
+void pt::bk::LogAddressSpace(const char* when)
+{
+    struct Allocation { uintptr_t base; size_t size; DWORD type; bool reserved; };
+    std::vector<Allocation> allocations;
+    size_t freeTotal = 0, largestFree = 0, bigFree = 0, image = 0, mapped = 0, committed = 0, reserved = 0;
+    SYSTEM_INFO si{};
+    GetSystemInfo(&si);
+    auto at = reinterpret_cast<uintptr_t>(si.lpMinimumApplicationAddress);
+    const auto end = reinterpret_cast<uintptr_t>(si.lpMaximumApplicationAddress);
+    MEMORY_BASIC_INFORMATION info{};
+    while (at < end && VirtualQuery(reinterpret_cast<const void*>(at), &info, sizeof(info)) && info.RegionSize)
+    {
+        const size_t size = info.RegionSize;
+        if (info.State == MEM_FREE)
+        {
+            freeTotal += size;
+            largestFree = std::max(largestFree, size);
+            bigFree += size >= (64u << 20) ? 1 : 0;
+        }
+        else
+        {
+            if (info.State == MEM_RESERVE)
+                reserved += size;
+            else if (info.Type == MEM_IMAGE)
+                image += size;
+            else if (info.Type == MEM_MAPPED)
+                mapped += size;
+            else
+                committed += size;
+            const auto base = reinterpret_cast<uintptr_t>(info.AllocationBase);
+            if (!allocations.empty() && allocations.back().base == base)
+            {
+                allocations.back().size += size;
+                allocations.back().reserved |= info.State == MEM_RESERVE;
+            }
+            else
+                allocations.push_back({ base, size, info.Type, info.State == MEM_RESERVE });
+        }
+        at += size;
+    }
+    std::sort(allocations.begin(), allocations.end(), [](const Allocation& a, const Allocation& b) { return a.size > b.size; });
+    std::string largest;
+    for (size_t i = 0; i < std::min<size_t>(allocations.size(), 12); ++i)
+    {
+        const auto& a = allocations[i];
+        largest += fmt::format(" {:x}:{}MB{}", a.base, a.size >> 20,
+            a.type == MEM_IMAGE ? "i" : a.type == MEM_MAPPED ? "m" : a.reserved ? "r" : "p");
+    }
+    spdlog::info("PathTracing: address space {}: free {}MB (largest {}MB, {} pieces of 64MB+), images {}MB, mapped {}MB, "
+        "private {}MB, reserved {}MB; largest allocations (i image, m mapped, p private, r with reserved):{}", when,
+        freeTotal >> 20, largestFree >> 20, bigFree, image >> 20, mapped >> 20, committed >> 20, reserved >> 20, largest);
 }
 
 ID3D12Device5* pt::bk::Dev()
@@ -543,6 +618,7 @@ bool pt::bk::CreateBuffer(Buffer& buffer, uint64_t size, D3D12_HEAP_TYPE heapTyp
     if (FAILED(hr))
     {
         spdlog::error("PathTracing: {} buffer of {} bytes failed ({:08X})", name, size, static_cast<uint32_t>(hr));
+        LogAddressSpace("at the failure");
         Fail(hr, "CreateCommittedResource");
         return false;
     }
@@ -747,6 +823,8 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
     const Timing::Span span(Timing::Cpu_Render);
     if (!d3d9 || !target || !Ready())
         return false;
+    if (addressLogIn && --addressLogIn == 0)
+        bk::LogAddressSpace("a level in");
 
     const bk::Settings settings = ReadSettings();
     bk::Rect rect{};
@@ -772,11 +850,13 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
             traceUnwrapper.Get(traceList, raster.reflection, read), traceUnwrapper.Get(traceList, raster.normal, read),
             traceUnwrapper.Get(traceList, raster.specular, read), traceUnwrapper.Get(traceList, raster.ambient, read),
             traceUnwrapper.Get(traceList, raster.receiver, read), traceUnwrapper.Get(traceList, raster.vertexNormal, read),
-            traceUnwrapper.Get(traceList, raster.omniFalloff, read), traceUnwrapper.Get(traceList, raster.gameSpecular, read) };
+            traceUnwrapper.Get(traceList, raster.omniFalloff, read), traceUnwrapper.Get(traceList, raster.gameSpecular, read),
+            traceUnwrapper.Get(traceList, raster.rainNormal, read),
+            traceUnwrapper.Get(traceList, raster.reflectionNormal, read) };
         bk::TimeStamp(traceList, bk::Stamp_Begin);
         {
             const Timing::Span sceneSpan(Timing::Cpu_Scene);
-            ok = bk::SceneBuild(traceList, traceUnwrapper, frame, scene);
+            ok = bk::SceneBuild(traceList, traceUnwrapper, frame, scene, d3d9);
         }
         bk::TimeStamp(traceList, bk::Stamp_Scene);
         if (!bk::SceneWriteReceivers(raster.receiverLights))
@@ -964,6 +1044,7 @@ void pt::Backend::CompositeGlassOverSky(IDirect3DDevice9* d3d9, const Frame& fra
 
 void pt::Backend::OnLevelChanged()
 {
+    addressLogIn = 300;   // frames: the level's textures and meshes in by then
     if (initialized && !disabled)
         bk::SceneClear();
 }
@@ -1098,4 +1179,16 @@ bool PathTracing_SetRenderMode(uint32_t mode)
     sPtMode.text = requested.text;
     spdlog::info("PathTracing: render mode set to {}", sPtMode.text);
     return true;
+}
+
+bool pt::bk::DisplacementEnabled()
+{
+    // Read once: the scene arenas are sized for it when the backend starts (pt_backend_scene.cpp SceneInit)
+    static const bool enabled = bPtDisplacement != 0;
+    return enabled;
+}
+
+float pt::bk::DisplacementPixels()
+{
+    return std::clamp(static_cast<float>(fPtDisplacementPixels), 0.25f, 64.0f);
 }

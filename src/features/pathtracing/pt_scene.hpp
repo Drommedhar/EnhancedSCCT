@@ -7,8 +7,10 @@
 #include "pt_raster.hpp"
 
 #include <d3d9.h>
+#include <cmath>
 #include <cstdint>
 #include <memory>
+#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -37,6 +39,12 @@ namespace pt
         bool     valid = false;
         Float3   origin{};        // world space
         Float4x4 fromMain{};      // a main view direction (row vector, w = 0) to the sky camera's
+        // The fog the game draws the zone with (its world shaders' b13: pt_capture.cpp CaptureSkyDraw), taken as it is in
+        // the camera's view in every direction: a point's fog coordinate u = fogShape[1] + its distance * fogShape[0],
+        // its factor sat(sat(u) * fogShape[2] + fogShape[3]), the colour blended towards in the game's gamma space
+        bool     fog = false;
+        float    fogShape[4]{};
+        float    fogColour[3]{};
     };
 
     struct Camera
@@ -110,6 +118,9 @@ namespace pt
         bool     surveyed    = false;   // from the survey render (pt_capture.cpp): the game did not draw it this frame
         bool     sm3Material = false;   // true when populated by DrawBasicSM3
         bool     sky         = false;   // in the sky zone (pt_capture.cpp): only rays that leave the world see it
+        bool     skyDome     = false;   // of the sky zone, its dome (sky and clouds): the physical sky replaces it
+        bool     skyGlow     = false;   // of the dome, a moon's glow the game painted (pt_capture.cpp SkyGlow)
+        bool     skyFog      = false;   // the game fogs it (SkyCamera::fog)
 
         // Geometry as bound in D3D9 at the draw
         Stream    streams[MaxStreams];
@@ -142,13 +153,24 @@ namespace pt
         std::string materialName;
         IDirect3DBaseTexture9* albedo = nullptr;
         IDirect3DBaseTexture9* normalMap = nullptr;
+        bool normalMapRendered = false;   // a render target the game redraws every frame (a puddle's ripples): copied each frame
+        bool normalUvFromPosition = false;   // normalUvU/V map the object-space position (x, y, z, 1), not the texcoord
+        // Glass: the environment passes the game drew over it, 1 one with a normal map of its own, 2 one with a rendered
+        // normal map (a puddle draws both, each adding its cubemap)
+        uint8_t environmentPasses = 0;
         IDirect3DBaseTexture9* specularMap = nullptr;
         IDirect3DBaseTexture9* emissiveMap = nullptr;
         IDirect3DBaseTexture9* heightMap = nullptr;
         float    heightScale = 0.0f;
+        // The game's parallax (world PS b15, c4): offset = (height * x - y) * normalize(view * (z, z, w)).xy; w 0 without it
+        Float4   parallax{ 0, 0, 0, 0 };
         Float4   tint{ 1, 1, 1, 1 };
         Float3   emissive{ 0, 0, 0 };
         float    emissiveMaskScale = 0.0f;
+        // Drawn with the game's unlit shader (pt_raster.cpp UnlitShader): it shows texture * unlitColour (PS c0, gamma
+        // units) whatever lights it, which is the light it gives
+        bool     unlit = false;
+        Float3   unlitColour{ 0, 0, 0 };
         float    specularStrength = 0.18f;         // baseline dielectric sheen when non-basic material
         float    specularExponent = 12.0f;         // native Blinn exponent -> PBR roughness
         Float3   specularColor{ 1, 1, 1 };         // glass: the colour of the game's environment (cubemap) pass
@@ -195,10 +217,32 @@ namespace pt
         bool     followsActor = false;   // placed by the lamp actor it is based on
         Float4x4 toPlaced{};             // with followsActor: from where the light is to where the game has it
         uint32_t receiverMask = AllReceivers;
+        const void* actor = nullptr;     // the Light actor: the same light from frame to frame (the light visibility cache)
+    };
+
+    // The zone each static mesh of the level stands in, by its StaticMeshActor's Location (an instance's world anchor)
+    struct MeshZones
+    {
+        std::unordered_map<uint64_t, const void*> at;   // nullptr: meshes of more than one zone stand there
+
+        static uint64_t Key(Float3 p)
+        {
+            auto axis = [](float v) { return static_cast<uint64_t>(std::llround(v) + (1 << 20)) & 0x1fffff; };
+            return axis(p.x) | (axis(p.y) << 21) | (axis(p.z) << 42);
+        }
+
+        // The zone of the mesh at p; nullptr if no single zone is known there
+        const void* Find(Float3 p) const
+        {
+            const auto it = at.find(Key(p));
+            return it == at.end() ? nullptr : it->second;
+        }
     };
 
     struct Environment
     {
+        const void* zone = nullptr;                   // the ZoneInfo the camera is in
+        std::shared_ptr<const MeshZones> meshZones;   // made once per level
         Float3 ambient{ 0.015f, 0.02f, 0.03f };
         Float3 skyZenith{ 0.02f, 0.035f, 0.065f };
         Float3 skyHorizon{ 0.06f, 0.08f, 0.11f };

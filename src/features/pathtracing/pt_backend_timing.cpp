@@ -27,7 +27,8 @@ namespace
         { Stamp_Primary, Stamp_Direct, "direct" },
         { Stamp_Direct, Stamp_IndirectDiffuse, "indirect diffuse" },
         { Stamp_IndirectDiffuse, Stamp_IndirectSpecular, "indirect specular" },
-        { Stamp_IndirectSpecular, Stamp_CompositeBegin, "reconstruct" },
+        { Stamp_IndirectSpecular, Stamp_Fog, "fog" },
+        { Stamp_Fog, Stamp_CompositeBegin, "reconstruct" },
         { Stamp_CompositeBegin, Stamp_CompositeEnd, "composite" },
         { Stamp_Begin, Stamp_CompositeEnd, "total" },
     };

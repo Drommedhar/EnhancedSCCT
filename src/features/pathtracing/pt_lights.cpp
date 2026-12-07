@@ -131,6 +131,7 @@ namespace
         Clock::time_point nextScan;
         bool loggedSummary = false;
         std::unordered_map<const void*, Mount> mounts;
+        std::shared_ptr<const MeshZones> meshZones;
 
         void Scan(const Fields& f, ue::ObjectRef active, Clock::time_point now)
         {
@@ -217,13 +218,17 @@ namespace
             {
                 bestDistSq = d2;
                 activeZoneView = zoneView;
+                env.zone = zone;
             }
         }
         if (activeZoneView.empty())
         {
             auto infoView = scene.info.Open();
             if (f.InLevel(infoView, scene.level.address))
+            {
                 activeZoneView = infoView;
+                env.zone = scene.info.address;
+            }
         }
 
         if (!activeZoneView.empty())
@@ -456,6 +461,7 @@ namespace
             return {};
 
         Light light;
+        light.actor = emitter.actor.address;
         light.position = *position;
         light.receiverMask = receiverMasks[*lightSet];
         // In path tracing, all world-affecting local lights cast real soft ray-traced shadows;
@@ -512,6 +518,30 @@ namespace
         return lights;
     }
 
+    // Each static mesh actor of the level by where it stands, to its zone
+    std::shared_ptr<const MeshZones> MapMeshZones(const Scene& scene, const Fields& f)
+    {
+        auto zones = std::make_shared<MeshZones>();
+        const auto* meshActor = FindClass("Engine.StaticMeshActor");
+        if (!meshActor || !scene.level.address)
+            return zones;
+        ue::ForEachObjectOfClass(meshActor, [&](ue::ObjectRef ref) {
+            const auto view = ref.Open();
+            const auto position = Read<Float3>(view, f.location);
+            const auto zone = Read<const void*>(view, f.regionZone).value_or(nullptr);
+            if (!position || !ue::IsA(zone, f.zone) || !f.InLevel(view, scene.level.address))
+                return;
+            const auto [it, added] = zones->at.try_emplace(MeshZones::Key(*position), zone);
+            if (!added && it->second != zone)
+                it->second = nullptr;
+        });
+        size_t known = 0;
+        for (const auto& [key, zone] : zones->at)
+            known += zone != nullptr;
+        spdlog::info("PathTracing: zones of {} static mesh places ({} shared by several zones)", known, zones->at.size() - known);
+        return zones;
+    }
+
     ue::ObjectRef CurrentLevel(const Fields& f)
     {
         if (!scct::IsReadable(&scct::GEngine, sizeof(void*)))
@@ -550,10 +580,14 @@ void pt::Lights::Collect(const Camera& camera)
         return;
     }
     auto active = CurrentLevel(*fields);
-    if (active != scene.level || now >= scene.nextScan || Capture::Current().levelChanged)
+    const bool newLevel = active != scene.level || Capture::Current().levelChanged;
+    if (newLevel || now >= scene.nextScan)
         scene.Scan(*fields, active, now);
+    if (newLevel || !scene.meshZones)
+        scene.meshZones = MapMeshZones(scene, *fields);
     auto lights = Nearest(scene, *fields, camera.position, distanceLimit, scale);
     auto env = CollectEnvironment(scene, *fields, camera.position, scale);
+    env.meshZones = scene.meshZones;
     if (!scene.loggedSummary && !lights.empty())
     {
         scene.loggedSummary = true;
@@ -566,6 +600,16 @@ void pt::Lights::Collect(const Camera& camera)
         spdlog::info("PathTracing: collected {} lights ({} spot, {} shadow-casting) from {} emitters; interior={}, ambient=({:.3f},{:.3f},{:.3f}), sky=({:.3f},{:.3f},{:.3f})",
             lights.size(), spots, shadowCasters, scene.emitters.size(), env.interiorZone ? "yes" : "no",
             env.ambient.x, env.ambient.y, env.ambient.z, env.skyHorizon.x, env.skyHorizon.y, env.skyHorizon.z);
+    }
+    {
+        static Float4 loggedFog{ -1, -1, -1, -1 };
+        const Float4 fog{ env.fogStart, env.fogEnd, env.fogDensity, env.fogColor.x + env.fogColor.y + env.fogColor.z };
+        if (fog.x != loggedFog.x || fog.y != loggedFog.y || fog.z != loggedFog.z || fog.w != loggedFog.w)
+        {
+            loggedFog = fog;
+            spdlog::info("PathTracing: zone fog from {:.0f} to {:.0f}, density {:.3f}, colour ({:.4f},{:.4f},{:.4f})",
+                env.fogStart, env.fogEnd, env.fogDensity, env.fogColor.x, env.fogColor.y, env.fogColor.z);
+        }
     }
     Capture::SetLights(std::move(lights), env.ambient, env);
 }

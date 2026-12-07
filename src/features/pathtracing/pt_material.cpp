@@ -491,28 +491,15 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
         ++diagEnvs;
     }
 
-    // HDR glow mask -> self-illumination / emissive radiance feeding GI & reflections
+    // The HDR glow mask (s11) only sets the alpha the game's bloom reads (retail ps_3_0 0x1112a950: oC0.w = mask * c3.x
+    // + c3.y); it adds nothing to the colour, so it is no light. What glows is drawn unlit (pt_capture.cpp CaptureDraw).
     if (p.hdrMask != nullptr && ((hasMat && currentMaterial->hdrMaskFactor > 0) || p.hdrMask != p.mask))
-    {
-        if (auto* hdrTex = CachedTexture(p.hdrMask, tag); hdrTex && !IsDummyWhite(hdrTex))
-        {
-            const uint8_t factor = hasMat ? currentMaterial->hdrMaskFactor : 160u;
-            const uint8_t level = hasMat ? currentMaterial->hdrMaskLevel : 128u;
-            if (factor > 0)
-            {
-                draw.emissiveMap = hdrTex;
-                draw.emissiveMaskScale = (factor / 255.0f) * 3.5f;
-                const float baseGlow = (level > 128) ? ((level - 128) / 127.0f) * 0.4f : 0.0f;
-                draw.emissive = { baseGlow, baseGlow, baseGlow };
-                ++diagHdr;
-            }
-        }
-    }
+        ++diagHdr;
 
     if (!diagLogged && diagSm3Calls >= 200)
     {
         diagLogged = true;
-        spdlog::info("PathTracing: SM3 material capture ({} calls: {} normal, {} height, {} spec-masked, {} env-reflective, {} HDR-emissive, {} punch-through, {} albedo-corrected)",
+        spdlog::info("PathTracing: SM3 material capture ({} calls: {} normal, {} height, {} spec-masked, {} env-reflective, {} HDR-masked, {} punch-through, {} albedo-corrected)",
             diagSm3Calls, diagNormals, diagHeights, diagSpecs, diagEnvs, diagHdr, diagMasked, diagAlbedoFixed);
     }
 }

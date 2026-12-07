@@ -41,6 +41,7 @@ namespace
     constexpr UINT  PsAmbient = 15, PsGlow = 3, PsLightmapExtra = 1;
     constexpr UINT  VsAmbientScale = 123, VsAmbientBias = 125;
     constexpr UINT  EnvFresnel = 2, EnvFog = 3;
+    constexpr UINT  VsEnvironmentFrame = 28;   // c28..c30: the environment pass's tangent frame into cubemap space
     // World vertex shaders: projected spot lights b4..b6 at c103, c108, c113 (object space), light vector scale c7.w
     constexpr UINT  VsSpotFlags = 4, VsSpotRegisters[3]{ 103, 108, 113 }, VsCamera = 7;
     // World shaders' lights: omni k (PS b0 + k) at VS c102 + k, colour PS c6 + 2k, specular c7 + 2k when b8 + k;
@@ -48,6 +49,8 @@ namespace
     constexpr UINT  OmniLights = 4, SpotLights = 3, VsOmniPosition = 102, VsSpotRampOffset = 3;
     constexpr UINT  CharacterDiffuse = 0, CharacterRamp = 1, CharacterSpecular = 2, Parallax = 15;
     constexpr UINT  PsSpecular = 12, PsFresnel = 14;
+    // Fog (world shaders, PS b13): VS c118 the fog coordinate's plane, PS c1.xy its scale and bias, c14 the colour
+    constexpr UINT  PsFog = 13, VsFogPlane = 118, PsFogFactor = 1, PsFogColour = 14;
     constexpr UINT  PsOmniColour = 6, PsSpotColour = 8, PsOmniSpecular = 8, PsSpotSpecular = 9, PsSpecularMaskPass = 7;
 
     // An offscreen copy of the scene colour surface
@@ -105,21 +108,25 @@ namespace
         }
     };
 
-    enum Layer { L_Albedo, L_Reflection, L_Effects, L_Unlit, L_Normal, L_Specular, L_Ambient, L_Receiver, L_VertexNormal, L_OmniFalloff, L_GameSpecular, LayerCount };
+    enum Layer { L_Albedo, L_Reflection, L_Effects, L_Unlit, L_Normal, L_Specular, L_Ambient, L_Receiver, L_VertexNormal, L_OmniFalloff, L_GameSpecular, L_RainNormal, L_ReflectionNormal, LayerCount };
 
     struct
     {
         Target             layers[LayerCount];
+        IDirect3DSurface9* depth = nullptr;      // the layers' own: the game's depth draws repeated, relief and all
         IDirect3DTexture9* black = nullptr;
         IDirect3DTexture9* whiteFlat = nullptr;
         IDirect3DCubeTexture9* white = nullptr;
         IDirect3DPixelShader9* surfaceShader = nullptr;
         IDirect3DPixelShader9* falloffShader = nullptr;
+        IDirect3DPixelShader9* reflectionShader = nullptr;   // raster_reflection.hlsl
         IDirect3DSurface9* sceneTarget = nullptr; // not referenced; identifies the main view's draws
         D3DSURFACE_DESC    desc{};
         bool               active = false;
         bool               failed = false;
         std::unordered_map<IDirect3DPixelShader9*, Kind> pixelShaders;
+        std::unordered_map<IDirect3DPixelShader9*, bool> unlitShaders;
+        std::unordered_map<IDirect3DPixelShader9*, bool> normalMappedEnvironment;   // environment passes that sample s0
         std::unordered_set<IDirect3DPixelShader9*> loggedEffectShaders;
         std::unordered_set<uint64_t> surfaces;   // geometry keys of this frame's albedo surface draws
         std::unordered_map<uint64_t, uint32_t> receivers;   // geometry key to receiver id, this frame
@@ -129,6 +136,15 @@ namespace
         uint64_t           albedoDraws[4]{};
         uint64_t           lightPassDraws = 0, reflectionDraws = 0, unlitDraws = 0, surfaceDraws = 0, ambientDraws = 0;
         uint64_t           additiveDraws = 0, blendedDraws = 0, skippedEffects = 0;
+        pt::Raster::Fog    frameFog;   // the fog of this frame's first fogged world draw
+        pt::Raster::Fog    fog;        // the last frame's that had one
+        uint32_t           fogAge = 0; // frames since
+        // The draw being repeated: its displaced mesh when it has one (pt::Raster::FindRelief), and the pixel shader's
+        // parallax bool, switched off for it (16: none)
+        pt::Raster::ReliefMesh relief{};
+        bool               reliefOn = false;
+        UINT               parallaxBool = 16;
+        uint64_t           reliefDraws = 0, depthDraws = 0;
     } g;
 
     template <typename Shader>
@@ -284,9 +300,14 @@ namespace
             if (SUCCEEDED(hr))
                 hr = layer.Create(device, scene);
         if (SUCCEEDED(hr))
+            hr = device->CreateDepthStencilSurface(scene.Width, scene.Height, D3DFMT_D24S8, scene.MultiSampleType,
+                scene.MultiSampleQuality, FALSE, &g.depth, nullptr);
+        if (SUCCEEDED(hr))
             hr = device->CreatePixelShader(reinterpret_cast<const DWORD*>(RasterSurfacePS), &g.surfaceShader);
         if (SUCCEEDED(hr))
             hr = device->CreatePixelShader(reinterpret_cast<const DWORD*>(RasterFalloffPS), &g.falloffShader);
+        if (SUCCEEDED(hr))
+            hr = device->CreatePixelShader(reinterpret_cast<const DWORD*>(RasterReflectionPS), &g.reflectionShader);
         if (FAILED(hr) || !CreateConstantTextures(device))
         {
             spdlog::error("PathTracing: raster layer targets {}x{} format {} failed ({:08X}), using traced surfaces",
@@ -315,6 +336,8 @@ namespace
             device->GetPixelShader(&pixelShader);
             device->GetRenderTarget(1, &target1);
             device->GetRenderTarget(2, &target2);
+            device->GetRenderTarget(3, &target3);
+            device->GetDepthStencilSurface(&depth);
         }
 
         ~StateScope()
@@ -322,6 +345,10 @@ namespace
             device->SetRenderTarget(0, target);
             device->SetRenderTarget(1, target1);
             device->SetRenderTarget(2, target2);
+            device->SetRenderTarget(3, target3);
+            device->SetDepthStencilSurface(depth);
+            if (depth)
+                depth->Release();
             device->SetPixelShader(pixelShader);
             device->SetVertexShaderConstantB(0, vsBools, 16);
             device->SetViewport(&viewport);
@@ -345,6 +372,8 @@ namespace
                 target1->Release();
             if (target2)
                 target2->Release();
+            if (target3)
+                target3->Release();
             if (pixelShader)
                 pixelShader->Release();
         }
@@ -407,6 +436,8 @@ namespace
         IDirect3DSurface9* target = nullptr;
         IDirect3DSurface9* target1 = nullptr;
         IDirect3DSurface9* target2 = nullptr;
+        IDirect3DSurface9* target3 = nullptr;
+        IDirect3DSurface9* depth = nullptr;
         IDirect3DPixelShader9* pixelShader = nullptr;
         D3DVIEWPORT9 viewport{};
         RECT scissor{};
@@ -425,13 +456,47 @@ namespace
         std::vector<std::pair<DWORD, IDirect3DBaseTexture9*>> textures;
     };
 
-    // Draws the game's draw again into layers (render targets 0..2; LayerCount for none) as a pure colour pass matching
-    // the depth the game's draw wrote
-    void RedrawTargets(IDirect3DDevice9* device, StateScope& state, const Layer (&targets)[3], const pt::Raster::Draw& draw,
+    // The draw's geometry: the game's, or its displaced mesh with the game's parallax off (the relief is real there)
+    HRESULT DrawGeometry(IDirect3DDevice9* device, const pt::Raster::Draw& draw)
+    {
+        if (!g.reliefOn)
+            return draw.indexed
+                ? device->DrawIndexedPrimitive(draw.primitive, draw.baseVertex, draw.minIndex, draw.numVertices, draw.start, draw.count)
+                : device->DrawPrimitive(draw.primitive, draw.start, draw.count);
+
+        // The engine's streams and indices are put back as it set them (a pure device: its mirrors are the state)
+        const auto& r = g.relief;
+        for (UINT s = 0; s < pt::Raster::ReliefStreams; ++s)
+            if (r.streams[s])
+                device->SetStreamSource(s, r.streams[s], r.offsets[s], r.strides[s]);
+        device->SetIndices(r.indices);
+        BOOL bools[16]{}, parallax = FALSE;
+        if (g.parallaxBool < 16 && SUCCEEDED(device->GetPixelShaderConstantB(0, bools, 16)))
+        {
+            parallax = std::exchange(bools[g.parallaxBool], FALSE);
+            device->SetPixelShaderConstantB(g.parallaxBool, &bools[g.parallaxBool], 1);
+        }
+
+        const HRESULT hr = device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, r.vertices, r.startIndex, r.triangles);
+        ++g.reliefDraws;
+
+        if (g.parallaxBool < 16)
+            device->SetPixelShaderConstantB(g.parallaxBool, &parallax, 1);
+        device->SetIndices(draw.indices);
+        for (UINT s = 0; s < pt::Raster::ReliefStreams; ++s)
+            if (r.streams[s])
+                device->SetStreamSource(s, draw.streams[s], 0, draw.strides[s]);
+        return hr;
+    }
+
+    // Draws the game's draw again into layers (render targets 0..3; LayerCount for none) as a pure colour pass matching
+    // the depth the game's draw wrote, in the layers' own depth buffer (RedrawDepth)
+    void RedrawTargets(IDirect3DDevice9* device, StateScope& state, const Layer (&targets)[4], const pt::Raster::Draw& draw,
                        DWORD colourWrite)
     {
-        for (DWORD i = 0; i < 3; ++i)
+        for (DWORD i = 0; i < 4; ++i)
             device->SetRenderTarget(i, targets[i] == LayerCount ? nullptr : g.layers[targets[i]].surface);
+        device->SetDepthStencilSurface(g.depth);
         device->SetViewport(&state.viewport);
         device->SetScissorRect(&state.scissor);
         state.Set(D3DRS_COLORWRITEENABLE, colourWrite);
@@ -443,9 +508,7 @@ namespace
         else if (depthFunc == D3DCMP_GREATER)
             state.Set(D3DRS_ZFUNC, D3DCMP_GREATEREQUAL);
 
-        const HRESULT hr = draw.indexed
-            ? device->DrawIndexedPrimitive(draw.primitive, draw.baseVertex, draw.minIndex, draw.numVertices, draw.start, draw.count)
-            : device->DrawPrimitive(draw.primitive, draw.start, draw.count);
+        const HRESULT hr = DrawGeometry(device, draw);
         if (SUCCEEDED(hr))
             for (Layer target : targets)
                 if (target != LayerCount)
@@ -454,7 +517,24 @@ namespace
 
     void Redraw(IDirect3DDevice9* device, StateScope& state, Layer layer, const pt::Raster::Draw& draw, DWORD colourWrite)
     {
-        RedrawTargets(device, state, { layer, LayerCount, LayerCount }, draw, colourWrite);
+        RedrawTargets(device, state, { layer, LayerCount, LayerCount, LayerCount }, draw, colourWrite);
+    }
+
+    // A draw that writes the game's depth (its depth prepass, and any other) writes the layers' own too, with the game's
+    // states: that depth is the game's, but for a surface with real relief, which is there as its displaced mesh
+    void RedrawDepth(IDirect3DDevice9* device, const pt::Raster::Draw& draw)
+    {
+        StateScope state(device);
+        device->SetRenderTarget(0, g.layers[L_Albedo].surface);
+        device->SetRenderTarget(1, nullptr);
+        device->SetRenderTarget(2, nullptr);
+        device->SetRenderTarget(3, nullptr);
+        device->SetDepthStencilSurface(g.depth);
+        device->SetViewport(&state.viewport);
+        device->SetScissorRect(&state.scissor);
+        state.Set(D3DRS_COLORWRITEENABLE, 0);
+        DrawGeometry(device, draw);
+        ++g.depthDraws;
     }
 
     // Overlays blend over the surface below them: alpha-blended and multiplicative decals
@@ -751,6 +831,7 @@ namespace
         state.Set(D3DRS_ALPHABLENDENABLE, FALSE);
         state.Set(D3DRS_COLORWRITEENABLE1, 0xF);
         state.Set(D3DRS_COLORWRITEENABLE2, 0xF);
+        state.Set(D3DRS_COLORWRITEENABLE3, 0xF);
         if (!draw.alphaTest)
         {
             float glow[4];
@@ -759,7 +840,7 @@ namespace
             glow[1] = 1.0f;
             state.SetPs(PsGlow, glow);
         }
-        RedrawTargets(device, state, { L_Normal, L_Specular, L_VertexNormal }, draw, 0xF);
+        RedrawTargets(device, state, { L_Normal, L_Specular, L_VertexNormal, L_RainNormal }, draw, 0xF);
         ++g.surfaceDraws;
     }
 
@@ -779,6 +860,44 @@ namespace
         state.Set(D3DRS_ALPHATESTENABLE, FALSE);
         Redraw(device, state, L_Reflection, draw, 0x7);
         ++g.reflectionDraws;
+    }
+
+    // Whether an environment pass is the normal-mapped variant (retail-ps3.asm 0x1112d158: it samples s0)
+    bool NormalMappedEnvironment(IDirect3DPixelShader9* ps)
+    {
+        auto [it, added] = g.normalMappedEnvironment.try_emplace(ps, false);
+        if (added)
+            it->second = (Shape(Bytecode(ps)).samplers & 1u) != 0;
+        return it->second;
+    }
+
+    // The normal a normal-mapped environment pass reflects about, weighted by its strength (raster_reflection.hlsl). Its
+    // vertex shaders (retail-vs3.asm 0x11120588, 0x11121680, 0x111249c8) give the tangent frame through c28..c30, here
+    // the rows of the inverse object transform, so the normal comes out in world space.
+    void RedrawReflectionNormal(IDirect3DDevice9* device, IDirect3DPixelShader9* ps, const pt::Raster::Draw& draw)
+    {
+        if (!g.reflectionShader || !NormalMappedEnvironment(ps))
+            return;
+        pt::Float4x4 toWorld, toObject;
+        std::memcpy(toWorld.m, draw.localToWorld, sizeof(toWorld.m));
+        if (!pt::InverseAffine(toWorld, toObject))
+            return;
+        StateScope state(device);
+        // A normal goes into the world by the inverse transpose (meshes are scaled unevenly: terrain), so a world axis is
+        // a row of the inverse object transform, as for RedrawSurface's spot lights
+        for (int k = 0; k < 3; ++k)
+        {
+            float row[4]{ toObject.m[k][0], toObject.m[k][1], toObject.m[k][2], 0.0f };
+            state.SetVs(VsEnvironmentFrame + k, row);
+        }
+        device->SetPixelShader(g.reflectionShader);
+        state.Set(D3DRS_ALPHABLENDENABLE, TRUE);
+        state.Set(D3DRS_SRCBLEND, D3DBLEND_ONE);
+        state.Set(D3DRS_DESTBLEND, D3DBLEND_ONE);
+        state.Set(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+        state.Set(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+        state.Set(D3DRS_ALPHATESTENABLE, FALSE);
+        Redraw(device, state, L_ReflectionNormal, draw, 0xF);
     }
 
     // Opaque surfaces drawn by other shaders do not take the game's lights. They keep the game's own colour unless a world
@@ -833,10 +952,11 @@ namespace
     void LogStats()
     {
         spdlog::info("PathTracing: raster layers after 600 frames: albedo {} vertex-ambient, {} character, {} lightmapped "
-            "({} from light passes); {} surface draws; {} ambient draws; {} reflection draws; {} unlit draws; effects {} additive, {} alpha-blended, {} other blends skipped",
+            "({} from light passes); {} surface draws; {} ambient draws; {} reflection draws; {} unlit draws; effects {} additive, {} alpha-blended, {} other blends skipped; "
+            "{} depth draws; {} draws of displaced meshes",
             g.albedoDraws[static_cast<int>(Kind::VertexAmbient)], g.albedoDraws[static_cast<int>(Kind::Character)],
             g.albedoDraws[static_cast<int>(Kind::Lightmap)], g.lightPassDraws, g.surfaceDraws, g.ambientDraws, g.reflectionDraws, g.unlitDraws, g.additiveDraws,
-            g.blendedDraws, g.skippedEffects);
+            g.blendedDraws, g.skippedEffects, g.depthDraws, g.reliefDraws);
     }
 }
 
@@ -844,6 +964,21 @@ bool pt::Raster::LitWorldShader(IDirect3DPixelShader9* ps)
 {
     const Kind kind = ps ? Classify(ps) : Kind::Other;
     return kind == Kind::VertexAmbient || kind == Kind::Character || kind == Kind::Lightmap;
+}
+
+// The shader SCCT draws its unlit surfaces with (light tubes, bulbs, the goggles' lamps): ps_1_1 "tex t0; mul r0, t0, c0"
+bool pt::Raster::UnlitShader(IDirect3DPixelShader9* ps)
+{
+    if (!ps)
+        return false;
+    auto [it, added] = g.unlitShaders.try_emplace(ps, false);
+    if (added)
+    {
+        static constexpr DWORD Unlit[] = { 0xFFFF0101, 0x00000042, 0xB00F0000, 0x00000005, 0x800F0000, 0xB0E40000, 0xA0E40000, 0x0000FFFF };
+        const auto words = Bytecode(ps);
+        it->second = words.size() == std::size(Unlit) && std::equal(words.begin(), words.end(), Unlit);
+    }
+    return it->second;
 }
 
 bool pt::Raster::EnvironmentShader(IDirect3DPixelShader9* ps)
@@ -854,6 +989,43 @@ bool pt::Raster::EnvironmentShader(IDirect3DPixelShader9* ps)
 bool pt::Raster::Enabled()
 {
     return bPtRasterAlbedo != 0 && !g.failed;
+}
+
+namespace
+{
+    // The fog of a lit world draw (PS b13): the vertex shader's fog coordinate o2.w = (object position, 1) . c118, the
+    // pixel shader's factor sat(sat(o2.w) * c1.x + c1.y) and its colour c14; the plane is taken to world space
+    void CaptureFog(IDirect3DDevice9* device, const pt::Raster::Draw& draw)
+    {
+        if (g.frameFog.valid)
+            return;
+        BOOL on = FALSE;
+        if (FAILED(device->GetPixelShaderConstantB(PsFog, &on, 1)) || !on)
+            return;
+        float plane[4]{}, factor[4]{}, colour[4]{};
+        if (FAILED(device->GetVertexShaderConstantF(VsFogPlane, plane, 1)) || FAILED(device->GetPixelShaderConstantF(PsFogFactor, factor, 1)) ||
+            FAILED(device->GetPixelShaderConstantF(PsFogColour, colour, 1)))
+            return;
+        pt::Float4x4 toWorld, toObject;
+        std::memcpy(toWorld.m, draw.localToWorld, sizeof(toWorld.m));
+        if (!pt::InverseAffine(toWorld, toObject))
+            return;
+        // P_object = P_world * toObject (row vectors): the plane's world coefficients are toObject times it
+        pt::Raster::Fog fog;
+        for (int i = 0; i < 4; ++i)
+            fog.plane[i] = toObject.m[i][0] * plane[0] + toObject.m[i][1] * plane[1] + toObject.m[i][2] * plane[2] + toObject.m[i][3] * plane[3];
+        fog.scale = factor[0];
+        fog.bias = factor[1];
+        for (int i = 0; i < 3; ++i)
+            fog.colour[i] = colour[i];
+        fog.valid = std::isfinite(fog.plane[0] + fog.plane[1] + fog.plane[2] + fog.plane[3] + fog.scale + fog.bias);
+        g.frameFog = fog;
+    }
+}
+
+pt::Raster::Fog pt::Raster::CurrentFog()
+{
+    return g.fog;
 }
 
 void pt::Raster::BeginFrame(IDirect3DDevice9* device, IDirect3DSurface9* sceneTarget)
@@ -878,10 +1050,15 @@ void pt::Raster::BeginFrame(IDirect3DDevice9* device, IDirect3DSurface9* sceneTa
     g.layers[L_Receiver].Clear(device, 0);
     g.layers[L_OmniFalloff].Clear(device, 0);
     g.layers[L_GameSpecular].Clear(device, 0);
+    g.layers[L_RainNormal].Clear(device, 0);
+    g.layers[L_ReflectionNormal].Clear(device, 0);
+    device->SetDepthStencilSurface(g.depth);
+    device->Clear(0, nullptr, D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 1.0f, 0);
     g.surfaces.clear();
     g.receivers.clear();
     g.falloffs.clear();
     g.receiverLights.clear();
+    g.frameFog = {};
     g.active = true;
 
     if (++g.frames == 600)
@@ -890,7 +1067,7 @@ void pt::Raster::BeginFrame(IDirect3DDevice9* device, IDirect3DSurface9* sceneTa
 
 void pt::Raster::OnDraw(IDirect3DDevice9* device, const Draw& draw)
 {
-    if (!g.active || !device || (draw.colourWrite & 7) == 0)
+    if (!g.active || !device || ((draw.colourWrite & 7) == 0 && !draw.depthWrite))
         return;
     // Only the main view's scene colour draws
     IDirect3DSurface9* target = nullptr;
@@ -903,12 +1080,29 @@ void pt::Raster::OnDraw(IDirect3DDevice9* device, const Draw& draw)
     IDirect3DPixelShader9* ps = nullptr;
     device->GetPixelShader(&ps);
     const Kind kind = ps ? Classify(ps) : Kind::Other;
+    // Every repeat of the draw shows its displaced mesh, if it has one, without the parallax that stood in for it
+    g.reliefOn = draw.instanceKey != 0 && FindRelief(device, draw, g.relief);
+    g.parallaxBool = kind == Kind::Environment ? 0 : kind != Kind::Other ? Parallax : 16;
+    if (draw.depthWrite)
+        RedrawDepth(device, draw);
+    if ((draw.colourWrite & 7) == 0)
+    {
+        g.reliefOn = false;
+        if (ps)
+            ps->Release();
+        return;
+    }
     const bool opaque = !draw.alphaBlend || (draw.srcBlend == D3DBLEND_ONE && draw.destBlend == D3DBLEND_ZERO);
     if (kind != Kind::Other && kind != Kind::Environment)
         RecordReceiverLights(device, draw, kind);
+    if (kind == Kind::VertexAmbient || kind == Kind::Lightmap)
+        CaptureFog(device, draw);
     // The world shaders' passes are lighting the path tracer does itself, never effects over it
     if (kind == Kind::Environment)
+    {
         RedrawReflection(device, draw);
+        RedrawReflectionNormal(device, ps, draw);
+    }
     else if (kind != Kind::Other)
     {
         if (RedrawAlbedo(device, draw, kind))
@@ -918,6 +1112,7 @@ void pt::Raster::OnDraw(IDirect3DDevice9* device, const Draw& draw)
         RedrawUnlit(device, draw);
     else
         RedrawEffect(device, draw, ps);
+    g.reliefOn = false;
     if (ps)
         ps->Release();
 }
@@ -926,6 +1121,25 @@ pt::Raster::Layers pt::Raster::Resolve(IDirect3DDevice9* device)
 {
     Layers out;
     const bool active = std::exchange(g.active, false);
+    // A frame without a fogged draw (looking at the sky) keeps the fog a while; a zone without fog ends it
+    if (active)
+    {
+        if (g.frameFog.valid)
+        {
+            const pt::Raster::Fog& f = g.frameFog;
+            if (!g.fog.valid || std::fabs(f.scale - g.fog.scale) > 1e-3f || std::fabs(f.bias - g.fog.bias) > 1e-3f ||
+                std::fabs(f.colour[0] - g.fog.colour[0]) + std::fabs(f.colour[1] - g.fog.colour[1]) + std::fabs(f.colour[2] - g.fog.colour[2]) > 1e-3f)
+            {
+                const float n = std::sqrt(f.plane[0] * f.plane[0] + f.plane[1] * f.plane[1] + f.plane[2] * f.plane[2]);
+                spdlog::info("PtRaster: the game's fog: coordinate 1 per {:.0f} units, factor sat(u) * {:.3f} + {:.3f}, colour ({:.3f}, {:.3f}, {:.3f})",
+                    n > 0.0f ? 1.0f / n : 0.0f, f.scale, f.bias, f.colour[0], f.colour[1], f.colour[2]);
+            }
+            g.fog = g.frameFog;
+            g.fogAge = 0;
+        }
+        else if (++g.fogAge > 30)
+            g.fog = {};
+    }
     if (!active || !device || !g.layers[L_Albedo].drawn)
         return out;
     out.albedo = g.layers[L_Albedo].Resolve(device);
@@ -937,6 +1151,8 @@ pt::Raster::Layers pt::Raster::Resolve(IDirect3DDevice9* device)
         out.normal = g.layers[L_Normal].Resolve(device);
         out.specular = g.layers[L_Specular].Resolve(device);
         out.vertexNormal = g.layers[L_VertexNormal].Resolve(device);
+        out.rainNormal = g.layers[L_RainNormal].Resolve(device);
+        out.reflectionNormal = g.layers[L_ReflectionNormal].Resolve(device);
         out.ambient = g.layers[L_Ambient].Resolve(device);
         out.receiver = g.layers[L_Receiver].Resolve(device);
         out.omniFalloff = g.layers[L_OmniFalloff].Resolve(device);
@@ -950,6 +1166,9 @@ void pt::Raster::Release()
 {
     for (auto& layer : g.layers)
         layer.Release();
+    if (g.depth)
+        g.depth->Release();
+    g.depth = nullptr;
     if (g.black)
         g.black->Release();
     if (g.white)
@@ -961,6 +1180,9 @@ void pt::Raster::Release()
     if (g.falloffShader)
         g.falloffShader->Release();
     g.falloffShader = nullptr;
+    if (g.reflectionShader)
+        g.reflectionShader->Release();
+    g.reflectionShader = nullptr;
     g.black = nullptr;
     g.white = nullptr;
     g.whiteFlat = nullptr;
@@ -968,6 +1190,8 @@ void pt::Raster::Release()
     g.desc = {};
     g.active = false;
     g.pixelShaders.clear();
+    g.unlitShaders.clear();
+    g.normalMappedEnvironment.clear();
     g.loggedEffectShaders.clear();
     g.surfaces.clear();
     g.receivers.clear();

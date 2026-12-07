@@ -52,6 +52,20 @@ float3 LinearToGame(float3 c)
     return select(c <= 0.0031308, 12.92 * c, 1.055 * pow(c, 1.0 / 2.4) - 0.055);
 }
 
+// The exact inverse of GameToLinear, overbright values included (composite.hlsl LinearToScctHdr)
+float3 GameFromLinear(float3 c)
+{
+    c = max(c, 0.0);
+    return LinearToGame(select(c <= 1.0, c, 1.0 + 1.6 * (c - 1.0) / (1.0 + 0.55 * (c - 1.0))));
+}
+
+// The bounce light as the game adds a light: the light arriving (indDiff, linear) in the game's units, times the
+// texture's colour as the game uses it
+float3 BounceGame(float3 indDiff, float3 diffAlb)
+{
+    return LinearToGame(diffAlb) * GameFromLinear(indDiff);
+}
+
 [RootSignature(RS)]
 [numthreads(8, 8, 1)]
 void ComposeCS(uint3 id : SV_DispatchThreadID)
@@ -93,7 +107,7 @@ void ComposeCS(uint3 id : SV_DispatchThreadID)
     }
     else if (debugView == 4)
     {
-        color = (indDiff * diffAlb.rgb + indSpec * specAlb.rgb) * exposure;
+        color = (GameToLinear(BounceGame(indDiff, diffAlb.rgb)) + indSpec * specAlb.rgb) * exposure;
     }
     else if (debugView == 6)
     {
@@ -112,7 +126,9 @@ void ComposeCS(uint3 id : SV_DispatchThreadID)
     }
     else
     {
-        const float3 diffuse  = (dirDiff + indDiff) * diffAlb.rgb;
+        // The direct light is the game's sum in its gamma units (pt_direct.hlsl): the bounce light is added to that sum
+        // as one more of its lights
+        const float3 diffuse  = GameToLinear(GameFromLinear(dirDiff * diffAlb.rgb) + BounceGame(indDiff, diffAlb.rgb));
         const float3 specular = (dirSpec + indSpec) * specAlb.rgb;
         color = (diffuse + specular + emissive) * exposure;
         if (glass)
