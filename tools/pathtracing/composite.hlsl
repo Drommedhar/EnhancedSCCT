@@ -1,8 +1,5 @@
-// Composite: combines the FSR/DLSS-reconstructed path tracing output with SCCT's scene colour target.
-// - Hybrid mode (default): preserves 100% of SCCT's original SM3 surface shading (normal maps, heightmap
-//   parallax, rain ripples, stencil shadows, exact authored lighting) at native display resolution, applying
-//   FSR-RR denoised RTAO contact shadows and blending in real-time multi-bounce RT GI & specular reflections.
-// - Full PT mode: writes the full path-traced HDR image with distance fog & vision-mode support.
+// Composite: writes the FSR/DLSS-reconstructed path traced HDR image into SCCT's scene colour target, with the
+// game's distance fog and its vision modes.
 
 #define RS "RootConstants(num32BitConstants=20, b0), " \
     "DescriptorTable(UAV(u0, numDescriptors=1, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
@@ -18,7 +15,7 @@ cbuffer Params : register(b0)
     float4 depthProjection; // 4..7: projection Z coefficients
     uint2  renderSize;      // 8..9: LinearDepth / SpecularAlbedo size
     uint   visionResponse;  // 10: 0 normal, 1 thermal/EMF sensor, 2 night vision
-    uint   transferMode;    // 11: bits 0..7 = 0 raw, 1 SCCT gamma-HDR, 2 ACES+sRGB; bit 8 (0x100) = Hybrid mode;
+    uint   transferMode;    // 11: bits 0..7 = 0 raw, 1 SCCT gamma-HDR, 2 ACES+sRGB;
                             //     bit 9 (0x200) = add the raster effects layer, bit 10 (0x400) = show unlit surfaces
     float3 fogColor;        // 12..14: the game's fog colour, in its gamma space
     uint   fogOn;           // 15: blend the fog (fogTex)
@@ -64,14 +61,6 @@ float3 LinearToSrgb(float3 c)
 {
     c = max(c, 0.0);
     return select(c <= 0.0031308, 12.92 * c, 1.055 * pow(c, 1.0 / 2.4) - 0.055);
-}
-
-float3 ScctHdrToLinear(float3 s)
-{
-    s = max(s, 0.0);
-    const float3 lo = select(s <= 0.04045, s / 12.92, pow(max((s + 0.055) / 1.055, 0.0), 2.4));
-    // Smoothly preserve HDR bloom highlights > 1.0 without blowing up pow()
-    return select(s <= 1.0, lo, 1.0 + (s - 1.0) * 1.8);
 }
 
 // Soft highlight shoulder for SCCT's A16B16G16R16F HDR pipeline:
@@ -231,38 +220,7 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
         return float4(overlay + sky * skyShare, 1.0);
     }
 
-    const bool hybridMode = (transferMode & 0x100u) != 0u;
     const uint baseTransfer = transferMode & 0xFFu;
-
-    if (hybridMode)
-    {
-        // Full native-resolution SCCT SM3 shaded pixel (exact normal maps, heightmap parallax, rain, stencil shadows)
-        const int2 tp = int2(position.xy);
-        const float3 origHdr = sceneColor.Load(int3(tp, 0)).rgb;
-        const float3 origLinear = (baseTransfer == 1) ? ScctHdrToLinear(origHdr) : ScctHdrToLinear(saturate(origHdr));
-
-        // FSR-RR denoised RTAO contact occlusion packed in traced.a [0.62..1.0]
-        const float rtao = saturate(traced.a);
-        float3 base = origLinear * rtao;
-
-        // On cubemap / mirror / chrome / wet reflective surfaces, dial back SCCT's baked cubemap & flat sheen
-        // so our real-time multi-bounce ray-traced reflections replace them cleanly without double-brightening.
-        const float4 specInfo = specAlbedoTex[rp];
-        const float specLuma = dot(specInfo.rgb, float3(0.2126, 0.7152, 0.0722));
-        const float metallic = saturate(specInfo.a);
-        const float reflReplace = saturate(metallic * 0.72 + saturate((specLuma - 0.05) * 1.45) * 0.48);
-        base *= (1.0 - reflReplace * 0.75);
-
-        // Add FSR-RR + FSR 4 / DLSS-RR reconstructed Path-Traced Indirect GI + Multi-Bounce Specular Reflections
-        float3 finalLinear = max(base + traced.rgb, 0.0);
-
-        float3 outRgb = finalLinear;
-        if (baseTransfer == 1)
-            outRgb = LinearToScctHdr(finalLinear);
-        else if (baseTransfer == 2)
-            outRgb = LinearToSrgb(AcesFilmic(finalLinear));
-        return float4(outRgb, 1.0);
-    }
 
     // The game's fog as its world shaders blend it, in its gamma space, then the light the fog scatters (pt_fog.hlsl)
     if (fogOn != 0u)

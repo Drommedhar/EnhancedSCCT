@@ -28,7 +28,6 @@ static Config::Float  fPtExposure("Graphics", "PathTracingExposure", 1.0f);
 static Config::String sPtUpscaler("Graphics", "PathTracingUpscaler", "auto");
 static Config::String sPtQuality("Graphics", "PathTracingUpscaleQuality", "quality");
 static Config::Float  fPtSharpness("Graphics", "PathTracingSharpness", 0.25f);
-static Config::String sPtMode("Graphics", "PathTracingMode", "full");
 // Debug: at the Nth composite writes plugins\pt_frame.bmp (composited target), pt_frame_orig.bmp (the game's own
 // opaque image it replaces), the raster layers pt_frame_albedo.bmp, _reflection.bmp, _effects.bmp, _unlit.bmp,
 // _normal.bmp (negative components clip to 0), _specular.bmp (r mask, g exponent), and
@@ -242,13 +241,6 @@ namespace
         return pt::ipc::Quality_Quality;
     }
 
-    uint32_t ParseRenderMode(const std::string& text)
-    {
-        if (_stricmp(text.c_str(), "full") == 0 || _stricmp(text.c_str(), "fullpt") == 0)
-            return 1u;
-        return 0u; // Hybrid (Original SCCT SM3 shading + Path-Traced GI, RTAO, & Specular Reflections)
-    }
-
     pt::bk::Settings ReadSettings()
     {
         pt::bk::Settings s;
@@ -262,7 +254,6 @@ namespace
         s.upscalerMode   = ParseUpscalerMode(sPtUpscaler);
         s.upscaleQuality = ParseQualityMode(sPtQuality);
         s.sharpness      = std::clamp(static_cast<float>(fPtSharpness), 0.0f, 1.0f);
-        s.renderMode     = ParseRenderMode(sPtMode);
         s.sky            = bPtSky != 0;
         return s;
     }
@@ -1001,10 +992,10 @@ void pt::Backend::DumpFinal(IDirect3DDevice9* d3d9, IDirect3DSurface9* target)
 void pt::Backend::CompositeGlassOverSky(IDirect3DDevice9* d3d9, const Frame& frame, IDirect3DSurface9* target)
 {
     const Timing::Span span(Timing::Cpu_Render);
-    // Full path tracing with traced glass only: hybrid mode and the game's own glass need nothing over the sky
-    const bk::Settings settings = ReadSettings();
-    if (!d3d9 || !target || !Ready() || settings.renderMode == 0 || Capture::GameDrawsTranslucency())
+    // Traced glass only: the game's own glass needs nothing over the sky
+    if (!d3d9 || !target || !Ready() || Capture::GameDrawsTranslucency())
         return;
+    const bk::Settings settings = ReadSettings();
     bk::Rect rect{};
     auto on12Device = On12(d3d9);
     if (!on12Device || !TargetRect(frame, target, rect))
@@ -1159,25 +1150,6 @@ bool PathTracing_SetSharpness(float sharpness)
         return false;
     fPtSharpness.value = requested.value;
     spdlog::info("PathTracing: sharpness set to {:.2f}", sharpness);
-    return true;
-}
-
-uint32_t PathTracing_RenderMode()
-{
-    return ParseRenderMode(sPtMode);
-}
-
-bool PathTracing_SetRenderMode(uint32_t mode)
-{
-    static constexpr const char* Names[] = { "hybrid", "full" };
-    if (mode >= std::size(Names))
-        return false;
-    auto requested = sPtMode;
-    requested.text = Names[mode];
-    if (!Config::Write(requested))
-        return false;
-    sPtMode.text = requested.text;
-    spdlog::info("PathTracing: render mode set to {}", sPtMode.text);
     return true;
 }
 

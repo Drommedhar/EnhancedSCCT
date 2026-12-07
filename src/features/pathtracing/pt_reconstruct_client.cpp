@@ -323,7 +323,6 @@ bool pt::bk::ReconstructDispatch(ID3D12CommandQueue* queue, const ReconstructFra
     blk->frameIndex = p.frameIndex;
     blk->resetHistory = p.resetHistory ? 1u : 0u;
     blk->debugView = p.debugView;
-    blk->renderMode = p.renderMode;
     std::memcpy(blk->view, p.worldToView.m, sizeof(blk->view));
     std::memcpy(blk->projection, p.viewToClip.m, sizeof(blk->projection));
     std::memcpy(blk->prevView, p.prevWorldToView.m, sizeof(blk->prevView));

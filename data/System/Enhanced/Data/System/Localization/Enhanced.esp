@@ -18,11 +18,8 @@ Label=SMAA
 [PathTracing]
 Label=PATH TRACING
 Restart=REINICIAR
-OptionsButton=OPCIONES PATH TRACING
-OptionsTitle=OPCIONES PATH TRACING
-Mode=MODO
-ModeHybrid=HÍBRIDO (ORIGINAL + RT)
-ModeFull=PATH TRACING COMPLETO
+OptionsButton=OPCIONES PT
+OptionsTitle=PATH TRACING
 Upscaler=REESCALADO
 UpscalerAuto=AUTO
 UpscalerFSR=AMD FSR

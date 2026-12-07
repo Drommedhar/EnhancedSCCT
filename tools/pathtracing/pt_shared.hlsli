@@ -317,7 +317,6 @@ ScctSpec ScctSpecular(InstanceRecord inst, float specMask, float exponent, float
 }
 
 // Flags above the light grid side in lightGridSide (pt_backend_render.cpp)
-#define FLAG_HYBRID        (1u << 16)
 #define FLAG_RASTER_ALBEDO (1u << 17)
 #define FLAG_RASTER_REFLECTION (1u << 18)
 // The game draws water and glass over the traced image: primary rays see what is behind them

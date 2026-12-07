@@ -33,6 +33,3 @@ bool PathTracing_SetDenoiser(bool on);
 float PathTracing_Sharpness();
 bool  PathTracing_SetSharpness(float sharpness);
 
-// Render mode: 0 = Hybrid (Original SCCT shading + PT GI/RTAO/Reflections), 1 = Full Path Tracing
-uint32_t PathTracing_RenderMode();
-bool     PathTracing_SetRenderMode(uint32_t mode);

@@ -3,6 +3,7 @@
 #include "scct_globals.hpp"
 #include "sdl_controller.hpp"
 #include "button_prompts.hpp"
+#include "advanced_page.hpp"
 #include "virtual_keyboard.hpp"
 #include "menu_cursor.hpp"
 
@@ -1061,6 +1062,8 @@ namespace
         MenuCursor_Tick(menus);
 
         const uint32_t topPageId = top ? Field<uint32_t>(top, Page_Id) : 0;
+        if (topPageId == P_ShaderAdvanced)
+            AdvancedPage_ShaderOptionsShown(top);
         if (topPageId == P_MsgBox_Training || topPageId == P_MsgBox_Training2)
             TrainingFooter(menus, SDLController_InUse());
 

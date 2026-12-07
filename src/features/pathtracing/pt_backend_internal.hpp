@@ -161,7 +161,6 @@ namespace pt::bk
         uint32_t upscalerMode   = 0;   // pt::ipc::UpscalerMode
         uint32_t upscaleQuality = 1;   // pt::ipc::QualityMode (default Quality)
         float    sharpness      = 0.25f;
-        uint32_t renderMode     = 0;   // 0 = Hybrid (Original SCCT shading + PT GI/RTAO/Reflections), 1 = Full PT
         bool     sky            = false;   // the physical sky in place of the game's sky dome (pt_sky.hlsl)
     };
 
@@ -340,7 +339,6 @@ namespace pt::bk
         uint32_t frameIndex = 0;
         bool     resetHistory = false;
         uint32_t debugView = 0;
-        uint32_t renderMode = 0;
         Float4x4 worldToView{};
         Float4x4 viewToClip{};
         Float4x4 prevWorldToView{};

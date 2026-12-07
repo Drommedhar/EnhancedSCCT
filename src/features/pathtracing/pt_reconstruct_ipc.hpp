@@ -7,7 +7,7 @@
 
 namespace pt::ipc
 {
-    constexpr uint32_t ProtocolVersion = 1;
+    constexpr uint32_t ProtocolVersion = 2;
 
     // Shared D3D12 texture indices opened via OpenSharedHandleByName
     enum SharedTexture : uint32_t
@@ -94,7 +94,6 @@ namespace pt::ipc
         uint32_t frameIndex;
         uint32_t resetHistory;
         uint32_t debugView;          // 0 final, 1 albedo, 2 normals, 3 direct, 4 indirect, 5 split, 6 specular/roughness
-        uint32_t renderMode;         // 0 = Hybrid (Original SCCT SM3 shading + PT GI/RTAO/Reflections), 1 = Full PT
 
         float view[16];              // row-major worldToView (v' = v * M)
         float projection[16];        // row-major unjittered viewToClip

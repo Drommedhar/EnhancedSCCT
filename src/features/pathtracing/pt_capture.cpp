@@ -2080,8 +2080,7 @@ namespace
 
 bool pt::Capture::GameDrawsTranslucency()
 {
-    // Hybrid mode keeps the game's own shading, its glass and water included
-    return ((bPtNativeWaterGlass != 0) != pt::MaterialOverrides::GlassSwapped()) || PathTracing_RenderMode() == 0;
+    return (bPtNativeWaterGlass != 0) != pt::MaterialOverrides::GlassSwapped();
 }
 
 void pt::Capture::OnDeviceReset()

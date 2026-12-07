@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "feature.hpp"
+#include "advanced_page.hpp"
 #include "pathtracing/pathtracing.hpp"
 #include "pathtracing/pt_device.hpp"
 #include "scct_globals.hpp"
@@ -88,13 +89,12 @@ namespace
     constexpr uint32_t B_PathTracing        = Crc32("B_PathTracing");
     constexpr uint32_t L_PathTracingValue   = Crc32("L_PathTracingValue");
     constexpr uint32_t B_PathTracingOptions = Crc32("B_PathTracingOptions");
+    constexpr uint32_t B_Shader             = Crc32("B_Shader");
+    constexpr uint32_t B_HDR_Rendering      = Crc32("B_HDR_Rendering");
     constexpr uint32_t P_PathTracingOptions = Crc32("P_PathTracingOptions");
     constexpr uint32_t L_Title              = Crc32("L_Title");
     constexpr uint32_t B_Accept             = Crc32("B_Accept");
     constexpr uint32_t B_PTCatchAll         = Crc32("B_PTCatchAll");
-    constexpr uint32_t L_PTMode             = Crc32("L_PTMode");
-    constexpr uint32_t B_PTMode             = Crc32("B_PTMode");
-    constexpr uint32_t Lst_PTMode           = Crc32("Lst_PTMode");
     constexpr uint32_t L_PTUpscaler         = Crc32("L_PTUpscaler");
     constexpr uint32_t B_PTUpscaler         = Crc32("B_PTUpscaler");
     constexpr uint32_t Lst_PTUpscaler       = Crc32("Lst_PTUpscaler");
@@ -112,7 +112,6 @@ namespace
     constexpr uint32_t Lst_PTSharpness      = Crc32("Lst_PTSharpness");
 
     constexpr const wchar_t* PtSection = L"PathTracing";
-    constexpr const wchar_t* ModeKeys[]     = { L"ModeHybrid", L"ModeFull" };
     constexpr const wchar_t* UpscalerKeys[] = { L"UpscalerAuto", L"UpscalerFSR", L"UpscalerDLSS" };
     constexpr const wchar_t* QualityKeys[]  = { L"QualityNative", L"QualityQuality", L"QualityBalanced", L"QualityPerformance", L"QualityUltra" };
     constexpr uint32_t       BounceValues[] = { 1, 2, 3, 4 };
@@ -159,6 +158,7 @@ namespace
     bool      g_smaa     = false;
     bool      g_pathTracing = false;
     bool      g_pathTracingLogged = false;
+    bool      g_shaderLocked = false;   // the Shader Model row greyed out by us, while PATH TRACING is checked
 
     FindArea_t     g_findArea = nullptr;
     FindChild_t    g_findChild = nullptr;      // thiscall(page, id), RET 4
@@ -296,6 +296,19 @@ namespace
 
         if (auto optBtn = FindChild(handler, B_PathTracingOptions))
             g_setEnabled(optBtn, supported);
+
+        // Path tracing runs on Shader Model 3.0 with HDR, which it sets at the next start (pathtracing.cpp): the row
+        // is locked meanwhile. Only a lock of ours is lifted, so the page's own greying stays.
+        if (auto shader = FindChild(handler, B_Shader))
+        {
+            if (g_pathTracing)
+            {
+                g_setEnabled(shader, false);
+                g_shaderLocked = true;
+            }
+            else if (std::exchange(g_shaderLocked, false))
+                g_setEnabled(shader, true);
+        }
     }
 
     // --- Path Tracing Options popup (P_PathTracingOptions)
@@ -306,7 +319,6 @@ namespace
         uint32_t listId;
     };
     constexpr PtDropdownDef PtDropdowns[] = {
-        { B_PTMode,      Lst_PTMode },
         { B_PTUpscaler,  Lst_PTUpscaler },
         { B_PTQuality,   Lst_PTQuality },
         { B_PTBounces,   Lst_PTBounces },
@@ -344,15 +356,6 @@ namespace
 
     void PtPopupShowValues(uint8_t* self)
     {
-        const uint32_t mode = std::min<uint32_t>(PathTracing_RenderMode(), static_cast<uint32_t>(std::size(ModeKeys) - 1));
-        if (auto btn = Element(FindChild(self, B_PTMode)))
-        {
-            const wchar_t* text = g_localize(PtSection, ModeKeys[mode], Package, nullptr, 0, 1);
-            g_assign(btn + Button_Label, text, wcslen(text));
-        }
-        if (auto list = Element(FindChild(self, Lst_PTMode)))
-            g_listSelect(list, static_cast<int>(mode), 0, 0);
-
         const uint32_t up = std::min<uint32_t>(PathTracing_Upscaler(), static_cast<uint32_t>(std::size(UpscalerKeys) - 1));
         if (auto btn = Element(FindChild(self, B_PTUpscaler)))
         {
@@ -410,11 +413,6 @@ namespace
             g_listLayout(list);
         };
 
-        std::vector<std::wstring> modes;
-        for (const wchar_t* k : ModeKeys)
-            modes.emplace_back(g_localize(PtSection, k, Package, nullptr, 0, 1));
-        fill(Lst_PTMode, modes);
-
         std::vector<std::wstring> upscalers;
         for (const wchar_t* k : UpscalerKeys)
             upscalers.emplace_back(g_localize(PtSection, k, Package, nullptr, 0, 1));
@@ -456,7 +454,6 @@ namespace
         if (!page)
             return;
         g_setLocalized(page, L_Title, PtSection, L"OptionsTitle", Package, true);
-        g_setLocalized(page, L_PTMode, PtSection, L"Mode", Package, true);
         g_setLocalized(page, L_PTUpscaler, PtSection, L"Upscaler", Package, true);
         g_setLocalized(page, L_PTQuality, PtSection, L"Quality", Package, true);
         g_setLocalized(page, L_PTBounces, PtSection, L"Bounces", Package, true);
@@ -524,9 +521,7 @@ namespace
                 Focus(self, FindChild(self, d.buttonId));
                 if (index >= 0)
                 {
-                    if (d.listId == Lst_PTMode && static_cast<size_t>(index) < std::size(ModeKeys))
-                        PathTracing_SetRenderMode(static_cast<uint32_t>(index));
-                    else if (d.listId == Lst_PTUpscaler && static_cast<size_t>(index) < std::size(UpscalerKeys))
+                    if (d.listId == Lst_PTUpscaler && static_cast<size_t>(index) < std::size(UpscalerKeys))
                         PathTracing_SetUpscaler(static_cast<uint32_t>(index));
                     else if (d.listId == Lst_PTQuality && static_cast<size_t>(index) < std::size(QualityKeys))
                         PathTracing_SetUpscaleQuality(static_cast<uint32_t>(index));
@@ -842,7 +837,6 @@ namespace
             ShowPathTracing(self);
             if (g_pathTracing != PathTracing_Setting())
                 Field<bool>(self, Handler_Modified) = true;
-            PathTracing_SetRenderMode(0);
             PathTracing_SetUpscaler(0);
             PathTracing_SetUpscaleQuality(1);
             PathTracing_SetBounces(2);
@@ -858,6 +852,16 @@ namespace
         if (g_distance != TurnOffDistance_Scale())
             Field<bool>(self, Handler_Modified) = true;
     }
+}
+
+void AdvancedPage_ShaderOptionsShown(uint8_t* page)
+{
+    // The page has no handler of ours: it is greyed each tick it is on top, a no-op once it is (SetEnabled returns
+    // early on no change)
+    if (!page || !g_findChild || !g_setEnabled || !PathTracing_Setting())
+        return;
+    if (auto hdr = g_findChild(page, B_HDR_Rendering))
+        g_setEnabled(hdr, false);
 }
 
 FEATURE(PreInit, AdvancedPage)

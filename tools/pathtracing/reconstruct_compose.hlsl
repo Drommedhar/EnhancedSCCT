@@ -4,7 +4,7 @@
 // 2. FinalizeAlphaCS: writes hit mask (1 = traced surface, 0 = sky/miss) into OutputHdr.a at display resolution,
 //    and optionally copies render-res color directly when upscaling is bypassed or debug view is active.
 
-#define RS "RootConstants(num32BitConstants=8, b0), " \
+#define RS "RootConstants(num32BitConstants=7, b0), " \
     "DescriptorTable(SRV(t0, numDescriptors=8, flags=DESCRIPTORS_VOLATILE)), " \
     "DescriptorTable(UAV(u0, numDescriptors=1, flags=DESCRIPTORS_VOLATILE))"
 
@@ -15,7 +15,6 @@ cbuffer Params : register(b0)
     uint  debugView;      // 0 final, 1 albedo, 2 normals, 3 direct, 4 indirect, 5 split, 6 spec/rough
     float exposure;
     uint  copyRgb;        // 1 = copy nearest/bilinear RGB from t0 into u0 (when upscaler bypassed)
-    uint  renderMode;     // 0 = Hybrid (Original SCCT SM3 shading + PT GI/RTAO/Reflections), 1 = Full PT
 };
 
 // ComposeCS bindings:
@@ -115,15 +114,6 @@ void ComposeCS(uint3 id : SV_DispatchThreadID)
         const float rough = t7.Load(p).w;
         color = float3(rough, dot(specAlb.rgb, float3(0.3, 0.6, 0.1)), specAlb.a);
     }
-    else if (renderMode == 0)
-    {
-        // Hybrid mode: output FSR-RR / DLSS-RR denoised Path-Traced Indirect GI + Multi-Bounce Specular Reflections.
-        // SCCT's original SM3 surface shading (normal maps, heightmaps, authored lights, stencil shadows) is
-        // combined with this upscaled RT layer + denoised RTAO at full native resolution in composite.hlsl.
-        const float3 rtGi   = indDiff * diffAlb.rgb;
-        const float3 rtRefl = indSpec * specAlb.rgb * 1.20;
-        color = (rtGi + rtRefl) * exposure;
-    }
     else
     {
         // The direct light is the game's sum in its gamma units (pt_direct.hlsl): the bounce light is added to that sum
@@ -139,8 +129,7 @@ void ComposeCS(uint3 id : SV_DispatchThreadID)
 }
 
 // FinalizeAlphaCS bindings:
-// t0 = composedColor (renderSize), t1 = denoisedRtao (renderSize, .r = RTAO in Hybrid mode),
-// t4 = diffuseAlbedo (renderSize, a = hit mask)
+// t0 = composedColor (renderSize), t4 = diffuseAlbedo (renderSize, a = hit mask)
 // u0 = OutputHdr (displaySize)
 [RootSignature(RS)]
 [numthreads(8, 8, 1)]
@@ -156,35 +145,10 @@ void FinalizeAlphaCS(uint3 id : SV_DispatchThreadID)
     float alphaOut = 0.0;
     if (hitMask > 0.5)
     {
-        if (renderMode == 0)
-        {
-            // Light 3x3 smoothing over denoised RTAO for silky contact shadows across upscaled edges
-            float aoSum = 0.0;
-            float wSum = 0.0;
-            [unroll]
-            for (int dy = -1; dy <= 1; ++dy)
-            {
-                [unroll]
-                for (int dx = -1; dx <= 1; ++dx)
-                {
-                    const int2 sp = clamp(rp + int2(dx, dy), int2(0, 0), int2(renderSize) - 1);
-                    if (t4.Load(int3(sp, 0)).a > 0.5)
-                    {
-                        aoSum += saturate(t1.Load(int3(sp, 0)).r);
-                        wSum += 1.0;
-                    }
-                }
-            }
-            const float ao = wSum > 0.0 ? (aoSum / wSum) : 1.0;
-            alphaOut = lerp(0.62, 1.0, ao);
-        }
-        else
-        {
-            // 2: glass or water in front (emissive.a >= 1), so the composite keeps this colour over the game's own;
-            // 3 + the share it lets through: in front of the sky, laid again over the game's sky once that is drawn
-            const float glassA = t6.Load(int3(rp, 0)).a;
-            alphaOut = glassA >= 2.5 ? glassA : (glassA >= 0.5 ? 2.0 : 1.0);
-        }
+        // 2: glass or water in front (emissive.a >= 1), so the composite keeps this colour over the game's own;
+        // 3 + the share it lets through: in front of the sky, laid again over the game's sky once that is drawn
+        const float glassA = t6.Load(int3(rp, 0)).a;
+        alphaOut = glassA >= 2.5 ? glassA : (glassA >= 0.5 ? 2.0 : 1.0);
     }
 
     if (copyRgb != 0)

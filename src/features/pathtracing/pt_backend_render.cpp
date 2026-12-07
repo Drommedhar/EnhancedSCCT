@@ -135,7 +135,6 @@ namespace
     bool     historyValid = false;
     bool     lastDenoise = true;
     uint32_t lastDebugView = 0;
-    uint32_t lastRenderMode = 0;
     VisionMode lastVision = VisionMode::Normal;
     uint32_t jitterIndex = 0;
 
@@ -437,7 +436,6 @@ namespace
     }
 
     // Bits above the light grid side in FrameConstants.lightGridSide (matches pt_shared.hlsli)
-    constexpr uint32_t FlagHybrid           = 1u << 16;
     constexpr uint32_t FlagRasterAlbedo     = 1u << 17;
     constexpr uint32_t FlagRasterReflection = 1u << 18;
     constexpr uint32_t FlagGameTranslucency = 1u << 19;
@@ -452,7 +450,6 @@ namespace
     Config::Value bPtParity("Graphics", "PathTracingParity", 0);
 
     // transferMode bits of composite.hlsl above the transfer function
-    constexpr uint32_t TransferHybrid  = 0x100u;
     constexpr uint32_t TransferEffects = 0x200u;
     constexpr uint32_t TransferUnlit   = 0x400u;
     constexpr uint32_t TransferGlassOverSky = 0x800u;
@@ -562,8 +559,7 @@ namespace
         c.lightGridOrigin = scene.lightGridOrigin;
         c.fogEnd = frame.env.fogEnd;
         c.lightGridScale = scene.lightGridScale;
-        const bool hybrid = settings.renderMode == 0 && settings.debugView != Debug_Direct;
-        c.lightGridSide = 12u | (hybrid ? FlagHybrid : 0u) | rasterFlags |
+        c.lightGridSide = 12u | rasterFlags |
             (Capture::GameDrawsTranslucency() ? FlagGameTranslucency : 0u);
         if (camera.sky.valid)
         {
@@ -588,16 +584,16 @@ namespace
         std::memcpy(c.roomTextures, scene.roomTextures, sizeof(c.roomTextures));
 
         // The physical sky, where there is a sky zone to measure (pt_sky.hlsl StatsCS) and the final image shows it
-        // Full path tracing with traced glass: the pass that lays it over the game's sky runs only then (CompositeGlassOverSky)
-        skyActive = settings.sky && camera.sky.valid && fogScreen[3] && settings.renderMode != 0 && !Capture::GameDrawsTranslucency() &&
+        // With traced glass: the pass that lays it over the game's sky runs only then (CompositeGlassOverSky)
+        skyActive = settings.sky && camera.sky.valid && fogScreen[3] && !Capture::GameDrawsTranslucency() &&
             (settings.debugView == Debug_Final || settings.debugView == Debug_Split);
         c.skyMode = skyActive ? (scene.skyGlow ? 3u : 1u) : 0u;
         {
             static int loggedSky = -1;
             if (loggedSky != static_cast<int>(skyActive))
-                spdlog::info("PathTracing: physical sky {} (setting {}, sky zone {}, view {}, debug view {}, render mode {}, game translucency {})",
+                spdlog::info("PathTracing: physical sky {} (setting {}, sky zone {}, view {}, debug view {}, game translucency {})",
                     skyActive ? "on" : "off", settings.sky, camera.sky.valid, fogScreen[3] != nullptr, settings.debugView,
-                    settings.renderMode, Capture::GameDrawsTranslucency());
+                    Capture::GameDrawsTranslucency());
             loggedSky = static_cast<int>(skyActive);
         }
         {
@@ -729,7 +725,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     const Float3 camPos{ viewToWorld.m[3][0], viewToWorld.m[3][1], viewToWorld.m[3][2] };
 
     const bool reset = historyReset || settings.denoise != lastDenoise || settings.debugView != lastDebugView ||
-        settings.renderMode != lastRenderMode || frame.camera.vision != lastVision || !frame.camera.valid || !historyValid;
+        frame.camera.vision != lastVision || !frame.camera.valid || !historyValid;
     if (reset)
     {
         historyValid = false;
@@ -737,7 +733,6 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     }
     lastDenoise = settings.denoise;
     lastDebugView = settings.debugView;
-    lastRenderMode = settings.renderMode;
     lastVision = frame.camera.vision;
 
     // Halton(2, 3) subpixel jitter phase count per AMD FSR recommendation: ceil(8 * scale^2)
@@ -870,17 +865,13 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         pickValid[curSlot] = false;
     }
 
-    // Pass 2: Direct lighting (skipped in Hybrid mode where SCCT's native SM3 shading supplies direct light
-    // and Pass 3a writes RTAO into S_NOISY_DIRECT_DIFFUSE for FSR-RR temporal denoising)
-    if (settings.renderMode != 0 || settings.debugView == Debug_Direct)
-    {
-        list->SetPipelineState(directPSO);
-        list->Dispatch(gx, gy, 1);
-        UavBarrier(list);
-    }
+    // Pass 2: Direct lighting
+    list->SetPipelineState(directPSO);
+    list->Dispatch(gx, gy, 1);
+    UavBarrier(list);
     TimeStamp(list, Stamp_Direct);
 
-    // Pass 3a: Multi-bounce Indirect Diffuse GI (+ RTAO in Hybrid mode)
+    // Pass 3a: Multi-bounce Indirect Diffuse GI
     list->SetPipelineState(indirectDiffPSO);
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);
@@ -892,9 +883,8 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     UavBarrier(list);
     TimeStamp(list, Stamp_IndirectSpecular);
 
-    // Pass 4: the game's fog, lit (Full PT: the game's own image holds its fog in Hybrid mode)
-    const bool hybridFrame = settings.renderMode == 0 && settings.debugView != Debug_Direct;
-    fogActive = fogActive && !hybridFrame && settings.debugView == Debug_Final && fogScreen[0];
+    // Pass 4: the game's fog, lit
+    fogActive = fogActive && settings.debugView == Debug_Final && fogScreen[0];
     if (fogActive)
     {
         bindFogSignature();
@@ -942,7 +932,6 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     pendingReconstruct.frameIndex = static_cast<uint32_t>(frame.index);
     pendingReconstruct.resetHistory = reset;
     pendingReconstruct.debugView = settings.debugView;
-    pendingReconstruct.renderMode = settings.renderMode;
     pendingReconstruct.worldToView = frame.camera.worldToView;
     pendingReconstruct.viewToClip = frame.camera.viewToClip;
     pendingReconstruct.prevWorldToView = historyValid ? prevWorldToView : frame.camera.worldToView;
@@ -1015,10 +1004,9 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     const bool finalLighting = settings.debugView == Debug_Final || settings.debugView == Debug_Split;
     const bool modulateSensor = UsesSensorMaterials(vision) && finalLighting;
     const UINT visionResponse = modulateSensor ? 1u : (vision == VisionMode::Night && finalLighting ? 2u : 0u);
-    const bool hybridActive = (settings.renderMode == 0 && finalLighting && visionResponse == 0u);
 
     // The glass pass blends over the target as the game left it (its sky): a copy of it to read
-    if (hybridActive || glassOverSky)
+    if (glassOverSky)
     {
         if (desc.SampleDesc.Count > 1)
         {
@@ -1066,12 +1054,10 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     UINT transferMode = 0u;
     if (settings.debugView != Debug_Normals && settings.debugView != Debug_Material && visionResponse == 0u)
         transferMode = (format == DXGI_FORMAT_R16G16B16A16_FLOAT) ? 1u : 2u;
-    if (hybridActive)
-        transferMode |= TransferHybrid;
     if (glassOverSky)
         transferMode |= TransferGlassOverSky | (physicalSky ? TransferPhysicalSky : 0u);
     // What the opaque pass drew that the traced image must not replace: unlit surfaces and effects
-    else if (!hybridActive && finalLighting && !modulateSensor)
+    else if (finalLighting && !modulateSensor)
     {
         if (BindRasterView(sources.albedo, S_RasterAlbedo) && BindRasterView(sources.unlit, S_RasterUnlit))
             transferMode |= TransferUnlit;

@@ -22,15 +22,9 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
 
     const uint2 pixel = id.xy;
-    const bool hybridMode = (lightGridSide & FLAG_HYBRID) != 0u;
     if (screen[S_DIFFUSE_ALBEDO][pixel].a <= 0.5 || (lightGridSide & FLAG_PARITY) != 0u)
     {
         screen[S_NOISY_INDIRECT_DIFF][pixel] = float4(0, 0, 0, 0);
-        if (hybridMode)
-        {
-            screen[S_NOISY_DIRECT_DIFFUSE][pixel] = float4(1, 1, 1, 0);
-            screen[S_NOISY_DIRECT_SPECULAR][pixel] = float4(0, 0, 0, 0);
-        }
         return;
     }
 
@@ -46,7 +40,6 @@ void main(uint3 id : SV_DispatchThreadID)
 
     float3 totalIndDiff = 0.0;
     float  diffHitDist = 0.0;
-    float  rtaoSum = 0.0;
 
     for (uint s = 0; s < sampleCount; ++s)
     {
@@ -74,10 +67,7 @@ void main(uint3 id : SV_DispatchThreadID)
             if (!h.hit)
             {
                 if (b == 0)
-                {
                     diffHitDist += 4000.0;
-                    rtaoSum += 1.0;
-                }
                 // Open sky: the light of the game's sky zone (SkyRay); a level without one has no sky light
                 if (skyValid != 0u)
                     rad += throughput * SkyRay(rayDir);
@@ -85,10 +75,7 @@ void main(uint3 id : SV_DispatchThreadID)
             }
 
             if (b == 0)
-            {
                 diffHitDist += h.t;
-                rtaoSum += saturate(h.t / 75.0);
-            }
 
             const BounceHit bh = ShadeBounce(h, rayDir);
             const float3 direct = DirectLightAtBounce(bh, rayDir, false, rng);
@@ -128,10 +115,4 @@ void main(uint3 id : SV_DispatchThreadID)
 
     const float invS = 1.0 / float(sampleCount);
     screen[S_NOISY_INDIRECT_DIFF][pixel] = float4(totalIndDiff * invS, diffHitDist * invS);
-    if (hybridMode)
-    {
-        const float rtaoVal = saturate(rtaoSum * invS);
-        screen[S_NOISY_DIRECT_DIFFUSE][pixel] = float4(rtaoVal, rtaoVal, rtaoVal, 0.0);
-        screen[S_NOISY_DIRECT_SPECULAR][pixel] = float4(0, 0, 0, 0);
-    }
 }
