@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <string>
 #include <vector>
 
@@ -171,6 +172,10 @@ namespace pt
         // units) whatever lights it, which is the light it gives
         bool     unlit = false;
         Float3   unlitColour{ 0, 0, 0 };
+        // The game actor that places it (a swinging lamp: pt_lights.cpp ActorOf) and that actor's pose at the draw (rows:
+        // its axes, then its Location): while the game does not draw it, it moves on with the actor (ActorPose)
+        const void* actor = nullptr;
+        Float4x4 actorPose{};
         float    specularStrength = 0.18f;         // baseline dielectric sheen when non-basic material
         float    specularExponent = 12.0f;         // native Blinn exponent -> PBR roughness
         Float3   specularColor{ 1, 1, 1 };         // glass: the colour of the game's environment (cubemap) pass
@@ -224,6 +229,9 @@ namespace pt
     struct MeshZones
     {
         std::unordered_map<uint64_t, const void*> at;   // nullptr: meshes of more than one zone stand there
+        // Where the level's stand-ins stand: low-detail models of what is near (a mesh named ...MOCKUP..., the lighthouse
+        // beach's SM_MOCKUP_Fort over the real fort), which the game draws only from afar
+        std::unordered_set<uint64_t> standIns;
 
         static uint64_t Key(Float3 p)
         {
@@ -236,6 +244,11 @@ namespace pt
         {
             const auto it = at.find(Key(p));
             return it == at.end() ? nullptr : it->second;
+        }
+
+        bool StandIn(Float3 p) const
+        {
+            return standIns.contains(Key(p));
         }
     };
 
@@ -262,6 +275,13 @@ namespace pt
         Float4 u{}, v{}, w{};   // homogeneous world position -> projective texture coordinates (u/w, v/w)
     };
 
+    // An actor that places remembered meshes (DrawPacket::actor), as it stands this frame
+    struct ActorPose
+    {
+        const void* actor = nullptr;
+        Float4x4    pose{};   // rows: its axes, then its Location
+    };
+
     struct Frame
     {
         uint64_t index = 0;
@@ -273,6 +293,7 @@ namespace pt
         Environment env;
         bool        levelChanged = false;
         uint32_t    survey = 0;   // the number of surveys of the level so far (pt_capture.cpp Survey)
+        std::vector<ActorPose> actorPoses;
     };
 
     // Capture side. Called from the game's render thread (the only thread that renders).
@@ -284,6 +305,7 @@ namespace pt
         void AddDraw(const DrawPacket& draw);
         void ReplaceDraw(size_t index, const DrawPacket& draw);
         void SetLights(std::vector<Light>&& lights, Float3 ambient, const Environment& env = {});
+        void SetActorPoses(std::vector<ActorPose>&& poses);
         // Records a projected spot light the game drew with, once per light and frame
         void AddCookie(const SpotCookie& cookie);
         // A survey of the whole level was added to this frame's draws; it counts them
@@ -298,6 +320,10 @@ namespace pt
     namespace Lights
     {
         void Collect(const Camera& camera);
+        // The actor of the level that places a mesh drawn with this transform: its Location is the transform's origin and
+        // its Rotation the transform's axes. search: look through the level's actors (once a while per mesh); otherwise
+        // only the actors already found. Its pose then is in pose; from then on Collect reports where it stands each frame.
+        const void* ActorOf(const Float4x4& localToWorld, bool search, Float4x4& pose);
     }
 
     // Backend side

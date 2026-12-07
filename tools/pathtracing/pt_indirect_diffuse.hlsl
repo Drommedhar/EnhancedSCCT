@@ -50,19 +50,9 @@ void main(uint3 id : SV_DispatchThreadID)
 
         float3 throughput = 1.0;
         float3 rad = 0.0;
-        // Where the glowing surfaces' light is taken next (EmitterLight), and how much of it reaches the camera
-        float3 vertexPos = pos, vertexN = N, vertexFace = face, vertexWeight = 1.0;
 
-        // One pass more than the bounces: the last surface reached takes the glowing surfaces' light too
-        [loop]
-        for (uint b = 0; b <= maxBounces; ++b)
+        for (uint b = 0; b < maxBounces; ++b)
         {
-            // Past the first bounce what they give is scaled by two albedos: left out
-            if (b <= 1u && any(vertexWeight > 0.0))
-                rad += vertexWeight * EmitterLight(vertexPos, vertexN, vertexFace, rng);
-            vertexWeight = 0.0;
-            if (b == maxBounces)
-                break;
             const Hit h = TraceClosest(rayOrig, rayDir, FAR_RAY);
             if (!h.hit)
             {
@@ -79,29 +69,22 @@ void main(uint3 id : SV_DispatchThreadID)
 
             const BounceHit bh = ShadeBounce(h, rayDir);
             const float3 direct = DirectLightAtBounce(bh, rayDir, false, rng);
-            // Only light from the lights and glowing surfaces travels: the game's ambient term already stands for all
-            // the indirect light a surface gets (the direct pass adds it), so bouncing it again would count it twice
-            // A glowing surface's light came where it falls (EmitterLight), not here
-            rad += throughput * ((bh.emitter ? 0.0 : bh.emissive) + direct);
+            // Only light from the lights travels: the game's ambient term already stands for all the indirect light a
+            // surface gets (the direct pass adds it), so bouncing it again would count it twice. A lamp's glowing mesh
+            // (an unlit surface) lights nothing: the lamp's game light does
+            rad += throughput * ((bh.unlit ? 0.0 : bh.emissive) + direct);
 
-            // The glowing surfaces light this one as the lights do, whether the path goes on or not. What it sends on is
-            // its texture's colour as the game uses it (gamma units), the reflectance the game's lights see too
-            throughput *= LinearToGame(bh.albedo);
-            vertexPos = bh.position;
-            vertexN = bh.normal;
-            vertexFace = bh.faceNormal;
-            vertexWeight = throughput;
             if (b + 1u >= maxBounces)
-                continue;
+                break;
 
+            // What it sends on is its texture's colour as the game uses it (gamma units), the reflectance the game's
+            // lights see too
+            throughput *= LinearToGame(bh.albedo);
             // Aggressive Russian roulette after first bounce so dark stealth interiors don't trace wasted 3rd/4th bounces
             const float maxT = max(throughput.r, max(throughput.g, throughput.b));
             const float survive = (b == 0u) ? clamp(maxT * 0.95, 0.05, 0.85) : clamp(maxT * 0.70, 0.02, 0.65);
             if (Random(rng) > survive)
-            {
-                b = maxBounces - 1u;   // the next pass takes this surface's light from the glowing surfaces, then ends
-                continue;
-            }
+                break;
             throughput /= survive;
 
             rayOrig = RayOffset(bh.position, bh.faceNormal);

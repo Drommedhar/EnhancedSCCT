@@ -13,6 +13,7 @@
 #include <numbers>
 #include <random>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace
 {
@@ -132,6 +133,10 @@ namespace
         bool loggedSummary = false;
         std::unordered_map<const void*, Mount> mounts;
         std::shared_ptr<const MeshZones> meshZones;
+        // The actors that place remembered meshes (ActorOf), and where a search found none, when to look again
+        std::unordered_map<const void*, Float4x4> placers;   // with its pose this frame
+        std::unordered_map<uint64_t, Clock::time_point> searchedAt;
+        uint32_t searchesThisFrame = 0;
 
         void Scan(const Fields& f, ue::ObjectRef active, Clock::time_point now)
         {
@@ -139,6 +144,8 @@ namespace
             {
                 loggedSummary = false;
                 mounts.clear();
+                placers.clear();
+                searchedAt.clear();
             }
             level = active;
             nextScan = now + RefreshInterval;
@@ -525,11 +532,28 @@ namespace
         const auto* meshActor = FindClass("Engine.StaticMeshActor");
         if (!meshActor || !scene.level.address)
             return zones;
+        const Property staticMesh = FindProperty(meshActor, "StaticMesh", "ObjectProperty");
+        std::vector<std::string> standInNames;
         ue::ForEachObjectOfClass(meshActor, [&](ue::ObjectRef ref) {
             const auto view = ref.Open();
             const auto position = Read<Float3>(view, f.location);
+            if (!position || !f.InLevel(view, scene.level.address))
+                return;
+            // A stand-in: its mesh is named ...MOCKUP...
+            if (const void* mesh = Read<const void*>(view, staticMesh).value_or(nullptr))
+            {
+                const char* name = scct::NameAnsi(ue::Reference(mesh).name);
+                if (name && scct::IsReadable(name, 1))
+                {
+                    std::string upper(name);
+                    for (auto& c : upper)
+                        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                    if (upper.find("MOCKUP") != std::string::npos && zones->standIns.insert(MeshZones::Key(*position)).second)
+                        standInNames.emplace_back(name);
+                }
+            }
             const auto zone = Read<const void*>(view, f.regionZone).value_or(nullptr);
-            if (!position || !ue::IsA(zone, f.zone) || !f.InLevel(view, scene.level.address))
+            if (!ue::IsA(zone, f.zone))
                 return;
             const auto [it, added] = zones->at.try_emplace(MeshZones::Key(*position), zone);
             if (!added && it->second != zone)
@@ -539,6 +563,13 @@ namespace
         for (const auto& [key, zone] : zones->at)
             known += zone != nullptr;
         spdlog::info("PathTracing: zones of {} static mesh places ({} shared by several zones)", known, zones->at.size() - known);
+        if (!standInNames.empty())
+        {
+            std::string list;
+            for (const auto& n : standInNames)
+                list += (list.empty() ? "" : ", ") + n;
+            spdlog::info("PathTracing: {} stand-in meshes, traced only while the game draws them: {}", standInNames.size(), list);
+        }
         return zones;
     }
 
@@ -560,11 +591,130 @@ FEATURE(PostInit, PathTracingLightReflection)
         ue::Validate();
 }
 
+namespace
+{
+    Scene scene;
+    std::optional<Fields> fields;
+
+    // An actor's pose: rows its axes, then its Location
+    std::optional<Float4x4> PoseOf(ue::View view, const Fields& f)
+    {
+        const auto at = Read<Float3>(view, f.location);
+        const auto rot = Read<Rotator>(view, f.rotation);
+        if (!at || !rot)
+            return std::nullopt;
+        const Axes a = AxesOf(*rot);
+        Float4x4 pose{};
+        const Float3 rows[4]{ a.x, a.y, a.z, *at };
+        for (int i = 0; i < 4; ++i)
+        {
+            pose.m[i][0] = rows[i].x;
+            pose.m[i][1] = rows[i].y;
+            pose.m[i][2] = rows[i].z;
+            pose.m[i][3] = i == 3 ? 1.0f : 0.0f;
+        }
+        return pose;
+    }
+
+    // Where the game has the actors that place remembered meshes, for the frame
+    void ReportPlacers()
+    {
+        std::vector<ActorPose> poses;
+        if (fields)
+            for (auto it = scene.placers.begin(); it != scene.placers.end(); )
+            {
+                const auto view = ue::Reference(it->first).Open();
+                const auto pose = fields->InLevel(view, scene.level.address) ? PoseOf(view, *fields) : std::nullopt;
+                if (!pose)
+                {
+                    it = scene.placers.erase(it);
+                    continue;
+                }
+                it->second = *pose;
+                poses.push_back({ it->first, *pose });
+                ++it;
+            }
+        Capture::SetActorPoses(std::move(poses));
+    }
+}
+
+const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
+{
+    if (!fields || !scene.level.address)
+        return nullptr;
+    const Fields& f = *fields;
+    const Float3 at{ m.m[3][0], m.m[3][1], m.m[3][2] };
+    // Geometry in world space (the level's own, effects) is placed by no actor; many actors stand at the origin
+    if (Dot(at, at) < 1.0f)
+        return nullptr;
+    Float3 axes[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        const Float3 row{ m.m[i][0], m.m[i][1], m.m[i][2] };
+        const float length = std::sqrt(Dot(row, row));
+        if (!std::isfinite(length) || length < 1e-6f)
+            return nullptr;
+        axes[i] = { row.x / length, row.y / length, row.z / length };
+    }
+    const auto same = [&](const Float4x4& actorPose)
+    {
+        const auto& p = actorPose.m;
+        if (DistanceSquared(at, { p[3][0], p[3][1], p[3][2] }) > 1.0f)
+            return false;
+        for (int i = 0; i < 3; ++i)
+            if (Dot(axes[i], { p[i][0], p[i][1], p[i][2] }) < 0.999f)
+                return false;
+        return true;
+    };
+    // The actors already found, where they stand this frame (ReportPlacers)
+    for (const auto& [actor, actorPose] : scene.placers)
+        if (same(actorPose))
+        {
+            pose = actorPose;
+            return actor;
+        }
+    const auto places = [&](const void* actor) -> bool
+    {
+        const auto view = ue::Reference(actor).Open();
+        if (!f.InLevel(view, scene.level.address))
+            return false;
+        const auto actorPose = PoseOf(view, f);
+        if (!actorPose || !same(*actorPose))
+            return false;
+        pose = *actorPose;
+        return true;
+    };
+    if (!search)
+        return nullptr;
+    // Each place is looked for once a while, and only a few searches a frame
+    const auto now = Clock::now();
+    const uint64_t key = MeshZones::Key(at);
+    if (auto it = scene.searchedAt.find(key); it != scene.searchedAt.end() && now < it->second)
+        return nullptr;
+    if (scene.searchesThisFrame >= 2)
+        return nullptr;
+    ++scene.searchesThisFrame;
+    const void* found = nullptr;
+    ue::ForEachObjectOfClass(f.actor, [&](ue::ObjectRef ref) {
+        if (!found && places(ref.address))
+            found = ref.address;
+    });
+    if (!found)
+    {
+        scene.searchedAt[key] = now + std::chrono::seconds(2);
+        return nullptr;
+    }
+    scene.placers[found] = pose;
+    const char* name = scct::NameAnsi(ue::Reference(found).name);
+    spdlog::info("PathTracing: {} places a glowing mesh at {:.0f} {:.0f} {:.0f}: it moves with it while the game does not draw it",
+        name && scct::IsReadable(name, 1) ? name : "an actor", at.x, at.y, at.z);
+    return found;
+}
+
 void pt::Lights::Collect(const Camera& camera)
 {
-    static Scene scene;
-    static std::optional<Fields> fields;
     static Clock::time_point nextBind;
+    scene.searchesThisFrame = 0;
     auto now = Clock::now();
     if (!fields && now >= nextBind)
     {
@@ -577,6 +727,7 @@ void pt::Lights::Collect(const Camera& camera)
         !std::isfinite(scale) || scale <= 0 || !std::isfinite(distanceLimit) || distanceLimit < 0)
     {
         Capture::SetLights({}, {});
+        Capture::SetActorPoses({});
         return;
     }
     auto active = CurrentLevel(*fields);
@@ -612,4 +763,5 @@ void pt::Lights::Collect(const Camera& camera)
         }
     }
     Capture::SetLights(std::move(lights), env.ambient, env);
+    ReportPlacers();
 }

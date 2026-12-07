@@ -711,7 +711,7 @@ namespace
         }
 
         void RunCompose(uint32_t baseSlot, ID3D12Resource* dirDiff, ID3D12Resource* dirSpec,
-            ID3D12Resource* indDiff, ID3D12Resource* indSpec, uint32_t debugView, float exposure)
+            ID3D12Resource* indDiff, ID3D12Resource* indSpec, uint32_t debugView, float exposure, bool fogBaked)
         {
             CreateSrv(baseSlot + 0, dirDiff);
             CreateSrv(baseSlot + 1, dirSpec);
@@ -721,18 +721,19 @@ namespace
             CreateSrv(baseSlot + 5, sharedTex[Tex_SpecularAlbedo].Get());
             CreateSrv(baseSlot + 6, sharedTex[Tex_Emissive].Get());
             CreateSrv(baseSlot + 7, sharedTex[Tex_WorldNormalsRough].Get());
-            CreateUav(baseSlot + 8, composedHdr.Get());
+            CreateSrv(baseSlot + 8, sharedTex[Tex_Fog].Get());
+            CreateUav(baseSlot + 9, composedHdr.Get());
 
             ID3D12DescriptorHeap* heaps[] = { descHeap.Get() };
             cmdList->SetDescriptorHeaps(1, heaps);
             cmdList->SetComputeRootSignature(composeRS.Get());
             cmdList->SetPipelineState(composePSO.Get());
-            struct { uint32_t rw, rh, dw, dh, dbg; float exp; uint32_t copyRgb; } rc{
-                renderW, renderH, displayW, displayH, debugView, exposure, 0
+            struct { uint32_t rw, rh, dw, dh, dbg; float exp; uint32_t copyRgb, fogBaked; } rc{
+                renderW, renderH, displayW, displayH, debugView, exposure, 0, fogBaked ? 1u : 0u
             };
-            cmdList->SetComputeRoot32BitConstants(0, 7, &rc, 0);
+            cmdList->SetComputeRoot32BitConstants(0, 8, &rc, 0);
             cmdList->SetComputeRootDescriptorTable(1, GpuHandle(baseSlot + 0));
-            cmdList->SetComputeRootDescriptorTable(2, GpuHandle(baseSlot + 8));
+            cmdList->SetComputeRootDescriptorTable(2, GpuHandle(baseSlot + 9));
             cmdList->Dispatch((renderW + 7) / 8, (renderH + 7) / 8, 1);
             UavBarrier(cmdList.Get(), composedHdr.Get());
         }
@@ -747,18 +748,19 @@ namespace
             CreateSrv(baseSlot + 21, sharedTex[Tex_SpecularAlbedo].Get());
             CreateSrv(baseSlot + 22, sharedTex[Tex_Emissive].Get());
             CreateSrv(baseSlot + 23, sharedTex[Tex_WorldNormalsRough].Get());
-            CreateUav(baseSlot + 24, sharedTex[Tex_OutputHdr].Get());
+            CreateSrv(baseSlot + 24, sharedTex[Tex_Fog].Get());
+            CreateUav(baseSlot + 25, sharedTex[Tex_OutputHdr].Get());
 
             ID3D12DescriptorHeap* heaps[] = { descHeap.Get() };
             cmdList->SetDescriptorHeaps(1, heaps);
             cmdList->SetComputeRootSignature(composeRS.Get());
             cmdList->SetPipelineState(finalizeAlphaPSO.Get());
-            struct { uint32_t rw, rh, dw, dh, dbg; float exp; uint32_t copyRgb; } rc{
-                renderW, renderH, displayW, displayH, 0, 1.0f, copyRgb ? 1u : 0u
+            struct { uint32_t rw, rh, dw, dh, dbg; float exp; uint32_t copyRgb, fogBaked; } rc{
+                renderW, renderH, displayW, displayH, 0, 1.0f, copyRgb ? 1u : 0u, 0u
             };
-            cmdList->SetComputeRoot32BitConstants(0, 7, &rc, 0);
+            cmdList->SetComputeRoot32BitConstants(0, 8, &rc, 0);
             cmdList->SetComputeRootDescriptorTable(1, GpuHandle(baseSlot + 16));
-            cmdList->SetComputeRootDescriptorTable(2, GpuHandle(baseSlot + 24));
+            cmdList->SetComputeRootDescriptorTable(2, GpuHandle(baseSlot + 25));
             cmdList->Dispatch((displayW + 7) / 8, (displayH + 7) / 8, 1);
             UavBarrier(cmdList.Get(), sharedTex[Tex_OutputHdr].Get());
         }
@@ -786,8 +788,9 @@ namespace
             const bool isFinalUpscaleView = (blk.debugView == 0 || blk.debugView == 5);
 
             // Transition all shared input textures from COMMON -> NON_PIXEL_SHADER_RESOURCE
-            for (uint32_t i = 0; i < Tex_OutputHdr; ++i)
-                Transition(cmdList.Get(), sharedTex[i].Get(), sharedState[i], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            for (uint32_t i = 0; i < Tex_Count; ++i)
+                if (i != Tex_OutputHdr)
+                    Transition(cmdList.Get(), sharedTex[i].Get(), sharedState[i], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 
             bool upscaled = false;
 
@@ -798,7 +801,7 @@ namespace
                 RunCompose(baseDesc,
                     sharedTex[Tex_NoisyDirectDiffuse].Get(), sharedTex[Tex_NoisyDirectSpecular].Get(),
                     sharedTex[Tex_NoisyIndirectDiffuse].Get(), sharedTex[Tex_NoisyIndirectSpecular].Get(),
-                    blk.debugView, blk.exposure);
+                    blk.debugView, blk.exposure, blk.fogBaked != 0);
 
                 if (isFinalUpscaleView)
                 {
@@ -972,7 +975,7 @@ namespace
 
                 // Remodulate denoised signals with albedo + emissive -> composedHdr
                 Transition(cmdList.Get(), composedHdr.Get(), internalState[4], D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                RunCompose(baseDesc, dirDiffOut, dirSpecOut, indDiffOut, indSpecOut, blk.debugView, blk.exposure);
+                RunCompose(baseDesc, dirDiffOut, dirSpecOut, indDiffOut, indSpecOut, blk.debugView, blk.exposure, blk.fogBaked != 0);
 
                 // Upscale with AMD FSR 4 / 3.1
                 if (ffxUpscaleCtx && isFinalUpscaleView)

@@ -3,7 +3,7 @@
 #include "common.hlsli"
 
 #define PT_RS "CBV(b0), SRV(t0), SRV(t1), SRV(t2), SRV(t3), SRV(t4), SRV(t5), " \
-    "DescriptorTable(UAV(u0, space=1, numDescriptors=16, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
+    "DescriptorTable(UAV(u0, space=1, numDescriptors=17, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
     "DescriptorTable(SRV(t0, space=2, numDescriptors=unbounded, flags=DESCRIPTORS_VOLATILE)), " \
     "UAV(u0, space=3), " \
     "DescriptorTable(SRV(t0, space=4, numDescriptors=13, flags=DESCRIPTORS_VOLATILE)), " \

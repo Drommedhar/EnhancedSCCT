@@ -65,7 +65,6 @@ struct InstanceRecord
 #define INST_FLAG_GAME_AMBIENT       256u  // glass lit as the game's base pass lights it: glassAmbient, then its lights...
 #define INST_FLAG_GAME_UNLIT         512u  // ...unless the game gave it none
 #define INST_FLAG_GLASS_SHADERS      1024u // drawn with the game's glass shaders (water too: puddles, streams)
-#define INST_FLAG_EMITTER            8192u // an unlit surface rays look for (pt_bounce.hlsli EmitterLight)
 #define INST_FLAG_UNLIT              4096u // drawn with the game's unlit shader: it gives texture * emissive (gamma units) as light
 #define INST_FLAG_SKY_DOME           16384u // of the sky zone, its dome: the physical sky replaces it (pt_capture.cpp SkyDome)
 #define INST_FLAG_SKY_GLOW           32768u // of the dome, a moon's glow the game painted (pt_capture.cpp SkyGlow)
@@ -111,10 +110,11 @@ struct LightRecord
 #define S_NOISY_INDIRECT_DIFF   10
 #define S_NOISY_INDIRECT_SPEC   11
 #define S_OUTPUT_HDR            12
-#define S_HIT_POS               13
-#define S_FACE_NORM             14
-#define S_F0                    15
-#define S_COUNT                 16
+#define S_FOG_SCREEN            13
+#define S_HIT_POS               14
+#define S_FACE_NORM             15
+#define S_F0                    16
+#define S_COUNT                 17
 
 #define DEBUG_FINAL    0
 #define DEBUG_ALBEDO   1
@@ -172,6 +172,13 @@ cbuffer FrameConstants : register(b0)
     float2 skyPad;
     float4 skyFogShape;       // the sky zone's fog (pt_shared.hlsli SkyFog): distance's weight, u at the sky camera, scale, bias
     float4 skyFogColour;      // its colour (gamma), w = 1 with fog
+    // The volumetric fog (pt_fog.hlsl), the level's values (pt_volume_fog.cpp)
+    float4 volumeShape;       // extinction per unit, height falloff per unit above the base (0: even), base height, anisotropy
+    float4 volumeLight;       // the light reaching the fog from everywhere (linear radiance), the scale of the lights' light
+    float4 volumeRange;       // the cells' nearest and farthest view depth, log(far / near), one light's light in the fog at most (0: any)
+    uint4  volumeSize;        // cells across, down, in depth; bit 0 of w: the cells of the last frame are valid
+    float4 volumeNoise;       // the density's variation (pt_fog.hlsl Density): amount, 1 / patch size, drift (units a second);
+                              // w: the distance past which the lights' light in the fog falls off as 1 / d^2 (FogFalloff)
 };
 
 RWTexture2D<float4> screen[S_COUNT] : register(u0, space1);

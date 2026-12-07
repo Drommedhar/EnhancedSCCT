@@ -1,9 +1,13 @@
 #include "stdafx.h"
+#include "common.hpp"
 #include "config.hpp"
 #include "feature.hpp"
 #include "scct_addrs.h"
+#include "scct_globals.hpp"
 #include "pathtracing.hpp"
 #include "pt_raster.hpp"
+#include "pt_fog_survey.hpp"
+#include "pt_volume_fog.hpp"
 #include "pt_material.hpp"
 #include "pt_material_overrides.hpp"
 #include "pt_scene.hpp"
@@ -12,6 +16,8 @@
 #include <d3d9.h>
 #include <chrono>
 #include <cstring>
+#include <optional>
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -64,9 +70,11 @@ namespace
         constexpr ptrdiff_t WorldToCamera  = 0x0C;
         constexpr ptrdiff_t CameraToScreen = 0x8C;
         constexpr ptrdiff_t ViewOrigin     = 0x1CC;
+        constexpr ptrdiff_t Model          = 0x220;   // the level's UModel
         constexpr ptrdiff_t ViewZone       = 0x228;   // 0: RenderLevel walks every zone instead of the portals from the camera's
     }
 
+    constexpr ptrdiff_t ModelNumZones = 0x118;
     constexpr ptrdiff_t ViewportPrecaching = 0x198;   // RenderLevel puts no frustum in the zone volumes (10AFA3CD)
 
     constexpr ptrdiff_t ViewportActor = 0x30;
@@ -159,9 +167,10 @@ namespace
         pt::SkyCamera nextSkyCamera;
     } s;
 
-    // One survey a level (loading a save loads the level again), once it has settled. It stalls that frame
-    // (about 100 ms on Kokubo Sosho), so it is not repeated: the tracer drops what goes away on its own.
-    constexpr uint32_t SurveyFirstFrames = 30;
+    // One survey a level (loading a save loads the level again), a few frames in: until then only what the game draws is
+    // traced (the lamps out of view give no light). It stalls that frame (about 100 ms on Kokubo Sosho), which so close
+    // to the load passes with it, and it is not repeated: the tracer drops what goes away on its own.
+    constexpr uint32_t SurveyFirstFrames = 3;
 
 
     SafetyHookInline shRenderLevel{}, shOpaque{}, shEmfWorld{}, shTranslucent{}, shDraw{}, shDrawIndexed{}, shSkinPalette{};
@@ -785,6 +794,10 @@ namespace
             ++s.texgenDraws;
 
         IdentifyGeometry(p, rd, attributes.layoutHash);
+        // A mesh an actor places (a swinging lamp, its bulb): it moves on with the actor while the game does not draw it.
+        // A glowing one's actor is looked for; any other mesh follows only an actor already found.
+        if (!sensor && !p.dynamic && !p.palette)
+            p.actor = pt::Lights::ActorOf(p.localToWorld, p.unlit, p.actorPose);
         // Geometry rebuilt every frame (particles, skinned characters) is only traced as the game draws it
         if (s.survey && (p.dynamic || p.palette))
             return;
@@ -1404,6 +1417,54 @@ namespace
         dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
     }
 
+    // A draw of the game's we let run but write nothing (its glass, traced in its place): no colour, an empty scissor.
+    // Afterwards the colour mask and scissor go back to what they were, for the engine keeps its own record of them: the
+    // glass leaves alpha writes off, and forced back on the next draws (the lighthouse cave's moss) wrote their alpha
+    // into the frame, which the game's bloom spread into a glow. What the engine set in the draw (it applies its pending
+    // state there) stays.
+    class SilencedDraw
+    {
+    public:
+        explicit SilencedDraw(IDirect3DDevice9* device) : dev(device)
+        {
+            if (!dev)
+                return;
+            if (FAILED(dev->GetRenderState(D3DRS_COLORWRITEENABLE, &writeMask)))
+                writeMask = 0x0Fu;
+            if (FAILED(dev->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissorOn)))
+                scissorOn = FALSE;
+            haveScissor = SUCCEEDED(dev->GetScissorRect(&scissor));
+            dev->SetScissorRect(&Empty);
+            dev->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+            dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+        }
+
+        ~SilencedDraw()
+        {
+            if (!dev)
+                return;
+            DWORD now = 0;
+            if (FAILED(dev->GetRenderState(D3DRS_COLORWRITEENABLE, &now)) || now == 0)
+                dev->SetRenderState(D3DRS_COLORWRITEENABLE, writeMask);
+            if (FAILED(dev->GetRenderState(D3DRS_SCISSORTESTENABLE, &now)) || now == TRUE)
+                dev->SetRenderState(D3DRS_SCISSORTESTENABLE, scissorOn);
+            RECT rect{};
+            if (haveScissor && SUCCEEDED(dev->GetScissorRect(&rect)) && std::memcmp(&rect, &Empty, sizeof(rect)) == 0)
+                dev->SetScissorRect(&scissor);
+        }
+
+        SilencedDraw(const SilencedDraw&) = delete;
+        SilencedDraw& operator=(const SilencedDraw&) = delete;
+
+    private:
+        static constexpr RECT Empty{ 0, 0, 0, 0 };
+        IDirect3DDevice9* dev = nullptr;
+        DWORD writeMask = 0x0Fu;
+        DWORD scissorOn = FALSE;
+        RECT scissor{};
+        bool haveScissor = false;
+    };
+
     DWORD ShaderVersion(IDirect3DVertexShader9* shader)
     {
         static std::unordered_map<IDirect3DVertexShader9*, DWORD> versions;
@@ -1610,6 +1671,17 @@ namespace
         s.nextSkyDraws.push_back(std::move(p));
     }
 
+    // Graphics.PathTracingFogSurvey: the draw under its material and blend (pt_fog_survey.cpp)
+    void SurveyFogDraw(const uint8_t* self, int primitives, bool inView)
+    {
+        if (!pt::FogSurvey::Enabled())
+            return;
+        auto rd = RenderDevice(self);
+        auto state = [rd](State i) { return Read<uint32_t>(rd, dev::States + 4 * i); };
+        pt::FogSurvey::OnDraw(self, s.translucent, inView, static_cast<uint32_t>(primitives), state(AlphaBlend) != 0,
+            state(SrcBlend), state(DestBlend));
+    }
+
     void __fastcall DrawPrimitive(uint8_t* self, void*, int type, int firstVertex, int primitives)
     {
         if (s.survey)
@@ -1617,6 +1689,7 @@ namespace
             SurveyDraw(self, [&] { shDraw.thiscall<void>(self, type, firstVertex, primitives); });
             if (s.surveyNested == 0 && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
             {
+                SurveyFogDraw(self, primitives, false);
                 if (s.translucent)
                     CaptureTranslucentDraw(self, type, firstVertex, primitives, 0, 0);
                 else
@@ -1624,24 +1697,15 @@ namespace
             }
             return;
         }
-        const bool suppress = ShouldSuppressTranslucentDraw(self);
-        auto* dev = suppress ? Device(RenderDevice(self)) : nullptr;
-        if (dev)
         {
-            static constexpr RECT emptyScissor{ 0, 0, 0, 0 };
-            dev->SetScissorRect(&emptyScissor);
-            dev->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
-            dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
-        }
-        shDraw.thiscall<void>(self, type, firstVertex, primitives);
-        if (dev)
-        {
-            dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
-            dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0x0Fu);
+            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw();
+            SilencedDraw silenced(suppress ? Device(RenderDevice(self)) : nullptr);
+            shDraw.thiscall<void>(self, type, firstVertex, primitives);
         }
 
         if (s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
         {
+            SurveyFogDraw(self, primitives, true);
             RedrawRaster(self, type, { .start = static_cast<UINT>(firstVertex), .count = static_cast<UINT>(primitives) });
             if (s.translucent)
                 CaptureTranslucentDraw(self, type, firstVertex, primitives, 0, 0);
@@ -1666,6 +1730,7 @@ namespace
                 primitives > 0 && minIndex >= 0 && maxIndex >= minIndex)
             {
                 const uint32_t vertices = static_cast<uint32_t>(maxIndex) - minIndex + 1;
+                SurveyFogDraw(self, primitives, false);
                 if (s.translucent)
                     CaptureTranslucentDraw(self, type, firstIndex, primitives, minIndex, vertices);
                 else
@@ -1673,24 +1738,15 @@ namespace
             }
             return;
         }
-        const bool suppress = ShouldSuppressTranslucentDraw(self);
-        auto* dev = suppress ? Device(RenderDevice(self)) : nullptr;
-        if (dev)
         {
-            static constexpr RECT emptyScissor{ 0, 0, 0, 0 };
-            dev->SetScissorRect(&emptyScissor);
-            dev->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
-            dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
-        }
-        shDrawIndexed.thiscall<void>(self, type, firstIndex, primitives, minIndex, maxIndex);
-        if (dev)
-        {
-            dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
-            dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0x0Fu);
+            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw();
+            SilencedDraw silenced(suppress ? Device(RenderDevice(self)) : nullptr);
+            shDrawIndexed.thiscall<void>(self, type, firstIndex, primitives, minIndex, maxIndex);
         }
 
         if (s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstIndex >= 0 && primitives > 0 && minIndex >= 0 && maxIndex >= minIndex)
         {
+            SurveyFogDraw(self, primitives, true);
             RedrawRaster(self, type, { .indexed = true, .minIndex = static_cast<UINT>(minIndex),
                 .numVertices = static_cast<UINT>(maxIndex - minIndex + 1), .start = static_cast<UINT>(firstIndex),
                 .count = static_cast<UINT>(primitives) });
@@ -1742,6 +1798,14 @@ namespace
         s.tracedTranslucentKeys.clear();
         s.tracedTranslucentMats.clear();
         pt::Capture::LevelChanged();
+        pt::FogSurvey::LevelChanged();
+        // The map: the level's package (its outer), whose name picks the volumetric fog's values
+        std::string map;
+        if (levelPtr && scct::IsReadable(levelPtr, 0x1C))
+            if (auto outer = Read<uint8_t*>(levelPtr, 0x18); outer && scct::IsReadable(outer, 0x24))
+                if (const char* name = scct::NameAnsi(Read<int32_t>(outer, 0x20)); name && scct::IsReadable(name, 1))
+                    map = name;
+        pt::VolumeFog::SetMap(map);
         spdlog::info("PtCapture: level changed, GLevel {:08X}{}", level, saveLoaded ? " (a save was loaded)" : "");
     }
 
@@ -1867,6 +1931,8 @@ namespace
         s.glassOverSkyPending = traced && s.depth > 1;   // composited as the sky zone starts: it will draw over the glass
 
         if (++s.composites == 300)
+            pt::FogSurvey::Report();
+        if (s.composites == 300)
             spdlog::info("PtCapture: level capture stats: {} decal draws traced, {} texgen (terrain) draws traced, "
                 "skipped {} additive-only effect draws, {} unsupported blend draws, {} draws without UVs",
                 s.decalDraws, s.texgenDraws, s.rejectAdditive, s.rejectBlend, s.rejectNoUv);
@@ -1901,10 +1967,29 @@ namespace
         target->Release();
     }
 
+    // The engine gathers the actors to draw (lamps and other movable actors) from the zones its portal walk reaches from the
+    // view zone, through the view frustum (10AF69F0, recursive, called from 10AFC9F0). The survey adds every zone of the
+    // level once the walk is back out, so every actor is drawn.
+    SafetyHookInline shZoneWalk{};
+    using AddUniqueFn = int(__thiscall*)(void* array, const int* item);
+    AddUniqueFn addUniqueZone = nullptr;
+    int zoneWalkDepth = 0;
+    int surveyZones = 0;   // the level's zone count, while the survey runs
+
+    int __cdecl ZoneWalk(void* a1, void* a2, int zone, void* frustum, void* zones, void* a6, int a7)
+    {
+        ++zoneWalkDepth;
+        const int result = shZoneWalk.ccall<int>(a1, a2, zone, frustum, zones, a6, a7);
+        if (--zoneWalkDepth == 0 && s.survey && s.surveyNested == 0 && surveyZones > 0 && addUniqueZone)
+            for (int z = 0; z < surveyZones; ++z)
+                addUniqueZone(zones, &z);
+        return result;
+    }
+
     // The engine draws only what the camera can see: the zones whose portals it looks through, the objects in the view
     // frustum. Geometry it skips casts no shadow and shows in no reflection or bounce. The survey draws the whole level
     // the way the engine's precache render does (viewport precaching, view zone 0: every zone, no frustum, no portals,
-    // no backface skip), out of sight. Its draws are traced as geometry the game did not draw this frame, which camera
+    // no backface skip), out of sight; its movable actors (lamps, doors) from every zone too (ZoneWalk). Its draws are traced as geometry the game did not draw this frame, which camera
     // rays pass by. Hidden actors stay out, as in the precache render.
     void Survey(uint8_t* sceneNode, uint8_t* renderInterface, int flags)
     {
@@ -1923,9 +2008,14 @@ namespace
 
         *precaching = 1;
         *viewZone = 0;
+        {
+            const auto* model = Read<const uint8_t*>(sceneNode, node::Model);
+            surveyZones = model && scct::IsReadable(model + ModelNumZones, 4) ? std::clamp(Read<int>(model, ModelNumZones), 0, 64) : 0;
+        }
         s.survey = true;
         shRenderLevel.ccall<int>(sceneNode, renderInterface, flags);
         s.survey = false;
+        surveyZones = 0;
         *precaching = savedPrecaching;
         *viewZone = savedZone;
         // The view's own draws are added again, as drawn. Its first nested view (the sky zone, drawn before the world)
@@ -2133,6 +2223,14 @@ FEATURE(PreInit, PtCapture)
     shDraw = safetyhook::create_inline(reinterpret_cast<void*>(vtable[16]), DrawPrimitive);
     shDrawIndexed = safetyhook::create_inline(reinterpret_cast<void*>(vtable[17]), DrawIndexedPrimitive);
     shRenderLevel = safetyhook::create_inline(renderLevel.get_first(), RenderLevel);
+    if (auto zoneWalk = hook::pattern("81 EC 28 02 00 00 8B 8C 24 3C 02 00 00 53 55 56 57 8D 84 24 44 02 00 00 50 E8"); zoneWalk.size() == 1)
+    {
+        auto* at = zoneWalk.get_first<uint8_t>();
+        addUniqueZone = reinterpret_cast<AddUniqueFn>(at + 30 + Read<int32_t>(at, 26));
+        shZoneWalk = safetyhook::create_inline(at, ZoneWalk);
+    }
+    if (!shZoneWalk)
+        spdlog::warn("PtCapture: the zone walk is not hooked: the level's survey leaves out the actors of zones the camera does not see");
     shOpaque = safetyhook::create_inline(drawOpaque.get_first(), DrawOpaque);
     shTranslucent = safetyhook::create_inline(drawTranslucent.get_first(), DrawTranslucent);
     if (!shDraw || !shDrawIndexed || !shRenderLevel || !shOpaque || !shTranslucent)
@@ -2162,5 +2260,9 @@ FEATURE(PreInit, PtCapture)
     if (!shGameLoaded)
         spdlog::warn("PtCapture: save loads not hooked, a quickload in the map already loaded keeps the tracer's level state");
     pt::Material::Install(vtable);
+    pt::FogSurvey::Install(vtable);
+    // The survey lists the fake fog, so it sees it drawn
+    if (!pt::FogSurvey::Enabled())
+        pt::VolumeFog::InstallHide(vtable);
     spdlog::info("PtCapture: installed");
 }

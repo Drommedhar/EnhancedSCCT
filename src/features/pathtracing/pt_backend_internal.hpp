@@ -15,11 +15,11 @@ namespace pt::bk
     constexpr uint32_t NoTexture      = 0xFFFFFFFF;
     constexpr uint32_t FramesInFlight = 3;
 
-    // Shader-visible CBV/SRV/UAV heap: screen UAVs/SRVs first (0..12 shared with 64-bit reconstructor,
-    // 13..15 local G-buffer, 16 native SceneColor copy SRV, 17..29 raster layer SRVs, 30..32 the fog's UAVs, 33 the physical sky's view), then the
+    // Shader-visible CBV/SRV/UAV heap: screen UAVs/SRVs first (0..13 shared with 64-bit reconstructor,
+    // 14..16 local G-buffer, 17 native SceneColor copy SRV, 18..30 raster layer SRVs, 31..33 the fog's UAVs, 34 the physical sky's view), then the
     // bindless texture table
-    constexpr uint32_t ScreenCount    = 34;
-    constexpr uint32_t TextureBase    = 34;
+    constexpr uint32_t ScreenCount    = 35;
+    constexpr uint32_t TextureBase    = 35;
     constexpr uint32_t MaxTextures    = 8192;
     constexpr uint32_t HeapSize       = TextureBase + MaxTextures;
 
@@ -43,6 +43,7 @@ namespace pt::bk
         S_NoisyIndirectDiffuse,
         S_NoisyIndirectSpecular,
         S_OutputHdr,
+        S_FogScreen,         // pt_fog.hlsl ScreenCS: the fog in front of each render pixel (pt::ipc::Tex_Fog)
         // Local 32-bit pass intermediates (not shared with 64-bit reconstructor)
         S_HitPos,
         S_FaceNorm,
@@ -66,6 +67,7 @@ namespace pt::bk
         S_FogHistoryB,
         S_SkyView,            // pt_sky.hlsl ViewCS: the physical sky where the camera sees it, the game's gamma space
     };
+    static_assert(S_SkyView + 1 == ScreenCount && ScreenCount <= TextureBase, "the screens end where the textures begin");
 
     enum DebugView : uint32_t
     {
@@ -311,6 +313,8 @@ namespace pt::bk
     bool Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, const Rect& rect, const Settings& settings,
         const CompositeSources& sources, const Frame& frame, bool glassOverSky = false);
     void RenderReleaseScreen();
+    // The volumetric fog fogged the last frame: the sky zone, drawn after it, needs the pass after it too
+    bool FogActive();
     void RenderShutdown();
 
     // pt_backend_timing.cpp: GPU time per pass when PathTracingTiming is on (logged every few seconds)
@@ -339,6 +343,7 @@ namespace pt::bk
         uint32_t frameIndex = 0;
         bool     resetHistory = false;
         uint32_t debugView = 0;
+        bool     fogBaked = false;   // the fog's screen (S_FogScreen) is this frame's: the reconstructor lays it over the image
         Float4x4 worldToView{};
         Float4x4 viewToClip{};
         Float4x4 prevWorldToView{};
@@ -359,7 +364,7 @@ namespace pt::bk
     };
     bool ReconstructInit();
     bool ReconstructEnsure(uint32_t displayW, uint32_t displayH, const Settings& settings,
-        uint32_t& outRenderW, uint32_t& outRenderH, ID3D12Resource* outTextures[13]);
+        uint32_t& outRenderW, uint32_t& outRenderH, ID3D12Resource* outTextures[14]);
     bool ReconstructDispatch(ID3D12CommandQueue* queue, const ReconstructFrameParams& params);
     void ReconstructReleaseResources();
     void ReconstructShutdown();

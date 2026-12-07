@@ -4,8 +4,8 @@
 // 2. FinalizeAlphaCS: writes hit mask (1 = traced surface, 0 = sky/miss) into OutputHdr.a at display resolution,
 //    and optionally copies render-res color directly when upscaling is bypassed or debug view is active.
 
-#define RS "RootConstants(num32BitConstants=7, b0), " \
-    "DescriptorTable(SRV(t0, numDescriptors=8, flags=DESCRIPTORS_VOLATILE)), " \
+#define RS "RootConstants(num32BitConstants=8, b0), " \
+    "DescriptorTable(SRV(t0, numDescriptors=9, flags=DESCRIPTORS_VOLATILE)), " \
     "DescriptorTable(UAV(u0, numDescriptors=1, flags=DESCRIPTORS_VOLATILE))"
 
 cbuffer Params : register(b0)
@@ -15,11 +15,13 @@ cbuffer Params : register(b0)
     uint  debugView;      // 0 final, 1 albedo, 2 normals, 3 direct, 4 indirect, 5 split, 6 spec/rough
     float exposure;
     uint  copyRgb;        // 1 = copy nearest/bilinear RGB from t0 into u0 (when upscaler bypassed)
+    uint  fogBaked;       // 1 = lay t8 (the volumetric fog in front of each pixel) over the final image
 };
 
 // ComposeCS bindings:
 // t0 = directDiffuse, t1 = directSpecular, t2 = indirectDiffuse, t3 = indirectSpecular
 // t4 = diffuseAlbedo (a = hit mask), t5 = specularAlbedo, t6 = emissive, t7 = worldNormalsRough
+// t8 = fog (rgb its light, linear; a the share of the surface that shows through it: pt_fog.hlsl ScreenCS)
 // u0 = composedColor (renderSize)
 Texture2D<float4> t0 : register(t0);
 Texture2D<float4> t1 : register(t1);
@@ -29,6 +31,7 @@ Texture2D<float4> t4 : register(t4);
 Texture2D<float4> t5 : register(t5);
 Texture2D<float4> t6 : register(t6);
 Texture2D<float4> t7 : register(t7);
+Texture2D<float4> t8 : register(t8);
 RWTexture2D<float4> u0 : register(u0);
 
 float3 SafeRadiance(float3 c)
@@ -65,20 +68,10 @@ float3 BounceGame(float3 indDiff, float3 diffAlb)
     return LinearToGame(diffAlb) * GameFromLinear(indDiff);
 }
 
-[RootSignature(RS)]
-[numthreads(8, 8, 1)]
-void ComposeCS(uint3 id : SV_DispatchThreadID)
+// The colour of a pixel the trace hit
+float3 ComposeAt(int3 p)
 {
-    if (any(id.xy >= renderSize))
-        return;
-
-    const int3 p = int3(id.xy, 0);
     const float4 diffAlb = t4.Load(p);
-    if (diffAlb.a <= 0.0)
-    {
-        u0[id.xy] = float4(0, 0, 0, 0);
-        return;
-    }
 
     const float4 specAlb = t5.Load(p);
     const float3 dirDiff = SafeRadiance(t0.Load(p).rgb);
@@ -123,9 +116,45 @@ void ComposeCS(uint3 id : SV_DispatchThreadID)
         color = (diffuse + specular + emissive) * exposure;
         if (glass)
             color = GameToLinear(LinearToGame(SafeRadiance(color)) * saturate(emissiveRaw.a - 1.0) + SafeRadiance(emissiveRaw.rgb));
+        // The volumetric fog in front, at this pixel's own depth, before the upscaler smooths its edges
+        if (fogBaked != 0u)
+        {
+            const float4 fog = t8.Load(p);
+            color = SafeRadiance(color) * saturate(fog.a) + SafeRadiance(fog.rgb);
+        }
     }
 
-    u0[id.xy] = float4(SafeRadiance(color), 1.0);
+    return SafeRadiance(color);
+}
+
+[RootSignature(RS)]
+[numthreads(8, 8, 1)]
+void ComposeCS(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= renderSize))
+        return;
+
+    const int3 p = int3(id.xy, 0);
+    if (t4.Load(p).a > 0.0)
+    {
+        u0[id.xy] = float4(ComposeAt(p), 1.0);
+        return;
+    }
+    // Where the trace sees the sky, the colour of a surface beside it, if any: the upscaler blends a silhouette's pixels
+    // with their neighbours, and black here would darken its edge (the composite shows the sky by the hit mask)
+    static const int2 Around[8] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1),
+                                    int2(1, 1), int2(-1, 1), int2(1, -1), int2(-1, -1) };
+    [unroll]
+    for (int k = 0; k < 8; ++k)
+    {
+        const int2 q = int2(id.xy) + Around[k];
+        if (all(q >= 0) && all(q < int2(renderSize)) && t4.Load(int3(q, 0)).a > 0.0)
+        {
+            u0[id.xy] = float4(ComposeAt(int3(q, 0)), 0.0);
+            return;
+        }
+    }
+    u0[id.xy] = float4(0, 0, 0, 0);
 }
 
 // FinalizeAlphaCS bindings:

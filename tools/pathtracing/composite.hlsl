@@ -17,9 +17,11 @@ cbuffer Params : register(b0)
     uint   visionResponse;  // 10: 0 normal, 1 thermal/EMF sensor, 2 night vision
     uint   transferMode;    // 11: bits 0..7 = 0 raw, 1 SCCT gamma-HDR, 2 ACES+sRGB;
                             //     bit 9 (0x200) = add the raster effects layer, bit 10 (0x400) = show unlit surfaces
-    float3 fogColor;        // 12..14: the game's fog colour, in its gamma space
-    uint   fogOn;           // 15: blend the fog (fogTex)
-    float4 fogPad;
+    float3 fogPad0;         // 12..14
+    uint   fogOn;           // 15: fog the image with the volumetric fog (fogVolume); | 2: the reconstructor fogged its
+                            //     surfaces already, before upscaling (pt_fog.hlsl ScreenCS): only the sky is fogged here
+    float2 fogRange;        // 16..17: its cells' nearest view depth, log(farthest / nearest)
+    float2 fogPad;
 };
 
 RWTexture2D<float4> image         : register(u0); // Tex_OutputHdr (displaySize)
@@ -32,8 +34,9 @@ Texture2D<float4>   sceneColor    : register(t0); // Native SCCT SM3 SceneColor 
 Texture2D<float4>   rasterAlbedo  : register(t1);
 Texture2D<float4>   effects       : register(t3);
 Texture2D<float4>   unlit         : register(t4);
-// pt_fog.hlsl (renderSize): rgb the light the fog scatters towards the camera (linear), a the game's fog factor
-RWTexture2D<float4> fogTex        : register(u3);
+// pt_fog.hlsl IntegrateCS: per cell of 8 x 8 render pixels and slice of depth, at the slice's far edge, the light the fog
+// scatters towards the camera from there (rgb, linear) and the share of what lies behind that comes through (a)
+RWTexture3D<float4> fogVolume     : register(u3);
 // pt_sky.hlsl ViewCS (half renderSize): the physical sky in the game's gamma space, a = 1 where it stands (u4, u5 the fog's
 // histories)
 RWTexture2D<float4> skyView       : register(u6);
@@ -83,26 +86,38 @@ float3 ScctHdrToLinearExact(float3 g)
 
 // The fog's light around a render pixel: a depth-aware blur over 5x5 render pixels (9 taps), the noise of its few rays a
 // pixel smoothed where the surfaces behind are alike
-float3 FogLight(int2 rp)
+// The fog between the camera and view depth z (0: the sky, the whole volume) at a screen position: rgb the light it
+// scatters towards the camera, a the share of what lies behind that comes through
+float4 FogAt(float2 uv, float z)
 {
-    const float z = viewDepth[rp];
-    float3 sum = 0.0;
-    float weights = 0.0;
+    uint3 size;
+    fogVolume.GetDimensions(size.x, size.y, size.z);
+    // Slice coordinate w: the far edge of slice k is at w = k + 1, where the volume holds its value
+    const float w = z > 0.0 ? log(max(z, fogRange.x) / fogRange.x) / fogRange.y * float(size.z) : float(size.z);
+    // Cells of 8 x 8 render pixels (pt_backend_render.cpp FogTile)
+    const float2 t = clamp(uv * float2(renderSize) / 8.0 - 0.5, 0.0, float2(size.xy - 1));
+    const int2 a = int2(floor(t));
+    const int2 b = min(a + 1, int2(size.xy) - 1);
+    const float2 f = t - float2(a);
+    const float s = clamp(w - 1.0, -1.0, float(size.z - 1));
+    const int k0 = int(floor(s));
+    const float fz = s - float(k0);
+    float4 v[2];
     [unroll]
-    for (int dy = -1; dy <= 1; ++dy)
+    for (int i = 0; i < 2; ++i)
     {
-        [unroll]
-        for (int dx = -1; dx <= 1; ++dx)
+        const int k = k0 + i;
+        if (k < 0)
         {
-            const int2 sp = clamp(rp + int2(dx, dy) * 2, int2(0, 0), int2(renderSize) - 1);
-            const float sz = viewDepth[sp];
-            const float near = z > 0.0 ? saturate(1.0 - abs(sz - z) / (0.05 * z + 4.0)) : (sz <= 0.0 ? 1.0 : 0.0);
-            const float w = near * (dx == 0 && dy == 0 ? 1.0 : (dx == 0 || dy == 0 ? 0.6 : 0.36));
-            sum += max(fogTex[sp].rgb, 0.0) * w;
-            weights += w;
+            v[i] = float4(0, 0, 0, 1);   // the camera: no fog in front yet
+            continue;
         }
+        const float4 top = lerp(fogVolume[int3(a.x, a.y, k)], fogVolume[int3(b.x, a.y, k)], f.x);
+        const float4 bottom = lerp(fogVolume[int3(a.x, b.y, k)], fogVolume[int3(b.x, b.y, k)], f.x);
+        v[i] = lerp(top, bottom, f.y);
     }
-    return weights > 0.0 ? sum / weights : max(fogTex[rp].rgb, 0.0);
+    const float4 fog = lerp(v[0], v[1], fz);
+    return float4(max(fog.rgb, 0.0), saturate(fog.a));
 }
 
 // The physical sky at a display pixel (transferMode 0x1000): a tent over the half-size texels around it (four bilinear
@@ -186,18 +201,54 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
     float4 traced = image[p];
     if (traced.a <= 0.01)
     {
-        // The sky: in the pass after the game's sky zone, the physical sky in place of it (pt_sky.hlsl), and the light the
-        // fog scatters in front of it (pt_fog.hlsl)
+        // The sky: in the pass after the game's sky zone, the physical sky in place of it (pt_sky.hlsl), seen through the
+        // whole of the fog (pt_fog.hlsl)
         const bool physicalSky = (transferMode & 0x1800u) == 0x1800u;
         if ((transferMode & 0x800u) != 0u && (fogOn != 0u || physicalSky))
         {
-            const float3 add = fogOn != 0u ? FogLight(rp) : 0.0;
-            if (any(add > 1e-6) || physicalSky)
+            const float4 fog = fogOn != 0u ? FogAt(uv, 0.0) : float4(0, 0, 0, 1);
+            if (any(fog.rgb > 1e-6) || fog.a < 0.9999 || physicalSky)
             {
-                const float3 sky = ScctHdrToLinearExact(SkyColour(position.xy, uv));
+                float3 skyGame = SkyColour(position.xy, uv);
+                if (fogOn != 0u && !physicalSky)
+                {
+                    // Beside a silhouette the game's depth may hold the surface where the trace sees sky: the sky zone
+                    // left the pixel as it was. The sky two pixels out instead, the brightest of it
+                    bool edge = false;
+                    [unroll]
+                    for (int e = 0; e < 4; ++e)
+                    {
+                        const int2 o = int2(e == 0 ? 1 : e == 1 ? -1 : 0, e == 2 ? 1 : e == 3 ? -1 : 0);
+                        edge = edge || image[clamp(p + o, int2(0, 0), int2(displaySize) - 1)].a > 0.01;
+                    }
+                    if (edge)
+                    {
+                        static const int2 Around[8] = { int2(-2, -2), int2(0, -2), int2(2, -2), int2(-2, 0),
+                                                        int2(2, 0), int2(-2, 2), int2(0, 2), int2(2, 2) };
+                        float best = -1.0;
+                        [unroll]
+                        for (int k = 0; k < 8; ++k)
+                        {
+                            const int2 o = Around[k];
+                            const int2 q = clamp(p + o, int2(0, 0), int2(displaySize) - 1);
+                            if (image[q].a > 0.01)
+                                continue;
+                            const float3 s = sceneColor.Load(int3(int2(position.xy) + o, 0)).rgb;
+                            const float l = dot(s, float3(0.2126, 0.7152, 0.0722));
+                            if (l > best)
+                            {
+                                best = l;
+                                skyGame = s;
+                            }
+                        }
+                    }
+                }
+                const float3 sky = ScctHdrToLinearExact(skyGame) * fog.a + fog.rgb;
                 const uint skyTransfer = transferMode & 0xFFu;
-                const float3 rgb = skyTransfer == 1 ? LinearToScctHdr(sky + add)
-                                 : skyTransfer == 2 ? LinearToSrgb(saturate(sky) + add) : sky + add;
+                const float3 rgb = skyTransfer == 1 ? LinearToScctHdr(sky)
+                                 : skyTransfer == 2 ? LinearToSrgb(saturate(sky)) : sky;
+                // The sky zone's depths are its own camera's: the sky always passes
+                depth = 0.0;
                 return float4(rgb, 1.0);
             }
         }
@@ -211,26 +262,58 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
     // The pass after the game's sky zone: only glass before the sky, over that sky (sceneColor: the target as drawn)
     if ((transferMode & 0x800u) != 0u)
     {
-        if (!overSky)
-            discard;
         const uint glassTransfer = transferMode & 0xFFu;
-        const float3 overlay = glassTransfer == 1 ? LinearToScctHdr(traced.rgb)
-                             : glassTransfer == 2 ? LinearToSrgb(AcesFilmic(traced.rgb)) : traced.rgb;
-        const float3 sky = SkyColour(position.xy, uv);
-        return float4(overlay + sky * skyShare, 1.0);
+        // With the fog: where the trace's silhouette reaches past the game's, the sky zone drew over the surface (its
+        // depth test passes there, nowhere else): the surface again, as the pass before the sky zone composited it
+        const bool redraw = !overSky && fogOn != 0u && glassTransfer == 1 && !glassInFront && traced.a >= 0.999;
+        if (!overSky && !redraw)
+        {
+            // A silhouette against the sky the trace covers in part: the sky zone drew over it; the surface again, over
+            // the sky through the whole of the fog
+            if (fogOn == 0u || glassTransfer != 1 || glassInFront || traced.a <= 0.01)
+                discard;
+            const float4 whole = FogAt(uv, 0.0);
+            const float3 skyLinear = ScctHdrToLinearExact(SkyColour(position.xy, uv)) * whole.a + whole.rgb;
+            float3 surface = traced.rgb;
+            if ((fogOn & 2u) == 0u)
+            {
+                const float4 front = FogAt(uv, linearZ);
+                surface = surface * front.a + front.rgb;
+            }
+            const float3 rgb = surface * traced.a + skyLinear * (1.0 - traced.a);
+            return float4(LinearToScctHdr(rgb), 1.0);
+        }
+        // The volumetric fog: in front of the glass or water over everything seen there, and over the sky through it
+        // the whole of the fog (linear: the fog between the surface and the sky stays as it was, the glass lets
+        // skyShare of it through)
+        if (!redraw && fogOn != 0u && glassTransfer == 1)
+        {
+            const float4 front = FogAt(uv, linearZ);
+            const float4 whole = FogAt(uv, 0.0);
+            const float3 skyLinear = ScctHdrToLinearExact(SkyColour(position.xy, uv)) * whole.a + whole.rgb;
+            // Fogged already (fogOn & 2): traced is the surface * front.a + front.rgb, of which skyShare's fog goes to the sky
+            const float3 rgb = (fogOn & 2u) != 0u
+                ? traced.rgb + (skyLinear - front.rgb) * skyShare
+                : traced.rgb * front.a + front.rgb * (1.0 - skyShare) + skyLinear * skyShare;
+            return float4(LinearToScctHdr(rgb), 1.0);
+        }
+        if (!redraw)
+        {
+            const float3 overlay = glassTransfer == 1 ? LinearToScctHdr(traced.rgb)
+                                 : glassTransfer == 2 ? LinearToSrgb(AcesFilmic(traced.rgb)) : traced.rgb;
+            const float3 sky = SkyColour(position.xy, uv);
+            return float4(overlay + sky * skyShare, 1.0);
+        }
     }
 
     const uint baseTransfer = transferMode & 0xFFu;
 
-    // The game's fog as its world shaders blend it, in its gamma space, then the light the fog scatters (pt_fog.hlsl)
-    if (fogOn != 0u)
+    // The volumetric fog between the camera and the surface (pt_fog.hlsl), in place of the game's distance fog, unless the
+    // reconstructor laid it on before upscaling
+    if (fogOn != 0u && (fogOn & 2u) == 0u)
     {
-        const float4 fog = fogTex[rp];
-        if (baseTransfer == 1)
-            traced.rgb = ScctHdrToLinearExact(lerp(LinearToScctHdr(traced.rgb), fogColor, fog.a));
-        else
-            traced.rgb = lerp(traced.rgb, ScctHdrToLinearExact(fogColor), fog.a);
-        traced.rgb += FogLight(rp);
+        const float4 fog = FogAt(uv, linearZ);
+        traced.rgb = traced.rgb * fog.a + fog.rgb;
     }
 
     if (visionResponse == 1)

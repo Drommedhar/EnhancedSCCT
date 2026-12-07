@@ -75,6 +75,12 @@
     <ClCompile Include="src\features\pathtracing\pt_capture.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_fog_survey.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_volume_fog.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\pathtracing\pt_material.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -483,6 +489,12 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_material.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\pathtracing\pt_fog_survey.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\pathtracing\pt_volume_fog.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_raster.hpp">

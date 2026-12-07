@@ -40,6 +40,8 @@ namespace pt
 
         void Install(const uintptr_t* renderInterfaceVtable);
         Kind ActiveKind(const uint8_t* renderInterface);
+        // The material object being drawn through one of the hooked material passes, null outside them
+        const void* ActiveObject(const uint8_t* renderInterface);
         void Capture(DrawPacket& draw, const uint8_t* renderInterface);
     }
 }

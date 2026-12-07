@@ -992,8 +992,8 @@ void pt::Backend::DumpFinal(IDirect3DDevice9* d3d9, IDirect3DSurface9* target)
 void pt::Backend::CompositeGlassOverSky(IDirect3DDevice9* d3d9, const Frame& frame, IDirect3DSurface9* target)
 {
     const Timing::Span span(Timing::Cpu_Render);
-    // Traced glass only: the game's own glass needs nothing over the sky
-    if (!d3d9 || !target || !Ready() || Capture::GameDrawsTranslucency())
+    // Traced glass, or the volumetric fog over the sky zone; the game's own glass needs nothing over the sky
+    if (!d3d9 || !target || !Ready() || (Capture::GameDrawsTranslucency() && !bk::FogActive()))
         return;
     const bk::Settings settings = ReadSettings();
     bk::Rect rect{};

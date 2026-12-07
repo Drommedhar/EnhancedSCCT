@@ -29,7 +29,7 @@ struct BounceHit
     float  roughness;
     float3 F0;
     uint   receiverMask;
-    bool   emitter;   // its light is taken by EmitterLight where it falls, not where a ray meets it
+    bool   unlit;     // drawn with the game's unlit shader (a tube, a bulb): its glow lights no other surface
 };
 
 BounceHit ShadeBounce(Hit h, float3 rayDir)
@@ -80,124 +80,8 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
     bh.roughness = max(spec.roughness, 0.05);
     bh.F0 = spec.F0;
     bh.receiverMask = inst.receiverMask;
-    bh.emitter = (inst.flags & INST_FLAG_EMITTER) != 0u;
+    bh.unlit = unlit;
     return bh;
-}
-
-// The glowing surfaces (the game's unlit draws: tubes, bulbs, panels), as lights. pt_backend_scene.cpp writes them after
-// the light grid's receivers: their count, then per surface its instance, its triangles, the running sum and its own
-// chance of being picked, and its object-to-world rows.
-#define EMITTER_BASE        617856u
-#define EMITTER_ENTRY_WORDS 16u
-#define EMITTER_CANDIDATES  2
-#define EMITTER_NEGLIGIBLE  2e-4  // less than this (linear, under 1/255 on screen) is not worth its shadow ray
-#define LAMP_REACH          96.0  // a glowing surface this near a game light is that light's lamp
-
-// A lamp's glowing mesh (a bulb, a tube): the game light there already gives its light, to the camera's surfaces (the
-// direct pass) and to the bounces' (DirectLightAtBounce), so the mesh gives none again
-bool PartOfGameLight(float3 y)
-{
-    if (lightCount == 0)
-        return false;
-    const uint2 cell = LightGridCell(y);
-    for (uint k = 0; k < cell.y; ++k)
-    {
-        const LightRecord light = lights[lightGrid.Load((cell.x + k) * 4u)];
-        const float3 d = light.position - y;
-        if (light.kind != 2u && dot(d, d) < LAMP_REACH * LAMP_REACH)
-            return true;
-    }
-    return false;
-}
-
-uint EmitterCount()
-{
-    return lightGrid.Load(EMITTER_BASE * 4u);
-}
-
-uint EmitterEntry(uint e)
-{
-    return (EMITTER_BASE + 4u + e * EMITTER_ENTRY_WORDS) * 4u;
-}
-
-// The light the glowing surfaces give a point with normal n, as a white diffuse surface there sends it on (irradiance /
-// pi, linear): candidates picked by their share of the surfaces' light, a point on each; one of them by what it gives
-// here (RIS) and a shadow ray to it
-float3 EmitterLight(float3 pos, float3 n, float3 face, inout uint rng)
-{
-    const uint count = EmitterCount();
-    if (count == 0u)
-        return 0.0;
-    float sumW = 0.0, chosenW = 0.0;
-    float3 chosenF = 0.0, chosenDir = 0.0;
-    float chosenDist = 0.0;
-    for (uint k = 0u; k < (uint)EMITTER_CANDIDATES; ++k)
-    {
-        // The surface: the first whose running sum passes u
-        const float u = Random(rng);
-        uint lo = 0u, hi = count - 1u;
-        while (lo < hi)
-        {
-            const uint mid = (lo + hi) >> 1;
-            if (asfloat(lightGrid.Load(EmitterEntry(mid) + 8u)) < u)
-                lo = mid + 1u;
-            else
-                hi = mid;
-        }
-        const uint at = EmitterEntry(lo);
-        const uint2 head = lightGrid.Load2(at);
-        const float chance = asfloat(lightGrid.Load(at + 12u));
-        const float3x4 toWorld = float3x4(asfloat(lightGrid.Load4(at + 16u)), asfloat(lightGrid.Load4(at + 32u)),
-                                          asfloat(lightGrid.Load4(at + 48u)));
-        const InstanceRecord inst = instances[head.x];
-        // A point on one of its triangles, uniform over it
-        const uint primitive = min(uint(Random(rng) * float(head.y)), head.y - 1u);
-        const float r1 = sqrt(Random(rng)), r2 = Random(rng);
-        const float2 bary = float2(r1 * (1.0 - r2), r1 * r2);
-        const Triangle t = LoadTriangle(inst, primitive, bary);
-        const float3 e1 = mul((float3x3)toWorld, t.p1 - t.p0);
-        const float3 e2 = mul((float3x3)toWorld, t.p2 - t.p0);
-        const float3 c12 = cross(e1, e2);
-        const float twiceArea = length(c12);
-        if (twiceArea <= 1e-8 || chance <= 0.0)
-            continue;
-        const float3 y = mul(toWorld, float4(t.p0, 1.0)) + e1 * bary.x + e2 * bary.y;
-        const float3 d = y - pos;
-        const float dist2 = dot(d, d);
-        if (dist2 < 1e-4)
-            continue;
-        const float dist = sqrt(dist2);
-        const float3 dir = d / dist;
-        const float cosHere = dot(n, dir);
-        const float cosThere = abs(dot(c12 / twiceArea, dir));
-        if (cosHere <= 0.0 || dot(face, dir) <= 0.0 || PartOfGameLight(y))
-            continue;
-        const float3 radiance = GameToLinear(saturate(SampleAlbedo(inst, t.uv, 0.0).rgb * max(inst.emissive, 0.0)));
-        // Its light here per unit of the chance of this point (area measure): chance / triangles / area
-        const float pdf = chance / (float(head.y) * 0.5 * twiceArea);
-        const float3 f = radiance * (cosHere * cosThere / (dist2 * PI));
-        const float target = Luminance(f);
-        if (target <= 0.0)
-            continue;
-        const float w = target / pdf;
-        sumW += w;
-        if (Random(rng) * sumW < w)
-        {
-            chosenW = target;
-            chosenF = f;
-            chosenDir = dir;
-            chosenDist = dist;
-        }
-    }
-    if (chosenW <= 0.0)
-        return 0.0;
-    const float3 L = chosenF * (sumW / (float(EMITTER_CANDIDATES) * chosenW));
-    if (Luminance(L) < EMITTER_NEGLIGIBLE)
-        return 0.0;
-    // Up to the surface: it casts no shadow itself when it is bright, and a dim one stops short of itself
-    if (!VisibleOpaque(RayOffset(pos, face), chosenDir, max(chosenDist - 0.5, 0.0)))
-        return 0.0;
-    return L;
 }
 
 float3 DirectLightAtBounce(BounceHit bh, float3 incomingDir, bool includeSpec, inout uint rng)

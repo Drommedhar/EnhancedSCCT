@@ -76,6 +76,8 @@
     <ClCompile Include="src\features\pathtracing\pt_selftest.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_raster.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_capture.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_fog_survey.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_volume_fog.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_material.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_material_overrides.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_lights.cpp" />
@@ -1153,6 +1155,8 @@
     <ClInclude Include="src\engine\scct_globals.hpp" />
     <ClInclude Include="src\engine\ue_reflect.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_scene.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_fog_survey.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_volume_fog.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_material.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_raster.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_material_overrides.hpp" />

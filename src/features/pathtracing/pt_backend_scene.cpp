@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <deque>
 #include <map>
+#include <set>
 #include <mutex>
 #include <thread>
 #include <unordered_set>
@@ -87,6 +88,11 @@ namespace
         float                  emissiveMaskScale = 0;
         bool                   unlit = false;    // drawn with the game's unlit shader: texture * unlitColour is its light
         Float3                 unlitColour{};
+        // The actor that places it (DrawPacket::actor), its pose and this mesh's transform when the game last drew it:
+        // while the game does not draw it, it moves with the actor (FollowActors)
+        const void*            actor = nullptr;
+        Float4x4               actorPose{};
+        Float4x4               placedLocalToWorld{};
         float                  specularStrength = 0, specularExponent = 1;
         Float3                 specularColor{ 1, 1, 1 };
         Float4                 envFresnel{ 0, 1, 0, 0 };
@@ -190,20 +196,6 @@ namespace
     // The game binds a light of this colour or less where an object has no light in a slot
     constexpr float UnlitColour = 0.01f;
     static_assert(ReceiverBase == 396672, "RECEIVER_BASE in pt_shared.hlsli");
-    // Then the glowing surfaces, for rays to look for them (pt_bounce.hlsli EmitterLight): their count, then per surface
-    // its instance, its triangles, the chance it is picked, and its object-to-world rows
-    constexpr uint32_t EmitterBase = ReceiverBase + ReceiverWords;
-    constexpr uint32_t EmitterEntryWords = 16;
-    constexpr uint32_t MaxEmitters = 256;
-    constexpr uint32_t EmitterWords = 4 + EmitterEntryWords * MaxEmitters;
-    static_assert(EmitterBase == 617856, "EMITTER_BASE in pt_bounce.hlsli");
-    struct Emitter
-    {
-        uint32_t instance, triangles;
-        float    weight;
-        float    transform[3][4];
-    };
-    std::vector<Emitter> frameEmitters;
     Buffer lightGrids[FramesInFlight];
     std::array<std::vector<uint32_t>, GridCells> cellLights;
 
@@ -2768,6 +2760,44 @@ namespace
         return true;
     }
 
+    // A remembered mesh an actor places (a swinging lamp) that the game does not draw this frame (out of view) moves on with
+    // its actor: from where the actor stood when the game last drew it to where it stands now
+    void FollowActors(const Frame& frame)
+    {
+        if (frame.actorPoses.empty())
+            return;
+        std::unordered_map<const void*, const Float4x4*> poses;
+        for (const auto& a : frame.actorPoses)
+            poses.emplace(a.actor, &a.pose);
+        for (auto& inst : worldInstances)
+        {
+            if (!inst.actor || inst.lastSeenFrame >= frame.index)
+                continue;
+            const auto it = poses.find(inst.actor);
+            if (it == poses.end())
+                continue;
+            const auto& then = inst.actorPose.m;
+            const auto& now = it->second->m;
+            // Out of the actor's frame as it was, into it as it is (row vectors)
+            Float4x4 d{};
+            for (int i = 0; i < 3; ++i)
+                for (int j = 0; j < 3; ++j)
+                    d.m[i][j] = then[0][i] * now[0][j] + then[1][i] * now[1][j] + then[2][i] * now[2][j];
+            for (int j = 0; j < 3; ++j)
+                d.m[3][j] = now[3][j] - (then[3][0] * d.m[0][j] + then[3][1] * d.m[1][j] + then[3][2] * d.m[2][j]);
+            d.m[3][3] = 1.0f;
+            Float4x4 moved{};
+            const auto& placed = inst.placedLocalToWorld.m;
+            for (int i = 0; i < 4; ++i)
+                for (int j = 0; j < 4; ++j)
+                    moved.m[i][j] = placed[i][0] * d.m[0][j] + placed[i][1] * d.m[1][j] + placed[i][2] * d.m[2][j] +
+                        placed[i][3] * d.m[3][j];
+            inst.prevLocalToWorld = inst.localToWorld;
+            inst.localToWorld = moved;
+            inst.worldAnchor = { moved.m[3][0], moved.m[3][1], moved.m[3][2] };
+        }
+    }
+
     void RememberWorldInstance(const Instance& instance)
     {
         const auto existing = worldByKey.find(instance.instanceKey);
@@ -2818,6 +2848,9 @@ namespace
     // that, but for glowing meshes: a shot-out light has to go at once.
     void EvictGoneInstances(const Frame& frame, const std::vector<SeenRigid>& seenRigid, bool surveyed)
     {
+        std::unordered_set<const void*> placers;
+        for (const auto& a : frame.actorPoses)
+            placers.insert(a.actor);
         for (auto it = worldInstances.begin(); it != worldInstances.end(); )
         {
             const auto& inst = *it;
@@ -2838,6 +2871,9 @@ namespace
                         const float dz = s.anchor.z - inst.worldAnchor.z;
                         if (dx * dx + dy * dy + dz * dz < 260.0f * 260.0f)
                         {
+                            // The moved copy is the same mesh: it is in the survey if this one was
+                            if (const auto moved = worldByKey.find(s.instanceKey); moved != worldByKey.end())
+                                moved->second->surveyFrame = std::max(moved->second->surveyFrame, inst.surveyFrame);
                             evict = true;
                             break;
                         }
@@ -2849,8 +2885,12 @@ namespace
                 const bool goneGlass = inst.translucent && inst.lastSeenFrame != 0;
                 const uint64_t graceFrames = isEmissive || goneGlass ? 2u : 8u;
                 const bool inSurvey = inst.surveyFrame != 0 && inst.surveyFrame == lastSurveyFrame && !isEmissive && !goneGlass;
-                if (!evict && !inSurvey && frame.index > inst.lastSeenFrame + graceFrames &&
+                // A lamp's glowing mesh the game skips (behind a wall, too far) is still there: it goes with its actor
+                const bool lamp = inst.unlit && !inst.translucent;
+                if (!evict && !inSurvey && !lamp && frame.index > inst.lastSeenFrame + graceFrames &&
                     AnchorInViewFrustum(frame.camera, inst.worldAnchor))
+                    evict = true;
+                if (!evict && inst.actor && !placers.empty() && !placers.contains(inst.actor))
                     evict = true;
             }
 
@@ -2908,6 +2948,9 @@ namespace
         inst.emissiveMaskScale = draw.emissiveMaskScale;
         inst.unlit = draw.unlit;
         inst.unlitColour = draw.unlitColour;
+        inst.actor = draw.actor;
+        inst.actorPose = draw.actorPose;
+        inst.placedLocalToWorld = draw.localToWorld;
         inst.specularStrength = draw.specularStrength;
         inst.specularExponent = draw.specularExponent;
         inst.specularColor = draw.specularColor;
@@ -2973,7 +3016,7 @@ namespace
 
     // drawn: the game drew it this frame. Remembered geometry it did not draw (culled, or hidden from the camera)
     // still casts shadows and shows in bounces and reflections, but camera rays pass it by.
-    // elsewhere: remembered geometry of a zone the camera is not in, which no ray sees.
+    // elsewhere: a remembered stand-in the game is not drawing now, which no ray sees.
     void WriteInstance(uint32_t index, const Instance& inst, bool drawn, bool elsewhere, const GlassLayer& layer)
     {
         // A parallax surface with its relief built traces that mesh (UpdateDisplacements)
@@ -3108,21 +3151,6 @@ namespace
         // The raster layers drew its relief, every pass of it, this frame (UpdateReliefCopies)
         if (displaced && displaced->rasterServed == reliefRasterEpoch && displaced->rasterMissed != reliefRasterEpoch)
             record.flags |= 262144u;
-        // A glowing surface rays look for (EmitterLight): its light is taken from there, not from rays that hit it
-        if (inst.unlit && !translucent && !inst.sky && !layer.under && desc.InstanceMask != 0 && frameEmitters.size() < MaxEmitters &&
-            geometry.indexCount >= 3)
-        {
-            const auto linear = [](float c) { return std::pow(std::clamp(c, 0.0f, 1.0f), 2.2f); };
-            const float luminance = 0.2126f * linear(inst.unlitColour.x) + 0.7152f * linear(inst.unlitColour.y) +
-                0.0722f * linear(inst.unlitColour.z);
-            if (luminance > 0.01f)
-            {
-                Emitter e{ index, geometry.indexCount / 3, luminance * static_cast<float>(geometry.indexCount / 3), {} };
-                std::memcpy(e.transform, desc.Transform, sizeof(e.transform));
-                frameEmitters.push_back(e);
-                record.flags |= 8192u;
-            }
-        }
         record.nextLayer = layer.next;
         record.glassAmbient[0] = inst.glassAmbient.x;
         record.glassAmbient[1] = inst.glassAmbient.y;
@@ -3637,7 +3665,7 @@ bool pt::bk::SceneInit()
                 D3D12_RESOURCE_FLAG_NONE, "instance descs") ||
             !CreateBuffer(records[i], MaxInstances * sizeof(InstanceRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "instance records") ||
             !CreateBuffer(lightBuffers[i], MaxLights * sizeof(LightRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "lights") ||
-            !CreateBuffer(lightGrids[i], (MaxGridWords + ReceiverWords + EmitterWords) * sizeof(uint32_t), D3D12_HEAP_TYPE_UPLOAD,
+            !CreateBuffer(lightGrids[i], (MaxGridWords + ReceiverWords) * sizeof(uint32_t), D3D12_HEAP_TYPE_UPLOAD,
                 D3D12_RESOURCE_FLAG_NONE, "spatial light index"))
             return false;
     }
@@ -3746,6 +3774,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
 
     frameInstances.clear();
     AddFrameDraws(list, unwrapper, frame);
+    FollowActors(frame);
     UpdateDisplacements(list, frame, frameInstances);
     UpdateReliefCopies(list, unwrapper, d3d9);
     FlushBuilds(list);
@@ -3771,17 +3800,15 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     const auto layers = LinkGlassLayers();
     const auto count = static_cast<uint32_t>(submittedInstances.size());
 
-    // Remembered meshes of zones other than the camera's stay out of the trace. The game draws only what of another
-    // zone shows through the openings into it, and a zone seen from afar can hold stand-ins for what is near (the
-    // lighthouse beach has a low-detail fort that would enclose the real one). Meshes of no known zone stay.
+    // The level's stand-ins (low-detail models of what is near, which the game draws only from afar: the lighthouse
+    // beach's SM_MOCKUP_Fort encloses the real fort) are traced only while the game draws them; every other remembered
+    // mesh stays, in whatever zone, and casts its shadows
     const MeshZones* zones = frame.env.meshZones.get();
-    frameEmitters.clear();
     for (uint32_t i = 0; i < count; ++i)
     {
         const Instance& inst = *submittedInstances[i];
-        const void* zone = !drawn[i] && zones && frame.env.zone && !inst.sky && !inst.inWorldSpace ?
-            zones->Find(inst.worldAnchor) : nullptr;
-        WriteInstance(i, inst, drawn[i], zone && zone != frame.env.zone, layers[i]);
+        const bool standIn = !drawn[i] && zones && !inst.sky && !inst.inWorldSpace && zones->StandIn(inst.worldAnchor);
+        WriteInstance(i, inst, drawn[i], standIn, layers[i]);
     }
     if (DisplacementEnabled())
     {
@@ -3798,28 +3825,6 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
             spdlog::info("PathTracing: {} instances trace displaced meshes, {} of them drawn this frame", traced, inView);
         }
     }
-    if (lightGrids[Slot()].mapped)
-    {
-        auto* words = reinterpret_cast<uint32_t*>(lightGrids[Slot()].mapped) + EmitterBase;
-        double total = 0.0;
-        for (const auto& e : frameEmitters)
-            total += e.weight;
-        words[0] = total > 0.0 ? static_cast<uint32_t>(frameEmitters.size()) : 0u;
-        float cumulative = 0.0f;
-        for (size_t k = 0; k < frameEmitters.size() && total > 0.0; ++k)
-        {
-            const auto& e = frameEmitters[k];
-            const float chance = static_cast<float>(e.weight / total);
-            cumulative = k + 1 == frameEmitters.size() ? 1.0f : cumulative + chance;
-            uint32_t* entry = words + 4 + EmitterEntryWords * k;
-            entry[0] = e.instance;
-            entry[1] = e.triangles;
-            std::memcpy(entry + 2, &cumulative, sizeof(float));
-            std::memcpy(entry + 3, &chance, sizeof(float));
-            std::memcpy(entry + 4, e.transform, sizeof(e.transform));
-        }
-    }
-
     out.skyGlow = false;
     for (const Instance* inst : submittedInstances)
         out.skyGlow = out.skyGlow || inst->skyGlow;

@@ -29,6 +29,7 @@ namespace
         DXGI_FORMAT_R16G16B16A16_FLOAT,   // Tex_NoisyIndirectDiffuse
         DXGI_FORMAT_R16G16B16A16_FLOAT,   // Tex_NoisyIndirectSpecular
         DXGI_FORMAT_R16G16B16A16_FLOAT,   // Tex_OutputHdr (displaySize)
+        DXGI_FORMAT_R16G16B16A16_FLOAT,   // Tex_Fog
     };
 
     HANDLE       hMap = nullptr;
@@ -191,7 +192,7 @@ bool pt::bk::ReconstructInit()
 }
 
 bool pt::bk::ReconstructEnsure(uint32_t displayW, uint32_t displayH, const Settings& settings,
-    uint32_t& outRenderW, uint32_t& outRenderH, ID3D12Resource* outTextures[13])
+    uint32_t& outRenderW, uint32_t& outRenderH, ID3D12Resource* outTextures[pt::ipc::Tex_Count])
 {
     if (failed || (!started && !ReconstructInit()) || failed)
         return false;
@@ -234,7 +235,7 @@ bool pt::bk::ReconstructEnsure(uint32_t displayW, uint32_t displayH, const Setti
         return false;
     }
 
-    // Shared DX12 textures (renderSize for 0..11, displaySize for Tex_OutputHdr)
+    // Shared DX12 textures (renderSize, but displaySize for Tex_OutputHdr)
     D3D12_HEAP_PROPERTIES props{ D3D12_HEAP_TYPE_DEFAULT };
     for (uint32_t i = 0; i < Tex_Count; ++i)
     {
@@ -323,6 +324,7 @@ bool pt::bk::ReconstructDispatch(ID3D12CommandQueue* queue, const ReconstructFra
     blk->frameIndex = p.frameIndex;
     blk->resetHistory = p.resetHistory ? 1u : 0u;
     blk->debugView = p.debugView;
+    blk->fogBaked = p.fogBaked ? 1u : 0u;
     std::memcpy(blk->view, p.worldToView.m, sizeof(blk->view));
     std::memcpy(blk->projection, p.viewToClip.m, sizeof(blk->projection));
     std::memcpy(blk->prevView, p.prevWorldToView.m, sizeof(blk->prevView));

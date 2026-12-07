@@ -279,6 +279,15 @@ pt::Material::Kind pt::Material::ActiveKind(const uint8_t* ri)
     return Kind::None;
 }
 
+const void* pt::Material::ActiveObject(const uint8_t* ri)
+{
+    if (ri != currentInterface)
+        return nullptr;
+    if (currentSpecialKind != Kind::None && currentSpecialMaterial)
+        return currentSpecialMaterial;
+    return currentParameters ? static_cast<const void*>(currentMaterial) : nullptr;
+}
+
 void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
 {
     if (draw.palette)

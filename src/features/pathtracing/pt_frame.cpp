@@ -148,6 +148,11 @@ void pt::Capture::SetLights(std::vector<Light>&& lights, Float3 ambient, const E
     g_frame.env = env;
 }
 
+void pt::Capture::SetActorPoses(std::vector<ActorPose>&& poses)
+{
+    g_frame.actorPoses = std::move(poses);
+}
+
 void pt::Capture::AddCookie(const SpotCookie& cookie)
 {
     Retain(cookie.texture);

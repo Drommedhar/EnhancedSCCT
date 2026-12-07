@@ -7,7 +7,7 @@
 
 namespace pt::ipc
 {
-    constexpr uint32_t ProtocolVersion = 2;
+    constexpr uint32_t ProtocolVersion = 3;
 
     // Shared D3D12 texture indices opened via OpenSharedHandleByName
     enum SharedTexture : uint32_t
@@ -25,6 +25,8 @@ namespace pt::ipc
         Tex_NoisyIndirectDiffuse,    // R16G16B16A16_FLOAT (renderSize): RGB = demodulated indirect diffuse, A = hit dist
         Tex_NoisyIndirectSpecular,   // R16G16B16A16_FLOAT (renderSize): RGB = demodulated indirect specular, A = hit dist
         Tex_OutputHdr,               // R16G16B16A16_FLOAT (displaySize): RGB = final linear HDR, A = hit mask (0/1)
+        Tex_Fog,                     // R16G16B16A16_FLOAT (renderSize): the volumetric fog in front of each pixel's surface,
+                                     //   RGB = its light (linear), A = the share of the surface that shows through
         Tex_Count
     };
 
@@ -94,6 +96,7 @@ namespace pt::ipc
         uint32_t frameIndex;
         uint32_t resetHistory;
         uint32_t debugView;          // 0 final, 1 albedo, 2 normals, 3 direct, 4 indirect, 5 split, 6 specular/roughness
+        uint32_t fogBaked;           // 1: Tex_Fog holds this frame's fog, laid over the image before upscaling
 
         float view[16];              // row-major worldToView (v' = v * M)
         float projection[16];        // row-major unjittered viewToClip
