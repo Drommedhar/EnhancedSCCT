@@ -15,8 +15,9 @@ bool PathTracing_Setting()
     return bPathTracing != 0;
 }
 
-// Disabled for now: the player controls the game's own settings in its menus while path tracing is on
-constexpr bool ForceGameSettingsEnabled = false;
+// Path tracing sets the game's own settings it needs and locks their menu rows (ForcedSettings, advanced_page.cpp).
+// false: the player controls them in the game's menus while path tracing is on (for testing a setting's effect)
+constexpr bool ForceGameSettingsEnabled = true;
 
 bool PathTracing_ForcesGameSettings()
 {
