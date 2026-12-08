@@ -666,7 +666,7 @@ const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
                 return false;
         return true;
     };
-    // The actors already found, where they stand this frame (ReportPlacers)
+    // The actors already found, where they stood as the frame began (ReportPlacers)
     for (const auto& [actor, actorPose] : scene.placers)
         if (same(actorPose))
         {
@@ -686,6 +686,15 @@ const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
     };
     if (!search)
         return nullptr;
+    // ... or where they stand now: one attached to another (a guard's lamp) is moved while the frame draws, and missed
+    // there it was searched for among all actors twice a frame (the penthouse's guards took the capture to 24 ms). Only
+    // for a glowing mesh: asked of every draw, reading the actors took the capture to 8 ms.
+    for (auto& [actor, actorPose] : scene.placers)
+        if (places(actor))
+        {
+            actorPose = pose;
+            return actor;
+        }
     // Each place is looked for once a while, and only a few searches a frame
     const auto now = Clock::now();
     const uint64_t key = MeshZones::Key(at);

@@ -14,11 +14,11 @@
 
 // Real relief's maps (relief.hlsli, Graphics.PathTracingDisplacement): per normal map (and the height map the material
 // pairs with it) the heights the normal map shows, in texels, so that the relief traced lies where the shading says it
-// does: integrated from the normal map's slopes (Frankot and Chellappa, in the Fourier domain), or the material's height
-// map scaled to fit those slopes (its sign too: some height maps are inverted against their normal maps). Either way only
-// waves up to LongestWave texels: longer ones are the slopes' noise summed up, or swells the shading never shows (a height
-// map's, DropLongWaves). A map too steep on the whole for a surface's
-// relief gets none (MaxRmsSlope). The slopes' y axis follows the texture's v; a normal map whose green runs the other way
+// does: the material's height map scaled to fit the normal map's slopes (its sign too: some height maps are inverted
+// against their normal maps). A material without a height map, or with one that does not match, gets none: heights
+// integrated from the normal map alone were too weak to be worth their cost. Only waves up to LongestWave texels: longer
+// ones are swells the shading never shows (DropLongWaves). A map too steep on the whole for a surface's relief gets none
+// (MaxRmsSlope). The slopes' y axis follows the texture's v; a normal map whose green runs the other way
 // is found by its curl (a height field's slopes have none) and read flipped. The top of the relief is 0, the rest below
 // it: the surface is carved, never raised into what stands on it. Per texel of every mip the height, the mean of its
 // mip-0 texels (R16F).
@@ -33,8 +33,7 @@ namespace
     constexpr float    FlatTexels      = 0.25f;   // a relief shallower than this many texels is none
     constexpr float    MinFit          = 0.3f;    // a height map whose slopes correlate less with the normal map's is not used
     constexpr float    MaxSlope        = 8.0f;    // texels of height per texel: steeper normals are walls
-    // Integrated, waves longer than this many texels are the slopes' noise and biases summed up, not relief: concrete's
-    // normal maps rose into swells 10 to 15 texels deep that their shading never shows (Integrate)
+    // Waves longer than this many texels are swells the shading never shows, not relief (DropLongWaves)
     constexpr float    LongestWave     = 32.0f;
     // A normal map whose slopes are steeper than this on the whole (rms) maps no surface's relief: an object space map,
     // or a model's baked shape (a cap's at 3.7, a rifle's at 1.0; roof tiles, the steepest surface, at 0.86)
@@ -50,7 +49,7 @@ namespace
         uint32_t    serial;      // of the entry that asked: a texture freed and another made at its address asks anew
         uint32_t    width, height;
         std::vector<float> nx, ny, nz;
-        std::vector<float> heights;   // the height map on the normal map's grid, empty without one
+        std::vector<float> heights;   // the height map on the normal map's grid
         std::string heightFormat, heightChannels;
         uint32_t    heightWidth = 0, heightHeight = 0;
         std::string material;
@@ -63,7 +62,6 @@ namespace
         uint32_t    width = 0, height = 0, mips = 0;
         std::vector<uint16_t> texels;   // R16F, mip after mip
         float       floorHeight = 0;
-        float       residual = 0;   // of the integration: 0 a height field, 1 none
         bool        relief = false;
         double      ms = 0;
         std::string material, how;
@@ -121,54 +119,14 @@ namespace
         return v && !(v & (v - 1));
     }
 
-    // Integrate's lambda: it halves waves of LongestWave texels and fades longer ones out
+    // DropLongWaves' lambda: it halves waves of LongestWave texels and fades longer ones out
     double LongWaveLambda(uint32_t width, uint32_t height)
     {
         const double pi = 3.14159265358979323846;
         return std::pow(2.0 * pi / std::min<double>(LongestWave, std::max(width, height)), 2.0);
     }
 
-    // The least-squares height field of the slopes p = dh/dx, q = dh/dy at the texel centres, wrapping as the texture
-    // repeats: H = (conj(Dx) P + conj(Dy) Q) / (|Dx|^2 + |Dy|^2 + lambda), D = 2i sin(w / 2) the difference across a texel
-    // about its centre. lambda halves waves of LongestWave texels and fades longer ones out, which would otherwise grow out
-    // of the slopes' noise and small biases.
-    bool Integrate(uint32_t width, uint32_t height, const std::vector<float>& p, const std::vector<float>& q, std::vector<float>& h)
-    {
-        if (!PowerOfTwo(width) || !PowerOfTwo(height))
-            return false;
-        const size_t n = static_cast<size_t>(width) * height;
-        std::vector<std::complex<float>> z(n);
-        for (size_t i = 0; i < n; ++i)
-            z[i] = { p[i], q[i] };
-        Fft2d(z, width, height, false);
-        std::vector<std::complex<float>> spectrum(n);
-        const double pi = 3.14159265358979323846;
-        const double lambda = LongWaveLambda(width, height);
-        for (uint32_t ky = 0; ky < height; ++ky)
-            for (uint32_t kx = 0; kx < width; ++kx)
-            {
-                const size_t i = static_cast<size_t>(ky) * width + kx;
-                if (i == 0)
-                    continue;
-                // P and Q from the one transform of p + i q
-                const std::complex<double> zk(z[i]);
-                const std::complex<double> zm = std::conj(std::complex<double>(z[static_cast<size_t>((height - ky) % height) * width + (width - kx) % width]));
-                const std::complex<double> P = (zk + zm) * 0.5;
-                const std::complex<double> Q = (zk - zm) * std::complex<double>(0.0, -0.5);
-                const double wx = 2.0 * pi * (kx < width / 2 ? static_cast<double>(kx) : static_cast<double>(kx) - width) / width;
-                const double wy = 2.0 * pi * (ky < height / 2 ? static_cast<double>(ky) : static_cast<double>(ky) - height) / height;
-                const std::complex<double> dx(0.0, 2.0 * std::sin(wx * 0.5)), dy(0.0, 2.0 * std::sin(wy * 0.5));
-                const double denominator = std::norm(dx) + std::norm(dy) + lambda;
-                spectrum[i] = std::complex<float>((std::conj(dx) * P + std::conj(dy) * Q) / denominator);
-            }
-        Fft2d(spectrum, width, height, true);
-        h.resize(n);
-        for (size_t i = 0; i < n; ++i)
-            h[i] = spectrum[i].real() / static_cast<float>(n);
-        return true;
-    }
-
-    // A height map's waves as Integrate would give them from its slopes: each times |D|^2 / (|D|^2 + lambda), the waves
+    // A height map's waves each times |D|^2 / (|D|^2 + lambda), D = 2i sin(w / 2) the difference across a texel: the waves
     // longer than LongestWave texels faded out. A door's height map held swells 4 texels deep that its normal map does
     // not show; in grazing light they shadowed it in hard-edged blots.
     void DropLongWaves(uint32_t width, uint32_t height, std::vector<float>& h)
@@ -264,61 +222,39 @@ namespace
             for (float& v : q)
                 v = -v;
 
-        std::vector<float> heights;
-        if (!job.heights.empty())
+        if (job.heights.empty())
         {
-            // The height map's slopes against the normal map's: the scale (texels of height per unit of the map), its sign
-            double sxy = 0, shh = 0, spp = 0;
-            for (uint32_t y = 0; y < h; ++y)
-                for (uint32_t x = 0; x < w; ++x)
-                {
-                    const size_t i = at(x, y);
-                    const double hx = 0.5 * (job.heights[at(x + 1, y)] - job.heights[at(x - 1, y)]);
-                    const double hy = 0.5 * (job.heights[at(x, y + 1)] - job.heights[at(x, y - 1)]);
-                    sxy += p[i] * hx + q[i] * hy;
-                    shh += hx * hx + hy * hy;
-                    spp += static_cast<double>(p[i]) * p[i] + static_cast<double>(q[i]) * q[i];
-                }
-            const double fit = shh > 0 && spp > 0 ? sxy / std::sqrt(spp * shh) : 0.0;
-            const double scale = shh > 0 ? sxy / shh : 0.0;
-            const auto [lowest, highest] = std::minmax_element(job.heights.begin(), job.heights.end());
-            out.how = fmt::format("its {} height map {}x{} ({}, {:.2f}..{:.2f}) ", job.heightFormat, job.heightWidth, job.heightHeight,
-                job.heightChannels, *lowest, *highest);
-            if (std::abs(fit) >= MinFit)
-            {
-                heights.resize(n);
-                for (size_t i = 0; i < n; ++i)
-                    heights[i] = static_cast<float>(scale * job.heights[i]);
-                DropLongWaves(w, h, heights);
-                out.how += fmt::format("fitted to its normal map (fit {:.2f}, {:.2f} texels per unit{})", fit, scale,
-                    scale < 0 ? ", inverted" : "");
-            }
-            else
-                out.how += fmt::format("not used: it does not match the normal map (fit {:.2f}); the normal map integrated", fit);
+            out.how = "none: its height map cannot be read";
+            return;
         }
-        if (heights.empty())
+        // The height map's slopes against the normal map's: the scale (texels of height per unit of the map), its sign
+        double sxy = 0, shh = 0, spp = 0;
+        for (uint32_t y = 0; y < h; ++y)
+            for (uint32_t x = 0; x < w; ++x)
+            {
+                const size_t i = at(x, y);
+                const double hx = 0.5 * (job.heights[at(x + 1, y)] - job.heights[at(x - 1, y)]);
+                const double hy = 0.5 * (job.heights[at(x, y + 1)] - job.heights[at(x, y - 1)]);
+                sxy += p[i] * hx + q[i] * hy;
+                shh += hx * hx + hy * hy;
+                spp += static_cast<double>(p[i]) * p[i] + static_cast<double>(q[i]) * q[i];
+            }
+        const double fit = shh > 0 && spp > 0 ? sxy / std::sqrt(spp * shh) : 0.0;
+        const double scale = shh > 0 ? sxy / shh : 0.0;
+        const auto [lowest, highest] = std::minmax_element(job.heights.begin(), job.heights.end());
+        out.how = fmt::format("its {} height map {}x{} ({}, {:.2f}..{:.2f}) ", job.heightFormat, job.heightWidth, job.heightHeight,
+            job.heightChannels, *lowest, *highest);
+        if (std::abs(fit) < MinFit)
         {
-            if (!Integrate(w, h, p, q, heights))
-            {
-                out.how = "none: its normal map's size is not a power of two";
-                return;
-            }
-            if (out.how.empty())
-                out.how = "its normal map integrated";
-            // How far the slopes are from a height field's: what the integration could not follow, against what it did
-            double miss = 0, all = 0;
-            for (uint32_t y = 0; y < h; ++y)
-                for (uint32_t x = 0; x < w; ++x)
-                {
-                    const size_t i = at(x, y), right = at(x + 1, y), down = at(x, y + 1);
-                    const double ex = (heights[right] - heights[i]) - 0.5 * (p[i] + p[right]);
-                    const double ey = (heights[down] - heights[i]) - 0.5 * (q[i] + q[down]);
-                    miss += ex * ex + ey * ey;
-                    all += static_cast<double>(p[i]) * p[i] + static_cast<double>(q[i]) * q[i];
-                }
-            out.residual = all > 0 ? static_cast<float>(std::sqrt(miss / all)) : 0.0f;
-            out.how += fmt::format(" (residual {:.2f})", out.residual);
+            out.how = fmt::format("none: {}does not match its normal map (fit {:.2f})", out.how, fit);
+            return;
         }
+        std::vector<float> heights(n);
+        for (size_t i = 0; i < n; ++i)
+            heights[i] = static_cast<float>(scale * job.heights[i]);
+        DropLongWaves(w, h, heights);
+        out.how += fmt::format("fitted to its normal map (fit {:.2f}, {:.2f} texels per unit{})", fit, scale,
+            scale < 0 ? ", inverted" : "");
         if (flipped)
             out.how += ", its green flipped";
 
@@ -677,7 +613,7 @@ void pt::bk::UpdateReliefMaps(List* list)
 
 void pt::bk::EnsureReliefMap(IDirect3DBaseTexture9* normalMap, IDirect3DBaseTexture9* heightMap, const std::string& material)
 {
-    if (!normalMap || normalMap->GetType() != D3DRTYPE_TEXTURE || (heightMap && heightMap->GetType() != D3DRTYPE_TEXTURE))
+    if (!normalMap || !heightMap || normalMap->GetType() != D3DRTYPE_TEXTURE || heightMap->GetType() != D3DRTYPE_TEXTURE)
         return;
     const uint64_t key = MapKey(normalMap, heightMap);
     if (maps.count(key) || readsLeft == 0 || (worker && worker->Outstanding() + waiting.size() >= MaxOutstanding))
@@ -700,8 +636,12 @@ void pt::bk::EnsureReliefMap(IDirect3DBaseTexture9* normalMap, IDirect3DBaseText
         spdlog::info("PathTracing: no relief for {}: its normal map cannot be read", material);
         return;
     }
-    if (heightMap && !ReadHeights(static_cast<IDirect3DTexture9*>(heightMap), job))
-        job.heights.clear();
+    if (!ReadHeights(static_cast<IDirect3DTexture9*>(heightMap), job))
+    {
+        entry.state = State::None;
+        spdlog::info("PathTracing: no relief for {}: its height map cannot be read", material);
+        return;
+    }
     if (!worker)
         worker = new Worker();
     worker->Ask(std::move(job));

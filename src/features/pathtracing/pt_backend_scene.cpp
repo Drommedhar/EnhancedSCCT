@@ -1091,8 +1091,8 @@ namespace
         std::vector<std::pair<uint64_t, const Instance*>> waiting;
         const auto visit = [&](const Instance& inst)
         {
-            if (!inst.normalMap)
-                return;
+            if (!inst.normalMap || !inst.heightMap)
+                return;   // relief only from a height map
             if (const char* why = NoRelief(inst))
             {
                 if (noReliefLogged.insert(inst.materialName + '|' + why).second)
