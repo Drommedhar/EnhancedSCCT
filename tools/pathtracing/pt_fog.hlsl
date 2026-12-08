@@ -199,7 +199,7 @@ void InjectCS(uint3 id : SV_DispatchThreadID)
                 float3 sDir;
                 float sDist;
                 SoftShadowRay(picked, p, rng, sDir, sDist);
-                lit = sDist <= 0.0 || Visible(p, sDir, sDist, 0.0);
+                lit = sDist <= 0.0 || VisibleFlat(p, sDir, sDist, 0.0);
             }
             if (lit)
             {

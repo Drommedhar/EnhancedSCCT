@@ -126,8 +126,14 @@ namespace pt::bk
         float    glassLightFalloff[4];
         float    glassLightShape[4];
         uint32_t windowMap;         // a building wall: the windows in its mask (pt_window_map.cpp), or NoTexture
+        // Real relief (relief.hlsli), with flag 131072: its relief map (pt_relief_map.cpp), the byte offset of its mesh's
+        // block in the vertex arena (displace.hlsl), the screen pixels a cell of its lattice spans
+        uint32_t reliefTexture;
+        uint32_t reliefBlock;
+        float    reliefPixels;
+        uint32_t reliefPad;
     };
-    static_assert(sizeof(InstanceRecord) == 436);
+    static_assert(sizeof(InstanceRecord) == 452);
 
     struct LightRecord
     {
@@ -242,6 +248,26 @@ namespace pt::bk
     std::pair<size_t, size_t> TextureCounts();
     bool EvictTexture(void* texture);
     void ResetTextureCache();
+    uint32_t AllocateTextureSlot();   // a bindless slot of the texture range, NoTexture when full; freed with DeferRelease
+
+    // pt_window_map.cpp: one channel (0..3: r, g, b, a) of a locked level, as the tracer's data view of its format reads it
+    bool DecodeChannel(D3DFORMAT format, const D3DLOCKED_RECT& lr, uint32_t width, uint32_t height, uint32_t channel,
+        std::vector<float>& out);
+
+    // pt_relief_map.cpp: real relief's maps (relief.hlsli), one per normal map and height map: heights in texels that
+    // agree with the normal map, with the bounds of each lattice cell in their mips. Built away from the frame.
+    struct ReliefMap
+    {
+        uint32_t slot = NoTexture;    // NoTexture: not built yet, or no relief (flat, unreadable)
+        uint32_t width = 0, height = 0;
+        float    floorHeight = 0;     // the lowest height, texels (0 at the top)
+    };
+    // Starts the map the first time (the normal map's data copy must be in: EnsureTexture); a few a frame
+    void EnsureReliefMap(IDirect3DBaseTexture9* normalMap, IDirect3DBaseTexture9* heightMap, const std::string& material);
+    void UpdateReliefMaps(List* list);   // once a frame, before the scene: uploads the maps built since
+    ReliefMap FindReliefMap(IDirect3DBaseTexture9* normalMap, IDirect3DBaseTexture9* heightMap);
+    void ForgetReliefMaps(void* texture);   // the maps made from a texture going away
+    void ResetReliefMaps();
 
     // pt_window_map.cpp: the windows in a building wall's mask (channel 0..3 of it), for the rooms behind them
     struct WindowMap
@@ -327,14 +353,11 @@ namespace pt::bk
     ID3D12PipelineState* GatherPipeline();
     ID3D12RootSignature* GatherRootSignature();
     // displace.hlsl's passes (Graphics.PathTracingDisplacement)
-    enum class DisplacePass { Clear, Insert, Classify, Corners, Displace };
+    enum class DisplacePass { Clear, Insert, Classify, Corners, Scale, Bounds, Count };
     ID3D12PipelineState* DisplacePipeline(DisplacePass pass);
     ID3D12RootSignature* DisplaceRootSignature();
-    // relief_copy.hlsl: the displaced meshes in the game's vertex layouts, for the raster layers
-    ID3D12PipelineState* ReliefCopyPipeline();
-    ID3D12RootSignature* ReliefCopyRootSignature();
     bool DisplacementEnabled();   // pt_backend.cpp: Graphics.PathTracingDisplacement, read once
-    float DisplacementPixels();   // pt_backend.cpp: Graphics.PathTracingDisplacementPixels, screen pixels per step of relief
+    float DisplacementPixels();   // pt_backend.cpp: Graphics.PathTracingDisplacementPixels, screen pixels a cell of relief spans
     uint32_t RenderHeight();      // pt_backend_render.cpp: the traced image's height in pixels, 0 before the first frame
 
     // pt_reconstruct_client.cpp: 64-bit FSR Ray Regeneration + FSR 4 / DLSS-RR + DLSS companion bridge

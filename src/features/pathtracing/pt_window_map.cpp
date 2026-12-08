@@ -34,6 +34,11 @@ namespace
         return { ((c >> 11) & 31) / 31.0f, ((c >> 5) & 63) / 63.0f, (c & 31) / 31.0f, 1.0f };
     }
 
+    float Snorm8(uint8_t b)
+    {
+        return std::max(static_cast<int8_t>(b) / 127.0f, -1.0f);
+    }
+
     Rgba Mix(const Rgba& a, const Rgba& b, float t)
     {
         return { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1.0f };
@@ -83,7 +88,7 @@ namespace
     }
 
     // One channel of a locked level as the tracer's data view reads it (pt_material_textures.cpp TextureMapping)
-    bool DecodeChannel(D3DFORMAT format, const D3DLOCKED_RECT& lr, uint32_t width, uint32_t height, uint32_t channel,
+    bool DecodeChannelImpl(D3DFORMAT format, const D3DLOCKED_RECT& lr, uint32_t width, uint32_t height, uint32_t channel,
         std::vector<float>& out)
     {
         out.assign(static_cast<size_t>(width) * height, 0.0f);
@@ -146,6 +151,25 @@ namespace
                 case D3DFMT_A8:
                     c = { 1.0f, 1.0f, 1.0f, row[x] / 255.0f };
                     break;
+                // The signed bump formats, as their SNORM views read them (-128 is -1)
+                case D3DFMT_V8U8:
+                case D3DFMT_CxV8U8:
+                    c = { Snorm8(row[x * 2]), Snorm8(row[x * 2 + 1]), 0.0f, 1.0f };
+                    break;
+                case D3DFMT_Q8W8V8U8:
+                    c = { Snorm8(row[x * 4]), Snorm8(row[x * 4 + 1]), Snorm8(row[x * 4 + 2]), Snorm8(row[x * 4 + 3]) };
+                    break;
+                case D3DFMT_X8L8V8U8:
+                    c = { Snorm8(row[x * 4]), Snorm8(row[x * 4 + 1]), Snorm8(row[x * 4 + 2]), 1.0f };
+                    break;
+                case D3DFMT_V16U16:
+                {
+                    int16_t u, v;
+                    std::memcpy(&u, row + x * 4, 2);
+                    std::memcpy(&v, row + x * 4 + 2, 2);
+                    c = { std::max(u / 32767.0f, -1.0f), std::max(v / 32767.0f, -1.0f), 0.0f, 1.0f };
+                    break;
+                }
                 default:
                     return false;
                 }
@@ -329,7 +353,7 @@ bool pt::bk::BuildWindowMap(IDirect3DTexture9* texture, uint32_t channel, Window
     if (FAILED(texture->LockRect(mip, &lr, nullptr, D3DLOCK_READONLY)))
         return false;
     std::vector<float> mask;
-    const bool decoded = DecodeChannel(level.Format, lr, level.Width, level.Height, channel, mask);
+    const bool decoded = DecodeChannelImpl(level.Format, lr, level.Width, level.Height, channel, mask);
     texture->UnlockRect(mip);
     if (!decoded)
         return false;
@@ -461,4 +485,10 @@ bool pt::bk::BuildWindowMap(IDirect3DTexture9* texture, uint32_t channel, Window
     header[1] = static_cast<float>(gapsV.size());
     header[2] = static_cast<float>(windows.size());
     return true;
+}
+
+bool pt::bk::DecodeChannel(D3DFORMAT format, const D3DLOCKED_RECT& lr, uint32_t width, uint32_t height, uint32_t channel,
+    std::vector<float>& out)
+{
+    return DecodeChannelImpl(format, lr, width, height, channel, out);
 }

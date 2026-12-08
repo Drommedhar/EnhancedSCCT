@@ -69,10 +69,10 @@ void main(uint3 id : SV_DispatchThreadID)
         screen[S_NOISY_INDIRECT_SPEC][pixel] = float4(zoneAmbient, 250.0);
         return;
     }
-    const float3 face   = normalize(screen[S_FACE_NORM][pixel].xyz);
+    float3 face         = normalize(screen[S_FACE_NORM][pixel].xyz);
     const float3 F0     = screen[S_F0][pixel].rgb;
     const float3 V      = normalize(cameraPos - pos);
-    const float3 origin = RayOffset(pos, face);
+    const float3 origin = BounceOrigin(pixel, pos, face);
     const float  NoV    = saturate(dot(N, V));
 
     uint rng = Hash(pixel.x * 61333u + pixel.y * 19417u + frameIndex * 52433u + 73u);
@@ -110,7 +110,7 @@ void main(uint3 id : SV_DispatchThreadID)
             // Glass and water on the way: their coat over what is behind (pt_bounce.hlsli ShadeGlassCoat), then on
             // through them. The last allowed one is passed by tracing opaque surfaces only.
             const uint mask = glassHits < SPEC_GLASS_HITS ? MASK_REFLECTION : (MASK_REFLECTION & ~0x04u);
-            const Hit h = TraceClosestMask(rayOrig, rayDir, FAR_RAY, mask);
+            const Hit h = TraceBounce(rayOrig, rayDir, mask);
             if (!h.hit)
             {
                 if (b == 0)

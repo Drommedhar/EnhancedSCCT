@@ -15,6 +15,7 @@ namespace
     Config::Value bPtTiming("Graphics", "PathTracingTiming", 0);
 
     constexpr uint32_t LogFrames = 300;
+    constexpr double   LogSeconds = 5.0;
 
     struct Interval
     {
@@ -161,7 +162,10 @@ void pt::bk::TimingCollect()
         const uint64_t from = ticks[Intervals[i].from], to = ticks[Intervals[i].to];
         sums[i] += to > from ? static_cast<double>(to - from) * ticksToMs : 0.0;
     }
-    if (++frames >= LogFrames)
+    // Every LogFrames frames, or every LogSeconds when frames are slow
+    LARGE_INTEGER now{};
+    QueryPerformanceCounter(&now);
+    if (++frames >= LogFrames || QpcMs(now.QuadPart - logStart.QuadPart) >= LogSeconds * 1000.0)
         Log();
 }
 

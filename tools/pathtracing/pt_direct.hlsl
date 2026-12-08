@@ -32,7 +32,10 @@ void main(uint3 id : SV_DispatchThreadID)
     const float3 N        = normalize(screen[S_WORLD_NORMALS_ROUGH][pixel].xyz);
     const float4 faceMask = screen[S_FACE_NORM][pixel];
     const float3 face     = normalize(faceMask.xyz);
-    const uint   receiver = uint(faceMask.w + 0.5);
+    // On real relief the raster layers hold the surface off this pixel (pt_primary.hlsl)
+    int2 rasterShift;
+    const uint   receiver = UnpackReceiver(faceMask.w, rasterShift);
+    const uint2  rasterPixel = uint2(clamp(int2(pixel) + rasterShift, int2(0, 0), int2(renderSize) - 1));
     const uint   recMask  = max(receiver & 3u, 1u);
     const bool   gameSurface = (receiver & RECEIVER_RASTER) != 0u;
     const float3 specAlb  = screen[S_SPECULAR_ALBEDO][pixel].rgb;
@@ -45,13 +48,13 @@ void main(uint3 id : SV_DispatchThreadID)
     float3 specularN = N;
     if (gameSurface && (lightGridSide & FLAG_RASTER_SURFACE) != 0u)
     {
-        const float3 vertexNormal = rasterVertexNormal.Load(RasterTexel(pixel)).xyz;
+        const float3 vertexNormal = rasterVertexNormal.Load(RasterTexel(rasterPixel)).xyz;
         if (dot(vertexNormal, vertexNormal) > 0.25)
             frameN = normalize(vertexNormal);
-        const float3 shading = rasterNormal.Load(RasterTexel(pixel)).xyz;
+        const float3 shading = rasterNormal.Load(RasterTexel(rasterPixel)).xyz;
         if (dot(shading, shading) > 0.01)
             gameN = shading;
-        const float3 rain = rasterRainNormal.Load(RasterTexel(pixel)).xyz;
+        const float3 rain = rasterRainNormal.Load(RasterTexel(rasterPixel)).xyz;
         specularN = dot(rain, rain) > 0.01 ? rain : gameN;
     }
     const float3 R        = GameReflection(specularN, V, frameN);
@@ -66,8 +69,8 @@ void main(uint3 id : SV_DispatchThreadID)
         ambientTerm = 0.0;
     else if (gameSurface && (lightGridSide & FLAG_RASTER_AMBIENT) != 0u)
     {
-        ambientTerm = max(rasterAmbient.Load(RasterTexel(pixel)).rgb, 0.0);
-        gameSpecular = max(rasterGameSpecular.Load(RasterTexel(pixel)).rgb, 0.0);
+        ambientTerm = max(rasterAmbient.Load(RasterTexel(rasterPixel)).rgb, 0.0);
+        gameSpecular = max(rasterGameSpecular.Load(RasterTexel(rasterPixel)).rgb, 0.0);
     }
     const float3 albedoGame = LinearToGame(diffAlb.rgb);
 
@@ -82,9 +85,9 @@ void main(uint3 id : SV_DispatchThreadID)
     float3 tailDiff = 0.0, tailSpec = 0.0;
 
     uint listFirst, listCount;
-    const bool listed = gameSurface && ReceiverLights(pixel, listFirst, listCount);
+    const bool listed = gameSurface && ReceiverLights(rasterPixel, listFirst, listCount);
     // The listed omnis' range terms as the game interpolates them (raster omni falloff layer, bound with the receivers)
-    const float4 omniFalloff = listed ? rasterOmniFalloff.Load(RasterTexel(pixel)) : float4(-1.0, -1.0, -1.0, -1.0);
+    const float4 omniFalloff = listed ? rasterOmniFalloff.Load(RasterTexel(rasterPixel)) : float4(-1.0, -1.0, -1.0, -1.0);
     const uint2 cell = listed ? uint2(listFirst, listCount) : lightCount > 0 ? LightGridCell(pos) : uint2(0, 0);
     const uint scanCount = min(cell.y, (uint)RIS_CANDIDATES);
     const bool exhaustive = cell.y <= (uint)RIS_CANDIDATES;
@@ -103,8 +106,11 @@ void main(uint3 id : SV_DispatchThreadID)
         {
             constants = ReceiverConstants(entry);
             const uint channel = uint(constants.ramp.x + 0.5);
+            // A select, not omniFalloff[channel - 1u]: indexing a vector by a varying value makes a local array, and on RDNA4
+            // a shader holding one returned whole waves (8x4 pixels) of garbage, black blocks across the frame (the same
+            // bug as InteriorRoom's texture slot in pt_primary.hlsl)
             if (light.kind == 0u && channel >= 1u && channel <= 4u)
-                range = omniFalloff[channel - 1u];
+                range = channel == 1u ? omniFalloff.x : channel == 2u ? omniFalloff.y : channel == 3u ? omniFalloff.z : omniFalloff.w;
         }
         const GameLightTerms t = GameLightWith(light, constants, pos, gameN, frameN, R, exponent, range);
         // The game's omnis end at the vertex normal's plane (OmniAlpha), its spots do not

@@ -113,7 +113,7 @@ namespace
     struct
     {
         Target             layers[LayerCount];
-        IDirect3DSurface9* depth = nullptr;      // the layers' own: the game's depth draws repeated, relief and all
+        IDirect3DSurface9* depth = nullptr;      // the layers' own: the game's depth draws repeated
         IDirect3DTexture9* black = nullptr;
         IDirect3DTexture9* whiteFlat = nullptr;
         IDirect3DCubeTexture9* white = nullptr;
@@ -139,9 +139,8 @@ namespace
         pt::Raster::Fog    frameFog;   // the fog of this frame's first fogged world draw
         pt::Raster::Fog    fog;        // the last frame's that had one
         uint32_t           fogAge = 0; // frames since
-        // The draw being repeated: its displaced mesh when it has one (pt::Raster::FindRelief), and the pixel shader's
-        // parallax bool, switched off for it (16: none)
-        pt::Raster::ReliefMesh relief{};
+        // The draw being repeated: traced as real relief (pt::Raster::HasRelief), and the pixel shader's parallax bool,
+        // switched off for it (16: none)
         bool               reliefOn = false;
         UINT               parallaxBool = 16;
         uint64_t           reliefDraws = 0, depthDraws = 0;
@@ -456,36 +455,23 @@ namespace
         std::vector<std::pair<DWORD, IDirect3DBaseTexture9*>> textures;
     };
 
-    // The draw's geometry: the game's, or its displaced mesh with the game's parallax off (the relief is real there)
+    // The draw's geometry; on a surface traced as real relief without the game's parallax: the tracer reads the layers
+    // at the relief's flat point, where the texture lies unshifted
     HRESULT DrawGeometry(IDirect3DDevice9* device, const pt::Raster::Draw& draw)
     {
-        if (!g.reliefOn)
-            return draw.indexed
-                ? device->DrawIndexedPrimitive(draw.primitive, draw.baseVertex, draw.minIndex, draw.numVertices, draw.start, draw.count)
-                : device->DrawPrimitive(draw.primitive, draw.start, draw.count);
-
-        // The engine's streams and indices are put back as it set them (a pure device: its mirrors are the state)
-        const auto& r = g.relief;
-        for (UINT s = 0; s < pt::Raster::ReliefStreams; ++s)
-            if (r.streams[s])
-                device->SetStreamSource(s, r.streams[s], r.offsets[s], r.strides[s]);
-        device->SetIndices(r.indices);
         BOOL bools[16]{}, parallax = FALSE;
-        if (g.parallaxBool < 16 && SUCCEEDED(device->GetPixelShaderConstantB(0, bools, 16)))
+        const bool flat = g.reliefOn && g.parallaxBool < 16 && SUCCEEDED(device->GetPixelShaderConstantB(0, bools, 16));
+        if (flat)
         {
             parallax = std::exchange(bools[g.parallaxBool], FALSE);
             device->SetPixelShaderConstantB(g.parallaxBool, &bools[g.parallaxBool], 1);
+            ++g.reliefDraws;
         }
-
-        const HRESULT hr = device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, r.vertices, r.startIndex, r.triangles);
-        ++g.reliefDraws;
-
-        if (g.parallaxBool < 16)
+        const HRESULT hr = draw.indexed
+            ? device->DrawIndexedPrimitive(draw.primitive, draw.baseVertex, draw.minIndex, draw.numVertices, draw.start, draw.count)
+            : device->DrawPrimitive(draw.primitive, draw.start, draw.count);
+        if (flat)
             device->SetPixelShaderConstantB(g.parallaxBool, &parallax, 1);
-        device->SetIndices(draw.indices);
-        for (UINT s = 0; s < pt::Raster::ReliefStreams; ++s)
-            if (r.streams[s])
-                device->SetStreamSource(s, draw.streams[s], 0, draw.strides[s]);
         return hr;
     }
 
@@ -521,7 +507,7 @@ namespace
     }
 
     // A draw that writes the game's depth (its depth prepass, and any other) writes the layers' own too, with the game's
-    // states: that depth is the game's, but for a surface with real relief, which is there as its displaced mesh
+    // states: that depth is the game's
     void RedrawDepth(IDirect3DDevice9* device, const pt::Raster::Draw& draw)
     {
         StateScope state(device);
@@ -953,7 +939,7 @@ namespace
     {
         spdlog::info("PathTracing: raster layers after 600 frames: albedo {} vertex-ambient, {} character, {} lightmapped "
             "({} from light passes); {} surface draws; {} ambient draws; {} reflection draws; {} unlit draws; effects {} additive, {} alpha-blended, {} other blends skipped; "
-            "{} depth draws; {} draws of displaced meshes",
+            "{} depth draws; {} draws without parallax for real relief",
             g.albedoDraws[static_cast<int>(Kind::VertexAmbient)], g.albedoDraws[static_cast<int>(Kind::Character)],
             g.albedoDraws[static_cast<int>(Kind::Lightmap)], g.lightPassDraws, g.surfaceDraws, g.ambientDraws, g.reflectionDraws, g.unlitDraws, g.additiveDraws,
             g.blendedDraws, g.skippedEffects, g.depthDraws, g.reliefDraws);
@@ -1080,8 +1066,8 @@ void pt::Raster::OnDraw(IDirect3DDevice9* device, const Draw& draw)
     IDirect3DPixelShader9* ps = nullptr;
     device->GetPixelShader(&ps);
     const Kind kind = ps ? Classify(ps) : Kind::Other;
-    // Every repeat of the draw shows its displaced mesh, if it has one, without the parallax that stood in for it
-    g.reliefOn = draw.instanceKey != 0 && FindRelief(device, draw, g.relief);
+    // Every repeat of a draw traced as relief is flat, without the parallax that stood in for the relief
+    g.reliefOn = HasRelief(draw.instanceKey);
     g.parallaxBool = kind == Kind::Environment ? 0 : kind != Kind::Other ? Parallax : 16;
     if (draw.depthWrite)
         RedrawDepth(device, draw);

@@ -57,6 +57,9 @@
     <ClCompile Include="src\features\pathtracing\pt_window_map.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_relief_map.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\pathtracing\pt_backend_render.cpp">
       <Filter>features</Filter>
     </ClCompile>

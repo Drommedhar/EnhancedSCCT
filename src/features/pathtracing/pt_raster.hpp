@@ -6,8 +6,8 @@
 
 // Surface data rendered by SCCT's own shaders for the path tracer. During the main view's opaque pass some draws the
 // game issues are repeated into offscreen targets that match the scene colour surface. They have their own depth buffer,
-// which the game's depth draws are repeated into too: a surface with real relief (displace.hlsl) is drawn as its displaced
-// mesh in every one of them, with the game's parallax off, so that the layers show it where the rays meet it.
+// which the game's depth draws are repeated into too. A surface the tracer traces as real relief (relief.hlsli) is drawn
+// in every one of them with the game's parallax off: the tracer reads the layers where its flat surface lies.
 //   albedo      the lit world draws, with the shader's lights, specular and fog off and its ambient term forced to
 //               white: exactly what the game samples for the surface (UV transforms, texgen, parallax, vertex colour,
 //               decals) without lighting. Read as the primary hit's albedo.
@@ -46,7 +46,7 @@ namespace pt::Raster
         bool              alphaTest = false;   // the alpha test discards pixels
         bool              depthWrite = false;
         uint64_t          geometryKey = 0;     // the same mesh, range and transform in every pass of an object
-        uint64_t          instanceKey = 0;     // as the capture's (pt::DrawPacket::instanceKey): its displaced mesh
+        uint64_t          instanceKey = 0;     // as the capture's (pt::DrawPacket::instanceKey): traced as relief?
         float             localToWorld[4][4]{};   // the engine's object transform (row vectors)
         // The geometry the engine set for it (its streams' offsets are always 0), not referenced
         static constexpr UINT Streams = 4;
@@ -56,22 +56,9 @@ namespace pt::Raster
         IDirect3DIndexBuffer9*       indices = nullptr;
     };
 
-    // A displaced mesh (Graphics.PathTracingDisplacement) in the vertex layout of the game's draw: its streams in place of
-    // the game's, drawn as a triangle list of `triangles` from `startIndex`
-    constexpr UINT ReliefStreams = Draw::Streams;
-    struct ReliefMesh
-    {
-        IDirect3DVertexBuffer9* streams[ReliefStreams]{};   // null: a stream the draw does not read
-        UINT                    offsets[ReliefStreams]{};
-        UINT                    strides[ReliefStreams]{};
-        IDirect3DIndexBuffer9*  indices = nullptr;
-        UINT                    startIndex = 0;
-        UINT                    vertices = 0;
-        UINT                    triangles = 0;
-    };
-    // pt_backend_scene.cpp: the displaced mesh the draw is to show, false when it has none or its copy is not made yet (it
-    // is asked for). The device's vertex declaration and streams are the draw's.
-    bool FindRelief(IDirect3DDevice9* device, const Draw& draw, ReliefMesh& out);
+    // pt_backend_scene.cpp: whether the tracer traces the instance as real relief (Graphics.PathTracingDisplacement): the
+    // layers then draw its mesh without the game's parallax, flat, as the tracer reads them at the relief's flat point
+    bool HasRelief(uint64_t instanceKey);
 
     // A light the game lit an object with: its position in world space and the constants of the pass: colours (rgb,
     // and w the pixel shader's bias: c6 + 2k diffuse, c7 + 2k specular, specular 0 when off) and for a projected spot

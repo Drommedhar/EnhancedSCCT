@@ -70,6 +70,7 @@
     <ClCompile Include="src\features\pathtracing\pt_backend_scene.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_material_textures.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_window_map.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_relief_map.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_backend_render.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_backend_timing.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_reconstruct_client.cpp" />

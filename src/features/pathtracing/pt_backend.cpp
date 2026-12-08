@@ -18,11 +18,12 @@ static Config::Value  bPtDebugView("Graphics", "PathTracingDebugView", 0);
 // The physical sky (pt_sky.hlsl): the moon as a light, clouds, the sky's light, in place of the game's sky dome. It changes
 // the game's look on purpose, so it is off unless asked for.
 static Config::Value  bPtSky("Graphics", "PathTracingSky", 0);
-// Real relief for the game's parallax surfaces (displace.hlsl): their meshes refined and displaced by their height maps,
-// in place of the parallax the primary rays fake it with. It changes what rays meet, so it is off unless asked for.
+// Real relief (relief.hlsli, pt_relief_map.cpp): static surfaces whose normal maps show depth are traced as that relief,
+// heights that agree with the normal map (its height map fitted to it, or the normal map integrated), in place of the
+// parallax the primary rays fake it with. It changes what rays meet, so it is off unless asked for.
 static Config::Value  bPtDisplacement("Graphics", "PathTracingDisplacement", 0);
-// How fine the relief is: a step every this many pixels of the traced image where a surface is nearest the camera, and
-// never finer than a texel of its height map. Farther surfaces get fewer steps.
+// How fine the relief is: a lattice cell every this many pixels of the traced image, never finer than a texel of its
+// relief map. Farther surfaces get coarser cells.
 static Config::Float  fPtDisplacementPixels("Graphics", "PathTracingDisplacementPixels", 1.0f);
 static Config::Float  fPtExposure("Graphics", "PathTracingExposure", 1.0f);
 static Config::String sPtUpscaler("Graphics", "PathTracingUpscaler", "auto");

@@ -79,13 +79,19 @@ namespace
         DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_F0
     };
 
+    // The composite's use of the game's depth: Test it (less-equal, not written); None: the physical sky's pass
+    // (TransferPhysicalSky), over the sky zone, whose depth would hide the sky; Write it, not tested (TransferReliefDepth);
+    // WriteSky: that and the stencil cleared, as where the game drew nothing (its sky zone draws only where the world left
+    // stencil bits 0 and 2 clear)
+    enum class CompositeDepth { Test, None, Write, WriteSky };
+
     struct GraphicsPipeline
     {
         DXGI_FORMAT          format;
         DXGI_FORMAT          depthFormat;
         DXGI_SAMPLE_DESC     samples;
         bool                 modulateSensor;
-        bool                 depthTest;
+        CompositeDepth       depthMode;
         ID3D12PipelineState* pso;
     };
 
@@ -104,9 +110,7 @@ namespace
     ID3D12PipelineState* gatherPSO = nullptr;
     // displace.hlsl (Graphics.PathTracingDisplacement): its passes in DisplacePass order
     ID3D12RootSignature* displaceRS = nullptr;
-    ID3D12PipelineState* displacePSO[5]{};
-    ID3D12RootSignature* reliefCopyRS = nullptr;
-    ID3D12PipelineState* reliefCopyPSO = nullptr;
+    ID3D12PipelineState* displacePSO[static_cast<size_t>(pt::bk::DisplacePass::Count)]{};
     ID3D12PipelineState* primaryPSO = nullptr;
     ID3D12PipelineState* directPSO = nullptr;
     ID3D12PipelineState* indirectDiffPSO = nullptr;
@@ -216,13 +220,12 @@ namespace
         }
     }
 
-    // depthTest false: the physical sky's pass (TransferPhysicalSky), over the sky zone, whose depth would hide the sky
     ID3D12PipelineState* CompositePipeline(DXGI_FORMAT format, DXGI_FORMAT depthFormat, DXGI_SAMPLE_DESC samples, bool modulateSensor,
-        bool depthTest = true)
+        CompositeDepth depthMode = CompositeDepth::Test)
     {
         for (auto& p : compositePSOs)
             if (p.format == format && p.depthFormat == depthFormat && p.samples.Count == samples.Count &&
-                p.samples.Quality == samples.Quality && p.modulateSensor == modulateSensor && p.depthTest == depthTest)
+                p.samples.Quality == samples.Quality && p.modulateSensor == modulateSensor && p.depthMode == depthMode)
                 return p.pso;
 
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
@@ -248,9 +251,20 @@ namespace
         desc.RTVFormats[0] = format;
         desc.SampleDesc = samples;
         desc.DSVFormat = depthFormat;
-        desc.DepthStencilState.DepthEnable = depthFormat != DXGI_FORMAT_UNKNOWN && depthTest;
-        desc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
-        desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+        const bool write = depthMode == CompositeDepth::Write || depthMode == CompositeDepth::WriteSky;
+        desc.DepthStencilState.DepthEnable = depthFormat != DXGI_FORMAT_UNKNOWN && depthMode != CompositeDepth::None;
+        desc.DepthStencilState.DepthFunc = write ? D3D12_COMPARISON_FUNC_ALWAYS : D3D12_COMPARISON_FUNC_LESS_EQUAL;
+        desc.DepthStencilState.DepthWriteMask = write ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
+        if (depthMode == CompositeDepth::WriteSky &&
+            (depthFormat == DXGI_FORMAT_D24_UNORM_S8_UINT || depthFormat == DXGI_FORMAT_D32_FLOAT_S8X24_UINT))
+        {
+            auto& stencil = desc.DepthStencilState;
+            stencil.StencilEnable = TRUE;
+            stencil.StencilReadMask = 0xFF;
+            stencil.StencilWriteMask = 0xFF;
+            stencil.FrontFace = { D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_ZERO, D3D12_COMPARISON_FUNC_ALWAYS };
+            stencil.BackFace = stencil.FrontFace;
+        }
 
         ID3D12PipelineState* pso = nullptr;
         const HRESULT hr = Dev()->CreateGraphicsPipelineState(&desc, __uuidof(ID3D12PipelineState), reinterpret_cast<void**>(&pso));
@@ -260,7 +274,7 @@ namespace
                 static_cast<uint32_t>(hr));
             pso = nullptr;
         }
-        compositePSOs.push_back({ format, depthFormat, samples, modulateSensor, depthTest, pso });
+        compositePSOs.push_back({ format, depthFormat, samples, modulateSensor, depthMode, pso });
         return pso;
     }
 
@@ -462,6 +476,7 @@ namespace
     constexpr uint32_t FlagParity           = 1u << 22;
     constexpr uint32_t FlagRasterReceiver   = 1u << 23;
     constexpr uint32_t FlagNoAmbient        = 1u << 24;
+    constexpr uint32_t FlagRelief           = 1u << 25;
 
     // Test setting: direct light only (no bounces), for comparing the traced image with the
     // native one pixel by pixel
@@ -473,6 +488,10 @@ namespace
     constexpr uint32_t TransferGlassOverSky = 0x800u;
     // With TransferGlassOverSky: the physical sky (S_SkyView) in place of the game's
     constexpr uint32_t TransferPhysicalSky = 0x1000u;
+    // The pass before the composite where the trace went past a relief's flat surface: the traced depth into the game's
+    // (CompositeDepth::Write); with TransferReliefSky its draw for where the trace sees the sky (CompositeDepth::WriteSky)
+    constexpr uint32_t TransferReliefDepth = 0x2000u;
+    constexpr uint32_t TransferReliefSky   = 0x4000u;
 
     void WriteNullRasterViews()
     {
@@ -578,7 +597,7 @@ namespace
         c.fogEnd = frame.env.fogEnd;
         c.lightGridScale = scene.lightGridScale;
         c.lightGridSide = 12u | rasterFlags |
-            (Capture::GameDrawsTranslucency() ? FlagGameTranslucency : 0u);
+            (Capture::GameDrawsTranslucency() ? FlagGameTranslucency : 0u) | (DisplacementEnabled() ? FlagRelief : 0u);
         if (camera.sky.valid)
         {
             c.skyValid = 1;
@@ -669,21 +688,18 @@ bool pt::bk::RenderInit()
     ptRS = RootSignature(PtPrimaryCS, "path trace root signature");
     compositeRS = RootSignature(PtCompositeVS, "composite root signature");
     fogRS = RootSignature(PtFogInjectCS, "fog root signature");
-    displaceRS = RootSignature(PtDisplaceCS, "displace root signature");
+    displaceRS = RootSignature(PtDisplaceClearCS, "displace root signature");
     if (!gatherRS || !ptRS || !compositeRS || !fogRS || !displaceRS)
         return false;
     displacePSO[0] = ComputePipeline(displaceRS, PtDisplaceClearCS, "displace clear pipeline");
     displacePSO[1] = ComputePipeline(displaceRS, PtDisplaceInsertCS, "displace edge insert pipeline");
     displacePSO[2] = ComputePipeline(displaceRS, PtDisplaceClassifyCS, "displace edge classify pipeline");
     displacePSO[3] = ComputePipeline(displaceRS, PtDisplaceCornersCS, "displace corners pipeline");
-    displacePSO[4] = ComputePipeline(displaceRS, PtDisplaceCS, "displace pipeline");
+    displacePSO[4] = ComputePipeline(displaceRS, PtDisplaceScaleCS, "displace scale pipeline");
+    displacePSO[5] = ComputePipeline(displaceRS, PtDisplaceBoundsCS, "displace bounds pipeline");
     for (auto* pso : displacePSO)
         if (!pso)
             return false;
-    reliefCopyRS = RootSignature(PtReliefCopyCS, "relief copy root signature");
-    reliefCopyPSO = reliefCopyRS ? ComputePipeline(reliefCopyRS, PtReliefCopyCS, "relief copy pipeline") : nullptr;
-    if (!reliefCopyPSO)
-        return false;
 
     gatherPSO = ComputePipeline(gatherRS, PtGatherCS, "gather pipeline");
     primaryPSO = ComputePipeline(ptRS, PtPrimaryCS, "primary ray pipeline");
@@ -1007,6 +1023,7 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     const D3D12_RESOURCE_DESC desc = target->GetDesc();
     DXGI_FORMAT depthFormat = DXGI_FORMAT_UNKNOWN;
     const auto depthHandle = dsvHeap->GetCPUDescriptorHandleForHeapStart();
+    D3D12_DEPTH_STENCIL_VIEW_DESC dsv{};
     if (depth)
     {
         const auto d = depth->GetDesc();
@@ -1015,7 +1032,6 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
             d.SampleDesc.Count != desc.SampleDesc.Count || d.SampleDesc.Quality != desc.SampleDesc.Quality ||
             d.Width != desc.Width || d.Height != desc.Height)
             return false;
-        D3D12_DEPTH_STENCIL_VIEW_DESC dsv{};
         dsv.Format = depthFormat;
         dsv.ViewDimension = d.SampleDesc.Count > 1 ? D3D12_DSV_DIMENSION_TEXTURE2DMS : D3D12_DSV_DIMENSION_TEXTURE2D;
         dsv.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH;
@@ -1058,7 +1074,8 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     const bool physicalSky = glassOverSky && skyActive && finalLighting && visionResponse == 0u;
     // Over the sky zone, whose depths are its own camera's, the physical sky draws without the depth test (the fog's
     // sky passes it at depth 0: composite.hlsl)
-    ID3D12PipelineState* pso = CompositePipeline(format, depthFormat, desc.SampleDesc, modulateSensor, !physicalSky);
+    ID3D12PipelineState* pso = CompositePipeline(format, depthFormat, desc.SampleDesc, modulateSensor,
+        physicalSky ? CompositeDepth::None : CompositeDepth::Test);
     if (!pso)
         return false;
 
@@ -1128,19 +1145,52 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     cp.fogRange[0] = fogRange[0];
     cp.fogRange[1] = fogRange[1];
 
-    list->OMSetRenderTargets(1, &handle, FALSE, depth ? &depthHandle : nullptr);
     list->RSSetViewports(1, &viewport);
     list->RSSetScissorRects(1, &scissor);
     list->SetGraphicsRootSignature(compositeRS);
-    list->SetPipelineState(pso);
-    list->SetGraphicsRoot32BitConstants(0, sizeof(CompositeParams) / 4, &cp, 0);
     list->SetGraphicsRootDescriptorTable(1, GpuHandle(S_OutputHdr));
     list->SetGraphicsRootDescriptorTable(2, GpuHandle(S_LinearDepth));
     list->SetGraphicsRootDescriptorTable(3, GpuHandle(S_SpecularAlbedo));
     list->SetGraphicsRootDescriptorTable(4, GpuHandle(S_SceneColorCopy));
     list->SetGraphicsRootDescriptorTable(5, GpuHandle(S_RasterAlbedo));
     list->SetGraphicsRootDescriptorTable(6, GpuHandle(S_Fog));
+    list->SetGraphicsRootDescriptorTable(7, GpuHandle(S_F0));
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+    // Where the trace went past a relief's flat surface (a silhouette the relief cuts into: pt_primary.hlsl ReliefPassed),
+    // the game's depth and stencil hold that surface, and what the game draws after the composite (its sky zone, rain,
+    // glass) would stop at it there. Before the composite, the traced depth goes in its place (composite.hlsl
+    // TransferReliefDepth); where the trace sees the sky, the far plane and a clear stencil, as where the game drew
+    // nothing. Not over the sky zone: that pass comes after those draws.
+    ID3D12PipelineState* reliefPso = nullptr;
+    ID3D12PipelineState* reliefSkyPso = nullptr;
+    if (depth && !glassOverSky && !modulateSensor && DisplacementEnabled())
+    {
+        reliefPso = CompositePipeline(format, depthFormat, desc.SampleDesc, false, CompositeDepth::Write);
+        reliefSkyPso = CompositePipeline(format, depthFormat, desc.SampleDesc, false, CompositeDepth::WriteSky);
+    }
+    if (reliefPso && reliefSkyPso)
+    {
+        Transition(list, depth, D3D12_RESOURCE_STATE_DEPTH_READ, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        D3D12_DEPTH_STENCIL_VIEW_DESC write = dsv;
+        write.Flags = D3D12_DSV_FLAG_NONE;
+        Dev()->CreateDepthStencilView(depth, &write, depthHandle);
+        list->OMSetRenderTargets(1, &handle, FALSE, &depthHandle);
+        for (const bool sky : { false, true })
+        {
+            list->SetPipelineState(sky ? reliefSkyPso : reliefPso);
+            CompositeParams rp = cp;
+            rp.transferMode |= TransferReliefDepth | (sky ? TransferReliefSky : 0u);
+            list->SetGraphicsRoot32BitConstants(0, sizeof(CompositeParams) / 4, &rp, 0);
+            list->DrawInstanced(3, 1, 0, 0);
+        }
+        Transition(list, depth, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_DEPTH_READ);
+        Dev()->CreateDepthStencilView(depth, &dsv, depthHandle);   // read-only again (the descriptor was read when set)
+    }
+
+    list->OMSetRenderTargets(1, &handle, FALSE, depth ? &depthHandle : nullptr);
+    list->SetPipelineState(pso);
+    list->SetGraphicsRoot32BitConstants(0, sizeof(CompositeParams) / 4, &cp, 0);
     list->DrawInstanced(3, 1, 0, 0);
 
     // Transition shared textures back to COMMON
@@ -1211,16 +1261,6 @@ ID3D12PipelineState* pt::bk::DisplacePipeline(DisplacePass pass)
 ID3D12RootSignature* pt::bk::DisplaceRootSignature()
 {
     return displaceRS;
-}
-
-ID3D12PipelineState* pt::bk::ReliefCopyPipeline()
-{
-    return reliefCopyPSO;
-}
-
-ID3D12RootSignature* pt::bk::ReliefCopyRootSignature()
-{
-    return reliefCopyRS;
 }
 
 uint32_t pt::bk::RenderHeight()

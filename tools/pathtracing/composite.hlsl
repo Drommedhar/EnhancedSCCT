@@ -6,7 +6,8 @@
     "DescriptorTable(UAV(u1, numDescriptors=1, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
     "DescriptorTable(UAV(u2, numDescriptors=1, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
     "DescriptorTable(SRV(t0, numDescriptors=1, flags=DESCRIPTORS_VOLATILE)), "     "DescriptorTable(SRV(t1, numDescriptors=4, flags=DESCRIPTORS_VOLATILE)), " \
-    "DescriptorTable(UAV(u3, numDescriptors=4, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE))"
+    "DescriptorTable(UAV(u3, numDescriptors=4, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
+    "DescriptorTable(UAV(u7, numDescriptors=1, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE))"
 
 cbuffer Params : register(b0)
 {
@@ -16,7 +17,8 @@ cbuffer Params : register(b0)
     uint2  renderSize;      // 8..9: LinearDepth / SpecularAlbedo size
     uint   visionResponse;  // 10: 0 normal, 1 thermal/EMF sensor, 2 night vision
     uint   transferMode;    // 11: bits 0..7 = 0 raw, 1 SCCT gamma-HDR, 2 ACES+sRGB;
-                            //     bit 9 (0x200) = add the raster effects layer, bit 10 (0x400) = show unlit surfaces
+                            //     bit 9 (0x200) = add the raster effects layer, bit 10 (0x400) = show unlit surfaces,
+                            //     bit 13 (0x2000) = the relief depth pass, bit 14 (0x4000) its draw for the sky (PSMain)
     float3 fogPad0;         // 12..14
     uint   fogOn;           // 15: fog the image with the volumetric fog (fogVolume); | 2: the reconstructor fogged its
                             //     surfaces already, before upscaling (pt_fog.hlsl ScreenCS): only the sky is fogged here
@@ -40,6 +42,9 @@ RWTexture3D<float4> fogVolume     : register(u3);
 // pt_sky.hlsl ViewCS (half renderSize): the physical sky in the game's gamma space, a = 1 where it stands (u4, u5 the fog's
 // histories)
 RWTexture2D<float4> skyView       : register(u6);
+// S_F0 (renderSize): a = 1 where the trace went past a relief's flat surface, the one the game drew (pt_primary.hlsl
+// ReliefPassed)
+RWTexture2D<float4> reliefPassed  : register(u7);
 
 // glassInFront: traced glass or water covers the pixel; the game drew what is behind it (often the sky) and the traced
 // colour already holds it under the glass, so the game's colour must not replace it.
@@ -180,6 +185,40 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
     const int2 rp = clamp(int2(uv * float2(renderSize)), int2(0, 0), int2(renderSize) - 1);
 
     const float linearZ = viewDepth[rp];
+
+    // TransferReliefDepth (0x2000), the pass before the composite, its depth written and not tested: where the trace went
+    // past a relief's flat surface (a silhouette the relief cuts into), the game's depth holds that surface. The traced
+    // depth replaces it. Where the trace sees the sky, through glass or water or not (its own draw, 0x4000, which clears
+    // the stencil too), the far plane and black in place of the game's colour of the surface, as where the game drew
+    // nothing. What the game draws next (its sky zone, rain, the glass over the sky) then shows there as it does around
+    // the silhouette.
+    // The mark is a render pixel's, its ray jittered and up to a render pixel off this one: along the flat surface's
+    // silhouette a pixel the game covered can read a ray that went past it and leave dashes of the game's surface. A
+    // mark within two render pixels counts (one is not enough: jittered, the next one in can sample this pixel's centre).
+    if ((transferMode & 0x2000u) != 0u)
+    {
+        const float shown = image[p].a;   // FinalizeAlphaCS: 0 the sky, 3 + its share where glass stands before it
+        const bool sky = shown <= 0.01 || shown > 2.5;
+        if (sky != ((transferMode & 0x4000u) != 0u))
+            discard;
+        bool passed = false;
+        [unroll]
+        for (int k = 0; k < 25; ++k)
+        {
+            const int2 sp = clamp(rp + int2(k % 5 - 2, k / 5 - 2), int2(0, 0), int2(renderSize) - 1);
+            passed = passed || reliefPassed[sp].a >= 0.5;
+        }
+        if (!passed)
+            discard;
+        if (sky || !(linearZ > 0.0))   // a surface in the image the render pixel saw as sky: behind all the game drew
+        {
+            depth = 1.0;
+            return float4(0, 0, 0, sky ? 1.0 : 0.0);
+        }
+        depth = saturate((linearZ * depthProjection.x + depthProjection.y) / (linearZ * depthProjection.z + depthProjection.w));
+        return float4(0, 0, 0, 0);   // the composite lays the traced colour, its depth test now passing
+    }
+
     // Use closest traced surface in the 3x3 render-res neighborhood so jittered upscaled silhouettes
     // never fail the display-res raster depth test and flicker black, while untraced render-target screens pass through.
     float minZ = linearZ > 0.0 ? linearZ : 1e30;

@@ -4,7 +4,8 @@
 
 // Fast opaque shadow ray for secondary bounce NEE (avoids duplicating alpha-test RayQuery IR). It stays one forced-opaque
 // query: a candidate loop here (for OnLayerPlane) grows the bounce pipeline past what its creation can get of the
-// 32-bit process's address space (8007000E), and the bounce light under a crater layer is a small part.
+// 32-bit process's address space (8007000E), and the bounce light under a crater layer is a small part. Real relief's
+// boxes need that loop too: this ray skips them and meets its flat triangles instead (mask 0x80).
 bool VisibleOpaque(float3 origin, float3 direction, float distance)
 {
     RayDesc ray;
@@ -13,10 +14,29 @@ bool VisibleOpaque(float3 origin, float3 direction, float distance)
     ray.TMin = 0.0;
     ray.TMax = distance;
 
-    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;
-    q.TraceRayInline(scene, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0x02, ray);
+    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES,
+        0x82, ray);
     q.Proceed();
     return q.CommittedStatus() == COMMITTED_NOTHING;
+}
+
+// A bounce ray meets real relief as its flat triangles (mask 0x80), its boxes skipped: the relief's search costs many
+// times what a bounce ray does, and the light it brings back hardly changes for it. A pixel on relief starts its rays
+// just above the flat surface, which a point down in the relief lies behind, and sends them off that surface: face
+// becomes its normal (S_BOUNCE_LIFT).
+Hit TraceBounce(float3 origin, float3 direction, uint instanceMask)
+{
+    return TraceTrianglesRange(origin, direction, 0.0, FAR_RAY, instanceMask | 0x80u);
+}
+
+float3 BounceOrigin(uint2 pixel, float3 pos, inout float3 face)
+{
+    const float4 lift = screen[S_BOUNCE_LIFT][pixel];
+    if (!(lift.w > 0.0))
+        return RayOffset(pos, face);
+    face = normalize(lift.xyz);
+    return pos + face * lift.w;
 }
 
 struct BounceHit
@@ -39,6 +59,7 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
     const float3x3 rot = (float3x3)h.objectToWorld;
     const float3 e1 = mul(rot, t.p1 - t.p0);
     const float3 e2 = mul(rot, t.p2 - t.p0);
+    // Bounce rays meet real relief as its flat triangles (TraceBounce)
     const float3 c12 = cross(e1, e2);
     const float area = length(c12);
     float3 face = area > 1e-12 ? c12 / area : -rayDir;
@@ -195,7 +216,7 @@ bool LightCentreVisible(LightRecord light, float3 pos, float3 n)
         const float margin = light.kind == 1u ? clamp(light.sourceRadius * 0.90, 3.0, 5.5) : clamp(light.sourceRadius * 1.15, 4.5, 8.5);
         dist = max(dist - margin, 0.0);
     }
-    return dist <= 0.0 || Visible(RayOffset(pos, dot(dir, n) >= 0.0 ? n : -n), dir, dist, n);
+    return dist <= 0.0 || VisibleFlat(RayOffset(pos, dot(dir, n) >= 0.0 ? n : -n), dir, dist, n);
 }
 
 // The game's ambient plus diffuse light (gamma units) at a point: the lights of its grid cell, each shadowed

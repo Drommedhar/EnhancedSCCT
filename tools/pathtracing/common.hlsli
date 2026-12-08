@@ -50,6 +50,12 @@ struct InstanceRecord
     float4 glassLightFalloff;       // VS c4
     float4 glassLightShape;         // the distance scale per world unit, the normal scale, the back side, the floor
     uint   windowMap;     // a building wall: the windows in its mask (pt_window_map.cpp, pt_primary.hlsl InteriorRoom)
+    // Real relief (relief.hlsli), with INST_FLAG_RELIEF: its relief map (pt_relief_map.cpp), the byte offset of its mesh's
+    // boxes in the vertex arena (displace.hlsl), the screen pixels a cell of its lattice spans
+    uint   reliefTexture;
+    uint   reliefBlock;
+    float  reliefPixels;
+    uint   reliefPad;
 };
 
 #define NO_LAYER 0xFFFFFFFFu
@@ -69,8 +75,7 @@ struct InstanceRecord
 #define INST_FLAG_SKY_DOME           16384u // of the sky zone, its dome: the physical sky replaces it (pt_capture.cpp SkyDome)
 #define INST_FLAG_SKY_GLOW           32768u // of the dome, a moon's glow the game painted (pt_capture.cpp SkyGlow)
 #define INST_FLAG_SKY_FOG            65536u // of the sky zone, fogged as the game fogs it (pt_shared.hlsli SkyFog)
-#define INST_FLAG_DISPLACED          131072u // its height map is real relief (displace.hlsl): no parallax on it
-#define INST_FLAG_RELIEF_RASTER      262144u // and the raster layers drew that relief, every pass (pt_backend_scene.cpp UpdateReliefCopies)
+#define INST_FLAG_RELIEF             131072u // traced as real relief (relief.hlsli): no parallax on it
 #define INST_FLAG_NORMAL_UV_POSITION 524288u // its normal map's UV maps the object-space position, not the texcoord (a puddle's ripples)
 #define INST_FLAG_FACADE             2048u // a building's outside wall: rooms behind its window panes (pt_primary.hlsl InteriorRoom)
 struct LightRecord
@@ -113,8 +118,14 @@ struct LightRecord
 #define S_FOG_SCREEN            13
 #define S_HIT_POS               14
 #define S_FACE_NORM             15
-#define S_F0                    16
+#define S_F0                    16   // rgb the surface's F0; a 1 where the primary ray went past a relief's flat surface
+                                     // (pt_primary.hlsl ReliefPassed), for the composite
 #define S_COUNT                 17
+// The fog's screen is written after the bounce passes: until then it carries, per pixel on real relief (relief.hlsli),
+// its flat surface's normal (xyz, towards the camera) and how far along it the hit lies below a point just above that
+// surface (w > 0), where the bounce rays start (pt_bounce.hlsli BounceOrigin); 0 elsewhere. Read only where the primary
+// pass found a surface (S_DIFFUSE_ALBEDO alpha).
+#define S_BOUNCE_LIFT           S_FOG_SCREEN
 
 #define DEBUG_FINAL    0
 #define DEBUG_ALBEDO   1

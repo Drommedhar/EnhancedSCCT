@@ -30,8 +30,8 @@ void main(uint3 id : SV_DispatchThreadID)
 
     const float3 pos    = screen[S_HIT_POS][pixel].xyz;
     const float3 N      = normalize(screen[S_WORLD_NORMALS_ROUGH][pixel].xyz);
-    const float3 face   = normalize(screen[S_FACE_NORM][pixel].xyz);
-    const float3 origin = RayOffset(pos, face);
+    float3 face         = normalize(screen[S_FACE_NORM][pixel].xyz);
+    const float3 origin = BounceOrigin(pixel, pos, face);
 
     uint rng = Hash(pixel.x * 48611u + pixel.y * 97213u + frameIndex * 65537u + 37u);
 
@@ -53,7 +53,7 @@ void main(uint3 id : SV_DispatchThreadID)
 
         for (uint b = 0; b < maxBounces; ++b)
         {
-            const Hit h = TraceClosest(rayOrig, rayDir, FAR_RAY);
+            const Hit h = TraceBounce(rayOrig, rayDir, MASK_SECONDARY);
             if (!h.hit)
             {
                 if (b == 0)

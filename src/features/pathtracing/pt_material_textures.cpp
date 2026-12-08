@@ -428,6 +428,11 @@ void pt::bk::EnsureWindowMap(List* list, IDirect3DBaseTexture9* mask, uint32_t c
     spdlog::info("PathTracing: window map for {}: {} panes in its mask's mip {}", material, map.panes, map.mip);
 }
 
+uint32_t pt::bk::AllocateTextureSlot()
+{
+    return AllocateSlot();
+}
+
 uint32_t pt::bk::WindowMapSlot(IDirect3DBaseTexture9* mask)
 {
     const auto it = textures.find(mask);
@@ -456,6 +461,7 @@ void pt::bk::SceneFreeTextureSlot(uint32_t slot)
 
 bool pt::bk::EvictTexture(void* texture)
 {
+    ForgetReliefMaps(texture);
     auto it = textures.find(texture);
     if (it == textures.end())
         return false;
@@ -468,6 +474,7 @@ bool pt::bk::EvictTexture(void* texture)
 
 void pt::bk::ResetTextureCache()
 {
+    ResetReliefMaps();
     for (auto& [pointer, texture] : textures)
     {
         DeferRelease(texture.copy, texture.slot);

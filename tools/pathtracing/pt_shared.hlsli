@@ -149,6 +149,8 @@ bool AlphaPasses(uint instance, uint primitive, float2 bary)
     return alpha >= inst.alphaRef;
 }
 
+#include "relief.hlsli"
+
 struct Hit
 {
     bool     hit;
@@ -158,6 +160,10 @@ struct Hit
     float    t;
     float3x4 objectToWorld;
     float3x3 worldToObject;
+    // Real relief (relief.hlsli): bary is the triangle's at the lattice point hit; the point and the cell's normal
+    bool     relief;
+    float3   reliefLocal;    // object space
+    float3   reliefNormal;   // object space, unnormalized
 };
 
 Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, uint instanceMask)
@@ -170,6 +176,55 @@ Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, u
 
     RayQuery<RAY_FLAG_NONE> q;
     q.TraceRayInline(scene, RAY_FLAG_NONE, instanceMask, ray);
+    ReliefHit relief = (ReliefHit)0;
+    while (q.Proceed())
+    {
+        if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE)
+        {
+            ReliefHit candidate;
+            if (ReliefIntersect(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateWorldToObject3x4(),
+                    q.CandidateObjectRayOrigin(), q.CandidateObjectRayDirection(), tMin, q.CommittedRayT(), false, candidate))
+            {
+                relief = candidate;
+                q.CommitProceduralPrimitiveHit(candidate.t);
+            }
+        }
+        else if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+            AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
+            q.CommitNonOpaqueTriangleHit();
+    }
+
+    Hit h = (Hit)0;
+    const uint status = q.CommittedStatus();
+    h.hit = status == COMMITTED_TRIANGLE_HIT || status == COMMITTED_PROCEDURAL_PRIMITIVE_HIT;
+    if (h.hit)
+    {
+        h.instance = q.CommittedInstanceID();
+        h.primitive = q.CommittedPrimitiveIndex();
+        h.t = q.CommittedRayT();
+        h.objectToWorld = q.CommittedObjectToWorld3x4();
+        h.worldToObject = (float3x3)q.CommittedWorldToObject3x4();
+        h.relief = status == COMMITTED_PROCEDURAL_PRIMITIVE_HIT;
+        h.bary = h.relief ? relief.bary : q.CommittedTriangleBarycentrics();
+        // the point on the object-space ray the relief was met on (ReliefHit.t is the committed t)
+        h.reliefLocal = h.relief ? q.CommittedObjectRayOrigin() + q.CommittedObjectRayDirection() * h.t : 0.0;
+        h.reliefNormal = relief.normal;
+    }
+    return h;
+}
+
+// As TraceClosestRange, for rays that never meet real relief (the sky zone, glass): its boxes skipped, which keeps the
+// relief's search out of these sites
+Hit TraceTrianglesRange(float3 origin, float3 direction, float tMin, float tMax, uint instanceMask)
+{
+    RayDesc ray;
+    ray.Origin = origin;
+    ray.Direction = direction;
+    ray.TMin = tMin;
+    ray.TMax = tMax;
+
+    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene, RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, instanceMask, ray);
     while (q.Proceed())
     {
         if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
@@ -197,7 +252,8 @@ Hit TraceClosestMask(float3 origin, float3 direction, float tMax, uint instanceM
 }
 
 // Instance masks (pt_backend_scene.cpp WriteInstance): 0x01 opaque, 0x02 shadow casters, 0x04 translucent; 0x08 and
-// 0x10 the opaque and translucent geometry the game did not draw this frame, which only secondary rays hit
+// 0x10 the opaque and translucent geometry the game did not draw this frame, which only secondary rays hit; 0x80 the
+// flat triangles of real relief, for the rays that skip its boxes (pt_bounce.hlsli VisibleOpaque)
 #define MASK_SECONDARY      0x09u
 #define MASK_REFLECTION     0x1Du
 
@@ -240,6 +296,37 @@ bool Visible(float3 origin, float3 direction, float distance, float3 receiverN)
     // Emissive bulbs and light panels omit bit 1 so they never self-shadow their own local light source.
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;
     q.TraceRayInline(scene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0x02, ray);
+    while (q.Proceed())
+    {
+        if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE)
+        {
+            ReliefHit relief;
+            if (ReliefIntersect(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateWorldToObject3x4(),
+                    q.CandidateObjectRayOrigin(), q.CandidateObjectRayDirection(), 0.0, q.CommittedRayT(), true, relief))
+                q.CommitProceduralPrimitiveHit(relief.t);
+        }
+        else if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+            !OnLayerPlane(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(), origin, receiverN) &&
+            AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
+            q.CommitNonOpaqueTriangleHit();
+    }
+    return q.CommittedStatus() == COMMITTED_NOTHING;
+}
+
+// As Visible, real relief as its flat triangles (mask 0x80): for rays from points off any relief (in the air, on glass,
+// at a bounce, which meets relief flat: pt_bounce.hlsli TraceBounce), which keeps the relief's search out of these sites
+bool VisibleFlat(float3 origin, float3 direction, float distance, float3 receiverN)
+{
+    RayDesc ray;
+    ray.Origin = origin;
+    ray.Direction = direction;
+    ray.TMin = 0.0;
+    ray.TMax = distance;
+
+    // Bit 0 (0x01) = visible to primary/GI/reflection rays; Bit 1 (0x02) = casts shadows.
+    // Emissive bulbs and light panels omit bit 1 so they never self-shadow their own local light source.
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, 0x82, ray);
     while (q.Proceed())
     {
         if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
@@ -329,6 +416,8 @@ ScctSpec ScctSpecular(InstanceRecord inst, float specMask, float exponent, float
 // Pause key (off by default): the game's ambient term (its baked lighting: lightmaps, vertex colour, the zone's ambient) left out, to look at
 // what the traced lights and bounces give on their own
 #define FLAG_NO_AMBIENT (1u << 24)
+// Real relief is on (Graphics.PathTracingDisplacement): the scene holds relief's flat triangles (mask 0x80)
+#define FLAG_RELIEF (1u << 25)
 
 // Spatial light grid lookup (lightGridSide^3 cells; high 16 bits carry FLAG_*)
 uint2 LightGridCell(float3 worldPos)
@@ -410,13 +499,23 @@ static const float SpotFalloffRamp[64] = {
     0.7255, 0.7059, 0.6745, 0.6431, 0.6118, 0.5804, 0.5451, 0.5137, 0.4824, 0.4510, 0.4157, 0.3725, 0.3294, 0.2902,
     0.2549, 0.2235, 0.1922, 0.1608, 0.1255, 0.0941, 0.0627, 0.0314 };
 
+// The tables are read by an unrolled compare, not OmniCubeAlpha[i]: a constant array indexed by a varying value is a local
+// array to the driver, and on RDNA4 a shader holding one returned whole waves (8x4 pixels) of garbage, blocks across the
+// lit parts of the frame (as InteriorRoom's texture slot in pt_primary.hlsl did)
 float OmniAlpha(float z)
 {
     if (z <= 0.0)
         return 0.0;
     const float f = saturate(z) * 32.0;
     const uint i = min(uint(f), 31u);
-    return lerp(OmniCubeAlpha[i], OmniCubeAlpha[i + 1], f - float(i));
+    float a = 0.0, b = 0.0;
+    [unroll]
+    for (uint k = 0; k < 32u; ++k)
+    {
+        a = k == i ? OmniCubeAlpha[k] : a;
+        b = k == i ? OmniCubeAlpha[k + 1u] : b;
+    }
+    return lerp(a, b, f - float(i));
 }
 
 // Linear filtering of the 64 texel ramp, clamped at both ends; nothing past the radius
@@ -426,7 +525,14 @@ float SpotFalloff(float u)
         return 0.0;
     const float f = clamp(u * 64.0 - 0.5, 0.0, 63.0);
     const uint i = min(uint(f), 62u);
-    return lerp(SpotFalloffRamp[i], SpotFalloffRamp[i + 1], f - float(i));
+    float a = 0.0, b = 0.0;
+    [unroll]
+    for (uint k = 0; k < 63u; ++k)
+    {
+        a = k == i ? SpotFalloffRamp[k] : a;
+        b = k == i ? SpotFalloffRamp[k + 1u] : b;
+    }
+    return lerp(a, b, f - float(i));
 }
 
 // The projected texture as the game samples it, in its own (gamma) values
@@ -564,8 +670,25 @@ void UnpackGameSpecular(float packed, out float mask, out float exponent)
     exponent = packed - m * 1024.0;
 }
 
-// S_FACE_NORM.w: the receiver mask, plus this bit where the pixel is one of the game's own surfaces (raster layers)
+// S_FACE_NORM.w: the receiver mask, plus this bit where the pixel is one of the game's own surfaces (raster layers),
+// above them the pixel the raster layers hold it at, off this one by up to RASTER_SHIFT each way: on real relief, where
+// its flat surface lies (pt_primary.hlsl). Under 2048, so a half float holds it exactly.
 #define RECEIVER_RASTER 4u
+#define RASTER_SHIFT    7
+
+float PackReceiver(uint receiver, int2 shift)
+{
+    const uint code = uint(shift.x + RASTER_SHIFT) + uint(shift.y + RASTER_SHIFT) * uint(2 * RASTER_SHIFT + 1);
+    return float((receiver & 7u) | (code << 3));
+}
+
+uint UnpackReceiver(float packed, out int2 shift)
+{
+    const uint v = uint(packed + 0.5);
+    const uint code = v >> 3;
+    shift = int2(code % uint(2 * RASTER_SHIFT + 1), code / uint(2 * RASTER_SHIFT + 1)) - RASTER_SHIFT;
+    return v & 7u;
+}
 
 // The raster layers' texel for a render pixel (display resolution, unjittered)
 int3 RasterTexel(uint2 pixel)
@@ -659,7 +782,7 @@ float3 SkyLayersFull(float3 dir, bool physical, uint skip, bool fog, out float s
     float domeShare = 1.0;
     for (uint layer = 0; layer < SKY_LAYERS; ++layer)
     {
-        const Hit h = TraceClosestMask(origin, d, FAR_RAY, MASK_SKY | MASK_SKY_DOME);
+        const Hit h = TraceTrianglesRange(origin, d, 0.0, FAR_RAY, MASK_SKY | MASK_SKY_DOME);
         if (!h.hit)
             break;
         const InstanceRecord inst = instances[h.instance];
