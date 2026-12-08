@@ -6,8 +6,8 @@
 #include <string>
 #include <string_view>
 
-// The volumetric fog's values for the level (pt_fog.hlsl): read from plugins\EnhancedSCCT_Fog.ini, a section per map
-// (its package name, e.g. [01_Lighthouse]) over [Default]; what a level leaves out comes from the game's own fog there.
+// The volumetric fog's values for the level (pt_fog.hlsl): the Fog* keys of the level settings (pt_level_settings.hpp,
+// plugins\EnhancedSCCT_PathTracing.ini); what a level leaves out comes from the game's own fog there.
 namespace pt::VolumeFog
 {
     struct Values
@@ -28,9 +28,6 @@ namespace pt::VolumeFog
         float  noiseSpeed = 40.0f;     // their drift, units a second
     };
 
-    // At a level change: its map, whose section is read again (the file may have changed since)
-    void SetMap(std::string map);
-    const std::string& Map();
     // This frame's values: the level's, with the game's fog where it gives none
     Values Resolve(const Raster::Fog& gameFog, const Environment& env, const Float3& cameraPos);
     // A draw of the game's that the fog stands in for (Hide = ..., material names): skipped while the fog is on
@@ -39,4 +36,8 @@ namespace pt::VolumeFog
     void InstallHide(const uintptr_t* vtable);
     // The game is drawing a hidden material: its draws write nothing
     bool HidingDraw();
+    // The material the game is drawing through one of those draws, null outside them
+    const void* DrawingMaterial();
+    // A material object's name, empty when it cannot be read
+    std::string MaterialName(const void* material);
 }

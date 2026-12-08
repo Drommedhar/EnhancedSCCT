@@ -2,6 +2,7 @@
 #include "config.hpp"
 #include "feature.hpp"
 #include "smaa.hpp"
+#include "pathtracing/pathtracing.hpp"
 #include "pathtracing/pt_scene.hpp"
 
 #include <d3d9.h>
@@ -297,7 +298,8 @@ namespace
     void __fastcall Present(uint8_t* self, void*, void* viewport, int forcePresent)
     {
         auto device = *reinterpret_cast<IDirect3DDevice9**>(self + Direct3DDevice);
-        if (enabled && device && !unsupported)
+        // Path tracing's upscaler antialiases its image; the setting is kept for the game without it
+        if (enabled && device && !unsupported && !PathTracing_Enabled())
             Apply(device);
 
         shPresent.thiscall<void>(self, viewport, forcePresent);

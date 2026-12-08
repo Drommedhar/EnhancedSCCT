@@ -18,8 +18,15 @@ Label=SMAA
 [PathTracing]
 Label=PATH TRACING
 Restart=RIAVVIA
-OptionsButton=OPZIONI PATH TRACING
-OptionsTitle=OPZIONI PATH TRACING
+WarnTitle=IN SVILUPPO
+WarnText=Il path tracing è ancora in sviluppo. Alcune scene potrebbero apparire errate o essere lente. Attivarlo comunque?
+DownloadTitle=DOWNLOAD
+DownloadText=Il path tracing richiede i file di upscaling di %VENDOR% (circa %MB% MB). Vengono scaricati dalla release ufficiale di %VENDOR% su GitHub (%SOURCE%) e sono soggetti alla licenza di %VENDOR%, salvata accanto. Scaricarli ora?
+RestartTitle=RIAVVIO
+RestartText=I file sono pronti. Riavviare il gioco ora per usarli? Le impostazioni di questa pagina vengono salvate.
+Downloading=DOWNLOAD
+DownloadFailed=DOWNLOAD NON RIUSCITO
+FilesMissing=FILE MANCANTI
 Upscaler=UPSCALER
 UpscalerAuto=AUTO
 UpscalerFSR=AMD FSR
@@ -32,6 +39,8 @@ QualityPerformance=PRESTAZIONI
 QualityUltra=ULTRA PRESTAZIONI
 Bounces=RIMBALZI RAGGI
 Denoiser=RAY RECONSTRUCTION
+Relief=RILIEVO
+Fog=NEBBIA VOLUMETRICA
 Sharpness=NITIDEZZA
 
 [FPSLimit]
@@ -95,3 +104,7 @@ InputDelay=RITARDO INPUT
 
 [ControllerSensitivity]
 Label=SENSIBILITÀ DEL JOYSTICK
+
+[EnhancedPages]
+General=GENERALE
+Graphics=GRAFICA

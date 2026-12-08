@@ -22,6 +22,28 @@ namespace
     using CreateIndexBuffer_t = HRESULT (STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DIndexBuffer9**, HANDLE*);
     using CreateCubeTexture_t = HRESULT (STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DCubeTexture9**, HANDLE*);
     using CreateVolumeTexture_t = HRESULT (STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DVolumeTexture9**, HANDLE*);
+    using DrawPrimitive_t = HRESULT (STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, UINT);
+    using DrawIndexedPrimitive_t = HRESULT (STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT);
+    DrawPrimitive_t realDrawPrimitive = nullptr;
+    DrawIndexedPrimitive_t realDrawIndexedPrimitive = nullptr;
+    pt::Device::DrawFilter_t drawFilter = nullptr;   // set only while the game's engine draws (pt_capture.cpp)
+    constexpr size_t Slot_DrawPrimitive = 81, Slot_DrawIndexedPrimitive = 82;
+
+    HRESULT STDMETHODCALLTYPE DrawPrimitive_Hook(IDirect3DDevice9* self, D3DPRIMITIVETYPE type, UINT start, UINT count)
+    {
+        if (drawFilter && drawFilter(self))
+            return D3D_OK;
+        return realDrawPrimitive(self, type, start, count);
+    }
+
+    HRESULT STDMETHODCALLTYPE DrawIndexedPrimitive_Hook(IDirect3DDevice9* self, D3DPRIMITIVETYPE type, INT base, UINT minIndex,
+        UINT vertices, UINT start, UINT count)
+    {
+        if (drawFilter && drawFilter(self))
+            return D3D_OK;
+        return realDrawIndexedPrimitive(self, type, base, minIndex, vertices, start, count);
+    }
+
     CreateVertexBuffer_t realCreateVertices = nullptr;
     CreateIndexBuffer_t realCreateIndices = nullptr;
     CreateCubeTexture_t realCreateCubeTexture = nullptr;
@@ -313,6 +335,10 @@ namespace
         if (!PatchVtable(*result, 27, reinterpret_cast<void*>(&CreateIndices), realCreateIndices))
             spdlog::warn("PathTracing: default-pool index buffers may be unreadable");
 
+        if (!PatchVtable(*result, Slot_DrawPrimitive, reinterpret_cast<void*>(&DrawPrimitive_Hook), realDrawPrimitive) ||
+            !PatchVtable(*result, Slot_DrawIndexedPrimitive, reinterpret_cast<void*>(&DrawIndexedPrimitive_Hook), realDrawIndexedPrimitive))
+            spdlog::warn("PathTracing: draw hooks failed, the game's unneeded draws still run");
+
         if (!active)
             FixVisionGridUpload();
         pt::bk::SelfTestInstall(*result);
@@ -411,6 +437,26 @@ bool pt::Device::Supported()
         return compatible;
     }();
     return supported;
+}
+
+uint32_t pt::Device::VendorId()
+{
+    static const uint32_t vendor = [] {
+        IDXGIAdapter1* adapter = FindAdapter();
+        DXGI_ADAPTER_DESC1 desc{};
+        if (adapter)
+        {
+            adapter->GetDesc1(&desc);
+            adapter->Release();
+        }
+        return static_cast<uint32_t>(desc.VendorId);
+    }();
+    return vendor;
+}
+
+void pt::Device::SetDrawFilter(DrawFilter_t filter)
+{
+    drawFilter = filter;
 }
 
 ID3D12Device5* pt::Device::D3D12()

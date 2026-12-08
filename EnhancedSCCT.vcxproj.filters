@@ -84,6 +84,12 @@
     <ClCompile Include="src\features\pathtracing\pt_volume_fog.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_level_settings.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_runtime_files.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\pathtracing\pt_material.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -130,6 +136,9 @@
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\enhanced_settings.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\enhanced_graphics.cpp">
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\focus_capture.cpp">
@@ -498,6 +507,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_volume_fog.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\pathtracing\pt_level_settings.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_raster.hpp">

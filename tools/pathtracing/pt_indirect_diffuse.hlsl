@@ -58,9 +58,10 @@ void main(uint3 id : SV_DispatchThreadID)
             {
                 if (b == 0)
                     diffHitDist += 4000.0;
-                // Open sky: the light of the game's sky zone (SkyRay); a level without one has no sky light
+                // Open sky: the light of the game's sky zone (SkyRay), as much as the level takes of it (skyLight); a
+                // level without one has no sky light
                 if (skyValid != 0u)
-                    rad += throughput * SkyRay(rayDir);
+                    rad += throughput * SkyRay(rayDir) * skyLight;
                 break;
             }
 

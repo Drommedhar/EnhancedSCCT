@@ -29,8 +29,9 @@ static Config::String sPtUpscaler("Graphics", "PathTracingUpscaler", "auto");
 static Config::String sPtQuality("Graphics", "PathTracingUpscaleQuality", "quality");
 static Config::Float  fPtSharpness("Graphics", "PathTracingSharpness", 0.25f);
 // Debug: at the Nth composite writes plugins\pt_frame.bmp (composited target), pt_frame_orig.bmp (the game's own
-// opaque image it replaces), the raster layers pt_frame_albedo.bmp, _reflection.bmp, _effects.bmp, _unlit.bmp,
-// _normal.bmp (negative components clip to 0), _specular.bmp (r mask, g exponent), and
+// opaque image it replaces; the game draws it only with Graphics.PathTracingGameImage = 1, pt_capture.cpp), the raster
+// layers pt_frame_albedo.bmp, _reflection.bmp, _effects.bmp, _unlit.bmp, _normal.bmp (negative components clip to 0),
+// _specular.bmp (r mask, g exponent), and
 // pt_frame_final.bmp, the main view once the game has drawn its translucent surfaces over the traced image.
 // F11 writes the same set as pt_dump_*.bmp.
 static Config::Value  bPtDumpFrame("Graphics", "PathTracingDumpFrame", 0);
@@ -1150,6 +1151,27 @@ bool PathTracing_SetSharpness(float sharpness)
         return false;
     fPtSharpness.value = requested.value;
     spdlog::info("PathTracing: sharpness set to {:.2f}", sharpness);
+    return true;
+}
+
+bool PathTracing_Relief()
+{
+    return bPtDisplacement != 0;
+}
+
+bool PathTracing_ReliefRunning()
+{
+    return PathTracing_Enabled() && pt::bk::DisplacementEnabled();
+}
+
+bool PathTracing_SetRelief(bool on)
+{
+    auto requested = bPtDisplacement;
+    requested.value = on ? 1.0f : 0.0f;
+    if (!Config::Write(requested))
+        return false;
+    bPtDisplacement.value = requested.value;
+    spdlog::info("PathTracing: relief {}, from the next start of the game", on ? "on" : "off");
     return true;
 }
 

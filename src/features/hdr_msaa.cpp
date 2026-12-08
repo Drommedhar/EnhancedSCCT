@@ -400,7 +400,7 @@ namespace
             return;
         }
 
-        if (PathTracing_Setting())
+        if (PathTracing_Setting() && PathTracing_ForcesGameSettings())
         {
             ctx.eax = D3DMULTISAMPLE_NONE;
             ctx.ecx = 0;

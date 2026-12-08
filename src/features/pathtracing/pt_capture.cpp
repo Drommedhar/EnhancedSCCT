@@ -5,8 +5,10 @@
 #include "scct_addrs.h"
 #include "scct_globals.hpp"
 #include "pathtracing.hpp"
+#include "pt_device.hpp"
 #include "pt_raster.hpp"
 #include "pt_fog_survey.hpp"
+#include "pt_level_settings.hpp"
 #include "pt_volume_fog.hpp"
 #include "pt_material.hpp"
 #include "pt_material_overrides.hpp"
@@ -158,6 +160,13 @@ namespace
         int      surveyNested = 0;      // in a view it nests (the sky zone), which is never traced
         uint32_t surveys = 0;           // done in this level
         uint32_t framesToSurvey = 0;    // until the level's survey
+        // The survey's sky (pt::Capture::LevelSky): the survey draws every zone, the sky zones' meshes among them, which
+        // are taken as the game's sky view takes its own (SurveySkyDraw); the sky camera from the view it nests first
+        int      surveySkyZone = 0;     // the zone of that view, 0 while the survey nested none
+        bool     surveySky = false;     // a survey draw is being taken as a sky draw
+        std::vector<pt::Lights::SkyZone> surveySkyZones;           // the level's sky zones, while the survey runs
+        std::shared_ptr<const pt::MeshZones> surveyMeshZones;      // the zone of each static mesh place, while it runs
+        std::vector<std::pair<size_t, const void*>> surveySkyTaken;   // the sky draws it took: nextSkyDraws index, zone
         // The sky zone: the main view's first nested view. The game draws it after the trace, so its draws and camera
         // go into the next frame, for the rays that leave the world (pt_shared.hlsli SkyRay)
         bool     sky = false;           // inside it
@@ -165,7 +174,13 @@ namespace
         std::vector<pt::DrawPacket> nextSkyDraws;
         std::unordered_map<uint64_t, SeenDraw> skySeen;   // into nextSkyDraws
         pt::SkyCamera nextSkyCamera;
+        // The level's sky camera, as the game last drew the zone in it (pt::Capture::LevelSky): the frames that do not
+        // draw the zone take it. The game draws the zone only while it thinks the sky is on screen, and without it every
+        // reflection out of the level was black: the bank's courtyard floor went dark as the camera turned down to it.
+        pt::SkyCamera levelSkyCamera;
     } s;
+
+    Config::Value bPtLevelSky("Graphics", "PathTracingLevelSky", 1);
 
     // One survey a level (loading a save loads the level again), a few frames in: until then only what the game draws is
     // traced (the lamps out of view give no light). It stalls that frame (about 100 ms on Kokubo Sosho), which so close
@@ -1415,6 +1430,90 @@ namespace
                !s.tracedTranslucentKeys.empty();
     }
 
+    // Diagnostics, set in the environment. The game's translucent list draws over the composite: its sprites, smoke and
+    // light beams lie on the traced image (and on the debug views).
+    //   PT_DIAG_NOSPRITES=1  the game's draws in that list other than glass and water write nothing
+    //   PT_DIAG=1            logs each such material once (SPRITEDIAG) and, every frame, the ones drawn (SPRITEFRAME)
+    bool EnvFlag(const char* name)
+    {
+        char b[4]{};
+        return GetEnvironmentVariableA(name, b, sizeof(b)) > 0 && b[0] == '1';
+    }
+
+    bool DiagNoSprites()
+    {
+        static const bool on = EnvFlag("PT_DIAG_NOSPRITES");
+        return on;
+    }
+
+    bool DiagSprites()
+    {
+        static const bool on = EnvFlag("PT_DIAG");
+        return on;
+    }
+
+    // A draw of the main view's translucent list that is not glass or water
+    bool SpriteDraw(const uint8_t* self)
+    {
+        if (!s.main || s.depth != 1 || !s.translucent || self != s.renderInterface)
+            return false;
+        const auto kind = pt::Material::ActiveKind(self);
+        return kind != pt::Material::Kind::Glass && kind != pt::Material::Kind::Water && kind != pt::Material::Kind::Reflection;
+    }
+
+    std::unordered_map<const void*, std::string> g_spriteNames;
+    std::vector<std::pair<const void*, int>> g_spriteFrame;   // material, draws this frame
+    uint32_t g_spriteFrames = 0;
+
+    void DiagSpriteDraw(const uint8_t* self, int primitives)
+    {
+        if (!DiagSprites())
+            return;
+        const void* material = pt::VolumeFog::DrawingMaterial();
+        auto [it, added] = g_spriteNames.try_emplace(material);
+        if (added)
+        {
+            it->second = pt::VolumeFog::MaterialName(material);
+            if (it->second.empty())
+                it->second = material ? "?" : "(no hooked material)";
+            auto rd = RenderDevice(self);
+            auto state = [rd](State i) { return Read<uint32_t>(rd, dev::States + 4 * i); };
+            spdlog::info("SPRITEDIAG {} ({}): blend {} {}/{} zwrite {} colour {:X} alphatest {} prims {} hidden {}",
+                it->second, material, state(AlphaBlend), state(SrcBlend), state(DestBlend), state(DepthWrite),
+                state(ColorWrite), state(AlphaTest), primitives, pt::VolumeFog::HidingDraw());
+        }
+        auto f = std::find_if(g_spriteFrame.begin(), g_spriteFrame.end(), [&](const auto& e) { return e.first == material; });
+        if (f == g_spriteFrame.end())
+            g_spriteFrame.emplace_back(material, 1);
+        else
+            ++f->second;
+    }
+
+    // Diagnostics (PT_DIAG=1): the views the survey's render nests (the sky zone?), where each one's camera stands and
+    // how much it draws
+    int g_surveyNestedViews = 0;
+    uint32_t g_surveyNestedDraws = 0;
+    uint32_t g_surveySkyDraws = 0;   // the survey's draws of sky zone meshes (logged with what it keeps of them)
+
+    void DiagSurveyNestedDraw()
+    {
+        if (DiagSprites())
+            ++g_surveyNestedDraws;
+    }
+
+    void DiagSurveyNestedView(const uint8_t* sceneNode, int depth, uint32_t drawsBefore);
+
+    void DiagSpriteFrame()
+    {
+        if (!DiagSprites())
+            return;
+        std::string line;
+        for (const auto& [material, draws] : g_spriteFrame)
+            line += fmt::format(" {}x{}", g_spriteNames[material], draws);
+        spdlog::info("SPRITEFRAME f={}{}{}", g_spriteFrames++, line.empty() ? " none" : "", line);
+        g_spriteFrame.clear();
+    }
+
 
     // A survey draw still goes through the engine, which applies its pending state there, but writes nothing
     template <typename Draw>
@@ -1650,13 +1749,21 @@ namespace
                     float world4[4]{};
                     for (int i = 0; i < 4; ++i)
                         world4[i] = toObject.m[i][0] * plane[0] + toObject.m[i][1] * plane[1] + toObject.m[i][2] * plane[2] + toObject.m[i][3] * plane[3];
+                    // The fog at the camera that drew: the survey draws from the main view's
+                    const pt::Float3 eye = s.surveySky ? pt::Capture::Current().camera.position : sky.origin;
                     sky.fogShape[0] = std::sqrt(world4[0] * world4[0] + world4[1] * world4[1] + world4[2] * world4[2]);
-                    sky.fogShape[1] = sky.origin.x * world4[0] + sky.origin.y * world4[1] + sky.origin.z * world4[2] + world4[3];
+                    sky.fogShape[1] = eye.x * world4[0] + eye.y * world4[1] + eye.z * world4[2] + world4[3];
                     sky.fogShape[2] = factor[0];
                     sky.fogShape[3] = factor[1];
                     for (int i = 0; i < 3; ++i)
                         sky.fogColour[i] = colour[i];
                     sky.fog = std::isfinite(sky.fogShape[0] + sky.fogShape[1] + sky.fogShape[2] + sky.fogShape[3]);
+                    // Diagnostics (PT_DIAG=1): the fog of the survey's sky draws beside the game's own sky view's
+                    static int diagLines[2]{};
+                    if (DiagSprites() && sky.fog && diagLines[s.surveySky ? 1 : 0]++ < 4)
+                        spdlog::info("SKYFOGDIAG {}: u = {:.4f} + distance * {:.4g}, factor sat(sat(u) * {:.4f} + {:.4f}), colour {:.3f} {:.3f} {:.3f}",
+                            s.surveySky ? "survey" : "game sky view", sky.fogShape[1], sky.fogShape[0], sky.fogShape[2],
+                            sky.fogShape[3], sky.fogColour[0], sky.fogColour[1], sky.fogColour[2]);
                     static uintptr_t loggedLevel = 0;
                     if (sky.fog && std::exchange(loggedLevel, s.level) != s.level)
                         spdlog::info("PtCapture: the sky zone's fog: u = {:.3f} + distance * {:.3g}, factor sat(sat(u) * {:.3f} + {:.3f}), colour {:.3f} {:.3f} {:.3f}",
@@ -1670,6 +1777,16 @@ namespace
                 spdlog::info("PathTracing: sky draw {} ({}{})", p.materialName.empty() ? "unnamed" : p.materialName,
                     p.skyGlow ? "dome, glow" : p.skyDome ? "dome" : "kept", p.skyFog ? ", fogged" : "");
         }
+        // Diagnostics (PT_DIAG=1): what a sky surface is drawn with, from the survey (main camera) and the game's sky view
+        if (DiagSprites())
+        {
+            static std::unordered_set<std::string> diagNamed;
+            if (diagNamed.size() < 128 && diagNamed.insert(fmt::format("{}{}", s.surveySky ? "s:" : "g:", p.materialName)).second)
+                spdlog::info("SKYDRAWDIAG {} {}: tint {:.3f} {:.3f} {:.3f} {:.3f}, emissive {:.3f} {:.3f} {:.3f}, {}, {}, {}",
+                    s.surveySky ? "survey" : "game", p.materialName, p.tint.x, p.tint.y, p.tint.z, p.tint.w, p.emissive.x,
+                    p.emissive.y, p.emissive.z, blended ? "blended" : "opaque", world ? "world shader" : "glass shader",
+                    p.skyFog ? "fogged" : "no fog");
+        }
         if (p.materialHash == 0)
             p.materialHash = FallbackMaterialHash(p.albedo, false);
         IdentifyGeometry(p, rd, attributes.layoutHash);
@@ -1680,6 +1797,26 @@ namespace
         if (!s.skySeen.try_emplace(p.instanceKey, SeenDraw{ static_cast<uint32_t>(s.nextSkyDraws.size()), 0 }).second)
             return;
         s.nextSkyDraws.push_back(std::move(p));
+    }
+
+    // A survey draw of a mesh that stands in a sky zone (the survey draws every zone), taken as the game's sky view takes
+    // its own; which sky zone is the level's is known once the survey's render has nested its sky view (Survey)
+    void SurveySkyDraw(const uint8_t* self, int type, uint32_t start, uint32_t primitives, uint32_t minIndex, uint32_t numVertices)
+    {
+        if (s.surveySkyZones.empty() || !s.surveyMeshZones)
+            return;
+        pt::Float4x4 localToWorld;
+        std::memcpy(&localToWorld, self + ri::LocalToWorld, sizeof(localToWorld));
+        const void* zone = s.surveyMeshZones->Find({ localToWorld.m[3][0], localToWorld.m[3][1], localToWorld.m[3][2] });
+        if (!zone || std::none_of(s.surveySkyZones.begin(), s.surveySkyZones.end(), [zone](const auto& z) { return z.zone == zone; }))
+            return;
+        ++g_surveySkyDraws;
+        const size_t before = s.nextSkyDraws.size();
+        s.surveySky = true;
+        CaptureSkyDraw(self, type, start, primitives, minIndex, numVertices);
+        s.surveySky = false;
+        if (s.nextSkyDraws.size() > before)
+            s.surveySkyTaken.emplace_back(before, zone);
     }
 
     // Graphics.PathTracingFogSurvey: the draw under its material and blend (pt_fog_survey.cpp)
@@ -1693,11 +1830,76 @@ namespace
             state(SrcBlend), state(DestBlend));
     }
 
+
+
+    // The game's own image of the opaque world, which the composite covers: its lit pass (every object's base pass and
+    // light passes) and the shadow maps only those passes read. The engine still runs each of these draws (it applies its
+    // state there, and the capture and the raster layers take the draw from it), only the D3D draw is skipped. The depth
+    // prepass stays: the game's translucency, sky zone and the composite test against it. Not in the sensor modes, whose
+    // composite multiplies the game's image. In the penthouse 830 draws a frame, 5% of the frame rate; the frames are the
+    // same (the light passes and base passes go together: the base pass writes the glow mask to alpha, the light passes
+    // replace it, and alone the base pass left the bloom over everything).
+    // Debug: Graphics.PathTracingGameImage = 1 draws them, for pt_frame_orig.bmp / pt_dump_orig.bmp and
+    // Graphics.PathTracingParity, which compare against that image.
+    Config::Value bPtGameImage("Graphics", "PathTracingGameImage", 0);
+    constexpr ptrdiff_t ShadowWidthField = 0x4CBC, ShadowHeightField = 0x4CC0;   // UD3DRenderDevice
+    const uint8_t* g_filterSelf = nullptr;
+
+    bool SkipGameDraw(IDirect3DDevice9* device)
+    {
+        if (!s.opaque)
+        {
+            // A shadow map: drawn in the main view outside its opaque and translucent lists, into a target of the shadow
+            // resolution
+            IDirect3DSurface9* target = nullptr;
+            D3DSURFACE_DESC desc{};
+            if (FAILED(device->GetRenderTarget(0, &target)) || !target)
+                return false;
+            target->GetDesc(&desc);
+            target->Release();
+            auto rd = RenderDevice(g_filterSelf);
+            return desc.Width == Read<uint32_t>(rd, ShadowWidthField) && desc.Height == Read<uint32_t>(rd, ShadowHeightField);
+        }
+        DWORD colour = 0;
+        return SUCCEEDED(device->GetRenderState(D3DRS_COLORWRITEENABLE, &colour)) && colour != 0;   // not the depth prepass
+    }
+
+    // Around one of the engine's draws in the main view: its D3D draw asks SkipGameDraw first
+    class GameDrawFilter
+    {
+    public:
+        explicit GameDrawFilter(const uint8_t* self)
+        {
+            if (bPtGameImage != 0 || !s.main || s.depth != 1 || s.translucent || self != s.renderInterface)
+                return;
+            const auto vision = pt::Capture::Current().camera.vision;
+            if (vision != pt::VisionMode::Normal && vision != pt::VisionMode::Night)
+                return;
+            g_filterSelf = self;
+            pt::Device::SetDrawFilter(&SkipGameDraw);
+            on = true;
+        }
+
+        ~GameDrawFilter()
+        {
+            if (on)
+                pt::Device::SetDrawFilter(nullptr);
+        }
+
+        GameDrawFilter(const GameDrawFilter&) = delete;
+        GameDrawFilter& operator=(const GameDrawFilter&) = delete;
+
+    private:
+        bool on = false;
+    };
+
     void __fastcall DrawPrimitive(uint8_t* self, void*, int type, int firstVertex, int primitives)
     {
         if (s.survey)
         {
             SurveyDraw(self, [&] { shDraw.thiscall<void>(self, type, firstVertex, primitives); });
+            if (s.surveyNested > 0)
+                DiagSurveyNestedDraw();
             if (s.surveyNested == 0 && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
             {
                 SurveyFogDraw(self, primitives, false);
@@ -1705,12 +1907,17 @@ namespace
                     CaptureTranslucentDraw(self, type, firstVertex, primitives, 0, 0);
                 else
                     CaptureDraw(self, type, firstVertex, primitives, 0, 0);
+                SurveySkyDraw(self, type, firstVertex, primitives, 0, 0);
             }
             return;
         }
         {
-            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw();
+            const bool sprite = SpriteDraw(self);
+            if (sprite)
+                DiagSpriteDraw(self, primitives);
+            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || (sprite && DiagNoSprites());
             SilencedDraw silenced(suppress ? Device(RenderDevice(self)) : nullptr);
+            GameDrawFilter filter(self);
             shDraw.thiscall<void>(self, type, firstVertex, primitives);
         }
 
@@ -1737,6 +1944,8 @@ namespace
         if (s.survey)
         {
             SurveyDraw(self, [&] { shDrawIndexed.thiscall<void>(self, type, firstIndex, primitives, minIndex, maxIndex); });
+            if (s.surveyNested > 0)
+                DiagSurveyNestedDraw();
             if (s.surveyNested == 0 && self == s.renderInterface && type >= 0 && firstIndex >= 0 &&
                 primitives > 0 && minIndex >= 0 && maxIndex >= minIndex)
             {
@@ -1746,12 +1955,17 @@ namespace
                     CaptureTranslucentDraw(self, type, firstIndex, primitives, minIndex, vertices);
                 else
                     CaptureDraw(self, type, firstIndex, primitives, minIndex, vertices);
+                SurveySkyDraw(self, type, firstIndex, primitives, minIndex, vertices);
             }
             return;
         }
         {
-            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw();
+            const bool sprite = SpriteDraw(self);
+            if (sprite)
+                DiagSpriteDraw(self, primitives);
+            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || (sprite && DiagNoSprites());
             SilencedDraw silenced(suppress ? Device(RenderDevice(self)) : nullptr);
+            GameDrawFilter filter(self);
             shDrawIndexed.thiscall<void>(self, type, firstIndex, primitives, minIndex, maxIndex);
         }
 
@@ -1805,18 +2019,19 @@ namespace
         s.nextSkyDraws.clear();
         s.skySeen.clear();
         s.nextSkyCamera = {};
+        s.levelSkyCamera = {};
         s.nextTranslucentDraws.clear();
         s.tracedTranslucentKeys.clear();
         s.tracedTranslucentMats.clear();
         pt::Capture::LevelChanged();
         pt::FogSurvey::LevelChanged();
-        // The map: the level's package (its outer), whose name picks the volumetric fog's values
+        // The map: the level's package (its outer), whose name picks the level's path tracing values
         std::string map;
         if (levelPtr && scct::IsReadable(levelPtr, 0x1C))
             if (auto outer = Read<uint8_t*>(levelPtr, 0x18); outer && scct::IsReadable(outer, 0x24))
                 if (const char* name = scct::NameAnsi(Read<int32_t>(outer, 0x20)); name && scct::IsReadable(name, 1))
                     map = name;
-        pt::VolumeFog::SetMap(map);
+        pt::LevelSettings::SetMap(map);
         spdlog::info("PtCapture: level changed, GLevel {:08X}{}", level, saveLoaded ? " (a save was loaded)" : "");
     }
 
@@ -1918,6 +2133,30 @@ namespace
         camera.vision = vision;
         camera.valid = true;
         camera.sky = std::exchange(s.nextSkyCamera, {});
+        if (pt::Capture::LevelSky() && (vision == pt::VisionMode::Normal || vision == pt::VisionMode::Night))
+        {
+            if (camera.sky.valid)
+            {
+                // Diagnostics (PT_DIAG=1): the zone's camera moving between two of its draws, which the level's sky
+                // would then not follow in the frames between
+                static const bool diag = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG", b, sizeof(b)) > 0 && b[0] == '1'; }();
+                const auto& was = s.levelSkyCamera;
+                if (diag && was.valid)
+                {
+                    float moved = std::abs(was.origin.x - camera.sky.origin.x) + std::abs(was.origin.y - camera.sky.origin.y) +
+                        std::abs(was.origin.z - camera.sky.origin.z);
+                    float turned = 0.0f;
+                    for (int i = 0; i < 3; ++i)
+                        for (int j = 0; j < 3; ++j)
+                            turned = std::max(turned, std::abs(was.fromMain.m[i][j] - camera.sky.fromMain.m[i][j]));
+                    if (moved > 1.0f || turned > 1e-3f)
+                        spdlog::info("SKYDIAG the sky zone's camera changed: origin moved {:.1f}, direction mapping by {:.4f}", moved, turned);
+                }
+                s.levelSkyCamera = camera.sky;
+            }
+            else
+                camera.sky = s.levelSkyCamera;
+        }
         pt::Capture::SetCamera(camera);
         pt::Lights::Collect(camera);
         // The view is drawn into the scene colour surface, which is set as render target after this point
@@ -1997,6 +2236,62 @@ namespace
         return result;
     }
 
+    // The sky zone the game draws from a camera standing here: its SkyZoneInfo's place (nullptr if none stands near)
+    const pt::Lights::SkyZone* SkyZoneAt(pt::Float3 origin)
+    {
+        const pt::Lights::SkyZone* nearest = nullptr;
+        float best = 64.0f * 64.0f;
+        for (const auto& z : s.surveySkyZones)
+        {
+            const float dx = z.at.x - origin.x, dy = z.at.y - origin.y, dz = z.at.z - origin.z;
+            const float d = dx * dx + dy * dy + dz * dz;
+            if (d < best)
+            {
+                best = d;
+                nearest = &z;
+            }
+        }
+        return nearest;
+    }
+
+    // Of the sky draws the survey took (SurveySkyDraw), those of the sky zone its sky view was drawn from; the level may
+    // have more than one sky zone. Without that view, none: there is no camera to see them from.
+    void KeepSurveySky(size_t skyBefore)
+    {
+        const auto* chosen = s.surveySkyZone > 0 && s.nextSkyCamera.valid ? SkyZoneAt(s.nextSkyCamera.origin) : nullptr;
+        std::vector<pt::DrawPacket> kept;
+        std::string names;
+        for (const auto& [index, zone] : s.surveySkyTaken)
+        {
+            if (index >= s.nextSkyDraws.size())
+                continue;
+            auto& p = s.nextSkyDraws[index];
+            if (chosen && zone == chosen->zone)
+            {
+                if (kept.size() < 24)
+                    names += fmt::format("{}{}", names.empty() ? "" : ", ", p.materialName);
+                kept.push_back(std::move(p));
+            }
+            else
+                s.skySeen.erase(p.instanceKey);
+        }
+        s.nextSkyDraws.resize(std::min(skyBefore, s.nextSkyDraws.size()));
+        for (auto& p : kept)
+        {
+            s.skySeen.insert_or_assign(p.instanceKey, SeenDraw{ static_cast<uint32_t>(s.nextSkyDraws.size()), 0 });
+            s.nextSkyDraws.push_back(std::move(p));
+        }
+        if (chosen)
+            spdlog::info("PtCapture: the survey's sky: zone {} from {:.0f} {:.0f} {:.0f} ({} sky zones in the level), {} of {} sky zone draws taken{}{}",
+                s.surveySkyZone, chosen->at.x, chosen->at.y, chosen->at.z, s.surveySkyZones.size(), kept.size(),
+                g_surveySkyDraws, names.empty() ? "" : ": ", names);
+        else
+            spdlog::info("PtCapture: the survey's sky: no sky view nested ({} sky zones in the level), {} sky zone draws left out",
+                s.surveySkyZones.size(), s.surveySkyTaken.size());
+        g_surveySkyDraws = 0;
+        s.surveySkyTaken.clear();
+    }
+
     // The engine draws only what the camera can see: the zones whose portals it looks through, the objects in the view
     // frustum. Geometry it skips casts no shadow and shows in no reflection or bounce. The survey draws the whole level
     // the way the engine's precache render does (viewport precaching, view zone 0: every zone, no frustum, no portals,
@@ -2023,10 +2318,27 @@ namespace
             const auto* model = Read<const uint8_t*>(sceneNode, node::Model);
             surveyZones = model && scct::IsReadable(model + ModelNumZones, 4) ? std::clamp(Read<int>(model, ModelNumZones), 0, 64) : 0;
         }
+        // The level's sky (pt::Capture::LevelSky): the game draws its sky zone only while it thinks the sky is on screen,
+        // and until it first did, nothing was there for the rays that leave the level (the bank's floor, looked down at
+        // after a load, reflected black for 580 frames). The survey draws the sky zones' meshes with every other zone.
+        s.surveySkyZone = 0;
+        s.surveySkyTaken.clear();
+        s.surveySkyZones.clear();
+        s.surveyMeshZones.reset();
+        if (pt::Capture::LevelSky())
+        {
+            s.surveySkyZones = pt::Lights::SkyZones();
+            s.surveyMeshZones = pt::Capture::Current().env.meshZones;
+        }
+        const size_t skyBefore = s.nextSkyDraws.size();
         s.survey = true;
         shRenderLevel.ccall<int>(sceneNode, renderInterface, flags);
         s.survey = false;
         surveyZones = 0;
+        if (!s.surveySkyZones.empty())
+            KeepSurveySky(skyBefore);
+        s.surveySkyZones.clear();
+        s.surveyMeshZones.reset();
         *precaching = savedPrecaching;
         *viewZone = savedZone;
         // The view's own draws are added again, as drawn. Its first nested view (the sky zone, drawn before the world)
@@ -2048,6 +2360,14 @@ namespace
 
         spdlog::info("PtCapture: survey of the level: {} draws ({} glass and water) in {:.1f} ms", pt::Capture::Current().draws.size() - before, translucent,
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        if (DiagSprites())
+        {
+            spdlog::info("SURVEYDIAG the survey nested {} views, {} draws in them; main camera at {:.0f} {:.0f} {:.0f}", g_surveyNestedViews,
+                g_surveyNestedDraws, pt::Capture::Current().camera.position.x, pt::Capture::Current().camera.position.y,
+                pt::Capture::Current().camera.position.z);
+            g_surveyNestedViews = 0;
+            g_surveyNestedDraws = 0;
+        }
     }
 
     // The sky zone's camera: where it stands, and how a direction of the main view turns into one of its own
@@ -2072,13 +2392,44 @@ namespace
             spdlog::info("PtCapture: the sky zone is drawn from {:.0f} {:.0f} {:.0f}", sky.origin.x, sky.origin.y, sky.origin.z);
     }
 
+    void DiagSurveyNestedView(const uint8_t* sceneNode, int depth, uint32_t drawsBefore)
+    {
+        if (!DiagSprites())
+            return;
+        pt::Float3 origin{};
+        std::memcpy(&origin, sceneNode + node::ViewOrigin, sizeof(origin));
+        float forward[3]{};
+        for (int i = 0; i < 3; ++i)
+            forward[i] = Read<float>(sceneNode, node::WorldToCamera + 4 * (4 * i + 2));
+        const int zone = Read<int>(sceneNode, node::ViewZone);
+        spdlog::info("SURVEYDIAG nested view {} at depth {}: from {:.0f} {:.0f} {:.0f}, view zone {}, forward column {:.3f} {:.3f} {:.3f}, {} draws",
+            ++g_surveyNestedViews, depth, origin.x, origin.y, origin.z, zone, forward[0], forward[1], forward[2],
+            g_surveyNestedDraws - drawsBefore);
+    }
+
     int __cdecl RenderLevel(uint8_t* sceneNode, uint8_t* renderInterface, int flags)
     {
         if (s.survey)
         {
+            // The survey's render nests the sky zone's view, from the camera the game draws it with (a SkyZoneInfo stands
+            // there; a mirror's view is nested too): its camera is the level's sky camera. The view itself draws nothing,
+            // the survey having drawn the zone's meshes already (SurveySkyDraw).
+            if (s.surveyNested == 0 && s.surveySkyZone == 0 && !s.surveySkyZones.empty())
+            {
+                pt::Float3 origin{};
+                std::memcpy(&origin, sceneNode + node::ViewOrigin, sizeof(origin));
+                const int zone = Read<int>(sceneNode, node::ViewZone);
+                if (zone > 0 && zone < surveyZones && SkyZoneAt(origin))
+                {
+                    s.surveySkyZone = zone;
+                    RecordSkyCamera(sceneNode);
+                }
+            }
+            const uint32_t drawsBefore = g_surveyNestedDraws;
             ++s.surveyNested;
             const int result = shRenderLevel.ccall<int>(sceneNode, renderInterface, flags);
             --s.surveyNested;
+            DiagSurveyNestedView(sceneNode, s.surveyNested + 1, drawsBefore);
             return result;
         }
         if (s.depth == 0 && !PathTracing_Enabled())
@@ -2173,6 +2524,7 @@ namespace
             s.translucent = true;
             shTranslucent.ccall<void>(list, a, b);
             s.translucent = false;
+            DiagSpriteFrame();
             return;
         }
         shTranslucent.ccall<void>(list, a, b);
@@ -2182,6 +2534,11 @@ namespace
 bool pt::Capture::GameDrawsTranslucency()
 {
     return (bPtNativeWaterGlass != 0) != pt::MaterialOverrides::GlassSwapped();
+}
+
+bool pt::Capture::LevelSky()
+{
+    return bPtLevelSky != 0;
 }
 
 void pt::Capture::OnDeviceReset()

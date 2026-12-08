@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "config.hpp"
 #include "pt_backend_internal.hpp"
+#include "pt_level_settings.hpp"
 #include "pt_raster.hpp"
 #include "pt_volume_fog.hpp"
 
@@ -58,7 +59,8 @@ namespace
         uint32_t fogPad;
         uint32_t skyMode;            // 1: the physical sky (pt_sky.hlsli), Graphics.PathTracingSky; | 2: a painted moon glow
         float    skyTime;            // seconds, the clouds' drift
-        float    skyPad[2];
+        float    skyLight;           // how much of the sky's light a diffuse bounce gathers, the level's SkyLight
+        float    skyPad;
         float    skyFogShape[4];     // SkyCamera::fog: distance's weight, u at the sky camera, scale, bias
         float    skyFogColour[4];    // its colour (gamma), w = 1 with fog
         // The volumetric fog (pt_fog.hlsl), pt::VolumeFog::Values
@@ -639,11 +641,21 @@ namespace
             const double seconds = qpcFreq.QuadPart > 0 ? static_cast<double>(now.QuadPart - skyEpoch.QuadPart) / static_cast<double>(qpcFreq.QuadPart) : 0.0;
             c.skyTime = static_cast<float>(std::fmod(seconds, 20000.0));
         }
+        LevelSettings::Poll();
+        c.skyLight = LevelSettings::SkyLight();
 
         // The volumetric fog: the level's values, the game's fog as its world shaders drew it this frame where they give none
         const VolumeFog::Values fog = VolumeFog::Resolve(Raster::CurrentFog(), frame.env,
             { c.cameraPos[0], c.cameraPos[1], c.cameraPos[2] });
         fogActive = fog.on && fogScreen[0];
+        static const bool fogDiag = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG", b, sizeof(b)) > 0 && b[0] == '1'; }();
+        if (fogDiag)
+        {   // TEMP diagnostic: FOGDIAG, the fog's values per frame
+            const auto& gf = Raster::CurrentFog();
+            spdlog::info("FOGDIAG on={} density={:.7f} light={:.4f},{:.4f},{:.4f} game valid={} colour={:.3f},{:.3f},{:.3f} scale={:.5f} bias={:.4f} env={:.3f}/{:.0f}-{:.0f}",
+                fog.on, fog.density, fog.light.x, fog.light.y, fog.light.z, gf.valid, gf.colour[0], gf.colour[1], gf.colour[2], gf.scale, gf.bias,
+                frame.env.fogDensity, frame.env.fogStart, frame.env.fogEnd);
+        }
         if (fogActive)
         {
             const float logRange = std::log(std::max(fog.farDepth / fog.nearDepth, 1.01f));
@@ -668,7 +680,7 @@ namespace
             static int logged = -1;
             if (std::exchange(logged, fogActive ? 1 : 0) != (fogActive ? 1 : 0))
                 spdlog::info("PathTracing: volumetric fog {} (map {}, density {:.6f}/unit, light {:.4f} {:.4f} {:.4f}, lights x{}, depth {}..{}, camera height {:.0f})",
-                    fogActive ? "on" : "off", VolumeFog::Map(), fog.density, fog.light.x, fog.light.y, fog.light.z,
+                    fogActive ? "on" : "off", LevelSettings::Map(), fog.density, fog.light.x, fog.light.y, fog.light.z,
                     fog.lightScale, fog.nearDepth, fog.farDepth, c.cameraPos[2]);
         }
 
@@ -906,16 +918,27 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     UavBarrier(list);
     TimeStamp(list, Stamp_Direct);
 
+    // Diagnostics, set in the environment: PT_DIAG_NOINDDIFF=1 / PT_DIAG_NOINDSPEC=1 skip the indirect diffuse / specular
+    // pass (its buffer keeps what it held, zero from the start)
+    static const bool noIndDiff = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG_NOINDDIFF", b, sizeof(b)) > 0 && b[0] == '1'; }();
+    static const bool noIndSpec = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG_NOINDSPEC", b, sizeof(b)) > 0 && b[0] == '1'; }();
+
     // Pass 3a: Multi-bounce Indirect Diffuse GI
-    list->SetPipelineState(indirectDiffPSO);
-    list->Dispatch(gx, gy, 1);
-    UavBarrier(list);
+    if (!noIndDiff)
+    {
+        list->SetPipelineState(indirectDiffPSO);
+        list->Dispatch(gx, gy, 1);
+        UavBarrier(list);
+    }
     TimeStamp(list, Stamp_IndirectDiffuse);
 
     // Pass 3b: Multi-bounce GGX VNDF Specular Reflections
-    list->SetPipelineState(indirectSpecPSO);
-    list->Dispatch(gx, gy, 1);
-    UavBarrier(list);
+    if (!noIndSpec)
+    {
+        list->SetPipelineState(indirectSpecPSO);
+        list->Dispatch(gx, gy, 1);
+        UavBarrier(list);
+    }
     TimeStamp(list, Stamp_IndirectSpecular);
 
     // Pass 4: the volumetric fog: its cells lit, then summed front to back (pt_fog.hlsl)

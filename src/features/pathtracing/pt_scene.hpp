@@ -314,6 +314,9 @@ namespace pt
         void OnDeviceReset();
         // The game draws water, glass and reflective materials over the traced image instead of the tracer
         bool GameDrawsTranslucency();
+        // The sky zone is the level's (Graphics.PathTracingLevelSky, on): its camera and meshes as the game last drew them
+        // in the level, in every frame, whether or not the game draws the zone in this one. Off: only the frames that draw it
+        bool LevelSky();
         const Frame& Current();
     }
 
@@ -324,6 +327,14 @@ namespace pt
         // its Rotation the transform's axes. search: look through the level's actors (once a while per mesh); otherwise
         // only the actors already found. Its pose then is in pose; from then on Collect reports where it stands each frame.
         const void* ActorOf(const Float4x4& localToWorld, bool search, Float4x4& pose);
+        // The level's sky zones: each SkyZoneInfo's zone (as MeshZones gives it for the meshes in it) and where it stands,
+        // which is where the game draws that sky zone from
+        struct SkyZone
+        {
+            const void* zone = nullptr;
+            Float3      at{};
+        };
+        std::vector<SkyZone> SkyZones();
     }
 
     // Backend side

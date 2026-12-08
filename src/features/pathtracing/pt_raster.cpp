@@ -31,6 +31,12 @@
 //   output is the reflection's strength and tint.
 
 static Config::Value bPtRasterAlbedo("Graphics", "PathTracingRasterAlbedo", true);
+// The game computes a surface's specular only in some frames (PS b12): it turns it off per object and per frame as the
+// camera moves, with the same lights and the same material constants (c2) bound. The material's specular mask does not
+// change: on (1) the surface layers take it in every frame. 0 follows the game's switch, and a surface whose specular
+// the game skips in a frame loses its specular and its traced reflection there (the bank's courtyard floor turned
+// dark and bright, a mesh at a time, as the camera turned).
+static Config::Value bPtMaterialSpecular("Graphics", "PathTracingMaterialSpecular", true);
 
 namespace
 {
@@ -781,6 +787,52 @@ namespace
         return !overlay;
     }
 
+    // Diagnostics (PT_DIAG=1): SPECDIAG, an object's surface pass whose specular (b12) turns on or off, with the pass's
+    // bools b0..b15 (b0..b6 its lights: four omnis, three spots) and the material's specular constants (c2)
+    void DiagSurfaceSpecular(IDirect3DDevice9* device, const pt::Raster::Draw& draw, const BOOL (&bools)[16])
+    {
+        static const bool on = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG", b, sizeof(b)) > 0 && b[0] == '1'; }();
+        if (!on)
+            return;
+        // Each object's last pass: its specular and its description, printed with the pass that turns it on or off
+        struct Last
+        {
+            bool specular;
+            std::string text;
+        };
+        static std::unordered_map<uint64_t, Last> last;
+        const bool specular = bools[PsSpecular] != 0;
+        char all[17]{};
+        for (UINT k = 0; k < 16; ++k)
+            all[k] = bools[k] ? '1' : '0';
+        float c2[4]{};
+        device->GetPixelShaderConstantF(2, c2, 1);
+        // Each omni on: its position (VS c102 + slot, object space) and the PS colour pair c6 + 2 slot, c7 + 2 slot
+        std::string omnis;
+        for (UINT k = 0; k < OmniLights; ++k)
+        {
+            if (!bools[k])
+                continue;
+            float p[4]{}, a[4]{}, b[4]{};
+            device->GetVertexShaderConstantF(VsOmniPosition + k, p, 1);
+            device->GetPixelShaderConstantF(6 + 2 * k, a, 1);
+            device->GetPixelShaderConstantF(7 + 2 * k, b, 1);
+            omnis += fmt::format(" omni{} @{:.0f},{:.0f},{:.0f} c{} {:.3f} {:.3f} {:.3f} c{} {:.3f} {:.3f} {:.3f};", k, p[0], p[1], p[2],
+                6 + 2 * k, a[0], a[1], a[2], 7 + 2 * k, b[0], b[1], b[2]);
+        }
+        IDirect3DBaseTexture9* mask = nullptr;
+        device->GetTexture(2, &mask);
+        if (mask)
+            mask->Release();
+        std::string text = fmt::format("specular {}, bools b0..b15 {}, c2 {:.3f} {:.3f} {:.3f} {:.3f}, s2 {};{}", specular ? "on" : "off", all,
+            c2[0], c2[1], c2[2], c2[3], static_cast<const void*>(mask), omnis);
+        auto [it, added] = last.try_emplace(draw.geometryKey, Last{ specular, text });
+        if (!added && it->second.specular != specular)
+            spdlog::info("SPECDIAG geometry {:016X} at {:.0f},{:.0f},{:.0f}, {} primitives\n    was: {}\n    now: {}", draw.geometryKey,
+                draw.localToWorld[3][0], draw.localToWorld[3][1], draw.localToWorld[3][2], draw.count, it->second.text, text);
+        it->second = Last{ specular, std::move(text) };
+    }
+
     // The shading normal and specular terms of a surface (raster_surface.hlsl). The vertex shader's spot lights b4..b6
     // are put far out along the world axes, given in object space by the rows of the inverse object transform.
     void RedrawSurface(IDirect3DDevice9* device, const pt::Raster::Draw& draw)
@@ -799,6 +851,16 @@ namespace
         const float distance = 1.0e7f / longest;
 
         StateScope state(device);
+        DiagSurfaceSpecular(device, draw, state.bools);
+        // The material's specular mask in every frame, whether or not the game computes its specular in this one
+        // (bPtMaterialSpecular); the scope puts the game's bools back
+        if (bPtMaterialSpecular != 0 && !state.bools[PsSpecular])
+        {
+            BOOL psBools[16];
+            std::memcpy(psBools, state.bools, sizeof(psBools));
+            psBools[PsSpecular] = TRUE;
+            device->SetPixelShaderConstantB(0, psBools, 16);
+        }
         for (int k = 0; k < 3; ++k)
         {
             float axis[4]{ toObject.m[k][0] * distance, toObject.m[k][1] * distance, toObject.m[k][2] * distance, 0.0f };

@@ -4,6 +4,7 @@
 #include "sdl_controller.hpp"
 #include "button_prompts.hpp"
 #include "advanced_page.hpp"
+#include "enhanced_graphics.hpp"
 #include "virtual_keyboard.hpp"
 #include "menu_cursor.hpp"
 
@@ -270,7 +271,6 @@ namespace
         { Crc32("Lst_Antialiasing"), Crc32("B_Antialiasing") }, { Crc32("Lst_Filtering"), Crc32("B_TextureFiltering") },
         { Crc32("Lst_Shadow"), Crc32("B_ShadowResolution") },   { Crc32("Lst_ShadowDistance"), Crc32("B_ShadowDistance") },
         { Crc32("Lst_joysticks"), Crc32("B_CurrentJoystick") }, { Crc32("Lst_Microphone"), Crc32("B_Microphone") },
-        { Crc32("Lst_PTMode"), Crc32("B_PTMode") },
         { Crc32("Lst_PTUpscaler"), Crc32("B_PTUpscaler") },     { Crc32("Lst_PTQuality"), Crc32("B_PTQuality") },
         { Crc32("Lst_PTBounces"), Crc32("B_PTBounces") },       { Crc32("Lst_PTSharpness"), Crc32("B_PTSharpness") },
     };
@@ -384,14 +384,14 @@ namespace
         { "P_DisplaySettings",   SelectBack, nullptr, DisplayMouseOnly, PadFills, "S_brightness", DisplayPresses },
         { "P_DisplayAdvanced",   L"A,Common_A", nullptr, DisplayMouseOnly, PadFills, "B_Shader", AdvancedPresses },
         { "P_SoundSettings",     SelectBack, nullptr, SettingsMouseOnly, {}, "B_OriginalVoices", SoundsPresses },
-        { "P_EnhancedSettings",  SelectBack, nullptr, SettingsMouseOnly, {}, "B_SkipIntro", EnhancedPresses },
+        { "P_EnhancedSettings",  SelectBack, nullptr, DisplayMouseOnly, PadFills, "B_SkipIntro", EnhancedPresses },
         { "P_Controls_keyboard", SelectBack, nullptr, KeyboardMouseOnly, PadFills, "Lst_ControlItemA", ControlsPresses },
         { "P_Controls_joystick", L"A,Common_A", nullptr, JoystickMouseOnly, PadFills, "Lst_JoystickBindings", JoystickPresses },
         { "P_LobbyLan",          nullptr,    nullptr, LobbyMouseOnly, {}, {}, LobbyPresses },
         { "P_ShaderAdvanced",    SelectBack, nullptr, AcceptMouseOnly, {}, "B_HDR_Rendering", AcceptPresses },
         { "P_VirtualKeyboard",   nullptr,    L"RT,VKeyboard_Space", {}, {}, "B_Accept" },
         { "P_VoiceOptions",      SelectBack, nullptr, AcceptMouseOnly, {}, "B_Microphone", AcceptPresses },
-        { "P_PathTracingOptions",SelectBack, nullptr, AcceptMouseOnly, {}, "B_PTMode", AcceptPresses },
+        { "P_EnhancedGraphics",  SelectBack, nullptr, DisplayMouseOnly, PadFills, "B_PathTracing", EnhancedPresses },
         { "P_Login",             SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", LoginPresses },
         { "P_CreateAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", CreatePresses },
         { "P_ManageAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_UserNameEnter", ManagePresses },
@@ -1064,6 +1064,8 @@ namespace
         const uint32_t topPageId = top ? Field<uint32_t>(top, Page_Id) : 0;
         if (topPageId == P_ShaderAdvanced)
             AdvancedPage_ShaderOptionsShown(top);
+        if (topPageId == EnhancedGraphics_PageId())
+            EnhancedGraphics_Shown(top);
         if (topPageId == P_MsgBox_Training || topPageId == P_MsgBox_Training2)
             TrainingFooter(menus, SDLController_InUse());
 

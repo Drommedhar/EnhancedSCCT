@@ -14,6 +14,14 @@ namespace pt::Device
     bool Active();
     bool Supported();
 
+    // PCI vendor of the GPU the tracer runs on (0x10DE NVIDIA, 0x1002 AMD), 0 if none was found
+    uint32_t VendorId();
+
+    // While set, each of the game's D3D draws asks it first: true skips the draw. pt_capture.cpp sets it around the
+    // engine's draw calls, where the engine applies its state, so the filter sees the state the draw would use.
+    using DrawFilter_t = bool (*)(IDirect3DDevice9* device);
+    void SetDrawFilter(DrawFilter_t filter);
+
     ID3D12Device5*      D3D12();
     ID3D12CommandQueue* Queue();
 }

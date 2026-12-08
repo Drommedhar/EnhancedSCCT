@@ -180,7 +180,8 @@ cbuffer FrameConstants : register(b0)
     uint   skyMode;           // 1: the physical sky (pt_sky.hlsli) in place of the game's sky dome; | 2: the zone has a
                               //    moon glow painted on its own card (pt_capture.cpp SkyGlow)
     float  skyTime;           // seconds: the clouds' drift
-    float2 skyPad;
+    float  skyLight;          // how much of the sky's light a diffuse bounce gathers (the level's SkyLight, 0..1)
+    float  skyPad;
     float4 skyFogShape;       // the sky zone's fog (pt_shared.hlsli SkyFog): distance's weight, u at the sky camera, scale, bias
     float4 skyFogColour;      // its colour (gamma), w = 1 with fog
     // The volumetric fog (pt_fog.hlsl), the level's values (pt_volume_fog.cpp)

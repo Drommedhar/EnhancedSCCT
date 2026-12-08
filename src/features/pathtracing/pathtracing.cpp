@@ -15,6 +15,14 @@ bool PathTracing_Setting()
     return bPathTracing != 0;
 }
 
+// Disabled for now: the player controls the game's own settings in its menus while path tracing is on
+constexpr bool ForceGameSettingsEnabled = false;
+
+bool PathTracing_ForcesGameSettings()
+{
+    return ForceGameSettingsEnabled;
+}
+
 bool PathTracing_Enabled()
 {
     return pt::Device::Active() && pt::Backend::Ready();
@@ -39,29 +47,113 @@ bool EditorLaunchRequested();
 
 namespace
 {
-    // The tracer reads the game's SM3.0 HDR path (its shaders, its FP16 scene target): with path tracing on, Shader
-    // Model 3.0 and HDR are set in the game's ini before appInit loads it. The Advanced page locks the Shader Model
-    // row while path tracing is checked.
-    void ForceShaderModel3Hdr()
+    // The game's settings path tracing sets, in the game's ini before appInit loads it. The Advanced and Shader Options
+    // pages lock their rows while path tracing is checked (advanced_page.cpp).
+    //   needed: the SM3.0 HDR path the tracer reads (its shaders, its FP16 scene target), its tone mapping over the traced
+    //           image, and what the raster layers take from the game's own draws: parallax (with the height maps the
+    //           relief is made from), specular maps, trilinear mip filtering, the high resolution textures, and the
+    //           high quality soft shadows: without them the game draws its lit passes another way, and the capture
+    //           loses every normal-mapped and skinned draw (the frame comes out white)
+    //   lowest: what only the game's own lighting uses, which the trace replaces: antialiasing, the shadow maps' size,
+    //           hardware shadow mapping
+    // Texture filtering and vertical sync stay the player's: the raster layers sample with the game's anisotropy.
+    struct Forced
     {
-        const auto ini = GameIniPath();
+        const wchar_t* section;
+        const wchar_t* key;
+        const wchar_t* value;
+    };
+    constexpr const wchar_t* Client = L"WinDrv.WindowsClient";
+    constexpr const wchar_t* Driver = L"D3DDrv.D3DRenderDevice";
+    constexpr Forced ForcedSettings[] = {
+        { Client, L"ShaderModel", L"3" },
+        { Client, L"HDR", L"1" },
+        { Client, L"ToneMapping", L"1" },
+        { Client, L"ParallaxMapping", L"1" },
+        { Client, L"Specular", L"1" },
+        { Client, L"Trilinear", L"1" },
+        { Driver, L"UseTrilinear", L"True" },
+        { Client, L"HiResTextures", L"1" },
+        { Client, L"AntiAliasing", L"0" },
+        { Client, L"ShadowQuality", L"0" },
+        { Client, L"HQSoftShadows", L"1" },
+        { Driver, L"UseHWShadowMapping", L"False" },
+    };
+
+    // Ini keys and values are ASCII
+    std::string Narrow(std::wstring_view text)
+    {
+        std::string out;
+        for (wchar_t c : text)
+            out += c < 0x80 ? static_cast<char>(c) : '?';
+        return out;
+    }
+
+    // The player's own values of what path tracing set, put back when it is turned off
+    std::filesystem::path RestorePath()
+    {
+        return sAsiPath / "pt_restore.ini";
+    }
+
+    std::wstring ReadIni(const std::filesystem::path& file, const wchar_t* section, const wchar_t* key)
+    {
+        wchar_t value[64]{};
+        GetPrivateProfileStringW(section, key, L"\x01", value, static_cast<DWORD>(std::size(value)), file.c_str());
+        return value;
+    }
+
+    std::filesystem::path GameIni()
+    {
+        auto ini = GameIniPath();
         if (ini.empty() || !std::filesystem::exists(ini))
+            return {};
+        return ini;
+    }
+
+    void ForceGameSettings()
+    {
+        const auto ini = GameIni();
+        if (ini.empty())
         {
-            spdlog::warn("PathTracing: the game's ini was not found, Shader Model 3.0 and HDR not forced");
+            spdlog::warn("PathTracing: the game's ini was not found, its settings not set for path tracing");
             return;
         }
-        constexpr const wchar_t* Section = L"WinDrv.WindowsClient";
-        const struct { const wchar_t* key; const char* name; int value; } forced[]{ { L"ShaderModel", "ShaderModel", 3 }, { L"HDR", "HDR", 1 } };
-        for (const auto& [key, name, value] : forced)
+        const auto restore = RestorePath();
+        for (const auto& f : ForcedSettings)
         {
-            const int was = static_cast<int>(GetPrivateProfileIntW(Section, key, -1, ini.c_str()));
-            if (was == value)
+            const std::wstring was = ReadIni(ini, f.section, f.key);
+            if (was == f.value)
                 continue;
-            if (WritePrivateProfileStringW(Section, key, std::to_wstring(value).c_str(), ini.c_str()))
-                spdlog::info("PathTracing: {}={} in the game's ini (was {}), as path tracing needs", name, value, was);
+            // The first value path tracing replaced is the player's
+            if (was != L"\x01" && ReadIni(restore, f.section, f.key) == L"\x01")
+                WritePrivateProfileStringW(f.section, f.key, was.c_str(), restore.c_str());
+            if (WritePrivateProfileStringW(f.section, f.key, f.value, ini.c_str()))
+                spdlog::info("PathTracing: {}={} in the game's ini (was {}), as path tracing needs", Narrow(f.key), Narrow(f.value),
+                    was == L"\x01" ? std::string("unset") : Narrow(was));
             else
-                spdlog::error("PathTracing: could not write {} to the game's ini (error {})", name, GetLastError());
+                spdlog::error("PathTracing: could not write {} to the game's ini (error {})", Narrow(f.key), GetLastError());
         }
+    }
+
+    void RestoreGameSettings()
+    {
+        const auto restore = RestorePath();
+        if (!std::filesystem::exists(restore))
+            return;
+        const auto ini = GameIni();
+        if (ini.empty())
+            return;
+        for (const auto& f : ForcedSettings)
+        {
+            const std::wstring own = ReadIni(restore, f.section, f.key);
+            // Only what path tracing left: a value changed since (the game's own menus with path tracing off) stays
+            if (own == L"\x01" || ReadIni(ini, f.section, f.key) != f.value)
+                continue;
+            if (WritePrivateProfileStringW(f.section, f.key, own.c_str(), ini.c_str()))
+                spdlog::info("PathTracing: {}={} in the game's ini again, the player's own", Narrow(f.key), Narrow(own));
+        }
+        std::error_code error;
+        std::filesystem::remove(restore, error);
     }
 }
 
@@ -75,6 +167,13 @@ FEATURE(PreInit, PathTracing)
     }
 
     if (bPathTracing != 0)
-        ForceShaderModel3Hdr();
+    {
+        if (PathTracing_ForcesGameSettings())
+            ForceGameSettings();
+        else
+            spdlog::info("PathTracing: the game's own settings are not forced, the player's stay");
+    }
+    else
+        RestoreGameSettings();
     pt::Device::Install(bPathTracing != 0);
 }

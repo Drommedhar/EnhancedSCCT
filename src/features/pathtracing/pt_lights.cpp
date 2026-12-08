@@ -638,6 +638,25 @@ namespace
     }
 }
 
+std::vector<pt::Lights::SkyZone> pt::Lights::SkyZones()
+{
+    std::vector<SkyZone> zones;
+    static const ue::UClass* skyClass = FindClass("Engine.SkyZoneInfo");
+    if (!fields || !skyClass || !scene.level.address)
+        return zones;
+    const Fields& f = *fields;
+    ue::ForEachObjectOfClass(skyClass, [&](ue::ObjectRef ref) {
+        const auto view = ref.Open();
+        const auto position = Read<Float3>(view, f.location);
+        if (!position || !f.InLevel(view, scene.level.address))
+            return;
+        // The zone it stands in, whose ZoneInfo it is
+        const void* zone = Read<const void*>(view, f.regionZone).value_or(nullptr);
+        zones.push_back({ ue::IsA(zone, f.zone) ? zone : ref.address, *position });
+    });
+    return zones;
+}
+
 const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
 {
     if (!fields || !scene.level.address)

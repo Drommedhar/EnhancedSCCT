@@ -18,8 +18,15 @@ Label=SMAA
 [PathTracing]
 Label=PATH TRACING
 Restart=RESTART
-OptionsButton=PATH TRACING OPTIONS
-OptionsTitle=PATH TRACING OPTIONS
+WarnTitle=WORK IN PROGRESS
+WarnText=Path tracing is still a work in progress. Some scenes may look wrong or run slowly. Enable it anyway?
+DownloadTitle=DOWNLOAD
+DownloadText=Path tracing needs %VENDOR%'s upscaler files (about %MB% MB). They are downloaded from %VENDOR%'s own release on GitHub (%SOURCE%) and come under %VENDOR%'s licence, saved next to them. Download them now?
+RestartTitle=RESTART
+RestartText=The files are in place. Restart the game now to use them? Your settings on this page are saved.
+Downloading=DOWNLOADING
+DownloadFailed=DOWNLOAD FAILED
+FilesMissing=FILES MISSING
 Upscaler=UPSCALER
 UpscalerAuto=AUTO
 UpscalerFSR=AMD FSR
@@ -32,6 +39,8 @@ QualityPerformance=PERFORMANCE
 QualityUltra=ULTRA PERFORMANCE
 Bounces=RAY BOUNCES
 Denoiser=RAY RECONSTRUCTION
+Relief=RELIEF
+Fog=VOLUMETRIC FOG
 Sharpness=SHARPNESS
 
 [FPSLimit]
@@ -95,3 +104,7 @@ InputDelay=INPUT DELAY
 
 [ControllerSensitivity]
 Label=JOYSTICK SENSITIVITY
+
+[EnhancedPages]
+General=GENERAL
+Graphics=GRAPHICS

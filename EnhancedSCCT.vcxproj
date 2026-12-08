@@ -48,7 +48,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(ProjectDir)external\SDL3;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>user32.lib;advapi32.lib;version.lib;bcrypt.lib;gdi32.lib;winmm.lib;imm32.lib;ole32.lib;oleaut32.lib;uuid.lib;setupapi.lib;shell32.lib;cfgmgr32.lib;ws2_32.lib;iphlpapi.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>user32.lib;advapi32.lib;version.lib;bcrypt.lib;gdi32.lib;winmm.lib;imm32.lib;ole32.lib;oleaut32.lib;uuid.lib;setupapi.lib;shell32.lib;cfgmgr32.lib;ws2_32.lib;iphlpapi.lib;delayimp.lib;winhttp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <!-- SDL3-static.lib links GameInput.dll, which Windows 7 doesn't have, dllmain.cpp handles it missing -->
       <DelayLoadDLLs>GameInput.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
@@ -79,6 +79,8 @@
     <ClCompile Include="src\features\pathtracing\pt_capture.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_fog_survey.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_volume_fog.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_level_settings.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_runtime_files.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_material.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_material_overrides.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_lights.cpp" />
@@ -112,6 +114,7 @@
     <ClCompile Include="src\features\steam_invites.cpp" />
     <ClCompile Include="src\features\ucc_launch.cpp" />
     <ClCompile Include="src\features\enhanced_settings.cpp" />
+    <ClCompile Include="src\features\enhanced_graphics.cpp" />
     <ClCompile Include="src\features\fast_mover_tick.cpp" />
     <ClCompile Include="src\features\focus_capture.cpp" />
     <ClCompile Include="src\features\fov.cpp" />
@@ -1158,6 +1161,7 @@
     <ClInclude Include="src\features\pathtracing\pt_scene.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_fog_survey.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_volume_fog.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_level_settings.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_material.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_raster.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_material_overrides.hpp" />

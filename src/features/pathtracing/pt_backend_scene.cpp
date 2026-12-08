@@ -203,6 +203,9 @@ namespace
     std::list<Instance> worldInstances;
     std::unordered_map<uint64_t, std::list<Instance>::iterator> worldByKey;
     std::unordered_set<uint64_t> skyKeys;   // the sky zone's draws: kept out of the world when the survey draws them too
+    // The level's sky zone (Capture::LevelSky): each static mesh of it as the game last drew it, traced in every frame
+    // whether or not the game draws the zone in this one (until the scene is cleared: a new level, a device reset)
+    std::unordered_map<uint64_t, Instance> levelSky;
     uint32_t lastSurvey = 0;           // Frame::survey of the latest survey seen
     uint64_t lastSurveyFrame = 0;      // and its frame
     std::vector<PendingBuild> pending;
@@ -1472,7 +1475,14 @@ namespace
         // (zones, portals), and a pane or a dirt layer on glass would hang in the air without them.
         const bool surveyedGlass = translucent && inst.lastSeenFrame != 0 && inst.surveyFrame != 0 && inst.surveyFrame == lastSurveyFrame;
         if (!drawn && !surveyedGlass)
-            desc.InstanceMask = (desc.InstanceMask & 0x02) | ((desc.InstanceMask & 0x05) << 3);
+        {
+            desc.InstanceMask = (desc.InstanceMask & 0x02) | ((desc.InstanceMask & 0x01) << 3) | ((desc.InstanceMask & 0x04) << 2);
+            // Diagnostics: PT_DIAG_NOUNDRAWN=1 leaves what the game did not draw out of the bounce and reflection rays
+            // (its shadows stay)
+            static const bool noUndrawn = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG_NOUNDRAWN", b, sizeof(b)) > 0 && b[0] == '1'; }();
+            if (noUndrawn)
+                desc.InstanceMask &= ~0x18u;
+        }
         // 0x20: the sky zone, which only rays that leave the world look for (pt_shared.hlsli SkyRay); 0x40 its dome, which
         // the physical sky replaces
         if (inst.sky)
@@ -1725,6 +1735,15 @@ namespace
                 att.lastPos = TransformPoint(att.localPos, found->draw->localToWorld);
                 att.lastDir = TransformDir(att.localDir, found->draw->localToWorld);
             }
+            static const bool noAttach = [] { char b[8]{}; return GetEnvironmentVariableA("PT_DIAG_NOATTACH", b, sizeof(b)) > 0 && b[0] == '1'; }();
+            static const bool lightDiag = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG", b, sizeof(b)) > 0 && b[0] == '1'; }();
+            if (lightDiag && (DistSq(att.lastPos, light.position) > 1.0f || (light.kind == LightKind::Spot && DistSq(att.lastDir, light.direction) > 1e-4f)))
+                spdlog::info("LIGHTDIAG f={} light {:.0f},{:.0f},{:.0f} r{:.0f} c{:.2f} -> {:.0f},{:.0f},{:.0f} found={} mesh {}@{:.0f},{:.0f},{:.0f}{}", frame.index,
+                    light.position.x, light.position.y, light.position.z, light.radius, light.color.x + light.color.y + light.color.z,
+                    att.lastPos.x, att.lastPos.y, att.lastPos.z, found != nullptr, found ? found->draw->materialName : std::string("-"),
+                    att.meshAnchor.x, att.meshAnchor.y, att.meshAnchor.z, noAttach ? " (kept)" : "");
+            if (noAttach)
+                continue;
             light.position = att.lastPos;
             if (light.kind == LightKind::Spot)
                 light.direction = att.lastDir;
@@ -1953,6 +1972,7 @@ namespace
         curFramePoses.reserve(frame.draws.size());
         std::vector<SeenRigid> seenRigid;
         seenRigid.reserve(frame.draws.size());
+        std::unordered_set<uint64_t> skyDrawn;   // the sky zone's meshes the game drew for this frame
         for (uint32_t i = 0; i < frame.draws.size(); i++)
         {
             const DrawPacket& draw = frame.draws[i];
@@ -1998,6 +2018,11 @@ namespace
                     worldInstances.erase(known->second);
                     worldByKey.erase(known);
                 }
+                if (Capture::LevelSky())
+                {
+                    levelSky.insert_or_assign(instance.instanceKey, instance);
+                    skyDrawn.insert(instance.instanceKey);
+                }
                 frameInstances.push_back(std::move(instance));
                 continue;
             }
@@ -2035,6 +2060,24 @@ namespace
             else
             {
                 frameInstances.push_back(std::move(instance));
+            }
+        }
+        // The level's sky: its meshes the game did not draw for this frame, as it last drew them (where the sky zone is
+        // drawn: the normal and night views)
+        if (Capture::LevelSky() && (frame.camera.vision == VisionMode::Normal || frame.camera.vision == VisionMode::Night))
+            for (const auto& [key, inst] : levelSky)
+                if (!skyDrawn.contains(key))
+                    frameInstances.push_back(inst);
+        // Diagnostics (PT_DIAG=1): how many sky meshes the level's sky holds, as it changes (the survey's and the game's
+        // own draws of one mesh are one)
+        {
+            static const bool diag = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG", b, sizeof(b)) > 0 && b[0] == '1'; }();
+            static size_t logged = SIZE_MAX;
+            if (diag && levelSky.size() != logged)
+            {
+                logged = levelSky.size();
+                spdlog::info("LEVELSKYDIAG frame {}: the level's sky holds {} meshes, {} drawn by the game this frame", frame.index,
+                    levelSky.size(), skyDrawn.size());
             }
         }
         if (!UsesSensorMaterials(frame.camera.vision))
@@ -2269,6 +2312,96 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     out.lightCount = WriteLights(frame);
     WriteLightGrid(frame, out);
     out.instanceCount = count;
+    static const bool viewDiag = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG", b, sizeof(b)) > 0 && b[0] == '1'; }();
+    if (viewDiag)
+    {   // TEMP diagnostic: VIEWDIAG, what the traced scene holds per frame
+        uint32_t sky = 0, skinned = 0, skinnedPolys = 0, frameOnly = 0, worldDrawn = 0, world = 0, translucent = 0;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const Instance* inst = submittedInstances[i];
+            if (inst->sky)
+                ++sky;
+            else if (inst->receiverMask == CharacterReceiver)
+            {
+                ++skinned;
+                skinnedPolys += inst->geometry.indexCount / 3;
+            }
+            else if (i < frameInstances.size())
+                ++frameOnly;
+            else
+            {
+                ++world;
+                worldDrawn += drawn[i];
+            }
+            translucent += inst->translucent;
+        }
+        double colour = 0, reach = 0;
+        uint32_t shadows = 0, cookies = 0, spots = 0;
+        uint64_t hash = 1469598103934665603ull;
+        for (uint32_t i = 0; i < out.lightCount; ++i)
+        {
+            const Light& l = frameLights[i];
+            colour += l.color.x + l.color.y + l.color.z;
+            reach += LightReach(l);
+            shadows += l.castShadows;
+            cookies += l.followsActor;
+            spots += l.kind == LightKind::Spot;
+            const float key[4]{ l.position.x, l.position.y, l.color.x + l.color.y + l.color.z, l.radius };
+            for (float k : key)
+                hash = (hash ^ std::bit_cast<uint32_t>(k)) * 1099511628211ull;
+        }
+        static std::unordered_set<uint64_t> lastDrawn;
+        std::unordered_set<uint64_t> nowDrawn;
+        std::string came, went;
+        for (uint32_t i = frameInstances.size(); i < count; ++i)
+            if (drawn[i])
+            {
+                const Instance* inst = submittedInstances[i];
+                nowDrawn.insert(inst->instanceKey);
+                if (!lastDrawn.contains(inst->instanceKey))
+                    came += fmt::format("{}{}@{:.0f},{:.0f},{:.0f} ", inst->materialName, zones && zones->StandIn(inst->worldAnchor) ? "(standin)" : "",
+                        inst->worldAnchor.x, inst->worldAnchor.y, inst->worldAnchor.z);
+            }
+        for (uint32_t i = frameInstances.size(); i < count; ++i)
+            if (!drawn[i] && lastDrawn.contains(submittedInstances[i]->instanceKey))
+                went += submittedInstances[i]->materialName + " ";
+        lastDrawn.swap(nowDrawn);
+        // MATDIAG: a remembered instance whose material values change from one frame to the next
+        struct MatState
+        {
+            uint64_t material;
+            float spec, maskScale, expScale, env, wet;
+            const void* specMap;
+            const void* normalMap;
+            bool operator==(const MatState&) const = default;
+        };
+        static std::unordered_map<uint64_t, MatState> lastMat;
+        std::string matChanges;
+        for (uint32_t i = frameInstances.size(); i < count; ++i)
+        {
+            const Instance* inst = submittedInstances[i];
+            const MatState now{ inst->materialHash, inst->specularStrength, inst->specularMaskScale, inst->specularExponentScale,
+                inst->envReflectivity, inst->wetness, inst->specularMap, inst->normalMap };
+            auto [it, added] = lastMat.try_emplace(inst->instanceKey, now);
+            if (!added && !(it->second == now))
+            {
+                const MatState& was = it->second;
+                matChanges += fmt::format("{}@{:.0f},{:.0f},{:.0f}{}: mat {:X}->{:X} spec {:.2f}->{:.2f} mask {:.2f}->{:.2f} env {:.2f}->{:.2f} "
+                    "wet {:.2f}->{:.2f} specMap {}->{} normalMap {}->{}; ", inst->materialName, inst->worldAnchor.x, inst->worldAnchor.y,
+                    inst->worldAnchor.z, drawn[i] ? "" : "(undrawn)", was.material, now.material, was.spec, now.spec, was.maskScale,
+                    now.maskScale, was.env, now.env, was.wet, now.wet, was.specMap, now.specMap, was.normalMap, now.normalMap);
+                it->second = now;
+            }
+        }
+        if (!matChanges.empty())
+            spdlog::info("MATDIAG f={} {}", frame.index, matChanges);
+        if (!came.empty() || !went.empty())
+            spdlog::info("DRAWDIAG f={} standIns={} came: {}| went: {}", frame.index, standIns, came, went);
+        spdlog::info("VIEWDIAG f={} skyValid={} sky={} skinned={}/{}p frameOnly={} world={} drawn={} transl={} lights={} colour={:.3f} reach={:.0f} "
+            "shadows={} cookies={} spots={} hash={:016X}", frame.index,
+            frame.camera.sky.valid, sky, skinned, skinnedPolys, frameOnly, world, worldDrawn, translucent, out.lightCount, colour, reach, shadows,
+            cookies, spots, hash);
+    }
 
     // One summary a little after each level start, for checking what the capture delivers
     if (++buildsSinceClear == 120)
@@ -2373,6 +2506,7 @@ void pt::bk::SceneClear()
     worldByKey.clear();
     worldInstances.clear();
     skyKeys.clear();
+    levelSky.clear();
     lastSurvey = 0;
     lastSurveyFrame = 0;
     submittedInstances.clear();
@@ -2422,6 +2556,22 @@ void pt::bk::ForgetTexture(void* texture)
             worldByKey.erase(instance.instanceKey);
             return true;
         }
+        if (instance.specularMap == texture)
+            instance.specularMap = nullptr;
+        if (instance.normalMap == texture)
+            instance.normalMap = nullptr;
+        if (instance.emissiveMap == texture)
+            instance.emissiveMap = nullptr;
+        if (instance.heightMap == texture)
+            instance.heightMap = nullptr;
+        return false;
+    });
+    // The level's sky the same way: a mesh whose colour is gone is dropped until the game draws it again
+    std::erase_if(levelSky, [&](auto& entry)
+    {
+        Instance& instance = entry.second;
+        if (instance.albedo == texture)
+            return true;
         if (instance.specularMap == texture)
             instance.specularMap = nullptr;
         if (instance.normalMap == texture)

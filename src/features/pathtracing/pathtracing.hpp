@@ -8,6 +8,10 @@ bool PathTracing_Enabled();
 // The saved setting, which may differ from what is running until the game restarts.
 bool PathTracing_Setting();
 
+// Whether path tracing sets the game's own graphics settings at the start of the game and locks their menu rows
+// (pathtracing.cpp ForcedSettings, advanced_page.cpp). Off: the player sets them in the game's menus.
+bool PathTracing_ForcesGameSettings();
+
 // Writes the renderer selection for the next launch.
 // False if the GPU or OS cannot run it.
 bool PathTracing_Set(bool on);
@@ -33,3 +37,13 @@ bool PathTracing_SetDenoiser(bool on);
 float PathTracing_Sharpness();
 bool  PathTracing_SetSharpness(float sharpness);
 
+
+// Real relief (Graphics.PathTracingDisplacement): the saved setting, and whether the running tracer has it (it is
+// read when the tracer starts, so a change takes effect at the next start of the game)
+bool PathTracing_Relief();
+bool PathTracing_ReliefRunning();
+bool PathTracing_SetRelief(bool on);
+
+// Volumetric fog (Graphics.PathTracingFog), live
+bool PathTracing_Fog();
+bool PathTracing_SetFog(bool on);

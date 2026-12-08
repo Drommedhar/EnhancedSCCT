@@ -1,5 +1,8 @@
 #include "stdafx.h"
 #include "common.hpp"
+#include "config.hpp"
+#include "pathtracing.hpp"
+#include "pt_level_settings.hpp"
 #include "pt_volume_fog.hpp"
 #include "scct_globals.hpp"
 
@@ -10,26 +13,47 @@
 #include <unordered_map>
 #include <vector>
 
-// plugins\EnhancedSCCT_Fog.ini, a section per map over [Default]:
-//   Enabled       1 / 0
-//   Density       extinction per 1000 units; left out: the game's fog there, half of the light through where the game's
-//                 fog is half way to its colour
-//   DensityScale  times that density (1)
-//   HeightFalloff the height above BaseHeight over which the density falls to 1/e; 0 or left out: even through the level
-//   BaseHeight    world Z (0)
-//   Anisotropy    how much the fog scatters forward, -1..1 (0.3)
-//   Colour        R G B, 0..255, the game's gamma: the light reaching the fog from everywhere; left out: the game's fog colour
-//   Ambient       times that light (1)
-//   Lights        times the scene's lights' light in the fog (1)
-//   LightMax      the most light one light gives a point of the fog (linear, as scattered to the camera), its colour kept:
-//                 no bright ball of fog around a lamp; 0: no limit
-//   LightFalloff  the distance past which a light's light in the fog falls off as real light does (1 / d^2), so a lamp's
-//                 glow gathers around it; 0: the game's own falloff, nearly flat over the light's radius (100)
-//   Range         the farthest view depth the fog's cells reach (20000)
-//   NoiseAmount   how much the density varies about its mean, 0..1 (0: even); patches that drift with the wind
-//   NoiseSize     the patches' size, world units
-//   NoiseSpeed    how fast they drift, units a second
-//   Hide          material names, comma separated: the game's own fog sheets, light beams and mist sprites, skipped
+// The level's keys in plugins\EnhancedSCCT_PathTracing.ini (pt_level_settings.hpp), a section per map over [Default]:
+//   FogEnabled       1 / 0
+//   FogDensity       extinction per 1000 units; left out: the game's fog there, half of the light through where the
+//                    game's fog is half way to its colour
+//   FogDensityScale  times that density (1)
+//   FogHeightFalloff the height above FogBaseHeight over which the density falls to 1/e; 0 or left out: even through
+//                    the level
+//   FogBaseHeight    world Z (0)
+//   FogAnisotropy    how much the fog scatters forward, -1..1 (0.3)
+//   FogColour        R G B, 0..255, the game's gamma: the light reaching the fog from everywhere; left out: the game's
+//                    fog colour
+//   FogAmbient       times that light (1)
+//   FogLights        times the scene's lights' light in the fog (1)
+//   FogLightMax      the most light one light gives a point of the fog (linear, as scattered to the camera), its colour
+//                    kept: no bright ball of fog around a lamp; 0: no limit
+//   FogLightFalloff  the distance past which a light's light in the fog falls off as real light does (1 / d^2), so a
+//                    lamp's glow gathers around it; 0: the game's own falloff, nearly flat over the light's radius (100)
+//   FogRange         the farthest view depth the fog's cells reach (20000)
+//   FogNoiseAmount   how much the density varies about its mean, 0..1 (0: even); patches that drift with the wind
+//   FogNoiseSize     the patches' size, world units
+//   FogNoiseSpeed    how fast they drift, units a second
+//   FogHide          material names, comma separated: the game's own fog sheets, light beams and mist sprites, skipped
+
+// The player's switch for the volumetric fog (the options' Graphics page); off, the traced image has no fog
+static Config::Value bPtFog("Graphics", "PathTracingFog", 1);
+
+bool PathTracing_Fog()
+{
+    return bPtFog != 0;
+}
+
+bool PathTracing_SetFog(bool on)
+{
+    auto requested = bPtFog;
+    requested.value = on ? 1.0f : 0.0f;
+    if (!Config::Write(requested))
+        return false;
+    bPtFog.value = requested.value;
+    spdlog::info("PathTracing: volumetric fog {}", on ? "on" : "off");
+    return true;
+}
 
 namespace
 {
@@ -53,58 +77,15 @@ namespace
         std::vector<std::string> hide;
     };
 
-    std::string map;
     Level level;
+    // The level settings' generation the values were read at: read again when it changes (a new map, a changed file)
+    uint32_t loadedGeneration = 0;
     // When the fog was last on (Resolve): the game's fake fog is hidden only while it is
     ULONGLONG fogOnTick = 0;
     // Materials by object, hidden or not (cleared when the level's values are read)
     std::unordered_map<const void*, bool> hiddenMaterials;
     bool hiding = false;   // inside a draw of a hidden material
-    // The file as last read: it is read again when it changes, so a level's values can be tuned while it runs
-    std::filesystem::file_time_type loadedTime{};
-    uint32_t framesSinceCheck = 0;
-
-    std::filesystem::path File()
-    {
-        return sAsiPath / "EnhancedSCCT_Fog.ini";
-    }
-
-    std::filesystem::file_time_type WriteTime()
-    {
-        std::error_code ec;
-        const auto t = std::filesystem::last_write_time(File(), ec);
-        return ec ? std::filesystem::file_time_type{} : t;
-    }
-
-    std::optional<std::string> ReadKey(const std::filesystem::path& file, const char* key)
-    {
-        char text[2048];
-        for (const char* section : { map.c_str(), "Default" })
-        {
-            if (!*section)
-                continue;
-            constexpr const char* Missing = "\x01";
-            GetPrivateProfileStringA(section, key, Missing, text, DWORD(std::size(text)), file.string().c_str());
-            if (std::strcmp(text, Missing) != 0)
-                return std::string(text);
-        }
-        return std::nullopt;
-    }
-
-    std::optional<float> ReadFloat(const std::filesystem::path& file, const char* key)
-    {
-        const auto text = ReadKey(file, key);
-        if (!text)
-            return std::nullopt;
-        char* end = nullptr;
-        const float value = std::strtof(text->c_str(), &end);
-        if (end == text->c_str() || !std::isfinite(value))
-        {
-            spdlog::warn("PtVolumeFog: [{}] {} = {} is not a number", map, key, *text);
-            return std::nullopt;
-        }
-        return value;
-    }
+    const void* drawing = nullptr;   // the material of the hooked draw the game is in
 
     float GammaToLinear(float c)
     {
@@ -114,52 +95,48 @@ namespace
 
     Level Load()
     {
+        using namespace pt::LevelSettings;
         Level l;
-        const auto file = File();
-        loadedTime = WriteTime();
-        if (!std::filesystem::exists(file))
-        {
-            spdlog::info("PtVolumeFog: {} not found, the game's fog sets the volumetric fog", file.string());
+        if (!Exists())
             return l;
-        }
-        if (auto v = ReadFloat(file, "Enabled"))
+        if (auto v = Float("FogEnabled"))
             l.enabled = *v != 0.0f;
-        if (auto v = ReadFloat(file, "Density"))
+        if (auto v = Float("FogDensity"))
             l.density = std::max(*v, 0.0f) / 1000.0f;
-        if (auto v = ReadFloat(file, "DensityScale"))
+        if (auto v = Float("FogDensityScale"))
             l.densityScale = std::max(*v, 0.0f);
-        if (auto v = ReadFloat(file, "HeightFalloff"))
+        if (auto v = Float("FogHeightFalloff"))
             l.heightFalloff = *v > 0.0f ? 1.0f / *v : 0.0f;
-        if (auto v = ReadFloat(file, "BaseHeight"))
+        if (auto v = Float("FogBaseHeight"))
             l.baseHeight = *v;
-        if (auto v = ReadFloat(file, "Anisotropy"))
+        if (auto v = Float("FogAnisotropy"))
             l.anisotropy = std::clamp(*v, -0.95f, 0.95f);
-        if (auto text = ReadKey(file, "Colour"))
+        if (auto text = Key("FogColour"))
         {
             std::istringstream in(*text);
             float r, g, b;
             if (in >> r >> g >> b)
                 l.colour = pt::Float3{ GammaToLinear(r / 255.0f), GammaToLinear(g / 255.0f), GammaToLinear(b / 255.0f) };
             else
-                spdlog::warn("PtVolumeFog: [{}] Colour = {} is not R G B", map, *text);
+                spdlog::warn("PtVolumeFog: [{}] FogColour = {} is not R G B", Map(), *text);
         }
-        if (auto v = ReadFloat(file, "Ambient"))
+        if (auto v = Float("FogAmbient"))
             l.ambient = std::max(*v, 0.0f);
-        if (auto v = ReadFloat(file, "Lights"))
+        if (auto v = Float("FogLights"))
             l.lights = std::max(*v, 0.0f);
-        if (auto v = ReadFloat(file, "LightMax"))
+        if (auto v = Float("FogLightMax"))
             l.lightMax = std::max(*v, 0.0f);
-        if (auto v = ReadFloat(file, "LightFalloff"))
+        if (auto v = Float("FogLightFalloff"))
             l.lightFalloff = std::max(*v, 0.0f);
-        if (auto v = ReadFloat(file, "Range"))
+        if (auto v = Float("FogRange"))
             l.range = std::clamp(*v, 500.0f, 200000.0f);
-        if (auto v = ReadFloat(file, "NoiseAmount"))
+        if (auto v = Float("FogNoiseAmount"))
             l.noiseAmount = std::clamp(*v, 0.0f, 1.0f);
-        if (auto v = ReadFloat(file, "NoiseSize"))
+        if (auto v = Float("FogNoiseSize"))
             l.noiseSize = std::clamp(*v, 10.0f, 100000.0f);
-        if (auto v = ReadFloat(file, "NoiseSpeed"))
+        if (auto v = Float("FogNoiseSpeed"))
             l.noiseSpeed = std::clamp(*v, 0.0f, 10000.0f);
-        if (auto text = ReadKey(file, "Hide"))
+        if (auto text = Key("FogHide"))
         {
             std::istringstream in(*text);
             std::string name;
@@ -179,41 +156,31 @@ namespace
 {
     void LogLevel()
     {
+        const auto& map = pt::LevelSettings::Map();
         spdlog::info("PtVolumeFog: map {}: {}, density {}, height falloff {:.6f}/unit above {}, anisotropy {}, lights x{}, range {}, "
         "light at most {}, falling off past {} units, noise {} of {} units drifting {} units/s, {} hidden materials", map.empty() ? "?" : map, level.enabled ? "on" : "off",
         level.density ? std::format("{:.6f}/unit", *level.density) : std::string("from the game's fog"), level.heightFalloff,
         level.baseHeight, level.anisotropy, level.lights, level.range, level.lightMax, level.lightFalloff, level.noiseAmount, level.noiseSize, level.noiseSpeed,
         level.hide.size());
     }
-}
 
-void pt::VolumeFog::SetMap(std::string name)
-{
-    map = std::move(name);
-    level = Load();
-    hiddenMaterials.clear();
-    LogLevel();
-}
-
-const std::string& pt::VolumeFog::Map()
-{
-    return map;
+    // The level's values, read again after a map change or a change to the file
+    void Sync()
+    {
+        if (loadedGeneration == pt::LevelSettings::Generation())
+            return;
+        loadedGeneration = pt::LevelSettings::Generation();
+        level = Load();
+        hiddenMaterials.clear();
+        LogLevel();
+    }
 }
 
 pt::VolumeFog::Values pt::VolumeFog::Resolve(const Raster::Fog& gameFog, const Environment& env, const Float3& cameraPos)
 {
-    if (++framesSinceCheck >= 30)
-    {
-        framesSinceCheck = 0;
-        if (WriteTime() != loadedTime)
-        {
-            level = Load();
-            hiddenMaterials.clear();
-            LogLevel();
-        }
-    }
+    Sync();
     Values v;
-    if (!level.enabled)
+    if (!level.enabled || bPtFog == 0)
         return v;
 
     // The game's fog: as much light comes through as the game's fog leaves of a surface, where it is half way to its
@@ -267,6 +234,7 @@ namespace
 
     bool HiddenMaterial(const void* material)
     {
+        Sync();
         if (!material || level.hide.empty())
             return false;
         auto [it, added] = hiddenMaterials.try_emplace(material, false);
@@ -277,7 +245,7 @@ namespace
             {
                 it->second = pt::VolumeFog::Hides(name);
                 if (it->second)
-                    spdlog::info("PtVolumeFog: hiding {} ({}) while the fog is on", name, map);
+                    spdlog::info("PtVolumeFog: hiding {} ({}) while the fog is on", name, pt::LevelSettings::Map());
             }
         }
         return it->second;
@@ -288,8 +256,10 @@ namespace
     {
         const bool hide = GetTickCount64() - fogOnTick < 500 && HiddenMaterial(material);
         const bool before = std::exchange(hiding, hide);
+        const void* drawingBefore = std::exchange(drawing, material);
         const auto result = hideHooks[I].thiscall<uint32_t>(ri, material, geometry);
         hiding = before;
+        drawing = drawingBefore;
         return result;
     }
     using DrawFn = uint32_t(__fastcall*)(void*, void*, void*, void*);
@@ -313,6 +283,19 @@ void pt::VolumeFog::InstallHide(const uintptr_t* vtable)
 bool pt::VolumeFog::HidingDraw()
 {
     return hiding;
+}
+
+const void* pt::VolumeFog::DrawingMaterial()
+{
+    return drawing;
+}
+
+std::string pt::VolumeFog::MaterialName(const void* material)
+{
+    if (!material || !scct::IsReadable(material, 0x24))
+        return {};
+    const char* name = scct::NameAnsi(*reinterpret_cast<const int32_t*>(static_cast<const uint8_t*>(material) + 0x20));
+    return name && scct::IsReadable(name, 1) ? std::string(name) : std::string();
 }
 
 bool pt::VolumeFog::Hides(std::string_view material)
