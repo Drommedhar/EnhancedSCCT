@@ -373,16 +373,107 @@ bool Carvable(InstanceRecord inst)
     return (inst.flags & (INST_FLAG_TRANSLUCENT | INST_FLAG_WATER | INST_FLAG_DECAL | INST_FLAG_SKY | INST_FLAG_RELIEF)) == 0u;
 }
 
+float3 FresnelSchlick(float3 F0, float cosTheta)
+{
+    const float m = 1.0 - saturate(cosTheta);
+    const float m2 = m * m;
+    return F0 + (1.0 - F0) * (m2 * m2 * m);
+}
+
+// Graphics.PathTracingGlassShadows (default 1): light through glass and water (GlassTransmit)
+#define FLAG_GLASS_SHADOWS (1u << 28)
+
+// Light through glass and water on its way to a point: the share of it (linear colour) the panes on the way let through.
+// The shadow rays (mask 0x02) skip glass and water (0x04, and 0x10 for those the game did not draw this frame); a ray of
+// their own meets every pane, in any order (GlassThrough at each). A glass layer lets through what the camera sees
+// through it, 1 - its alpha (texture alpha * vertex alpha * the material's opacity: the wires of wired glass stop the
+// light, the clear glass between dims it), coloured as far as the layer lies there (its alpha) by its colour's hue (the
+// base texture times the material's colour, brought to its brightest channel); every layer the game lays over the pane
+// (nextLayer) as the camera sees them; water takes off what its surface reflects (Fresnel, IOR 1.333), and a puddle drawn
+// with the glass shaders its base layer as glass does. A layer lying on the surface lit (OnLayerPlane: a puddle on its
+// ground, grime on glass) leaves its light alone. receiverN zero: none is skipped.
+#define GLASS_RAY_MASK 0x14u
+#define GLASS_SHADOW_STACK 4u
+#define GLASS_RAY_FLAGS (RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES)
+
+bool GlassShadowsOn()
+{
+    return (lightGridSide & FLAG_GLASS_SHADOWS) != 0u;
+}
+
+// One pane a glass ray meets (a candidate of its query): what it lets through times through; false once nearly nothing is
+// left (the ray may end)
+bool GlassThrough(inout float3 through, uint id, uint primitive, float3x4 toWorld, float2 bary, float3 origin, float3 direction,
+    float3 receiverN)
+{
+    if (OnLayerPlane(id, primitive, toWorld, origin, receiverN))
+        return true;
+    const InstanceRecord head = instances[id];
+    if ((head.flags & INST_FLAG_WATER) != 0u)
+    {
+        const Triangle t = LoadTriangle(head, primitive, bary);
+        const float3 c = mul((float3x3)toWorld, cross(t.p1 - t.p0, t.p2 - t.p0));
+        const float len = length(c);
+        through *= 1.0 - FresnelSchlick(0.02, len > 1e-12 ? abs(dot(c, direction)) / len : 1.0).x;
+    }
+    // Each glass layer the game lays over this surface: only the top one is in the scene, the rest follow it
+    // (pt_backend_scene.cpp LinkGlassLayers: wired glass's wires are a layer under its pane)
+    if ((head.flags & INST_FLAG_WATER) == 0u || (head.flags & INST_FLAG_GLASS_SHADERS) != 0u)
+    {
+        uint record = id;
+        for (uint stack = 0u; stack < GLASS_SHADOW_STACK && record != NO_LAYER; ++stack)
+        {
+            const InstanceRecord li = instances[record];
+            const float4 texel = SampleTexel(li, LoadTriangle(li, primitive, bary).uv, 0.0);
+            const float alpha = saturate(texel.a * li.tint.a * VertexColour(li, primitive, bary).a);
+            const float3 colour = saturate(texel.rgb * li.tint.rgb);
+            const float peak = max(colour.r, max(colour.g, colour.b));
+            // Where the layer lies (alpha), its colour's hue; where it is open, nothing
+            through *= (1.0 - alpha) * lerp(1.0, peak > 0.02 ? colour / peak : 1.0, alpha);
+            record = li.nextLayer;
+        }
+    }
+    if (max(through.r, max(through.g, through.b)) >= 0.002)
+        return true;
+    through = 0.0;
+    return false;
+}
+
+// What glass and water let through from origin + direction * tMin to origin + direction * distance (Visible traces it in
+// its own query)
+float3 GlassTransmit(float3 origin, float3 direction, float tMin, float distance, float3 receiverN)
+{
+    float3 through = 1.0;
+    if (!GlassShadowsOn())
+        return through;
+    RayDesc ray;
+    ray.Origin = origin;
+    ray.Direction = direction;
+    ray.TMin = tMin;
+    ray.TMax = distance;
+    RayQuery<GLASS_RAY_FLAGS> q;
+    q.TraceRayInline(scene, GLASS_RAY_FLAGS, GLASS_RAY_MASK, ray);
+    while (q.Proceed())
+        if (!GlassThrough(through, q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(),
+                q.CandidateTriangleBarycentrics(), origin, direction, receiverN))
+            q.Abort();
+    return through;
+}
+
 // A face a relief carves away (FaceCarved) casts no shadow where it is carved: the first hit found is looked at, and
-// where it is such a face the ray looks again for the nearest hits, on past each of them.
+// where it is such a face the ray looks again for the nearest hits, on past each of them. Unshadowed, the same query site
+// traces the glass and water on the way (GlassThrough, a pass of its own: a second query site spilled registers in
+// pt_direct.hlsl on RDNA4). Returns what reaches the point of the light, linear: 0 shadowed, 1 lit, between through glass.
 // tMin: where the ray starts along its direction (a ray from a two-sided surface's front side through to its back:
 // pt_direct.hlsl)
-bool Visible(float3 origin, float3 direction, float distance, float3 receiverN, float tMin = 0.0)
+float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN, float tMin = 0.0)
 {
     float tStart = tMin;
     uint flags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
+    uint mask = 0x02u;
+    float3 through = 1.0;
     [loop]
-    for (uint pass = 0u; pass < 4u; ++pass)
+    for (uint pass = 0u; pass < 5u; ++pass)
     {
         RayDesc ray;
         ray.Origin = origin;
@@ -393,10 +484,16 @@ bool Visible(float3 origin, float3 direction, float distance, float3 receiverN, 
         // Bit 0 (0x01) = visible to primary/GI/reflection rays; Bit 1 (0x02) = casts shadows.
         // Emissive bulbs and light panels omit bit 1 so they never self-shadow their own local light source.
         RayQuery<RAY_FLAG_NONE> q;
-        q.TraceRayInline(scene, flags, 0x02, ray);
+        q.TraceRayInline(scene, flags, mask, ray);
         while (q.Proceed())
         {
-            if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE)
+            if (mask == GLASS_RAY_MASK)
+            {
+                if (!GlassThrough(through, q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(),
+                        q.CandidateTriangleBarycentrics(), origin, direction, receiverN))
+                    q.Abort();
+            }
+            else if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE)
             {
                 ReliefHit relief;
                 if (ReliefIntersect(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateWorldToObject3x4(),
@@ -409,6 +506,8 @@ bool Visible(float3 origin, float3 direction, float distance, float3 receiverN, 
                 AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
                 q.CommitNonOpaqueTriangleHit();
         }
+        if (mask == GLASS_RAY_MASK)
+            return through;
         // A triangle without relief, or one of relief at an outside corner of another (ReliefCorner: a slab's side above
         // its sunken top)
         const InstanceRecord inst = instances[q.CommittedInstanceID()];
@@ -417,13 +516,23 @@ bool Visible(float3 origin, float3 direction, float distance, float3 receiverN, 
               ReliefCorner(inst, q.CommittedPrimitiveIndex(), 0.0, false);
         if (!candidate || !FaceCarved(inst, q.CommittedPrimitiveIndex(), q.CommittedObjectToWorld3x4(),
                 origin + direction * q.CommittedRayT()))
-            return q.CommittedStatus() == COMMITTED_NOTHING;
+        {
+            if (q.CommittedStatus() != COMMITTED_NOTHING)
+                return 0.0;
+            if (!GlassShadowsOn())
+                return through;
+            // Unshadowed: the glass on the way, from where the ray started
+            mask = GLASS_RAY_MASK;
+            flags = GLASS_RAY_FLAGS;
+            tStart = tMin;
+            continue;
+        }
         if (flags != RAY_FLAG_NONE)
             flags = RAY_FLAG_NONE;   // the first hit found was one: the nearest ones from the start
         else
             tStart = q.CommittedRayT() * (1.0 + 1e-4) + 0.01;
     }
-    return false;
+    return 0.0;
 }
 
 // As Visible, real relief as its flat triangles (mask 0x80): for rays from points off any relief (in the air, on glass,
@@ -448,13 +557,6 @@ bool VisibleFlat(float3 origin, float3 direction, float distance, float3 receive
             q.CommitNonOpaqueTriangleHit();
     }
     return q.CommittedStatus() == COMMITTED_NOTHING;
-}
-
-float3 FresnelSchlick(float3 F0, float cosTheta)
-{
-    const float m = 1.0 - saturate(cosTheta);
-    const float m2 = m * m;
-    return F0 + (1.0 - F0) * (m2 * m2 * m);
 }
 
 // How far the game's environment pass sharpens the traced reflection toward a mirror (roughness 0.03): as far as the

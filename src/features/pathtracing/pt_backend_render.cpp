@@ -481,6 +481,7 @@ namespace
     constexpr uint32_t FlagRelief           = 1u << 25;
     constexpr uint32_t FlagReliefSeamFade   = 1u << 26;
     constexpr uint32_t FlagReliefCarve      = 1u << 27;
+    constexpr uint32_t FlagGlassShadows     = 1u << 28;
 
     // Test setting: direct light only (no bounces), for comparing the traced image with the
     // native one pixel by pixel
@@ -602,7 +603,8 @@ namespace
         c.lightGridScale = scene.lightGridScale;
         c.lightGridSide = 12u | rasterFlags |
             (Capture::GameDrawsTranslucency() ? FlagGameTranslucency : 0u) | (DisplacementEnabled() ? FlagRelief : 0u) |
-            (ReliefSeamFade() ? FlagReliefSeamFade : 0u) | (ReliefCarve() ? FlagReliefCarve : 0u);
+            (ReliefSeamFade() ? FlagReliefSeamFade : 0u) | (ReliefCarve() ? FlagReliefCarve : 0u) |
+            (GlassShadows() ? FlagGlassShadows : 0u);
         if (camera.sky.valid)
         {
             c.skyValid = 1;

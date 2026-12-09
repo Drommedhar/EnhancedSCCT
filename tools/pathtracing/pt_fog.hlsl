@@ -194,18 +194,21 @@ void InjectCS(uint3 id : SV_DispatchThreadID)
         {
             const LightRecord picked = lights[chosen];
             bool lit = true;
+            float3 trans = 1.0;   // through glass and water (GlassTransmit): a shaft through wired glass shows its wires
             if (picked.castShadows != 0u)
             {
                 float3 sDir;
                 float sDist;
                 SoftShadowRay(picked, p, rng, sDir, sDist);
                 lit = sDist <= 0.0 || VisibleFlat(p, sDir, sDist, 0.0);
+                if (lit && sDist > 0.0)
+                    trans = GlassTransmit(p, sDir, 0.0, sDist, 0.0);
             }
-            if (lit)
+            if (lit && any(trans > 0.0))
             {
                 const float share = (exhaustive ? 1.0 : float(cell.y) / float(max(scan, 1u))) * sumW / chosenW;
                 // A white surface's radiance is irradiance / pi: the light's irradiance is pi times its value
-                const float3 L = PI * chosenL * share * volumeLight.w;
+                const float3 L = PI * chosenL * share * volumeLight.w * trans;
                 light += L * min(1.0, FOG_SAMPLE_MAX / max(Luminance(L), 1e-6));
             }
         }

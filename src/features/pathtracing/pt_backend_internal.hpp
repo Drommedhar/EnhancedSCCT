@@ -449,7 +449,8 @@ namespace pt::bk
     ID3D12RootSignature* DisplaceRootSignature();
     bool DisplacementEnabled();   // pt_backend.cpp: Graphics.PathTracingDisplacement, read once
     bool  ReliefSeamFade();       // pt_backend.cpp: Graphics.PathTracingReliefSeamFade, the relief faded at seams (off)
-    bool  ReliefCarve();          // pt_backend.cpp: Graphics.PathTracingReliefCarve, faces hanging from relief carved by it (on)
+    bool  ReliefCarve();          // pt_backend.cpp: Graphics.PathTracingReliefCarve, faces hanging from relief carved by it (off)
+    bool  GlassShadows();         // pt_backend.cpp: Graphics.PathTracingGlassShadows, light through glass and water (on)
     float DisplacementPixels();   // pt_backend.cpp: Graphics.PathTracingDisplacementPixels, screen pixels a cell of relief spans
     uint32_t RenderHeight();      // pt_backend_render.cpp: the traced image's height in pixels, 0 before the first frame
 

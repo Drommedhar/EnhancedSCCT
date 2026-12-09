@@ -56,7 +56,6 @@ void main(uint3 id : SV_DispatchThreadID)
     const uint2  rasterPixel = uint2(clamp(int2(pixel) + rasterShift, int2(0, 0), int2(renderSize) - 1));
     const uint   recMask  = max(receiver & 3u, 1u);
     const bool   gameSurface = (receiver & RECEIVER_RASTER) != 0u;
-    const float3 specAlb  = screen[S_SPECULAR_ALBEDO][pixel].rgb;
     const float3 V        = normalize(cameraPos - pos);
     // The frame the game's lights halve the light and view vectors in: on its surfaces the interpolated vertex normal
     // and its normal as it lights with it: the normal map's texel as stored, not normalized
@@ -81,17 +80,9 @@ void main(uint3 id : SV_DispatchThreadID)
     float mask, exponent;
     UnpackGameSpecular(hitPos.w, mask, exponent);
 
-    // and the specular it adds unshadowed (a character's blended vertex lights), already times its mask
-    float3 ambientTerm = LinearToGame(ambient);
-    float3 gameSpecular = 0.0;
-    if ((lightGridSide & FLAG_NO_AMBIENT) != 0u)
-        ambientTerm = 0.0;
-    else if (gameSurface && (lightGridSide & FLAG_RASTER_AMBIENT) != 0u)
-    {
-        ambientTerm = max(rasterAmbient.Load(RasterTexel(rasterPixel)).rgb, 0.0);
-        gameSpecular = max(rasterGameSpecular.Load(RasterTexel(rasterPixel)).rgb, 0.0);
-    }
-    const float3 albedoGame = LinearToGame(diffAlb.rgb);
+    // The diffuse albedo in the game's units, for the lights' weights; it and the ambient terms are formed again after
+    // the shadow rays (held across them, they spilled registers on RDNA4)
+    const float3 weightAlbedo = LinearToGame(diffAlb.rgb);
 
     uint rng = Hash(pixel.x * 1973u + pixel.y * 9277u + frameIndex * 26699u + 11u);
 
@@ -159,7 +150,7 @@ void main(uint3 id : SV_DispatchThreadID)
             sTerm = through ? 0.0 : t.specular * mask;
         }
         dTerm *= through ? TRANSMISSION : 1.0;
-        const float w = Luminance(dTerm * (pbr && !pbrGameResponse ? diffAlb.rgb : albedoGame) + sTerm);
+        const float w = Luminance(dTerm * (pbr && !pbrGameResponse ? diffAlb.rgb : weightAlbedo) + sTerm);
         if (w <= 1e-6)
             continue;
         // A light that comes through (two-sided) is marked in its index's top bit, for its shadow ray from the back side
@@ -225,23 +216,44 @@ void main(uint3 id : SV_DispatchThreadID)
                     traced = sDist > 0.0;
             }
         }
+        // What reaches the point of the light, glass and water on the way let through (Visible), linear
+        float3 trans = 1.0;
         if (lit && traced)
         {
             // A light that comes through: the ray from the front side's origin starts past the surface, twice as far along
             // as it crosses it (an origin of its own per ray spilled registers on RDNA4)
             const float crossing = dot(shadowOrigin - pos, face) / max(-dot(sDir, face), 0.05);
-            lit = Visible(shadowOrigin, sDir, sDist, through ? -face : face, through ? 2.0 * crossing : 0.0);
+            const float start = through ? 2.0 * crossing : 0.0;
+            const float3 receiverN = through ? -face : face;
+            trans = Visible(shadowOrigin, sDir, sDist, receiverN, start);
+            lit = any(trans > 0.0);
         }
-        if (!lit)
+        if (!lit || all(trans <= 0.0))
             continue;
         if (i == 2u)
-            moonDiffuse = moon * moonNoL;
+            moonDiffuse = moon * moonNoL * trans;
         else
         {
-            sumDiff += (tail ? tailDiff : topDiff) * scale;
-            sumSpec += (tail ? tailSpec : topSpec) * scale;
+            // The sums are in the game's units but where the PBR variant keeps them linear
+            const float3 transGame = LinearToGame(trans);
+            sumDiff += (tail ? tailDiff : topDiff) * scale * (pbr && !pbrGameResponse ? trans : transGame);
+            sumSpec += (tail ? tailSpec : topSpec) * scale * (pbr ? trans : transGame);
         }
     }
+
+    // The ambient in the game's units (the zone's, or the game's ambient layer at the pixel), and the specular it adds
+    // unshadowed (a character's blended vertex lights), already times its mask
+    float3 ambientTerm = LinearToGame(ambient);
+    float3 gameSpecular = 0.0;
+    if ((lightGridSide & FLAG_NO_AMBIENT) != 0u)
+        ambientTerm = 0.0;
+    else if (gameSurface && (lightGridSide & FLAG_RASTER_AMBIENT) != 0u)
+    {
+        ambientTerm = max(rasterAmbient.Load(RasterTexel(rasterPixel)).rgb, 0.0);
+        gameSpecular = max(rasterGameSpecular.Load(RasterTexel(rasterPixel)).rgb, 0.0);
+    }
+    const float3 albedoGame = LinearToGame(diffAlb.rgb);
+    const float3 specAlb = screen[S_SPECULAR_ALBEDO][pixel].rgb;
 
     // The game's sum, then linear radiance split into the demodulated diffuse and specular signals. The PBR variant's
     // specular sum is linear already, its diffuse too without the game's response.

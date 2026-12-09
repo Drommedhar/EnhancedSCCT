@@ -30,6 +30,9 @@ static Config::Float  fPtDisplacementPixels("Graphics", "PathTracingDisplacement
 static Config::Value  bPtReliefSeamFade("Graphics", "PathTracingReliefSeamFade", 0);
 // Faces without relief that hang from a relief's edge are carved away above its surface (pt_shared.hlsli ReliefCarved)
 static Config::Value  bPtReliefCarve("Graphics", "PathTracingReliefCarve", 0);
+// Light through glass and water: shadow rays let it through as the panes' alpha and colour pass it (pt_shared.hlsli
+// GlassTransmit), so a pane's texture (the wires in wired glass) shadows and its colour tints
+static Config::Value  bPtGlassShadows("Graphics", "PathTracingGlassShadows", 1);
 static Config::Float  fPtExposure("Graphics", "PathTracingExposure", 1.0f);
 static Config::String sPtUpscaler("Graphics", "PathTracingUpscaler", "auto");
 static Config::String sPtQuality("Graphics", "PathTracingUpscaleQuality", "quality");
@@ -1196,6 +1199,11 @@ bool pt::bk::ReliefSeamFade()
 bool pt::bk::ReliefCarve()
 {
     return bPtReliefCarve != 0;
+}
+
+bool pt::bk::GlassShadows()
+{
+    return bPtGlassShadows != 0;
 }
 
 float pt::bk::DisplacementPixels()
