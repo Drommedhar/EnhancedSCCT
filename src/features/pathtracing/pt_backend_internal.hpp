@@ -145,6 +145,7 @@ namespace pt::bk
     constexpr uint32_t InstPbrLightListsFlag = 8388608;    // INST_FLAG_PBR_LIGHT_LISTS
     constexpr uint32_t InstLooseHeightFlag = 262144;       // INST_FLAG_LOOSE_HEIGHT
     constexpr uint32_t InstPbrGameResponseFlag = 16777216; // INST_FLAG_PBR_GAME_RESPONSE
+    constexpr uint32_t InstTwoSidedFlag = 33554432;        // INST_FLAG_TWO_SIDED
 
     struct LightRecord
     {

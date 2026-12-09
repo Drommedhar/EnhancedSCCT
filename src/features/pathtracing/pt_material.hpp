@@ -34,6 +34,24 @@ namespace pt
         };
     }
 
+    // A material's diffuse colour as the game applies it, linear. The game multiplies the surface by the colour in gamma
+    // space, chroma and brightness together (PS c15 = zone ambient * colour: the bank's red curtains, brightness 100, give
+    // 4/255 * (0.395, 0.153, 0.217)), so the brightness is decoded with the chroma.
+    inline Float3 AuthoredSurfaceColor(uint8_t hue, uint8_t sat, uint8_t brightness)
+    {
+        const float h = hue * (6.0f / 256.0f);
+        const int sector = std::clamp(static_cast<int>(h), 0, 5);
+        const float fraction = h - sector;
+        const float s = (255 - sat) / 255.0f;
+        const float p = 1.0f - s;
+        const float q = 1.0f - s * fraction;
+        const float t = 1.0f - s * (1.0f - fraction);
+        const Float3 chroma[] = { { 1.0f, t, p }, { q, 1.0f, p }, { p, 1.0f, t }, { p, q, 1.0f }, { t, p, 1.0f }, { 1.0f, p, q } };
+        const Float3 c = chroma[sector];
+        const float b = brightness / 255.0f;
+        return { SrgbChannelToLinear(c.x * b), SrgbChannelToLinear(c.y * b), SrgbChannelToLinear(c.z * b) };
+    }
+
     namespace Material
     {
         enum class Kind : uint8_t { None, Basic, Glass, Water, Reflection };

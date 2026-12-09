@@ -101,6 +101,9 @@ struct InstanceRecord
 // ...its diffuse light as the game's lights deliver it: the game's N.L' and its sum in gamma (LooseLightResponse = game);
 // without it a Lambert N.L in linear light (physical). Specular is GGX either way.
 #define INST_FLAG_PBR_GAME_RESPONSE  16777216u
+// A two-sided static surface (cloth, leaves, sheets, a single-plane wall): light behind it comes through, thin cloth's
+// diffuse transmission (pt_direct.hlsl TRANSMISSION). Its face normal goes out at length 0.5 (pt_primary.hlsl).
+#define INST_FLAG_TWO_SIDED          33554432u
 #define NO_SLOT16                    0xFFFFu
 struct LightRecord
 {

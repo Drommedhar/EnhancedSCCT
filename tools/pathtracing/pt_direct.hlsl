@@ -15,6 +15,11 @@
 #include "pt_shared.hlsli"
 
 #define RIS_CANDIDATES 16
+// Thin cloth, leaves, paper (INST_FLAG_TWO_SIDED): the share of the diffuse light from behind that comes through, tinted
+// by the surface as its own diffuse is. No specular comes through. A thick or closed two-sided mesh lets none through:
+// the shadow ray from its back side meets its other side.
+#define TRANSMISSION 0.35
+#define THROUGH_BIT  0x80000000u
 #define PBR_CODE_GAME_AMBIENT  1u
 #define PBR_CODE_GAME_RESPONSE 2u
 
@@ -44,6 +49,7 @@ void main(uint3 id : SV_DispatchThreadID)
     const float3 F0       = pbr ? screen[S_F0][pixel].rgb : 0.0;
     const float4 faceMask = screen[S_FACE_NORM][pixel];
     const float3 face     = normalize(faceMask.xyz);
+    const bool   twoSided = dot(faceMask.xyz, faceMask.xyz) < 0.5;   // pt_primary.hlsl: length 0.5
     // On real relief the raster layers hold the surface off this pixel (pt_primary.hlsl)
     int2 rasterShift;
     const uint   receiver = UnpackReceiver(faceMask.w, rasterShift);
@@ -126,28 +132,38 @@ void main(uint3 id : SV_DispatchThreadID)
                 range = channel == 1u ? omniFalloff.x : channel == 2u ? omniFalloff.y : channel == 3u ? omniFalloff.z : omniFalloff.w;
         }
         float3 dTerm, sTerm;
+        // A light behind a two-sided surface comes through it, lit about the normals of its back side (the light functions
+        // take the light vector as these do: a directional light's own direction only for the PBR variant)
+        const float3 toL = pbr && light.kind == 2u ? -light.direction : light.position - pos;
+        const bool through = twoSided && dot(face, toL) <= 0.0;
+        const float3 fN = through && dot(frameN, face) > 0.0 ? -frameN : frameN;
         if (pbr)
         {
             // With the game's response the diffuse term is in gamma units, as the game's below
-            const PbrLightTerms p = PbrLightWith(light, constants, range, pos, N, frameN, V, F0, normalRough.w, pbrGameResponse);
-            if (dot(face, p.toLight) <= 0.0)
+            const PbrLightTerms p = PbrLightWith(light, constants, through ? -1.0 : range, pos, through && dot(N, face) > 0.0 ? -N : N, fN, V, F0,
+                normalRough.w, pbrGameResponse);
+            if (!through && dot(face, p.toLight) <= 0.0)
                 continue;
             dTerm = p.diffuse;
-            sTerm = p.specular;
+            sTerm = through ? 0.0 : p.specular;
         }
         else
         {
-            const GameLightTerms t = GameLightWith(light, constants, pos, gameN, frameN, R, exponent, range);
+            // The game's range term at the pixel is of the side it lit: through, the range is evaluated here
+            const GameLightTerms t = GameLightWith(light, constants, pos, through && dot(gameN, face) > 0.0 ? -gameN : gameN, fN, R,
+                exponent, through ? -1.0 : range);
             // The game's omnis end at the vertex normal's plane (OmniAlpha), its spots do not
-            if (!listed && dot(frameN, t.toLight) <= 0.0)
+            if (!through && !listed && dot(frameN, t.toLight) <= 0.0)
                 continue;
             dTerm = t.diffuse;
-            sTerm = t.specular * mask;
+            sTerm = through ? 0.0 : t.specular * mask;
         }
+        dTerm *= through ? TRANSMISSION : 1.0;
         const float w = Luminance(dTerm * (pbr && !pbrGameResponse ? diffAlb.rgb : albedoGame) + sTerm);
         if (w <= 1e-6)
             continue;
-        uint   evIdx = lightIdx;
+        // A light that comes through (two-sided) is marked in its index's top bit, for its shadow ray from the back side
+        uint   evIdx = lightIdx | (through ? THROUGH_BIT : 0u);
         float  evW = w;
         float3 evDiff = dTerm, evSpec = sTerm;
         if (evW > topW)
@@ -180,7 +196,7 @@ void main(uint3 id : SV_DispatchThreadID)
     float3 sumDiff = 0.0, sumSpec = 0.0;
     for (uint i = 0; i < 3u; ++i)
     {
-        bool lit = true, traced = false;
+        bool lit = true, traced = false, through = false;
         float3 sDir = toMoon;
         float sDist = FAR_RAY;
         float scale = 1.0;
@@ -196,19 +212,26 @@ void main(uint3 id : SV_DispatchThreadID)
             if (tail ? tailChosenW <= 0.0 : topW <= 0.0)
                 continue;
             const uint lIdx = tail ? tailIdx : topIdx;
+            through = (lIdx & THROUGH_BIT) != 0u;
             scale = (tail ? tailWeightSum / tailChosenW : 1.0) * cellScale;
-            const LightRecord light = lights[lIdx];
+            const LightRecord light = lights[lIdx & ~THROUGH_BIT];
             if (light.castShadows != 0)
             {
                 SoftShadowRay(light, shadowOrigin, rng, sDir, sDist);
-                if (dot(sDir, face) <= 0.0)
+                // In front of the surface, or behind it for a light that comes through it (traced from its back side)
+                if ((dot(sDir, face) <= 0.0) != through)
                     lit = false;
                 else
                     traced = sDist > 0.0;
             }
         }
         if (lit && traced)
-            lit = Visible(shadowOrigin, sDir, sDist, face);
+        {
+            // A light that comes through: the ray from the front side's origin starts past the surface, twice as far along
+            // as it crosses it (an origin of its own per ray spilled registers on RDNA4)
+            const float crossing = dot(shadowOrigin - pos, face) / max(-dot(sDir, face), 0.05);
+            lit = Visible(shadowOrigin, sDir, sDist, through ? -face : face, through ? 2.0 * crossing : 0.0);
+        }
         if (!lit)
             continue;
         if (i == 2u)

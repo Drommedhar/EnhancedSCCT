@@ -70,7 +70,10 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
     }
     float3 face         = normalize(screen[S_FACE_NORM][pixel].xyz);
-    const float3 F0     = screen[S_F0][pixel].rgb;
+    // Negated: a cloth sheen (pt_shared.hlsli SheenColour), weighted by its colour instead of Fresnel
+    const float3 storedF0 = screen[S_F0][pixel].rgb;
+    const bool   sheen  = storedF0.r + storedF0.g + storedF0.b < 0.0;
+    const float3 F0     = abs(storedF0);
     const float3 V      = normalize(cameraPos - pos);
     const float3 origin = BounceOrigin(pixel, pos, face);
     const float  NoV    = saturate(dot(N, V));
@@ -94,7 +97,7 @@ void main(uint3 id : SV_DispatchThreadID)
 
         const float VoH = saturate(dot(V, H));
         const float alpha = max(rough * rough, 0.002);
-        const float3 F = FresnelSchlick(F0, VoH);
+        const float3 F = sheen ? SheenColour(F0, NoV) : FresnelSchlick(F0, VoH);
         const float G2G1 = G2OverG1Ggx(max(NoV, 1e-3), NoL, alpha);
         const float3 demodWeight = clamp((F * G2G1) / max(specAlb, 0.004), 0.0, 3.0);
 

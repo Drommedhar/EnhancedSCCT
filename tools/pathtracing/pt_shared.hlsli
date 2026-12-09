@@ -375,9 +375,11 @@ bool Carvable(InstanceRecord inst)
 
 // A face a relief carves away (FaceCarved) casts no shadow where it is carved: the first hit found is looked at, and
 // where it is such a face the ray looks again for the nearest hits, on past each of them.
-bool Visible(float3 origin, float3 direction, float distance, float3 receiverN)
+// tMin: where the ray starts along its direction (a ray from a two-sided surface's front side through to its back:
+// pt_direct.hlsl)
+bool Visible(float3 origin, float3 direction, float distance, float3 receiverN, float tMin = 0.0)
 {
-    float tStart = 0.0;
+    float tStart = tMin;
     uint flags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
     [loop]
     for (uint pass = 0u; pass < 4u; ++pass)
@@ -455,6 +457,33 @@ float3 FresnelSchlick(float3 F0, float cosTheta)
     return F0 + (1.0 - F0) * (m2 * m2 * m);
 }
 
+// How far the game's environment pass sharpens the traced reflection toward a mirror (roughness 0.03): as far as the
+// pass is strong, all the way from ENV_SHARP_FULL. A faint pass (the bank's velvet curtains, 0.1) only glosses the
+// surface: made a mirror, Fresnel turned it into a sharp coat at grazing angles, rubber.
+#define ENV_SHARP_FULL 0.5
+float EnvSharpness(float envRefl)
+{
+    return saturate(envRefl / ENV_SHARP_FULL);
+}
+
+// Cloth sheen: a game surface whose environment pass is strongly coloured (the bank's velvet curtains: its cubemap
+// times pure red) reflects in that colour, rising toward grazing angles, without the white Fresnel coat of a dielectric
+// (that coat made the velvet a white-ish rubber). pt_primary.hlsl stores its F0 (the pass's colour) negated in S_F0
+// to mark it; pt_indirect_specular.hlsl weights its rays by SheenColour instead of Fresnel.
+#define SHEEN_MIN_CHROMA  0.5    // the tint's smallest channel below this share of its largest
+#define SHEEN_ROUGHNESS   0.25   // sharp enough that the normal map's folds show as the game's streaks
+#define SHEEN_NORMAL      1.4    // the share of the pass's colour reflected head on
+#define SHEEN_GRAZING     3.2    // ... and at grazing angles
+bool SheenPass(float strength, float3 tint)
+{
+    return strength > 0.02 && min(tint.r, min(tint.g, tint.b)) < SHEEN_MIN_CHROMA;
+}
+float3 SheenColour(float3 colour, float NoV)
+{
+    const float m = 1.0 - saturate(NoV);
+    return colour * lerp(SHEEN_NORMAL, SHEEN_GRAZING, m * m);
+}
+
 struct ScctSpec
 {
     float  roughness;   // perceptual (GGX alpha = roughness^2)
@@ -467,7 +496,7 @@ struct ScctSpec
 // with mask = SpecMask * MaskFactor + MaskLevel and exponent = NormalAlpha * ExpFactor + ExpLevel:
 // an unnormalized Phong lobe without Fresnel or metalness. The environment cubemap is a separate additive layer.
 // GGX equivalent: Beckmann/GGX alpha = sqrt(2 / (n + 2)), and F0 matches the integrated Phong energy mask * 2/(n+2).
-ScctSpec ScctSpecular(InstanceRecord inst, float specMask, float exponent, float envRefl, float wet)
+ScctSpec ScctSpecular(InstanceRecord inst, float specMask, float exponent, float envRefl, float wet, float3 envTint = 1.0)
 {
     const float3 tint = max(inst.specularColor, 0.0);
     const float tintMax = max(tint.r, max(tint.g, tint.b));
@@ -478,17 +507,24 @@ ScctSpec ScctSpecular(InstanceRecord inst, float specMask, float exponent, float
     float rough = sqrt(alpha);
     // SpecularBrightness 128 is SCCT's nominal 1.0 (bytes are scaled by 2/255); 0 disables the authored highlight
     const float highlight = saturate(specMask) * saturate(tintMax * 2.0);
-    float f0 = 0.02 + highlight * min(6.0 / (n + 2.0), 0.30);
+    // Thin two-sided surfaces (cloth, leaves, paper: INST_FLAG_TWO_SIDED) have no dielectric coat: only the game's own
+    // highlight and environment pass reflect off them. With one, Fresnel gave the bank's dark red velvet a grey sheen
+    // that outweighed its colour (rubber).
+    const float coat = (inst.flags & INST_FLAG_TWO_SIDED) != 0u ? 0.0 : 0.02;
+    float f0 = coat + highlight * min(6.0 / (n + 2.0), 0.30);
     // What the game gives no highlight (its mask or colour 0: brick, plaster) it lights matte: rough, so its exponent
     // never makes a mirror of it at grazing angles
     rough = lerp(0.9, rough, smoothstep(0.0, 0.25, highlight));
 
     // The game's environment pass is a sharp cubemap lookup along the reflected view: where it draws one, the traced
-    // reflection is sharp too, as strong as its mask and colour make it (pt_raster.cpp RedrawReflection)
+    // reflection is as strong as its mask and colour make it (pt_raster.cpp RedrawReflection), and as sharp as that
+    // strength (EnvSharpness), in its colour (envTint: the raster reflection layer's, the bank's red velvet reflects red
+    // only; a grey reflection there was the rubber look)
+    float3 envF0 = 0.0;
     if (envRefl > 0.0)
     {
-        f0 += envRefl * 0.18;
-        rough = lerp(rough, min(rough, 0.03), smoothstep(0.0, 0.05, envRefl));
+        envF0 = envRefl * 0.18 * envTint;
+        rough = lerp(rough, min(rough, 0.03), EnvSharpness(envRefl));
     }
     if (wet > 0.01)
     {
@@ -499,7 +535,7 @@ ScctSpec ScctSpecular(InstanceRecord inst, float specMask, float exponent, float
 
     ScctSpec s;
     s.roughness = clamp(rough, 0.05, 0.95);
-    s.F0 = saturate(f0 * hue);
+    s.F0 = saturate(f0 * hue + envF0);
     s.metallic = 0.0;
     if ((inst.flags & INST_FLAG_MIRROR) != 0u)
     {
@@ -529,7 +565,7 @@ void LooseSpecular(InstanceRecord inst, float2 uv, float lod, float3 baseColor, 
     {
         roughness = clamp(textures[NonUniformResourceIndex(roughSlot)].SampleLevel(linearWrap, uv, lod).r, 0.03, 1.0);
         if (envRefl > 0.0)
-            roughness = lerp(roughness, min(roughness, 0.03), smoothstep(0.0, 0.05, envRefl));
+            roughness = lerp(roughness, min(roughness, 0.03), EnvSharpness(envRefl));
         if (wet > 0.01)
             roughness = lerp(roughness, min(roughness, 0.24), wet * 0.6);
         if (inst.roughnessOverride >= 0.0)

@@ -431,7 +431,7 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
     // Diffuse tint from current material state (dry/wet/rain)
     if (p.diffuseBrightness > 0)
     {
-        const Float3 diffTint = AuthoredColor(p.diffuseHue, p.diffuseSaturation, p.diffuseBrightness);
+        const Float3 diffTint = AuthoredSurfaceColor(p.diffuseHue, p.diffuseSaturation, p.diffuseBrightness);
         draw.tint = { diffTint.x, diffTint.y, diffTint.z, 1.0f };
     }
 

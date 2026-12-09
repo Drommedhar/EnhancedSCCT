@@ -111,6 +111,7 @@ namespace
         bool                   translucent = false;
         bool                   decal = false;
         bool                   mirror = false;
+        bool                   twoSided = false; // drawn without culling, not skinned: light comes through it
         bool                   sky = false;      // the sky zone: only rays that leave the world see it
         bool                   skyDome = false;  // its dome: the physical sky replaces it (pt_capture.cpp SkyDome)
         bool                   skyGlow = false;  // of its dome, a painted moon glow (pt_capture.cpp SkyGlow)
@@ -1569,6 +1570,7 @@ namespace
         inst.translucent = draw.blend == Blend::Translucent;
         inst.decal = draw.blend == Blend::Decal;
         inst.mirror = draw.mirror;
+        inst.twoSided = draw.twoSided && !draw.palette;
         inst.sky = draw.sky;
         inst.skyDome = draw.sky && draw.skyDome;
         inst.skyGlow = inst.skyDome && draw.skyGlow;
@@ -1880,7 +1882,8 @@ namespace
             (normalFromPosition ? 524288u : 0u) | (looseApplied ? InstLooseFlag : 0u) | (looseHeight ? InstLooseHeightFlag : 0u) |
             (geometry.looseMesh ? InstLooseMeshFlag : 0u) | (pbr ? InstPbrFlag : 0u) |
             (pbr && shading.gameAmbient ? InstPbrGameAmbientFlag : 0u) |
-            (pbr && shading.lightLists ? InstPbrLightListsFlag : 0u) | (pbr && shading.gameResponse ? InstPbrGameResponseFlag : 0u);
+            (pbr && shading.lightLists ? InstPbrLightListsFlag : 0u) | (pbr && shading.gameResponse ? InstPbrGameResponseFlag : 0u) |
+            (inst.twoSided && !translucent && !decal && !inst.mirror && !inst.sky ? InstTwoSidedFlag : 0u);
         record.pbrTextures = pbrTextures;
         record.reliefTexture = relief ? relief->map.slot : NoTexture;
         record.reliefBlock = relief ? relief->Block() : 0;

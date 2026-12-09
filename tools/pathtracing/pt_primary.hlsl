@@ -152,10 +152,14 @@ float3 ShadingNormal(InstanceRecord inst, float2 uv, float3 tangent, float3 bita
 // The game's unlit surface colour and reflection strength at the primary ray's sample position, when its world
 // shaders drew the pixel. SCCT shades in gamma space, so the colour is decoded like the sRGB texture views the tracer
 // samples. reflection is the strength of the cubemap reflection the game adds there, or -1 without that layer.
-bool RasterSurface(uint2 pixel, out float3 albedo, out float reflection, out int3 texel)
+// The layer is drawn with the ambient term white, which leaves the material's diffuse colour out: the game folds it into
+// its ambient and light constants (gamma space: PS c15 = zone ambient * colour). It is put back here before decoding, as
+// the game multiplies, from the instance's tint (linear, pt_material.cpp).
+bool RasterSurface(uint2 pixel, float3 tint, out float3 albedo, out float reflection, out float3 reflectionTint, out int3 texel)
 {
     albedo = 0.0;
     reflection = -1.0;
+    reflectionTint = 1.0;
     texel = 0;
     if ((lightGridSide & FLAG_RASTER_ALBEDO) == 0u)
         return false;
@@ -163,12 +167,15 @@ bool RasterSurface(uint2 pixel, out float3 albedo, out float reflection, out int
     const float4 raster = rasterAlbedo.Load(texel);
     if (raster.a <= 1.0 / 255.0)
         return false;
-    const float3 c = saturate(raster.rgb);
+    const float3 c = saturate(raster.rgb * saturate(LinearToGame(tint)));
     albedo = select(c <= 0.04045, c / 12.92, pow((c + 0.055) / 1.055, 2.4));
     if ((lightGridSide & FLAG_RASTER_REFLECTION) != 0u)
     {
         const float3 r = max(rasterReflection.Load(texel).rgb, 0.0);
         reflection = saturate(max(r.r, max(r.g, r.b)));
+        // Its colour: the environment pass's tint (the bank's velvet curtains reflect red only)
+        if (reflection > 1e-3)
+            reflectionTint = saturate(r / reflection);
     }
     return true;
 }
@@ -753,6 +760,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     // behind water they hold another
     float3 raster;
     float rasterRefl;
+    float3 rasterReflTint = 1.0;
     int3 rasterTexel;
     const float waterDepth = waterPuddle ? waterWet * PUDDLE_DEPTH : 0.0;
     const float waterRefDepth = waterPuddle ? PUDDLE_DEPTH : SCX_WATER_DEPTH;
@@ -772,7 +780,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     const bool looseSurface = (inst.flags & INST_FLAG_LOOSE) != 0u;
     const bool pbrSurface = (inst.flags & INST_FLAG_PBR) != 0u;
     const bool rasterSeen = !refracted && reliefRaster && (inst.flags & INST_FLAG_LOOSE_MESH) == 0u &&
-        RasterSurface(rasterPixel, raster, rasterRefl, rasterTexel);
+        RasterSurface(rasterPixel, inst.tint.rgb, raster, rasterRefl, rasterReflTint, rasterTexel);
     bool rasterHit = rasterSeen && !pbrSurface;
     if (rasterHit && h.relief && (lightGridSide & FLAG_RASTER_SURFACE) != 0u)
     {
@@ -809,7 +817,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     const float envRefl = rasterHit && rasterRefl >= 0.0 ? rasterRefl : saturate(inst.envReflectivity);
     const float wet = saturate(inst.wetness);
     {
-        const ScctSpec spec = ScctSpecular(inst, specMask, exponent, envRefl, wet);
+        const ScctSpec spec = ScctSpecular(inst, specMask, exponent, envRefl, wet, rasterHit && rasterRefl >= 0.0 ? rasterReflTint : 1.0);
         roughness = spec.roughness;
         metallic = spec.metallic;
         F0 = spec.F0;
@@ -821,6 +829,14 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     // metalness map says otherwise)
     if (rasterHit && (!looseSurface || (inst.pbrTextures >> 16) == NO_SLOT16))
         metallic = 0.0;
+    // A strongly coloured environment pass: a cloth sheen in its colour (pt_shared.hlsli SheenPass)
+    const bool sheen = rasterHit && !looseSurface && rasterRefl >= 0.0 && SheenPass(rasterRefl, rasterReflTint);
+    if (sheen)
+    {
+        F0 = rasterRefl * rasterReflTint;
+        roughness = SHEEN_ROUGHNESS;
+        metallic = 0.0;
+    }
     if (!inFront && isCenterPixel)
     {
         pickOut.Store4(0, uint4(h.instance, asuint(roughness), asuint(metallic), asuint(envRefl)));
@@ -834,7 +850,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
 
     float3 diffuseAlbedo = albedo * (1.0 - metallic);
     const float NoV = saturate(dot(n, V));
-    const float3 specularAlbedo = ApproximateBRDF(F0, roughness * roughness, NoV);
+    const float3 specularAlbedo = sheen ? SheenColour(F0, NoV) : ApproximateBRDF(F0, roughness * roughness, NoV);
     // Under water: Beer-Lambert by the depth through it, its ground soaked. SCX water fades in from the shoreline; a
     // puddle as the game blends it, by its wetness per pixel: the depth too, its mesh can lie above the ground at its edge
     if (waterAbove)
@@ -931,10 +947,11 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     const uint pbrCode = (pbrGameAmbient ? 1u : 0u) | (pbrResponse ? 2u : 0u);
     screen[S_HIT_POS][pixel]               = float4(hitPos, pbrSurface ? -1.0 - float(pbrCode)
                                                                        : PackGameSpecular(specMask, exponent));
-    screen[S_FACE_NORM][pixel]             = float4(face, PackReceiver(inst.receiverMask | (gameReceiver ? RECEIVER_RASTER : 0u) |
+    // A two-sided surface's face normal at length 0.5 (INST_FLAG_TWO_SIDED): pt_direct.hlsl lets light through it
+    screen[S_FACE_NORM][pixel]             = float4(face * ((inst.flags & INST_FLAG_TWO_SIDED) != 0u ? 0.5 : 1.0), PackReceiver(inst.receiverMask | (gameReceiver ? RECEIVER_RASTER : 0u) |
                                                                (gameReceiver && looseSurface ? RECEIVER_LOOSE : 0u),
                                                                gameReceiver ? rasterShift : int2(0, 0)));
-    screen[S_F0][pixel]                    = float4(F0, reliefPassed ? 1.0 : 0.0);
+    screen[S_F0][pixel]                    = float4(sheen ? -F0 : F0, reliefPassed ? 1.0 : 0.0);
     // Real relief: the bounce rays meet relief as its flat triangles, so they leave this one's, from just above it
     const float lift = max(dot(RayOffset(flatPos, flatFace) - hitPos, flatFace), 1e-3);
     screen[S_BOUNCE_LIFT][pixel]           = h.relief ? float4(flatFace, lift) : float4(0, 0, 0, 0);

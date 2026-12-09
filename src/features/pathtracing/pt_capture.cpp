@@ -171,6 +171,11 @@ namespace
         // go into the next frame, for the rays that leave the world (pt_shared.hlsli SkyRay)
         bool     sky = false;           // inside it
         uint32_t nestedViews = 0;       // in the main view this frame
+        // The level's SkyZoneInfos, read once a level: a nested view drawn from none of them is a mirror's or a warp
+        // zone's, which the game does not draw while tracing (the rays trace the reflection)
+        std::vector<pt::Lights::SkyZone> levelSkyZones;
+        bool     levelSkyZonesRead = false;
+        bool     mirrorSetup = false;   // between a level mirror's first pass and the mirror view it would nest
         std::vector<pt::DrawPacket> nextSkyDraws;
         std::unordered_map<uint64_t, SeenDraw> skySeen;   // into nextSkyDraws
         pt::SkyCamera nextSkyCamera;
@@ -645,6 +650,86 @@ namespace
 
     void CaptureParallax(pt::DrawPacket& p, IDirect3DDevice9* device);
 
+    // Diagnostics (PT_DIAG_DRAW=<text>): the captured packet of the first draw of each placed mesh whose material name
+    // contains the text, 400 at most (DRAWDIAG), with the lights that reach it and the game's constants
+    void DiagDrawPacket(const pt::DrawPacket& p, int uvReg, bool gotUvMatrix)
+    {
+        static const std::string want = [] {
+            char b[128]{};
+            const DWORD n = GetEnvironmentVariableA("PT_DIAG_DRAW", b, sizeof(b));
+            return n > 0 && n < sizeof(b) ? std::string(b, n) : std::string{};
+        }();
+        static std::unordered_set<std::string> named;
+        if (want.empty() || named.size() >= 400 || p.materialName.find(want) == std::string::npos ||
+            !named.insert(fmt::format("{} {:.0f} {:.0f} {:.0f}", p.materialName, p.localToWorld.m[3][0], p.localToWorld.m[3][1],
+                p.localToWorld.m[3][2])).second)
+            return;
+        std::string albedo = "none";
+        if (p.albedo)
+        {
+            IDirect3DTexture9* tex = nullptr;
+            D3DSURFACE_DESC desc{};
+            if (SUCCEEDED(p.albedo->QueryInterface(__uuidof(IDirect3DTexture9), reinterpret_cast<void**>(&tex))) && tex)
+            {
+                tex->GetLevelDesc(0, &desc);
+                albedo = fmt::format("{}x{} format {} levels {}", desc.Width, desc.Height, static_cast<int>(desc.Format), tex->GetLevelCount());
+                tex->Release();
+            }
+            else
+                albedo = fmt::format("type {}", static_cast<int>(p.albedo->GetType()));
+        }
+        spdlog::info("DRAWDIAG {} at {:.0f} {:.0f} {:.0f}: albedo {}, tint {:.3f} {:.3f} {:.3f} {:.3f}, texcoord type {} stream {} offset {}, uv reg {} matrix {} "
+            "U {:.4g} {:.4g} {:.4g} {:.4g} V {:.4g} {:.4g} {:.4g} {:.4g}, normal map {}, sm3 {}, unlit {}, blend {}, two-sided {}, {} prims",
+            p.materialName, p.localToWorld.m[3][0], p.localToWorld.m[3][1], p.localToWorld.m[3][2], albedo, p.tint.x, p.tint.y, p.tint.z, p.tint.w, static_cast<int>(p.texcoord.type), p.texcoord.stream,
+            p.texcoord.offset, uvReg, gotUvMatrix, p.texcoordU.x, p.texcoordU.y, p.texcoordU.z, p.texcoordU.w, p.texcoordV.x,
+            p.texcoordV.y, p.texcoordV.z, p.texcoordV.w, p.normalMap != nullptr, p.sm3Material, p.unlit, static_cast<int>(p.blend),
+            p.twoSided, p.primitiveCount);
+        // The lights whose radius reaches the mesh's origin
+        const pt::Float3 at{ p.localToWorld.m[3][0], p.localToWorld.m[3][1], p.localToWorld.m[3][2] };
+        for (const auto& light : pt::Capture::Current().lights)
+        {
+            const float dx = light.position.x - at.x, dy = light.position.y - at.y, dz = light.position.z - at.z;
+            const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (light.kind == pt::LightKind::Directional || d < light.radius + 200.0f)
+                spdlog::info("DRAWDIAG {} light: kind {} at {:.0f} {:.0f} {:.0f} ({:.0f} away), radius {:.0f}, colour {:.3f} {:.3f} {:.3f}, "
+                    "direction {:.2f} {:.2f} {:.2f}, shadows {}", p.materialName, static_cast<int>(light.kind), light.position.x,
+                    light.position.y, light.position.z, d, light.radius, light.color.x, light.color.y, light.color.z,
+                    light.direction.x, light.direction.y, light.direction.z, light.castShadows);
+        }
+        // The game's constants for the draw: VS c123 / c125 (vertex-ambient scale and bias), PS c15 (ambient), PS c6..c13
+        // (light colours)
+        if (auto device = Device(RenderDevice(s.renderInterface)))
+        {
+            float vs[3][4]{}, ps[9][4]{};
+            device->GetVertexShaderConstantF(123, &vs[0][0], 3);
+            device->GetPixelShaderConstantF(6, &ps[0][0], 8);
+            device->GetPixelShaderConstantF(15, &ps[8][0], 1);
+            spdlog::info("DRAWDIAG {} constants: vs c123 {:.4f} {:.4f} {:.4f} c125 {:.4f} {:.4f} {:.4f}, ps c15 {:.4f} {:.4f} {:.4f}, "
+                "c6 {:.4f} {:.4f} {:.4f} c7 {:.4f} {:.4f} {:.4f} c8 {:.4f} {:.4f} {:.4f} c10 {:.4f} {:.4f} {:.4f}",
+                p.materialName, vs[0][0], vs[0][1], vs[0][2], vs[2][0], vs[2][1], vs[2][2], ps[8][0], ps[8][1], ps[8][2],
+                ps[0][0], ps[0][1], ps[0][2], ps[1][0], ps[1][1], ps[1][2], ps[2][0], ps[2][1], ps[2][2], ps[4][0], ps[4][1], ps[4][2]);
+        }
+    }
+
+    // A pass of a level mirror: an SCX_reflection_material drawn outside the opaque and translucent lists
+    bool MirrorSurfaceDraw(const uint8_t* renderInterface)
+    {
+        return !s.opaque && !s.translucent && !pt::UsesSensorMaterials(pt::Capture::Current().camera.vision) &&
+            pt::Material::ActiveKind(renderInterface) == pt::Material::Kind::Reflection;
+    }
+
+    // A draw of the game's mirror routine in the main view, which writes nothing while tracing: the mirror's passes, and
+    // what it draws between its first pass and the mirror view (a quad over the mirror's place). The view itself is not
+    // drawn (SkippedNestedView); the rays trace the mirror.
+    bool MirrorPass(const uint8_t* renderInterface)
+    {
+        if (!s.main || s.depth != 1 || renderInterface != s.renderInterface)
+            return false;
+        if (MirrorSurfaceDraw(renderInterface))
+            return s.mirrorSetup = true;
+        return s.mirrorSetup;
+    }
+
     void CaptureDraw(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives,
                      uint32_t minIndex, uint32_t numVertices)
     {
@@ -658,16 +743,20 @@ namespace
         const bool alphaTestCuts = state(AlphaTest) &&
             ((alphaFunc == D3DCMP_GREATEREQUAL && alphaRefByte > 0) || alphaFunc == D3DCMP_GREATER);
         const bool maskPass = !sensor && alphaTestCuts && state(DepthWrite) && (state(ColorWrite) & 7) == 0;
-        if (!s.opaque && !maskPass)
+        // A level mirror (SCX_reflection_material on the level's BSP) is never an opaque draw: the game draws it in its
+        // mirror passes (stencil, depth, then the material over the mirror's view), whatever their states. Traced, it is a
+        // mirror (pt::Material::Capture) and the game's passes write nothing (MirrorPass).
+        const bool mirrorSurface = MirrorSurfaceDraw(renderInterface);
+        if (!s.opaque && !maskPass && !mirrorSurface)
             return;
-        if (!sensor && !maskPass && (state(ColorWrite) & 7) != 7)
+        if (!sensor && !maskPass && !mirrorSurface && (state(ColorWrite) & 7) != 7)
             return;
-        const bool isAdditivePass = state(AlphaBlend) && state(SrcBlend) == D3DBLEND_ONE && state(DestBlend) == D3DBLEND_ONE;
+        const bool isAdditivePass = !mirrorSurface && state(AlphaBlend) && state(SrcBlend) == D3DBLEND_ONE && state(DestBlend) == D3DBLEND_ONE;
         // Alpha-blended decals (puddles, dirt, posters, blood) drawn over opaque geometry inside DrawOpaque. The traced
         // image replaces everything DrawOpaque wrote, so they have to be traced or they vanish.
-        const bool isDecalBlend = !sensor && !maskPass && state(AlphaBlend) &&
+        const bool isDecalBlend = !sensor && !maskPass && !mirrorSurface && state(AlphaBlend) &&
             state(SrcBlend) == D3DBLEND_SRCALPHA && state(DestBlend) == D3DBLEND_INVSRCALPHA;
-        if (!sensor && !maskPass && !isDecalBlend && state(AlphaBlend) && (state(SrcBlend) != D3DBLEND_ONE ||
+        if (!sensor && !maskPass && !isDecalBlend && !mirrorSurface && state(AlphaBlend) && (state(SrcBlend) != D3DBLEND_ONE ||
             (state(DestBlend) != D3DBLEND_ZERO && state(DestBlend) != D3DBLEND_ONE)))
         {
             ++s.rejectBlend;
@@ -768,7 +857,7 @@ namespace
             if (SUCCEEDED(Device(rd)->GetPixelShader(&ps)) && ps)
             {
                 float c0[4]{};
-                if (pt::Raster::UnlitShader(ps) && SUCCEEDED(Device(rd)->GetPixelShaderConstantF(0, c0, 1)) &&
+                if (!mirrorSurface && pt::Raster::UnlitShader(ps) && SUCCEEDED(Device(rd)->GetPixelShaderConstantF(0, c0, 1)) &&
                     std::isfinite(c0[0] + c0[1] + c0[2]))
                 {
                     p.unlit = true;
@@ -818,6 +907,7 @@ namespace
         }
         if (texgenFromPosition)
             ++s.texgenDraws;
+        DiagDrawPacket(p, uvRegs.baseReg, gotUvMatrix);
 
         IdentifyGeometry(p, rd, attributes.layoutHash);
         // A mesh an actor places (a swinging lamp, its bulb): it moves on with the actor while the game does not draw it.
@@ -844,6 +934,8 @@ namespace
                 const auto& prev = pt::Capture::Current().draws[it->second.index];
                 if (score > it->second.score)
                 {
+                    // A two-sided material's second draw (the other winding) is culled: the surface stays two-sided
+                    p.twoSided = p.twoSided || prev.twoSided;
                     if (prev.blend == pt::Blend::Masked && p.blend != pt::Blend::Masked)
                     {
                         p.blend = pt::Blend::Masked;
@@ -1413,6 +1505,31 @@ namespace
                 cookie.u = pt::Pullback(toObject, r[1]);
                 cookie.v = pt::Pullback(toObject, r[2]);
                 cookie.w = pt::Pullback(toObject, r[4]);
+                {
+                    static const std::string want = [] {
+                        char b[128]{};
+                        const DWORD n = GetEnvironmentVariableA("PT_DIAG_COOKIE", b, sizeof(b));
+                        return n > 0 && n < sizeof(b) ? std::string(b, n) : std::string{};
+                    }();
+                    static int left = 40;
+                    float px = 0, py = 0, pz = 0;
+                    if (!want.empty() && left > 0 && std::sscanf(want.c_str(), "%f %f %f", &px, &py, &pz) == 3 &&
+                        (cookie.position.x - px) * (cookie.position.x - px) + (cookie.position.y - py) * (cookie.position.y - py) < 1e6f)
+                    {
+                        --left;
+                        DWORD au = 0, av = 0, border = 0, minf = 0;
+                        device->GetSamplerState(FirstSampler + k, D3DSAMP_ADDRESSU, &au);
+                        device->GetSamplerState(FirstSampler + k, D3DSAMP_ADDRESSV, &av);
+                        device->GetSamplerState(FirstSampler + k, D3DSAMP_BORDERCOLOR, &border);
+                        device->GetSamplerState(FirstSampler + k, D3DSAMP_MINFILTER, &minf);
+                        const auto dot = [&](const pt::Float4& row) { return row.x * px + row.y * py + row.z * pz + row.w; };
+                        const float w = dot(cookie.w);
+                        spdlog::info("COOKIEDIAG spot {} at {:.0f} {:.0f} {:.0f}: texture {}x{} format {}, address {} {}, border {:08x}, "
+                            "min {}; at {:.0f} {:.0f} {:.0f}: uv {:.3f} {:.3f} w {:.3f}", k, cookie.position.x, cookie.position.y,
+                            cookie.position.z, desc.Width, desc.Height, static_cast<int>(desc.Format), au, av, border, minf, px, py, pz,
+                            dot(cookie.u) / w, dot(cookie.v) / w, w);
+                    }
+                }
                 pt::Capture::AddCookie(cookie);
             }
             texture->Release();
@@ -1461,6 +1578,42 @@ namespace
     {
         static const bool on = EnvFlag("PT_DIAG");
         return on;
+    }
+
+    // Diagnostics (PT_DIAG_MIRROR=1): the main view's draws of one frame, 200 frames after a level change or load, in
+    // order with their states and material, and where the views it nests come among them (MIRRORDIAG)
+    uint32_t g_mirrorDiagFrames = 0;
+    uint32_t g_mirrorDiagDraws = 0;
+
+    bool DiagMirrorFrame()
+    {
+        static const bool on = EnvFlag("PT_DIAG_MIRROR");
+        return on && g_mirrorDiagFrames == 200;
+    }
+
+    void DiagMirrorDraw(const uint8_t* renderInterface, int primitives, int minIndex, int maxIndex, bool indexed)
+    {
+        if (!DiagMirrorFrame())
+            return;
+        auto rd = RenderDevice(renderInterface);
+        auto state = [rd](State i) { return Read<uint32_t>(rd, dev::States + 4 * i); };
+        pt::DrawPacket p;
+        pt::Material::Capture(p, renderInterface);
+        auto device = Device(rd);
+        DWORD stencil = 0xFFFFFFFF, stencilFunc = 0, stencilRef = 0, zfunc = 0;
+        device->GetRenderState(D3DRS_STENCILENABLE, &stencil);
+        device->GetRenderState(D3DRS_STENCILFUNC, &stencilFunc);
+        device->GetRenderState(D3DRS_STENCILREF, &stencilRef);
+        device->GetRenderState(D3DRS_ZFUNC, &zfunc);
+        pt::Float4x4 m;
+        std::memcpy(&m, renderInterface + ri::LocalToWorld, sizeof(m));
+        spdlog::info("MIRRORDIAG draw {} {} {}: {} prims, verts {}..{}{}, cw {:x} dw {} ab {} {}/{} at {}, stencil {} func {} ref {}, zfunc {}, "
+            "kind {}, at {:.0f} {:.0f} {:.0f}",
+            ++g_mirrorDiagDraws, s.opaque ? "opaque" : s.translucent ? "translucent" : "other",
+            p.materialName.empty() ? "unnamed" : p.materialName, primitives, minIndex, maxIndex, indexed ? "" : " (not indexed)",
+            state(ColorWrite), state(DepthWrite), state(AlphaBlend), state(SrcBlend), state(DestBlend), state(AlphaTest),
+            stencil, stencilFunc, stencilRef, zfunc, static_cast<int>(pt::Material::ActiveKind(renderInterface)),
+            m.m[3][0], m.m[3][1], m.m[3][2]);
     }
 
     // A draw of the main view's translucent list that is not glass or water
@@ -1926,7 +2079,8 @@ namespace
             const bool sprite = SpriteDraw(self);
             if (sprite)
                 DiagSpriteDraw(self, primitives);
-            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || (sprite && DiagNoSprites());
+            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || (sprite && DiagNoSprites()) ||
+                MirrorPass(self);
             SilencedDraw silenced(suppress ? Device(RenderDevice(self)) : nullptr);
             GameDrawFilter filter(self);
             shDraw.thiscall<void>(self, type, firstVertex, primitives);
@@ -1934,6 +2088,7 @@ namespace
 
         if (s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
         {
+            DiagMirrorDraw(self, primitives, firstVertex, firstVertex, false);
             SurveyFogDraw(self, primitives, true);
             RedrawRaster(self, type, { .start = static_cast<UINT>(firstVertex), .count = static_cast<UINT>(primitives) });
             if (s.translucent || LooseTranslucent(self))
@@ -1974,7 +2129,8 @@ namespace
             const bool sprite = SpriteDraw(self);
             if (sprite)
                 DiagSpriteDraw(self, primitives);
-            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || (sprite && DiagNoSprites());
+            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || (sprite && DiagNoSprites()) ||
+                MirrorPass(self);
             SilencedDraw silenced(suppress ? Device(RenderDevice(self)) : nullptr);
             GameDrawFilter filter(self);
             shDrawIndexed.thiscall<void>(self, type, firstIndex, primitives, minIndex, maxIndex);
@@ -1982,6 +2138,7 @@ namespace
 
         if (s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstIndex >= 0 && primitives > 0 && minIndex >= 0 && maxIndex >= minIndex)
         {
+            DiagMirrorDraw(self, primitives, minIndex, maxIndex, true);
             SurveyFogDraw(self, primitives, true);
             RedrawRaster(self, type, { .indexed = true, .minIndex = static_cast<UINT>(minIndex),
                 .numVertices = static_cast<UINT>(maxIndex - minIndex + 1), .start = static_cast<UINT>(firstIndex),
@@ -2031,6 +2188,9 @@ namespace
         s.skySeen.clear();
         s.nextSkyCamera = {};
         s.levelSkyCamera = {};
+        s.levelSkyZones.clear();
+        s.levelSkyZonesRead = false;
+        g_mirrorDiagFrames = 0;
         s.nextTranslucentDraws.clear();
         s.tracedTranslucentKeys.clear();
         s.tracedTranslucentMats.clear();
@@ -2248,11 +2408,11 @@ namespace
     }
 
     // The sky zone the game draws from a camera standing here: its SkyZoneInfo's place (nullptr if none stands near)
-    const pt::Lights::SkyZone* SkyZoneAt(pt::Float3 origin)
+    const pt::Lights::SkyZone* SkyZoneAt(pt::Float3 origin, const std::vector<pt::Lights::SkyZone>& zones)
     {
         const pt::Lights::SkyZone* nearest = nullptr;
         float best = 64.0f * 64.0f;
-        for (const auto& z : s.surveySkyZones)
+        for (const auto& z : zones)
         {
             const float dx = z.at.x - origin.x, dy = z.at.y - origin.y, dz = z.at.z - origin.z;
             const float d = dx * dx + dy * dy + dz * dz;
@@ -2263,6 +2423,40 @@ namespace
             }
         }
         return nearest;
+    }
+
+    const pt::Lights::SkyZone* SkyZoneAt(pt::Float3 origin)
+    {
+        return SkyZoneAt(origin, s.surveySkyZones);
+    }
+
+    const std::vector<pt::Lights::SkyZone>& LevelSkyZones()
+    {
+        if (!std::exchange(s.levelSkyZonesRead, true))
+            s.levelSkyZones = pt::Lights::SkyZones();
+        return s.levelSkyZones;
+    }
+
+    // A view nested in the main view (or in the survey's) that is not the sky zone's: a mirror's or a warp zone's. Under
+    // path tracing the game does not draw it; the rays trace what a mirror shows. Drawn, it was taken for the sky zone:
+    // it composited the trace before the world was captured (the bank's washroom lost most of its walls) and its meshes
+    // became sky draws.
+    bool SkippedNestedView(const uint8_t* sceneNode)
+    {
+        pt::Float3 origin{};
+        std::memcpy(&origin, sceneNode + node::ViewOrigin, sizeof(origin));
+        if (SkyZoneAt(origin, LevelSkyZones()))
+            return false;
+        if (!s.survey)
+            s.mirrorSetup = false;   // the mirror's passes after its view stay silent (MirrorPass)
+        if (DiagMirrorFrame())
+            spdlog::info("MIRRORDIAG nested view from {:.0f} {:.0f} {:.0f} skipped{}, after {} draws", origin.x, origin.y, origin.z,
+                s.survey ? " (survey)" : "", g_mirrorDiagDraws);
+        static uintptr_t loggedLevel = 0;
+        if (std::exchange(loggedLevel, s.level) != s.level)
+            spdlog::info("PtCapture: a nested view from {:.0f} {:.0f} {:.0f} is no sky zone's (a mirror's): not drawn while tracing",
+                origin.x, origin.y, origin.z);
+        return true;
     }
 
     // Of the sky draws the survey took (SurveySkyDraw), those of the sky zone its sky view was drawn from; the level may
@@ -2338,7 +2532,7 @@ namespace
         s.surveyMeshZones.reset();
         if (pt::Capture::LevelSky())
         {
-            s.surveySkyZones = pt::Lights::SkyZones();
+            s.surveySkyZones = LevelSkyZones();
             s.surveyMeshZones = pt::Capture::Current().env.meshZones;
         }
         const size_t skyBefore = s.nextSkyDraws.size();
@@ -2422,6 +2616,8 @@ namespace
     {
         if (s.survey)
         {
+            if (SkippedNestedView(sceneNode))
+                return 0;
             // The survey's render nests the sky zone's view, from the camera the game draws it with (a SkyZoneInfo stands
             // there; a mirror's view is nested too): its camera is the level's sky camera. The view itself draws nothing,
             // the survey having drawn the zone's meshes already (SurveySkyDraw).
@@ -2445,12 +2641,18 @@ namespace
         }
         if (s.depth == 0 && !PathTracing_Enabled())
             return shRenderLevel.ccall<int>(sceneNode, renderInterface, flags);
+        // The original returns no value (eax is what its last free left)
+        if (s.main && s.depth == 1 && SkippedNestedView(sceneNode))
+            return 0;
 
         if (++s.depth == 1)
         {
             s.renderInterface = renderInterface;
             s.mainViewport = false;
             s.main = BeginMain(sceneNode, renderInterface);
+            if (s.main)
+                ++g_mirrorDiagFrames;
+            s.mirrorSetup = false;
             if (s.main)
                 Survey(sceneNode, renderInterface, flags);
         }
@@ -2531,6 +2733,7 @@ namespace
         }
         if (s.main && s.depth == 1)
         {
+            s.mirrorSetup = false;
             Composite();
             s.translucent = true;
             shTranslucent.ccall<void>(list, a, b);
