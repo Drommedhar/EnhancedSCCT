@@ -6,10 +6,17 @@
 // else the zone's. A character's blended vertex lights are part of it, and their specular is added as the game adds it.
 // Lights: on the game's surfaces the ones the game lit that object with, with the colours it gave them for it (SCCT
 // keeps a light list per object, and scales some objects' lighting); elsewhere the light grid's.
+// The PBR variant (a surface with a loose PBR set, S_HIT_POS.w = -(1 + code) < 0): the lights as they arrive, where the
+// game drew it its object's own (LooseLightLists, RECEIVER_RASTER), metal/roughness GGX (pt_shared.hlsli PbrLightWith);
+// the zone's ambient, or the game's ambient layer at the pixel (PBR_CODE_GAME_AMBIENT). Its diffuse either as the game's
+// lights deliver it (PBR_CODE_GAME_RESPONSE: the game's N.L' terms and ambient summed in gamma, then linear times the
+// albedo, as the game sums them) or Lambert in linear light; its specular GGX in linear light.
 
 #include "pt_shared.hlsli"
 
 #define RIS_CANDIDATES 16
+#define PBR_CODE_GAME_AMBIENT  1u
+#define PBR_CODE_GAME_RESPONSE 2u
 
 [RootSignature(PT_RS)]
 [numthreads(8, 8, 1)]
@@ -29,7 +36,12 @@ void main(uint3 id : SV_DispatchThreadID)
 
     const float4 hitPos   = screen[S_HIT_POS][pixel];
     const float3 pos      = hitPos.xyz;
-    const float3 N        = normalize(screen[S_WORLD_NORMALS_ROUGH][pixel].xyz);
+    const float4 normalRough = screen[S_WORLD_NORMALS_ROUGH][pixel];
+    const float3 N        = normalize(normalRough.xyz);
+    const bool   pbr      = hitPos.w < 0.0;
+    const uint   pbrCode  = pbr ? uint(-hitPos.w - 0.5) : 0u;
+    const bool   pbrGameResponse = (pbrCode & PBR_CODE_GAME_RESPONSE) != 0u;
+    const float3 F0       = pbr ? screen[S_F0][pixel].rgb : 0.0;
     const float4 faceMask = screen[S_FACE_NORM][pixel];
     const float3 face     = normalize(faceMask.xyz);
     // On real relief the raster layers hold the surface off this pixel (pt_primary.hlsl)
@@ -51,8 +63,9 @@ void main(uint3 id : SV_DispatchThreadID)
         const float3 vertexNormal = rasterVertexNormal.Load(RasterTexel(rasterPixel)).xyz;
         if (dot(vertexNormal, vertexNormal) > 0.25)
             frameN = normalize(vertexNormal);
+        // A loose set's normal map (RECEIVER_LOOSE): the traced normal, not the game's normal map in the layers
         const float3 shading = rasterNormal.Load(RasterTexel(rasterPixel)).xyz;
-        if (dot(shading, shading) > 0.01)
+        if ((receiver & RECEIVER_LOOSE) == 0u && dot(shading, shading) > 0.01)
             gameN = shading;
         const float3 rain = rasterRainNormal.Load(RasterTexel(rasterPixel)).xyz;
         specularN = dot(rain, rain) > 0.01 ? rain : gameN;
@@ -112,13 +125,26 @@ void main(uint3 id : SV_DispatchThreadID)
             if (light.kind == 0u && channel >= 1u && channel <= 4u)
                 range = channel == 1u ? omniFalloff.x : channel == 2u ? omniFalloff.y : channel == 3u ? omniFalloff.z : omniFalloff.w;
         }
-        const GameLightTerms t = GameLightWith(light, constants, pos, gameN, frameN, R, exponent, range);
-        // The game's omnis end at the vertex normal's plane (OmniAlpha), its spots do not
-        if (!listed && dot(frameN, t.toLight) <= 0.0)
-            continue;
-        const float3 dTerm = t.diffuse;
-        const float3 sTerm = t.specular * mask;
-        const float w = Luminance(dTerm * albedoGame + sTerm);
+        float3 dTerm, sTerm;
+        if (pbr)
+        {
+            // With the game's response the diffuse term is in gamma units, as the game's below
+            const PbrLightTerms p = PbrLightWith(light, constants, range, pos, N, frameN, V, F0, normalRough.w, pbrGameResponse);
+            if (dot(face, p.toLight) <= 0.0)
+                continue;
+            dTerm = p.diffuse;
+            sTerm = p.specular;
+        }
+        else
+        {
+            const GameLightTerms t = GameLightWith(light, constants, pos, gameN, frameN, R, exponent, range);
+            // The game's omnis end at the vertex normal's plane (OmniAlpha), its spots do not
+            if (!listed && dot(frameN, t.toLight) <= 0.0)
+                continue;
+            dTerm = t.diffuse;
+            sTerm = t.specular * mask;
+        }
+        const float w = Luminance(dTerm * (pbr && !pbrGameResponse ? diffAlb.rgb : albedoGame) + sTerm);
         if (w <= 1e-6)
             continue;
         uint   evIdx = lightIdx;
@@ -194,11 +220,29 @@ void main(uint3 id : SV_DispatchThreadID)
         }
     }
 
-    // The game's sum, then linear radiance split into the demodulated diffuse and specular signals
-    const float3 diffuseGame = albedoGame * (ambientTerm + sumDiff);
-    const float3 gameDiffuseLinear = GameToLinear(diffuseGame);
-    const float3 specularLinear = max(GameToLinear(diffuseGame + sumSpec + gameSpecular) - gameDiffuseLinear, 0.0);
-    const float3 diffuseLinear = gameDiffuseLinear + diffAlb.rgb * moonDiffuse;
+    // The game's sum, then linear radiance split into the demodulated diffuse and specular signals. The PBR variant's
+    // specular sum is linear already, its diffuse too without the game's response.
+    float3 diffuseLinear, specularLinear;
+    if (pbr)
+    {
+        // The ambient in gamma units: the zone's, or the game's ambient layer at the pixel
+        float3 pbrAmbient = (lightGridSide & FLAG_NO_AMBIENT) != 0u ? 0.0 : LinearToGame(ambient);
+        if ((pbrCode & PBR_CODE_GAME_AMBIENT) != 0u && (lightGridSide & FLAG_RASTER_AMBIENT) != 0u &&
+            (lightGridSide & FLAG_NO_AMBIENT) == 0u)
+            pbrAmbient = max(rasterAmbient.Load(RasterTexel(rasterPixel)).rgb, 0.0);
+        if (pbrGameResponse)
+            diffuseLinear = GameToLinear(albedoGame * (pbrAmbient + sumDiff)) + diffAlb.rgb * moonDiffuse;
+        else
+            diffuseLinear = diffAlb.rgb * (GameToLinear(pbrAmbient) + sumDiff + moonDiffuse);
+        specularLinear = sumSpec;
+    }
+    else
+    {
+        const float3 diffuseGame = albedoGame * (ambientTerm + sumDiff);
+        const float3 gameDiffuseLinear = GameToLinear(diffuseGame);
+        specularLinear = max(GameToLinear(diffuseGame + sumSpec + gameSpecular) - gameDiffuseLinear, 0.0);
+        diffuseLinear = gameDiffuseLinear + diffAlb.rgb * moonDiffuse;
+    }
     const float3 dirDiff = min(diffuseLinear / max(diffAlb.rgb, 0.004), 64.0);
     const float3 dirSpec = min(specularLinear / max(specAlb, 0.004), 64.0);
 

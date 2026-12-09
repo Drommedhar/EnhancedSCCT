@@ -284,33 +284,144 @@ bool OnLayerPlane(uint instance, uint primitive, float3x4 objectToWorld, float3 
         abs(dot(origin - p0, c)) < LAYER_GAP * area;
 }
 
-bool Visible(float3 origin, float3 direction, float distance, float3 receiverN)
-{
-    RayDesc ray;
-    ray.Origin = origin;
-    ray.Direction = direction;
-    ray.TMin = 0.0;
-    ray.TMax = distance;
+// Whether the point p of a face without relief (its corners c0..c2, world space) lies in a relief's hollow. Relief only
+// sinks below the surface the game drew, so a face that hangs down from a relief's edge (a slab's end below its top)
+// stands up out of the solid by up to the relief's depth along that edge: the relief carves it away with the rest of the
+// solid. Such a face has no corner above the relief's plane: a wall standing on a relief floor rises above it, and its
+// foot stays where the floor sinks. Nor does it lie along the plane (a floor under a relief rug laid on it). Only the
+// part above the relief's surface goes; below it the face is the solid's side. A probe of no length at p meets the
+// relief triangles whose boxes hold it. PathTracingReliefCarve (FLAG_RELIEF_CARVE).
 
-    // Bit 0 (0x01) = visible to primary/GI/reflection rays; Bit 1 (0x02) = casts shadows.
-    // Emissive bulbs and light panels omit bit 1 so they never self-shadow their own local light source.
-    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;
-    q.TraceRayInline(scene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0x02, ray);
+bool ReliefCarved(float3 p, float3 c0, float3 c1, float3 c2)
+{
+    RayDesc probe;
+    probe.Origin = p;
+    probe.Direction = float3(0.0, 0.0, 1.0);
+    probe.TMin = 0.0;
+    probe.TMax = 1e-3;
+    RayQuery<RAY_FLAG_SKIP_TRIANGLES> q;
+    q.TraceRayInline(scene, RAY_FLAG_SKIP_TRIANGLES, 0x03, probe);
+    bool carved = false;
     while (q.Proceed())
     {
-        if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE)
+        const InstanceRecord inst = instances[q.CandidateInstanceID()];
+        Relief r;
+        if (!ReliefLoad(inst, q.CandidatePrimitiveIndex(), r))
+            continue;
+        const float3x4 toObject = q.CandidateWorldToObject3x4();
+        const float3 lp = mul(toObject, float4(p, 1.0)) - r.p0;
+        const float3 l0 = mul(toObject, float4(c0, 1.0)) - r.p0;
+        const float3 l1 = mul(toObject, float4(c1, 1.0)) - r.p0;
+        const float3 l2 = mul(toObject, float4(c2, 1.0)) - r.p0;
+        const float down = r.floorHeight * r.scale;   // the relief's depth, negative
+        const float slack = 0.02 * abs(down) + 0.01;
+        const float3 lf = cross(l1 - l0, l2 - l0);
+        const float s = dot(lp, r.plane);
+        if (max(max(dot(l0, r.plane), dot(l1, r.plane)), dot(l2, r.plane)) > slack ||
+            abs(dot(lf, r.plane)) > 0.7 * length(lf) || s > slack || s < down)
+            continue;
+        // Where p lies over the triangle: its barycentrics on the plane
+        const float3 v = lp - r.plane * s;
+        const float g11 = dot(r.e1, r.e1), g12 = dot(r.e1, r.e2), g22 = dot(r.e2, r.e2);
+        const float gram = g11 * g22 - g12 * g12;
+        if (!(gram > 0.0))
+            continue;
+        // A face that meets the relief's edge from beyond it (the front of what a slab abuts) lies off the triangle by
+        // less than the relief's depth: the relief's height at the edge there
+        const float v1 = dot(v, r.e1), v2 = dot(v, r.e2);
+        float3 b = float3(0.0, (g22 * v1 - g12 * v2) / gram, (g11 * v2 - g12 * v1) / gram);
+        b.x = 1.0 - b.y - b.z;
+        b = max(b, 0.0);
+        b /= b.x + b.y + b.z;
+        if (length(v - r.e1 * b.y - r.e2 * b.z) > abs(down) + slack)
+            continue;
+        const float3 cameraLocal = mul(toObject, float4(cameraPos, 1.0));
+        if (!ReliefLattice(r, ReliefLod(inst, r, lp + r.p0, cameraLocal)))
+            continue;
+        if (s > ReliefHeightAt(r, b.yz) * r.scale)
         {
-            ReliefHit relief;
-            if (ReliefIntersect(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateWorldToObject3x4(),
-                    q.CandidateObjectRayOrigin(), q.CandidateObjectRayDirection(), 0.0, q.CommittedRayT(), true, relief))
-                q.CommitProceduralPrimitiveHit(relief.t);
+            carved = true;
+            q.Abort();
         }
-        else if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
-            !OnLayerPlane(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(), origin, receiverN) &&
-            AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
-            q.CommitNonOpaqueTriangleHit();
     }
-    return q.CommittedStatus() == COMMITTED_NOTHING;
+    return carved;
+}
+
+// Graphics.PathTracingReliefCarve (default 0): off, nothing of the carving runs
+bool CarveOn()
+{
+    return (lightGridSide & (FLAG_RELIEF | FLAG_RELIEF_CARVE)) == (FLAG_RELIEF | FLAG_RELIEF_CARVE);
+}
+
+// Whether a relief carves away the point p of the triangle `primitive` of `instance` (ReliefCarved)
+bool FaceCarved(InstanceRecord inst, uint primitive, float3x4 objectToWorld, float3 p)
+{
+    if (!CarveOn())
+        return false;
+    const uint3 idx = indices.Load3((inst.indexBase + primitive * 3) * 4) + inst.vertexBase;
+    const float3 c0 = mul(objectToWorld, float4(asfloat(vertices.Load3(idx.x * VERTEX_STRIDE)), 1.0));
+    const float3 c1 = mul(objectToWorld, float4(asfloat(vertices.Load3(idx.y * VERTEX_STRIDE)), 1.0));
+    const float3 c2 = mul(objectToWorld, float4(asfloat(vertices.Load3(idx.z * VERTEX_STRIDE)), 1.0));
+    return ReliefCarved(p, c0, c1, c2);
+}
+
+// Triangles without relief a relief may carve away (FaceCarved): the opaque surfaces the game draws. Of relief, those
+// at an outside corner of another (relief.hlsli ReliefCorner), and in camera rays those crossed on the way to a relief
+// (pt_primary.hlsl ReliefCrossing).
+bool Carvable(InstanceRecord inst)
+{
+    return (inst.flags & (INST_FLAG_TRANSLUCENT | INST_FLAG_WATER | INST_FLAG_DECAL | INST_FLAG_SKY | INST_FLAG_RELIEF)) == 0u;
+}
+
+// A face a relief carves away (FaceCarved) casts no shadow where it is carved: the first hit found is looked at, and
+// where it is such a face the ray looks again for the nearest hits, on past each of them.
+bool Visible(float3 origin, float3 direction, float distance, float3 receiverN)
+{
+    float tStart = 0.0;
+    uint flags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
+    [loop]
+    for (uint pass = 0u; pass < 4u; ++pass)
+    {
+        RayDesc ray;
+        ray.Origin = origin;
+        ray.Direction = direction;
+        ray.TMin = tStart;
+        ray.TMax = distance;
+
+        // Bit 0 (0x01) = visible to primary/GI/reflection rays; Bit 1 (0x02) = casts shadows.
+        // Emissive bulbs and light panels omit bit 1 so they never self-shadow their own local light source.
+        RayQuery<RAY_FLAG_NONE> q;
+        q.TraceRayInline(scene, flags, 0x02, ray);
+        while (q.Proceed())
+        {
+            if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE)
+            {
+                ReliefHit relief;
+                if (ReliefIntersect(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateWorldToObject3x4(),
+                        q.CandidateObjectRayOrigin(), q.CandidateObjectRayDirection(), tStart, q.CommittedRayT(),
+                        flags != RAY_FLAG_NONE, relief))
+                    q.CommitProceduralPrimitiveHit(relief.t);
+            }
+            else if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+                !OnLayerPlane(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(), origin, receiverN) &&
+                AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
+                q.CommitNonOpaqueTriangleHit();
+        }
+        // A triangle without relief, or one of relief at an outside corner of another (ReliefCorner: a slab's side above
+        // its sunken top)
+        const InstanceRecord inst = instances[q.CommittedInstanceID()];
+        const bool candidate = !CarveOn() ? false : q.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? Carvable(inst)
+            : q.CommittedStatus() == COMMITTED_PROCEDURAL_PRIMITIVE_HIT &&
+              ReliefCorner(inst, q.CommittedPrimitiveIndex(), 0.0, false);
+        if (!candidate || !FaceCarved(inst, q.CommittedPrimitiveIndex(), q.CommittedObjectToWorld3x4(),
+                origin + direction * q.CommittedRayT()))
+            return q.CommittedStatus() == COMMITTED_NOTHING;
+        if (flags != RAY_FLAG_NONE)
+            flags = RAY_FLAG_NONE;   // the first hit found was one: the nearest ones from the start
+        else
+            tStart = q.CommittedRayT() * (1.0 + 1e-4) + 0.01;
+    }
+    return false;
 }
 
 // As Visible, real relief as its flat triangles (mask 0x80): for rays from points off any relief (in the air, on glass,
@@ -403,6 +514,36 @@ ScctSpec ScctSpecular(InstanceRecord inst, float specMask, float exponent, float
     return s;
 }
 
+// A loose PBR set's roughness and metalness maps (INST_FLAG_LOOSE, pt_loose_assets.cpp), each only where the set has it:
+// the rest stays what ScctSpecular made of the game's specular terms. A metal's F0 goes from the game's toward its colour.
+// The map is the material's own roughness: the game's sharp reflection layer and rain still smooth it as ScctSpecular
+// does. The material picker's overrides still win.
+void LooseSpecular(InstanceRecord inst, float2 uv, float lod, float3 baseColor, float envRefl, float wet,
+                   inout float roughness, inout float metallic, inout float3 F0)
+{
+    if ((inst.flags & INST_FLAG_LOOSE) == 0u)
+        return;
+    const uint roughSlot = inst.pbrTextures & NO_SLOT16;
+    const uint metalSlot = inst.pbrTextures >> 16;
+    if (roughSlot != NO_SLOT16)
+    {
+        roughness = clamp(textures[NonUniformResourceIndex(roughSlot)].SampleLevel(linearWrap, uv, lod).r, 0.03, 1.0);
+        if (envRefl > 0.0)
+            roughness = lerp(roughness, min(roughness, 0.03), smoothstep(0.0, 0.05, envRefl));
+        if (wet > 0.01)
+            roughness = lerp(roughness, min(roughness, 0.24), wet * 0.6);
+        if (inst.roughnessOverride >= 0.0)
+            roughness = clamp(inst.roughnessOverride, 0.01, 1.0);
+    }
+    if (metalSlot != NO_SLOT16)
+    {
+        metallic = saturate(textures[NonUniformResourceIndex(metalSlot)].SampleLevel(linearWrap, uv, lod).r);
+        if (inst.metallicOverride >= 0.0)
+            metallic = saturate(inst.metallicOverride);
+        F0 = lerp(F0, baseColor, metallic);
+    }
+}
+
 // Flags above the light grid side in lightGridSide (pt_backend_render.cpp)
 #define FLAG_RASTER_ALBEDO (1u << 17)
 #define FLAG_RASTER_REFLECTION (1u << 18)
@@ -416,8 +557,7 @@ ScctSpec ScctSpecular(InstanceRecord inst, float specMask, float exponent, float
 // Pause key (off by default): the game's ambient term (its baked lighting: lightmaps, vertex colour, the zone's ambient) left out, to look at
 // what the traced lights and bounces give on their own
 #define FLAG_NO_AMBIENT (1u << 24)
-// Real relief is on (Graphics.PathTracingDisplacement): the scene holds relief's flat triangles (mask 0x80)
-#define FLAG_RELIEF (1u << 25)
+// FLAG_RELIEF (1u << 25): relief.hlsli
 
 // Spatial light grid lookup (lightGridSide^3 cells; high 16 bits carry FLAG_*)
 uint2 LightGridCell(float3 worldPos)
@@ -657,6 +797,107 @@ float3 LinearToGame(float3 c)
     return select(c <= 0.0031308, 12.92 * c, 1.055 * pow(c, 1.0 / 2.4) - 0.055);
 }
 
+// ---- The PBR variant of the SCX materials (INST_FLAG_PBR: a surface with a loose PBR set, docs/LooseAssetLoader.md)
+// Metal/roughness: GGX distribution, height-correlated Smith visibility, Schlick Fresnel, F0 = lerp(0.04, albedo, metallic),
+// Lambert diffuse times (1 - F) (and (1 - metallic), in the diffuse albedo). The light arriving from a light is defined so
+// that a white Lambert surface facing it shows it: radiance out = albedo * arriving * N.L, irradiance pi * arriving * N.L.
+
+float GgxD(float NoH, float alpha)
+{
+    const float a2 = alpha * alpha;
+    const float d = NoH * NoH * (a2 - 1.0) + 1.0;
+    return a2 / max(PI * d * d, 1e-8);
+}
+
+// G2 / (4 N.L N.V), height-correlated (Heitz 2014)
+float SmithGgxVisibility(float NoV, float NoL, float alpha)
+{
+    const float a2 = alpha * alpha;
+    const float gv = NoL * sqrt(NoV * NoV * (1.0 - a2) + a2);
+    const float gl = NoV * sqrt(NoL * NoL * (1.0 - a2) + a2);
+    return 0.5 / max(gv + gl, 1e-6);
+}
+
+struct PbrTerms
+{
+    float3 diffuse;    // per unit of arriving light, times the diffuse albedo
+    float3 specular;   // per unit of arriving light: radiance
+};
+
+PbrTerms PbrBrdf(float3 N, float3 V, float3 L, float3 F0, float roughness)
+{
+    PbrTerms r;
+    r.diffuse = 0.0;
+    r.specular = 0.0;
+    const float NoL = saturate(dot(N, L));
+    if (NoL <= 0.0)
+        return r;
+    const float NoV = max(dot(N, V), 1e-3);
+    const float3 H = normalize(V + L);
+    const float alpha = max(roughness * roughness, 0.002);
+    const float3 F = FresnelSchlick(F0, saturate(dot(V, H)));
+    r.diffuse = NoL * (1.0 - F);
+    r.specular = (PI * NoL * GgxD(saturate(dot(N, H)), alpha) * SmithGgxVisibility(NoV, NoL, alpha)) * F;
+    return r;
+}
+
+// What a light of the level gives a PBR surface. The light as it arrives: its colour (k: the constants the game lights
+// with, the object's own from its light list or the light's defaults) times its omni range term (range: as the game's
+// rasterizer interpolates it, < 0 to evaluate it here), spot fall-off or projected texture, as GameLightWith forms them.
+// Ng: the vertex normal on the viewer's side (the game's omni range and its halved light vector run along it).
+// specular: linear radiance, the light as it arrives through GGX (PbrBrdf).
+// diffuse, gameResponse (LooseLightResponse = game): the game's own diffuse term in gamma units, the light times N.L'
+// (L' the light vector with its component along Ng halved, GameSpecularVector), times the share 1 - F leaves to the
+// diffuse (as the gamma-unit scale that is 1 - F in linear). The caller sums these with the ambient in gamma and turns
+// the sum times the albedo linear, as the game does: the level's lights were set for that response, whose linear fall-off
+// is about (N.L')^2.2, not N.L. Otherwise (physical): linear, per unit of diffuse albedo, the light times N.L (1 - F).
+struct PbrLightTerms
+{
+    float3 diffuse;
+    float3 specular;
+    float3 toLight;
+};
+
+PbrLightTerms PbrLightWith(LightRecord light, GameLightConstants k, float range, float3 pos, float3 N, float3 Ng, float3 V,
+    float3 F0, float roughness, bool gameResponse)
+{
+    PbrLightTerms r;
+    const float3 d = light.position - pos;
+    const float dist = length(d);
+    r.toLight = light.kind == 2u ? -light.direction : d / max(dist, 1e-4);
+    const float3 cubeL = GameSpecularVector(r.toLight, Ng);
+    float3 shape;
+    if (light.kind == 0u)
+    {
+        const float x = max(dot(d, Ng) * 0.01, 0.5);
+        const float raw = OmniAlpha(dot(cubeL, Ng)) * (range >= 0.0 ? range : 1.0 / x - 0.25 / (x * x));
+        shape = k.diffuse.rgb * saturate(raw + k.diffuse.w);
+    }
+    else
+    {
+        const float falloff = SpotFalloff(dot(k.ramp, float4(pos, 1.0)));
+        shape = falloff > 0.0 ? k.diffuse.rgb * falloff * GameCookie(light, pos, r.toLight) : 0.0;
+    }
+    const float3 arriving = GameToLinear(shape);
+    const PbrTerms p = PbrBrdf(N, V, r.toLight, F0, roughness);
+    r.specular = arriving * p.specular;
+    if (gameResponse)
+    {
+        const float3 F = FresnelSchlick(F0, saturate(dot(V, normalize(V + r.toLight))));
+        r.diffuse = shape * saturate(dot(N, cubeL)) * pow(saturate(1.0 - F), 1.0 / 2.2);
+    }
+    else
+        r.diffuse = arriving * p.diffuse;
+    return r;
+}
+
+// A PBR surface's F0 and metalness. roughness and metallic come in as ScctSpecular derived them from the SCX material's
+// specular terms (and LooseSpecular put the set's maps over them): a metal's F0 is its colour
+float3 PbrF0(float3 baseColor, float metallic)
+{
+    return lerp(float3(0.04, 0.04, 0.04), baseColor, saturate(metallic));
+}
+
 // Primary hit data packed in S_HIT_POS.w: the game's specular mask (8 bits) and exponent
 float PackGameSpecular(float mask, float exponent)
 {
@@ -676,18 +917,24 @@ void UnpackGameSpecular(float packed, out float mask, out float exponent)
 #define RECEIVER_RASTER 4u
 #define RASTER_SHIFT    7
 
+// A game surface traced with a loose set's normal map (INST_FLAG_LOOSE): the game's lighting, but about the set's normal,
+// not the raster layers' (pt_direct.hlsl). Kept as the packed value's sign: half floats hold no further bit exactly.
+#define RECEIVER_LOOSE  8u
+
 float PackReceiver(uint receiver, int2 shift)
 {
     const uint code = uint(shift.x + RASTER_SHIFT) + uint(shift.y + RASTER_SHIFT) * uint(2 * RASTER_SHIFT + 1);
-    return float((receiver & 7u) | (code << 3));
+    const float v = float((receiver & 7u) | (code << 3));
+    return (receiver & RECEIVER_LOOSE) != 0u ? -(v + 1.0) : v;
 }
 
 uint UnpackReceiver(float packed, out int2 shift)
 {
-    const uint v = uint(packed + 0.5);
+    const bool loose = packed < -0.5;
+    const uint v = uint((loose ? -packed - 1.0 : packed) + 0.5);
     const uint code = v >> 3;
     shift = int2(code % uint(2 * RASTER_SHIFT + 1), code / uint(2 * RASTER_SHIFT + 1)) - RASTER_SHIFT;
-    return v & 7u;
+    return (v & 7u) | (loose ? RECEIVER_LOOSE : 0u);
 }
 
 // The raster layers' texel for a render pixel (display resolution, unjittered)

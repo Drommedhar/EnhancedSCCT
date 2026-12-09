@@ -550,7 +550,7 @@ void pt::MaterialOverrides::DrawOverlay(IDirect3DDevice9* device)
     const float panelX = 18.0f * scale;
     const float panelY = 18.0f * scale;
     const float panelW = 395.0f * scale;
-    const float panelH = 196.0f * scale;
+    const float panelH = 218.0f * scale;   // two lines more for a loose set and the shading (PBR inputs)
 
     std::vector<OverlayVert> verts;
     verts.reserve(6000);
@@ -617,6 +617,20 @@ void pt::MaterialOverrides::DrawOverlay(IDirect3DDevice9* device)
             if (surf.hasCubemap)  flags += " [CUBE]";
             if (surf.isMasked)    flags += " [ALPHA]";
             PushText(verts, tx, y, scale, dimCol, flags);
+            y += lineH;
+            // A loose PBR set: its name and maps, and how the pixel is shaded (PBR, or the game's lighting with the set's
+            // maps), its base colour and the SCX specular mask and exponent a roughness without a map is derived from
+            if (!surf.looseSet.empty())
+            {
+                std::snprintf(buf, sizeof(buf), "SET: %.36s [%s]", surf.looseSet.c_str(), surf.looseMaps.c_str());
+                PushText(verts, tx, y, scale, dimCol, buf);
+                y += lineH;
+            }
+            std::snprintf(buf, sizeof(buf), "SHADING: %s  RGB %u %u %u  MASK %.2f EXP %.0f",
+                (surf.livePbrFlags & 1u) ? "PBR" : (surf.livePbrFlags & 2u) ? "GAME+SET" : (surf.livePbrFlags & 4u) ? "GAME" : "TRACED",
+                surf.liveBaseColour & 0xFFu, (surf.liveBaseColour >> 8) & 0xFFu, (surf.liveBaseColour >> 16) & 0xFFu,
+                surf.liveSpecMask, surf.liveSpecExponent);
+            PushText(verts, tx, y, scale, dimCol, buf);
             y += lineH * 1.15f;
 
             const MaterialOverride* existing = Find(surf.materialHash);

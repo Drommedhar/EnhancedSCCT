@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "pt_scene.hpp"
 #include "pt_material.hpp"
+#include "pt_loose_assets.hpp"
 #include "config.hpp"
 #include "feature.hpp"
 #include "pathtracing.hpp"
@@ -534,6 +535,9 @@ namespace
             return zones;
         const Property staticMesh = FindProperty(meshActor, "StaticMesh", "ObjectProperty");
         std::vector<std::string> standInNames;
+        // Loose meshes (pt_loose_assets.cpp): each place's mesh by name, its replacement loaded from the start
+        const bool looseMeshes = Loose::MeshesOn();
+        std::unordered_set<std::string> meshNames;
         ue::ForEachObjectOfClass(meshActor, [&](ue::ObjectRef ref) {
             const auto view = ref.Open();
             const auto position = Read<Float3>(view, f.location);
@@ -542,6 +546,15 @@ namespace
             // A stand-in: its mesh is named ...MOCKUP...
             if (const void* mesh = Read<const void*>(view, staticMesh).value_or(nullptr))
             {
+                if (looseMeshes)
+                {
+                    std::string path = Loose::ObjectPath(mesh);
+                    const auto [it, added] = zones->meshNames.try_emplace(MeshZones::Key(*position), path);
+                    if (!added && it->second != path)
+                        it->second.clear();
+                    if (!path.empty())
+                        meshNames.insert(std::move(path));
+                }
                 const char* name = scct::NameAnsi(ue::Reference(mesh).name);
                 if (name && scct::IsReadable(name, 1))
                 {
@@ -559,6 +572,8 @@ namespace
             if (!added && it->second != zone)
                 it->second = nullptr;
         });
+        if (looseMeshes)
+            Loose::PrefetchMeshes(std::vector<std::string>(meshNames.begin(), meshNames.end()));
         size_t known = 0;
         for (const auto& [key, zone] : zones->at)
             known += zone != nullptr;

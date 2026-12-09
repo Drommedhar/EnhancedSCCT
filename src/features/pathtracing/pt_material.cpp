@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "pt_material.hpp"
+#include "pt_loose_assets.hpp"
 #include "scct_globals.hpp"
 #include "ue_reflect.hpp"
 
@@ -383,7 +384,10 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
             draw.albedo = nullptr;
             const auto basePtr = ue::Read<const Texture*>(view, specialProps.reflBase).value_or(nullptr);
             if (auto* t = CachedTexture(basePtr, tag); t && !IsDummyWhite(t))
+            {
                 draw.albedo = t;
+                Loose::NoteBaseTexture(t, basePtr);
+            }
             const uint8_t dBri = ue::Read<uint8_t>(view, specialProps.reflDiffBri).value_or(255);
             const uint8_t dHue = ue::Read<uint8_t>(view, specialProps.reflDiffHue).value_or(0);
             const uint8_t dSat = ue::Read<uint8_t>(view, specialProps.reflDiffSat).value_or(255);
@@ -410,6 +414,9 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
         draw.albedo = baseTex;
         ++diagAlbedoFixed;
     }
+    // A loose PBR set for this base texture (pt_loose_assets.cpp): found by its name, applied where it is traced
+    if (baseTex && baseTex == draw.albedo)
+        Loose::NoteBaseTexture(baseTex, p.base);
 
     ++diagSm3Calls;
 

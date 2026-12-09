@@ -71,6 +71,9 @@
     <ClCompile Include="src\features\pathtracing\pt_material_textures.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_window_map.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_relief_map.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_loose_assets.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_loose_gltf.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_loose_image.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_backend_render.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_backend_timing.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_reconstruct_client.cpp" />
@@ -1162,6 +1165,8 @@
     <ClInclude Include="src\features\pathtracing\pt_fog_survey.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_volume_fog.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_level_settings.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_loose_assets.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_loose_internal.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_material.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_raster.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_material_overrides.hpp" />

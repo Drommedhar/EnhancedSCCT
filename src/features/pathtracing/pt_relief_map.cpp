@@ -52,7 +52,11 @@ namespace
         std::vector<float> heights;   // the height map on the normal map's grid
         std::string heightFormat, heightChannels;
         uint32_t    heightWidth = 0, heightHeight = 0;
+        // Maps that are not the game's textures (EnsureReliefMapFrom): read on the worker, into the fields above
+        ReliefReader read;
         std::string material;
+        float       depth = -1.0f;   // ReliefSource::depth: >= 0, the maps as given
+        std::string depthFrom;
     };
 
     struct Result
@@ -202,7 +206,14 @@ namespace
             slopes += static_cast<double>(p[i]) * p[i] + static_cast<double>(q[i]) * q[i];
         }
         const double rmsSlope = std::sqrt(slopes / static_cast<double>(n));
-        if (rmsSlope > MaxRmsSlope)
+        // A loose set's maps are traced as they are: what looks wrong about them is said in the log, never dropped or
+        // changed (whoever made them has to see what the tracer does with them)
+        const bool asGiven = job.depth >= 0.0f;
+        std::string warnings;
+        const auto warn = [&](const std::string& what) { warnings += (warnings.empty() ? "" : "; ") + what; };
+        if (asGiven && rmsSlope > MaxRmsSlope)
+            warn(fmt::format("its normals lean too far for a surface's relief (rms slope {:.2f}): an object space map?", rmsSlope));
+        else if (rmsSlope > MaxRmsSlope)
         {
             out.how = fmt::format("none: its normals lean too far for a surface's relief (rms slope {:.2f})", rmsSlope);
             return;
@@ -217,7 +228,9 @@ namespace
                 curlSame += (dpdy - dqdx) * (dpdy - dqdx);
                 curlFlipped += (dpdy + dqdx) * (dpdy + dqdx);
             }
-        const bool flipped = curlFlipped < curlSame * 0.8;
+        const bool flipped = !asGiven && curlFlipped < curlSame * 0.8;
+        if (asGiven && curlFlipped < curlSame * 0.8)
+            warn("its green looks the other way round from its normal_convention (the slopes curl less read flipped)");
         if (flipped)
             for (float& v : q)
                 v = -v;
@@ -240,11 +253,21 @@ namespace
                 spp += static_cast<double>(p[i]) * p[i] + static_cast<double>(q[i]) * q[i];
             }
         const double fit = shh > 0 && spp > 0 ? sxy / std::sqrt(spp * shh) : 0.0;
-        const double scale = shh > 0 ? sxy / shh : 0.0;
+        const double fitScale = shh > 0 ? sxy / shh : 0.0;
         const auto [lowest, highest] = std::minmax_element(job.heights.begin(), job.heights.end());
         out.how = fmt::format("its {} height map {}x{} ({}, {:.2f}..{:.2f}) ", job.heightFormat, job.heightWidth, job.heightHeight,
             job.heightChannels, *lowest, *highest);
-        if (std::abs(fit) < MinFit)
+        if (asGiven)
+        {
+            if (fit < 0.0)
+                warn(fmt::format("its heights run against its normal map (fit {:.2f}): white should be the top", fit));
+            else if (fit < MinFit)
+                warn(fmt::format("its heights match its normal map poorly (fit {:.2f}): the relief and the shading will disagree", fit));
+            if (*highest - *lowest < 1e-4f)
+                warn("its height map is flat");
+        }
+        const double scale = asGiven ? job.depth * std::sqrt(static_cast<double>(w) * h) : fitScale;
+        if (!asGiven && std::abs(fit) < MinFit)
         {
             out.how = fmt::format("none: {}does not match its normal map (fit {:.2f})", out.how, fit);
             return;
@@ -252,9 +275,15 @@ namespace
         std::vector<float> heights(n);
         for (size_t i = 0; i < n; ++i)
             heights[i] = static_cast<float>(scale * job.heights[i]);
-        DropLongWaves(w, h, heights);
-        out.how += fmt::format("fitted to its normal map (fit {:.2f}, {:.2f} texels per unit{})", fit, scale,
-            scale < 0 ? ", inverted" : "");
+        if (asGiven)
+            out.how += fmt::format("as given, {} {:.4f} ({:.2f} texels per unit; fit to its normal map {:.2f})", job.depthFrom,
+                job.depth, scale, fit);
+        else
+        {
+            DropLongWaves(w, h, heights);
+            out.how += fmt::format("fitted to its normal map (fit {:.2f}, {:.2f} texels per unit{})", fit, scale,
+                scale < 0 ? ", inverted" : "");
+        }
         if (flipped)
             out.how += ", its green flipped";
 
@@ -263,14 +292,16 @@ namespace
         for (float& v : heights)
             v -= top;
         std::vector<float> sorted = heights;
-        const size_t speck = std::min(n - 1, static_cast<size_t>(static_cast<double>(n) * FloorShare));
+        const size_t speck = asGiven ? 0 : std::min(n - 1, static_cast<size_t>(static_cast<double>(n) * FloorShare));
         std::nth_element(sorted.begin(), sorted.begin() + speck, sorted.end());
         const float floor = sorted[speck];
         for (float& v : heights)
             v = std::max(v, floor);
         out.floorHeight = floor;
         out.how += fmt::format(", {:.1f} texels deep", -floor);
-        if (-floor < FlatTexels)
+        if (!warnings.empty())
+            spdlog::warn("PathTracing: relief of {}: {}", job.material, warnings);
+        if (-floor < (asGiven ? 1e-3f : FlatTexels))
         {
             out.how += ": flat";
             return;
@@ -309,6 +340,31 @@ namespace
                 out.texels.push_back(ToHalf(v));
         }
         out.relief = true;
+    }
+
+    // A job's maps read by its reader (EnsureReliefMapFrom), on the worker
+    bool ReadSource(Job& job)
+    {
+        ReliefSource source;
+        if (!job.read(source) || source.width < 4 || source.height < 4)
+            return false;
+        const size_t n = static_cast<size_t>(source.width) * source.height;
+        if (source.nx.size() != n || source.ny.size() != n || source.nz.size() != n || source.heights.size() != n)
+            return false;
+        job.width = source.width;
+        job.height = source.height;
+        job.nx = std::move(source.nx);
+        job.ny = std::move(source.ny);
+        job.nz = std::move(source.nz);
+        job.heights = std::move(source.heights);
+        job.heightFormat = source.heightFormat.empty() ? "loose" : source.heightFormat;
+        job.heightChannels = "r";
+        job.heightWidth = source.width;
+        job.heightHeight = source.height;
+        job.depth = source.depth;
+        job.depthFrom = source.depthFrom;
+        job.read = {};
+        return true;
     }
 
     class Worker
@@ -358,7 +414,15 @@ namespace
                 Result result;
                 LARGE_INTEGER from{}, to{}, frequency{};
                 QueryPerformanceCounter(&from);
-                Build(job, result);
+                if (!job.read || ReadSource(job))
+                    Build(job, result);
+                else
+                {
+                    result.key = job.key;
+                    result.serial = job.serial;
+                    result.material = job.material;
+                    result.how = "none: its loose maps cannot be read";
+                }
                 QueryPerformanceCounter(&to);
                 QueryPerformanceFrequency(&frequency);
                 result.ms = 1000.0 * static_cast<double>(to.QuadPart - from.QuadPart) / static_cast<double>(frequency.QuadPart);
@@ -642,6 +706,30 @@ void pt::bk::EnsureReliefMap(IDirect3DBaseTexture9* normalMap, IDirect3DBaseText
         spdlog::info("PathTracing: no relief for {}: its height map cannot be read", material);
         return;
     }
+    if (!worker)
+        worker = new Worker();
+    worker->Ask(std::move(job));
+}
+
+void pt::bk::EnsureReliefMapFrom(const void* normalKey, const void* heightKey, const ReliefReader& read, const std::string& material)
+{
+    if (!normalKey || !heightKey || !read)
+        return;
+    auto* normal = static_cast<IDirect3DBaseTexture9*>(const_cast<void*>(normalKey));
+    auto* height = static_cast<IDirect3DBaseTexture9*>(const_cast<void*>(heightKey));
+    const uint64_t key = MapKey(normal, height);
+    if (maps.count(key) || readsLeft == 0 || (worker && worker->Outstanding() + waiting.size() >= MaxOutstanding))
+        return;
+    --readsLeft;
+    Entry& entry = maps[key];
+    entry.normal = normal;
+    entry.heightMap = height;
+    entry.serial = ++serials;
+    Job job;
+    job.key = key;
+    job.serial = entry.serial;
+    job.material = material;
+    job.read = read;
     if (!worker)
         worker = new Worker();
     worker->Ask(std::move(job));

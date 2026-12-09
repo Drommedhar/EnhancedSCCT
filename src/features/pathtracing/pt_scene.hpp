@@ -250,6 +250,16 @@ namespace pt
         {
             return standIns.contains(Key(p));
         }
+
+        // With loose meshes on (pt_loose_assets.cpp): the static mesh (Package.Group.Name) each StaticMeshActor stands
+        // with, by where it stands; empty where meshes of more than one name stand
+        std::unordered_map<uint64_t, std::string> meshNames;
+
+        const std::string* MeshAt(Float3 p) const
+        {
+            const auto it = meshNames.find(Key(p));
+            return it == meshNames.end() || it->second.empty() ? nullptr : &it->second;
+        }
     };
 
     struct Environment

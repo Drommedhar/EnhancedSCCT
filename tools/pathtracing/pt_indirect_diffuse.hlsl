@@ -79,8 +79,8 @@ void main(uint3 id : SV_DispatchThreadID)
                 break;
 
             // What it sends on is its texture's colour as the game uses it (gamma units), the reflectance the game's
-            // lights see too
-            throughput *= LinearToGame(bh.albedo);
+            // lights see too; the PBR variant's is its linear diffuse albedo
+            throughput *= bh.pbr ? bh.albedo : LinearToGame(bh.albedo);
             // Aggressive Russian roulette after first bounce so dark stealth interiors don't trace wasted 3rd/4th bounces
             const float maxT = max(throughput.r, max(throughput.g, throughput.b));
             const float survive = (b == 0u) ? clamp(maxT * 0.95, 0.05, 0.85) : clamp(maxT * 0.70, 0.02, 0.65);

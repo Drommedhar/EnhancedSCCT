@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "pt_backend_internal.hpp"
 #include "pt_timing.hpp"
+#include "pt_level_settings.hpp"
 
 #include <list>
 #include <condition_variable>
@@ -56,6 +57,10 @@ namespace
     {
         uint32_t vertexBase = 0, vertexCount = 0, indexBase = 0, indexCount = 0;
         D3D12_GPU_VIRTUAL_ADDRESS blas = 0;   // 0: the gather failed, never traced
+        // A loose replacement mesh's part (pt_loose_assets.cpp, GatherLooseMesh): its material set (0: none) and its own
+        // uvs, which the original's uv transforms and maps do not fit
+        uint32_t looseMaterial = 0;
+        bool     looseMesh = false;
     };
 
     struct Instance
@@ -760,6 +765,68 @@ namespace
         return true;
     }
 
+    // A loose replacement mesh's part (pt_loose_assets.cpp) in place of the original section: its vertices are in the
+    // gathered layout already (position, normal, uv, in the mesh's local space) and its indices relative to its first
+    // vertex, so both are copied into the static arenas as they are
+    constexpr uint64_t MaxLoosePartBytes = 16ull << 20;
+
+    bool GatherLooseMesh(List* list, const LooseMeshPart& part, Geometry& g)
+    {
+        const auto vertices = static_cast<uint32_t>(part.vertices->size() / 8);
+        const auto indices = static_cast<uint32_t>(part.indices->size());
+        const uint64_t vertexBytes = static_cast<uint64_t>(vertices) * VertexStride;
+        const uint64_t indexBytes = static_cast<uint64_t>(indices) * 4;
+        if (vertices == 0 || indices < 3 || vertexBytes + indexBytes > MaxLoosePartBytes)
+            return false;
+        if (staticVertexUsed + vertices > StaticVertices || staticIndexUsed + indices > StaticIndices)
+        {
+            if (!logged.arena)
+                spdlog::warn("PathTracing: static geometry arena full ({} vertices, {} indices), further meshes are not traced",
+                    staticVertexUsed, staticIndexUsed);
+            logged.arena = true;
+            return false;
+        }
+        D3D12_GPU_VIRTUAL_ADDRESS vertexVa = 0, indexVa = 0;
+        uint8_t* vertexCopy = UploadSpace(vertexBytes, vertexVa);
+        uint8_t* indexCopy = vertexCopy ? UploadSpace(indexBytes, indexVa) : nullptr;
+        if (!indexCopy)
+            return false;
+        std::memcpy(vertexCopy, part.vertices->data(), static_cast<size_t>(vertexBytes));
+        std::memcpy(indexCopy, part.indices->data(), static_cast<size_t>(indexBytes));
+
+        g = { staticVertexUsed, vertices, staticIndexUsed, indices, 0 };
+        Transition(list, vertexArena, D3D12_RESOURCE_STATE_COPY_DEST);
+        Transition(list, indexArena, D3D12_RESOURCE_STATE_COPY_DEST);
+        ID3D12Resource* uploadResource = nullptr;
+        // The upload pages are buffers of their own: copy from the one each range lies in
+        const auto pageOf = [](D3D12_GPU_VIRTUAL_ADDRESS va, uint64_t& offset) -> ID3D12Resource*
+        {
+            for (const Buffer& page : uploadPages[Slot()])
+                if (page.resource && va >= page.Va() && va < page.Va() + page.size)
+                {
+                    offset = va - page.Va();
+                    return page.resource;
+                }
+            return nullptr;
+        };
+        uint64_t vertexOffset = 0, indexOffset = 0;
+        uploadResource = pageOf(vertexVa, vertexOffset);
+        ID3D12Resource* indexResource = pageOf(indexVa, indexOffset);
+        if (!uploadResource || !indexResource)
+            return false;
+        list->CopyBufferRegion(vertexArena.resource, static_cast<uint64_t>(g.vertexBase) * VertexStride, uploadResource,
+            vertexOffset, vertexBytes);
+        list->CopyBufferRegion(indexArena.resource, static_cast<uint64_t>(g.indexBase) * 4, indexResource, indexOffset, indexBytes);
+        if (!QueueBlas(g, false))
+        {
+            g.blas = 0;
+            return false;
+        }
+        staticVertexUsed += vertices;
+        staticIndexUsed += indices;
+        return true;
+    }
+
     // ---- Real relief (Graphics.PathTracingDisplacement, relief.hlsli, displace.hlsl)
     // A static opaque mesh whose normal map shows depth (pt_relief_map.cpp: the heights that normal map gives, or its height
     // map fitted to it) is traced as that relief. Its triangles go into an acceleration structure of boxes (procedural
@@ -786,7 +853,9 @@ namespace
     constexpr uint64_t ReliefBlasUnit        = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT;
     constexpr uint32_t ReliefBuildsPerFrame  = 8;
     constexpr uint64_t ReliefBuildTriangles  = 1ull << 20;        // per frame, past it only the first mesh
-    constexpr float    ReliefDepth           = 1.0f;              // of the depth the normal map shows
+    constexpr float    ReliefDepth           = 1.0f;              // of the depth the normal map shows; the level's ReliefDepth
+    constexpr uint32_t ReliefLinkEntries     = 1u << 18;          // the level's open edges (displace.hlsl LinkCS), a power of two
+    constexpr uint32_t ReliefLinkBytes       = 96;                // LINK_BYTES
     static_assert((ReliefBase * VertexStride + ReliefHeaderBytes) % 8 == 0, "D3D12_RAYTRACING_AABB_BYTE_ALIGNMENT");
 
     // Root constants of displace.hlsl
@@ -796,10 +865,11 @@ namespace
         uint32_t edgeMask, cornerMask, cornerOffset, packedNormal;
         uint32_t block, texWidth, texHeight;
         float    floorHeight, depth;
-        uint32_t pad[3];
+        uint32_t mapSlot, linkMask, pad0;
         float    rowU[4], rowV[4];
+        float    world[3][4];   // object to world rows
     };
-    static_assert(sizeof(DisplaceConstants) == 24 * 4);
+    static_assert(sizeof(DisplaceConstants) == 36 * 4);
 
     // First fit over a region: a range per mesh
     struct RangeAllocator
@@ -876,12 +946,16 @@ namespace
     std::unordered_map<uint64_t, ReliefMesh> reliefMeshes;
     std::unordered_set<uint64_t> reliefKeys;             // instances traced as relief by the last SceneBuild
     Buffer displaceScratch;
+    Buffer reliefLinks;                                  // the level's open edges (displace.hlsl LinkCS)
+    bool   reliefLinksClear = true;                      // cleared at the level's first relief build
     RangeAllocator reliefRanges;
     std::vector<Buffer> reliefBlasChunks;                // made as the relief needs them, kept to the level's end
     std::vector<RangeAllocator> reliefBlasRanges;        // per chunk, in ReliefBlasUnit
     BlasRange reliefBlasNew;                             // made by AllocateReliefBlas, taken by BuildRelief
     uint64_t reliefBlasBytes = 0;
+    float reliefDepth = -1.0f;                           // the level's ReliefDepth, read at its first relief: one for all its meshes
     uint32_t reliefMeshesBuilt = 0;
+    std::unordered_set<std::string> reliefStatusLogged;  // LooseLog: material|status, once each (WriteInstance)
     uint64_t reliefTrianglesBuilt = 0;
     uint32_t reliefInstancesLogged = 0;
     uint64_t reliefLogFrame = 0;
@@ -933,6 +1007,55 @@ namespace
             (inst.unlit && std::max({ inst.unlitColour.x, inst.unlitColour.y, inst.unlitColour.z }) >= 0.5f);
     }
 
+    // ---- Loose assets (pt_loose_assets.cpp, docs/LooseAssetLoader.md)
+
+    // The loose PBR set an instance is traced with in place of the game's maps: its replacement mesh's material, or the set
+    // named after its base texture. Glass, water, facades and the sky zone keep the game's; mirrors too unless shaded as
+    // PBR (LooseShading = pbr), which has a variant of the reflection material.
+    const LooseMaterial* LooseFor(const Instance& inst)
+    {
+        if (inst.geometry.looseMaterial)
+            return LooseById(inst.geometry.looseMaterial);
+        if (!LooseTexturesOn() || inst.translucent || inst.facade || inst.sky || (inst.mirror && !LooseShading().pbr))
+            return nullptr;
+        return LooseByTexture(inst.albedo);
+    }
+
+    // The maps an instance's relief comes from and how its uvs place them: the game's normal and height map, or a loose
+    // set's (keys that stand for them, pt_relief_map.cpp EnsureReliefMapFrom), which lie over the uvs as its base colour
+    struct ReliefMaps
+    {
+        IDirect3DBaseTexture9* normal = nullptr;
+        IDirect3DBaseTexture9* height = nullptr;
+        const LooseMaterial* loose = nullptr;
+        Float4 rowU{ 1, 0, 0, 0 }, rowV{ 0, 1, 0, 0 };
+    };
+
+    ReliefMaps ReliefMapsOf(const Instance& inst)
+    {
+        const LooseMaterial* loose = LooseFor(inst);
+        if (loose && (loose->normal != NoTexture || loose->fromMesh))
+        {
+            // Its normal map without a height map: flat, as the game's are
+            if (!LooseReliefOn() || !loose->reliefNormalKey || !loose->reliefHeightKey)
+                return {};
+            ReliefMaps m;
+            m.normal = static_cast<IDirect3DBaseTexture9*>(const_cast<void*>(loose->reliefNormalKey));
+            m.height = static_cast<IDirect3DBaseTexture9*>(const_cast<void*>(loose->reliefHeightKey));
+            m.loose = loose;
+            if (!inst.geometry.looseMesh)
+            {
+                m.rowU = inst.uvRowU;
+                m.rowV = inst.uvRowV;
+            }
+            return m;
+        }
+        // A replacement mesh's uvs are not the original's; a set still loading may bring maps of its own
+        if (inst.geometry.looseMesh || (!inst.translucent && LooseStateOf(inst.albedo) == LooseState::Pending))
+            return {};
+        return { inst.normalMap, inst.heightMap, nullptr, inst.normalUvRowU, inst.normalUvRowV };
+    }
+
     // Why an instance with a normal map is not traced as its relief; nullptr when it can be
     const char* NoRelief(const Instance& inst)
     {
@@ -956,7 +1079,7 @@ namespace
             return "a window facade";
         if (inst.materialType == 1)
             return "skinned";
-        if (inst.normalUvFromPosition)
+        if (inst.normalUvFromPosition && !LooseFor(inst))   // a loose set lies over the uvs
             return "its normal map placed by position";
         if (Glowing(inst))
             return "glowing";
@@ -986,12 +1109,13 @@ namespace
             std::memcpy(&b, &f, sizeof(b));
             return b;
         };
+        const ReliefMaps maps = ReliefMapsOf(inst);
         mix(inst.geometry.vertexBase);
         mix(inst.geometry.indexBase);
-        mix(reinterpret_cast<uintptr_t>(inst.normalMap));
-        mix(reinterpret_cast<uintptr_t>(inst.heightMap));
+        mix(reinterpret_cast<uintptr_t>(maps.normal));
+        mix(reinterpret_cast<uintptr_t>(maps.height));
         mix(inst.vertexColour ? 1u : 0u);
-        for (const Float4* row : { &inst.normalUvRowU, &inst.normalUvRowV })
+        for (const Float4* row : { &maps.rowU, &maps.rowV })
         {
             mix(bits(row->x) | (static_cast<uint64_t>(bits(row->y)) << 32));
             mix(bits(row->z) | (static_cast<uint64_t>(bits(row->w)) << 32));
@@ -1003,15 +1127,44 @@ namespace
     // in its place leaves it flat)
     const ReliefMesh* ReliefFor(const Instance& inst)
     {
-        if (!DisplacementEnabled() || !inst.normalMap || NoRelief(inst))
+        if (!DisplacementEnabled())
+            return nullptr;
+        const ReliefMaps maps = ReliefMapsOf(inst);
+        if (!maps.normal || NoRelief(inst))
             return nullptr;
         const auto it = reliefMeshes.find(ReliefKey(inst));
         if (it == reliefMeshes.end() || it->second.state != ReliefState::Ready)
             return nullptr;
-        const ReliefMap map = FindReliefMap(inst.normalMap, inst.heightMap);
+        const ReliefMap map = FindReliefMap(maps.normal, maps.height);
         const ReliefMap& built = it->second.map;
         return map.slot == built.slot && map.width == built.width && map.height == built.height &&
             map.floorHeight == built.floorHeight ? &it->second : nullptr;
+    }
+
+    // Why a drawn instance is or is not traced as relief, for LooseLog (WriteInstance)
+    std::string ReliefStatus(const Instance& inst, bool standInsFull)
+    {
+        if (!DisplacementEnabled())
+            return "relief off (PathTracingDisplacement = 0)";
+        const ReliefMaps maps = ReliefMapsOf(inst);
+        const LooseMaterial* loose = LooseFor(inst);
+        if (!maps.normal || !maps.height)
+            return loose ? (loose->reliefNormalKey ? "its set's relief maps are off (LooseRelief = 0)" : "its set has no normal and height files")
+                : LooseStateOf(inst.albedo) == LooseState::Pending ? "its set is still loading"
+                : !maps.normal ? "no set, no normal map" : "no set, the game gives no height map";
+        if (const char* why = NoRelief(inst))
+            return why;
+        const auto it = reliefMeshes.find(ReliefKey(inst));
+        if (it == reliefMeshes.end())
+            return "its relief mesh is not asked for yet";
+        if (it->second.state != ReliefState::Ready)
+            return "its relief mesh is not built yet";
+        const ReliefMap map = FindReliefMap(maps.normal, maps.height);
+        if (map.slot == NoTexture)
+            return "its relief map is none (see its 'relief of' line)";
+        if (standInsFull)
+            return "the relief stand-ins are used up";
+        return ReliefFor(inst) ? "traced as relief" : "its relief map changed since its mesh was built";
     }
 
     // One thread per item, in slices of MaxDisplaceGroups groups: a big mesh has more edges than one dispatch reaches.
@@ -1055,9 +1208,20 @@ namespace
         c.texWidth = map.width;
         c.texHeight = map.height;
         c.floorHeight = map.floorHeight;
-        c.depth = ReliefDepth;
-        c.rowU[0] = inst.normalUvRowU.x; c.rowU[1] = inst.normalUvRowU.y; c.rowU[2] = inst.normalUvRowU.z; c.rowU[3] = inst.normalUvRowU.w;
-        c.rowV[0] = inst.normalUvRowV.x; c.rowV[1] = inst.normalUvRowV.y; c.rowV[2] = inst.normalUvRowV.z; c.rowV[3] = inst.normalUvRowV.w;
+        if (reliefDepth < 0.0f)
+        {
+            reliefDepth = std::clamp(LevelSettings::Float("ReliefDepth").value_or(ReliefDepth), 0.1f, 10.0f);
+            spdlog::info("PathTracing: relief depth {:.2f}", reliefDepth);
+        }
+        c.depth = reliefDepth;
+        const ReliefMaps maps = ReliefMapsOf(inst);
+        c.rowU[0] = maps.rowU.x; c.rowU[1] = maps.rowU.y; c.rowU[2] = maps.rowU.z; c.rowU[3] = maps.rowU.w;
+        c.rowV[0] = maps.rowV.x; c.rowV[1] = maps.rowV.y; c.rowV[2] = maps.rowV.z; c.rowV[3] = maps.rowV.w;
+        c.mapSlot = map.slot;
+        c.linkMask = ReliefLinkEntries - 1;
+        for (int row = 0; row < 3; ++row)
+            for (int column = 0; column < 4; ++column)
+                c.world[row][column] = inst.localToWorld.m[column][row];   // row vectors: world = p * localToWorld
         // The scale first: the seams take the triangles too stretched for it out of the relief (displace.hlsl Stretched)
         list->SetPipelineState(DisplacePipeline(DisplacePass::Scale));
         list->SetComputeRoot32BitConstants(0, sizeof(c) / 4, &c, 0);
@@ -1083,6 +1247,8 @@ namespace
             return false;
         }
         m.blasRange = std::exchange(reliefBlasNew, BlasRange{});
+        // Built: its open edges meet those of the meshes built before it
+        DisplaceDispatch(list, DisplacePass::Link, c, triangles * 3ull);
         return true;
     }
 
@@ -1094,8 +1260,22 @@ namespace
         std::vector<std::pair<uint64_t, const Instance*>> waiting;
         const auto visit = [&](const Instance& inst)
         {
-            if (!inst.normalMap || !inst.heightMap)
-                return;   // relief only from a height map
+            const ReliefMaps maps = ReliefMapsOf(inst);
+            if (!maps.normal || !maps.height)
+            {
+                // relief only from a height map; with LooseLog, once per material, why there is none
+                if (LooseLogOn() && noReliefLogged.insert(inst.materialName + "|maps").second)
+                {
+                    const LooseMaterial* l = LooseFor(inst);
+                    const char* set = l ? (l->reliefNormalKey ? "set with relief maps, relief off" : "set without normal and height files")
+                        : LooseStateOf(inst.albedo) == LooseState::Pending ? "set still loading"
+                        : LooseByTexture(inst.albedo) ? "set not used here (translucent, facade, sky)" : "no set";
+                    spdlog::info("PathTracing: {} has no relief maps: {}; game normal {}, game height {}, {} triangles",
+                        inst.materialName, set, inst.normalMap ? "yes" : "no", inst.heightMap ? "yes" : "no",
+                        inst.geometry.indexCount / 3);
+                }
+                return;
+            }
             if (const char* why = NoRelief(inst))
             {
                 if (noReliefLogged.insert(inst.materialName + '|' + why).second)
@@ -1103,8 +1283,11 @@ namespace
                         inst.geometry.indexCount / 3);
                 return;
             }
-            EnsureReliefMap(inst.normalMap, inst.heightMap, inst.materialName);
-            if (FindReliefMap(inst.normalMap, inst.heightMap).slot == NoTexture)
+            if (maps.loose)
+                EnsureReliefMapFrom(maps.normal, maps.height, maps.loose->reliefReader, maps.loose->name);
+            else
+                EnsureReliefMap(maps.normal, maps.height, inst.materialName);
+            if (FindReliefMap(maps.normal, maps.height).slot == NoTexture)
                 return;
             const uint64_t key = ReliefKey(inst);
             const auto [it, fresh] = reliefMeshes.try_emplace(key);
@@ -1141,8 +1324,16 @@ namespace
                 list->SetComputeRootUnorderedAccessView(1, vertexArena.Va());
                 list->SetComputeRootUnorderedAccessView(2, indexArena.Va());
                 list->SetComputeRootUnorderedAccessView(3, displaceScratch.Va());
+                list->SetComputeRootUnorderedAccessView(4, reliefLinks.Va());
+                if (std::exchange(reliefLinksClear, false))
+                {
+                    DisplaceConstants clear{};
+                    clear.linkMask = ReliefLinkEntries - 1;
+                    DisplaceDispatch(list, DisplacePass::LinkClear, clear, static_cast<uint64_t>(ReliefLinkEntries) * (ReliefLinkBytes / 4));
+                }
             }
-            if (!BuildRelief(list, *m, *inst, FindReliefMap(inst->normalMap, inst->heightMap)))
+            const ReliefMaps maps = ReliefMapsOf(*inst);
+            if (!BuildRelief(list, *m, *inst, FindReliefMap(maps.normal, maps.height)))
             {
                 m->state = ReliefState::None;
                 if (!std::exchange(reliefFullLogged, true))
@@ -1435,6 +1626,17 @@ namespace
     {
         // A mesh whose normal map shows depth traces that relief (UpdateRelief)
         const ReliefMesh* relief = standIns < MaxReliefStandIns ? ReliefFor(inst) : nullptr;
+        if (drawn && LooseLogOn())
+        {
+            const std::string status = ReliefStatus(inst, standIns >= MaxReliefStandIns);
+            if (reliefStatusLogged.insert(inst.materialName + '|' + std::to_string(inst.geometry.indexCount) + '|' + status).second)
+            {
+                const LooseMaterial* l = LooseFor(inst);
+                spdlog::info("PathTracing: drawn {} ({}{}, {} triangles): {} [{}]", inst.materialName,
+                    l ? "set " : "no set", l ? l->name : std::string{}, inst.geometry.indexCount / 3, status,
+                    LooseDescribe(inst.albedo));
+            }
+        }
         const Geometry& geometry = inst.geometry;
         D3D12_RAYTRACING_INSTANCE_DESC desc{};
         for (int r = 0; r < 3; r++)
@@ -1449,7 +1651,16 @@ namespace
             else if (ov->alphaMode == 2) { masked = false; translucent = false; }
         }
 
-        const auto color = TextureSlots(inst.albedo);
+        auto color = TextureSlots(inst.albedo);
+        // A loose PBR set (pt_loose_assets.cpp): its base colour in place of the game's, unless the game's alpha cuts or
+        // blends it and the set's has none
+        const LooseMaterial* loose = translucent ? nullptr : LooseFor(inst);
+        const bool decalLike = masked || (inst.decal && !translucent);
+        if (loose && loose->albedo != NoTexture && (loose->fromMesh || !decalLike || loose->albedoAlpha))
+        {
+            color.color = loose->albedo;
+            color.decodeSrgb = loose->albedoDecodeSrgb;
+        }
         desc.InstanceID = index;
         // 3-bit ray mask:
         //   Bit 0 (0x01) = opaque/masked geometry (hit by primary 0x05, bounce/transmission 0x01, reflection 0x05)
@@ -1537,6 +1748,97 @@ namespace
             emissiveAdd = std::max(ov->emissiveBoost, 0.0f);
         }
 
+        // The loose set's other maps. Its normal and height map lie over the uvs as its base colour does. The game's
+        // specular stays as it is: where its mask and exponent come from the game's normal map's alpha, that map moves to
+        // the specular slot (pt_primary.hlsl reads its alpha there for a loose instance)
+        auto normalSlots = TextureSlots(inst.normalMap);
+        const uint32_t gameNormalSlot = normalSlots.data;
+        uint32_t heightSlot = TextureSlots(inst.heightMap).data;
+        Float4 normalRowU = inst.normalUvRowU, normalRowV = inst.normalUvRowV;
+        Float4 uvRowU = inst.uvRowU, uvRowV = inst.uvRowV;
+        bool normalFromPosition = inst.normalUvFromPosition;
+        float specularMaskScale = inst.specularMaskScale, specularExponent = inst.specularExponent;
+        float specularExponentScale = inst.specularExponentScale;
+        uint32_t specularTexture = TextureSlots(inst.specularMap).data;
+        uint32_t pbrTextures = 0xFFFFFFFFu;
+        bool looseHeight = false;
+        if (geometry.looseMesh)
+        {
+            // Its own uvs, which none of the game's maps fit
+            uvRowU = normalRowU = { 1, 0, 0, 0 };
+            uvRowV = normalRowV = { 0, 1, 0, 0 };
+            normalFromPosition = false;
+            normalSlots = {};
+            heightSlot = NoTexture;
+            if (inst.specularChannel == 3)
+                specularMaskScale = 0;
+            else
+                specularTexture = NoTexture;
+            specularExponent += 0.5f * specularExponentScale;
+            specularExponentScale = 0;
+        }
+        if (loose)
+        {
+            if (loose->normal != NoTexture)
+            {
+                normalSlots.data = loose->normal;
+                normalSlots.signedNormal = loose->normalSigned;
+                normalSlots.twoChannelNormal = loose->normalTwoChannel;
+                normalRowU = uvRowU;
+                normalRowV = uvRowV;
+                normalFromPosition = false;
+                heightSlot = NoTexture;   // the game's height map goes with the game's normal map
+                if (loose->normalStrength >= 0)
+                    normalStrength = std::clamp(loose->normalStrength, 0.0f, 2.5f);
+            }
+            // The set's height map only where the surface has no normal map at all: then a bump from it at its own slope
+            // (INST_FLAG_LOOSE_HEIGHT). Its normal map carries that detail already, so with one the height goes only to
+            // the traced relief (LooseRelief, ReliefMapsOf): no bump, parallax or darkening from it on top.
+            looseHeight = loose->height != NoTexture && loose->normal == NoTexture && !inst.normalMap;
+            if (looseHeight)
+            {
+                heightSlot = loose->height;
+                heightScale = loose->heightScale >= 0 ? std::min(loose->heightScale, 0.12f)
+                    : ov && ov->heightScale >= 0.0f ? heightScale : LooseHeightScale();
+            }
+            if (loose->roughness != NoTexture || loose->metalness != NoTexture)
+                pbrTextures = (loose->roughness != NoTexture ? loose->roughness : NoSlot16) |
+                    ((loose->metalness != NoTexture ? loose->metalness : NoSlot16) << 16);
+            // A glTF material's factors where it has no map for them
+            if (loose->roughnessFactor >= 0 && roughOv < 0)
+                roughOv = std::clamp(loose->roughnessFactor, 0.01f, 1.0f);
+            if (loose->metallicFactor >= 0 && metalOv < 0)
+                metalOv = std::clamp(loose->metallicFactor, 0.0f, 1.0f);
+        }
+        // A loose set on a game mesh: the game's normal map's alpha (its specular mask with specularChannel 3, its
+        // exponent) is read from the specular slot (pt_primary.hlsl), as the set's normal map has none of it
+        if (loose && !geometry.looseMesh)
+        {
+            if (inst.specularChannel == 3)
+            {
+                if (gameNormalSlot != NoTexture)
+                    specularTexture = gameNormalSlot;   // mask and exponent read from its alpha, as without the set
+                else
+                    specularExponentScale = 0;          // as the game's material without its normal map
+            }
+            else if (loose->normal != NoTexture)
+            {
+                // The exponent from the game's normal map's alpha, which the set's normal map takes the place of: its mean
+                if (gameNormalSlot != NoTexture)
+                    specularExponent += 0.5f * specularExponentScale;
+                specularExponentScale = 0;
+            }
+        }
+        const bool looseApplied = loose || geometry.looseMesh;
+        // The PBR variant of the SCX material (INST_FLAG_PBR, LooseShading = pbr), or the game's lighting with the set's
+        // maps (LooseShading = game). The debug overrides fix every loose surface's roughness or metalness.
+        const LooseShadingMode shading = looseApplied ? LooseShading() : LooseShadingMode{};
+        const bool pbr = looseApplied && shading.pbr;
+        if (looseApplied && shading.debugRoughness >= 0.0f)
+            roughOv = std::max(shading.debugRoughness, 0.01f);
+        if (looseApplied && shading.debugMetallic >= 0.0f)
+            metalOv = shading.debugMetallic;
+
         InstanceRecord record{};
         record.receiverMask = inst.receiverMask;
         record.vertexBase = geometry.vertexBase;
@@ -1550,24 +1852,23 @@ namespace
         record.emissive[2] = inst.unlit ? inst.unlitColour.z : inst.emissive.z + emissiveAdd;
         record.alphaRef = inst.alphaRef;
         record.specularStrength = std::clamp(inst.specularStrength, 0.f, 1.f);
-        record.specularExponent = inst.specularExponent;
-        const auto normalSlots = TextureSlots(inst.normalMap);
+        record.specularExponent = specularExponent;
         record.normalTexture = normalSlots.data;
-        record.specularTexture = TextureSlots(inst.specularMap).data;
+        record.specularTexture = specularTexture;
         record.windowMap = !inst.facade ? NoTexture
             : WindowMapSlot(inst.specularChannel == 3 && inst.normalMap ? inst.normalMap : inst.specularMap);
         record.specularColor[0] = envColour.x;
         record.specularColor[1] = envColour.y;
         record.specularColor[2] = envColour.z;
-        record.specularMaskScale = inst.specularMaskScale;
-        record.specularExponentScale = inst.specularExponentScale;
-        record.emissiveTexture = TextureSlots(inst.emissiveMap).data;
+        record.specularMaskScale = specularMaskScale;
+        record.specularExponentScale = specularExponentScale;
+        record.emissiveTexture = geometry.looseMesh ? NoTexture : TextureSlots(inst.emissiveMap).data;
         record.emissiveMaskScale = inst.emissiveMaskScale;
         record.envReflectivity = envRefl;
         record.wetness = std::clamp(inst.wetness, 0.f, 1.f);
         record.specularChannel = inst.specularChannel;
         record.materialType = matType;
-        record.heightTexture = TextureSlots(inst.heightMap).data;
+        record.heightTexture = heightSlot;
         record.heightScale = heightScale;
         const bool isWater = translucent && inst.wetness >= 0.95f;
         record.flags = (normalSlots.signedNormal ? 1u : 0u) | (normalSlots.twoChannelNormal ? 2u : 0u) |
@@ -1576,7 +1877,11 @@ namespace
             (inst.glassLighting == GlassLighting::GameUnlit ? 512u : 0u) | (inst.translucent && inst.layerGroup != 0 ? 1024u : 0u) |
             (inst.facade && !translucent ? 2048u : 0u) | (inst.unlit && !translucent ? 4096u : 0u) | (inst.skyDome ? 16384u : 0u) |
             (inst.skyGlow ? 32768u : 0u) | (inst.skyFog ? 65536u : 0u) | (relief ? 131072u : 0u) |
-            (inst.normalUvFromPosition ? 524288u : 0u);
+            (normalFromPosition ? 524288u : 0u) | (looseApplied ? InstLooseFlag : 0u) | (looseHeight ? InstLooseHeightFlag : 0u) |
+            (geometry.looseMesh ? InstLooseMeshFlag : 0u) | (pbr ? InstPbrFlag : 0u) |
+            (pbr && shading.gameAmbient ? InstPbrGameAmbientFlag : 0u) |
+            (pbr && shading.lightLists ? InstPbrLightListsFlag : 0u) | (pbr && shading.gameResponse ? InstPbrGameResponseFlag : 0u);
+        record.pbrTextures = pbrTextures;
         record.reliefTexture = relief ? relief->map.slot : NoTexture;
         record.reliefBlock = relief ? relief->Block() : 0;
         record.reliefPixels = DisplacementPixels();
@@ -1587,14 +1892,14 @@ namespace
         static_assert(sizeof(GlassVertexLights) == sizeof(float) * 40);
         memcpy(record.glassLightPosition, &inst.glassLights, sizeof(GlassVertexLights));
         record.envFresnelBias = inst.envFresnel.y;
-        record.uvRowU[0] = inst.uvRowU.x; record.uvRowU[1] = inst.uvRowU.y;
-        record.uvRowU[2] = inst.uvRowU.z; record.uvRowU[3] = inst.uvRowU.w;
-        record.uvRowV[0] = inst.uvRowV.x; record.uvRowV[1] = inst.uvRowV.y;
-        record.uvRowV[2] = inst.uvRowV.z; record.uvRowV[3] = inst.uvRowV.w;
-        record.normalUvRowU[0] = inst.normalUvRowU.x; record.normalUvRowU[1] = inst.normalUvRowU.y;
-        record.normalUvRowU[2] = inst.normalUvRowU.z; record.normalUvRowU[3] = inst.normalUvRowU.w;
-        record.normalUvRowV[0] = inst.normalUvRowV.x; record.normalUvRowV[1] = inst.normalUvRowV.y;
-        record.normalUvRowV[2] = inst.normalUvRowV.z; record.normalUvRowV[3] = inst.normalUvRowV.w;
+        record.uvRowU[0] = uvRowU.x; record.uvRowU[1] = uvRowU.y;
+        record.uvRowU[2] = uvRowU.z; record.uvRowU[3] = uvRowU.w;
+        record.uvRowV[0] = uvRowV.x; record.uvRowV[1] = uvRowV.y;
+        record.uvRowV[2] = uvRowV.z; record.uvRowV[3] = uvRowV.w;
+        record.normalUvRowU[0] = normalRowU.x; record.normalUvRowU[1] = normalRowU.y;
+        record.normalUvRowU[2] = normalRowU.z; record.normalUvRowU[3] = normalRowU.w;
+        record.normalUvRowV[0] = normalRowV.x; record.normalUvRowV[1] = normalRowV.y;
+        record.normalUvRowV[2] = normalRowV.z; record.normalUvRowV[3] = normalRowV.w;
         record.roughnessOverride = roughOv;
         record.metallicOverride = metalOv;
         record.normalStrength = normalStrength;
@@ -2000,7 +2305,23 @@ namespace
             if (found == geometries.end())
             {
                 Geometry g;
-                GatherStatic(list, unwrapper, draw, g);
+                // A loose replacement mesh for the StaticMeshActor's mesh standing there (pt_loose_assets.cpp): its part for
+                // this section, or nothing where it has none; while it loads the section waits untraced
+                LooseMeshUse use = LooseMeshUse::Original;
+                LooseMeshPart part{};
+                if (LooseMeshesOn() && !draw.sky && !draw.palette && frame.env.meshZones)
+                    if (const std::string* mesh = frame.env.meshZones->MeshAt({ draw.localToWorld.m[3][0], draw.localToWorld.m[3][1],
+                            draw.localToWorld.m[3][2] }))
+                        use = LooseMeshFor(*mesh, draw.materialName, draw.geometryKey, part);
+                if (use == LooseMeshUse::Wait)
+                    continue;
+                if (use == LooseMeshUse::Replace && part.vertices && part.indices && GatherLooseMesh(list, part, g))
+                {
+                    g.looseMaterial = part.material;
+                    g.looseMesh = true;
+                }
+                else if (use != LooseMeshUse::Drop)
+                    GatherStatic(list, unwrapper, draw, g);
                 found = geometries.emplace(key, g).first;
             }
             if (found->second.blas == 0)
@@ -2136,8 +2457,11 @@ bool pt::bk::SceneInit()
     if (relief)
     {
         if (!CreateBuffer(displaceScratch, DisplaceScratchBytes, D3D12_HEAP_TYPE_DEFAULT, uav, "relief scratch",
-                D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS) ||
+            !CreateBuffer(reliefLinks, static_cast<uint64_t>(ReliefLinkEntries) * ReliefLinkBytes, D3D12_HEAP_TYPE_DEFAULT, uav,
+                "relief links", D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
             return false;
+        reliefLinksClear = true;
         reliefRanges.Reset(ReliefUnits);
     }
     return true;
@@ -2199,6 +2523,8 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     std::erase_if(uploads, [](const BufferData& u) { return u.rewritten; });
     uint32_t budget = MaxTextureCopies;
     NextTextureFrame();
+    // Loose PBR sets and meshes decoded since the last frame, onto the GPU (pt_loose_assets.cpp)
+    LooseUpdate(list);
     for (const auto& draw : frame.draws)
         if (Traced(draw))
         {
@@ -2526,6 +2852,9 @@ void pt::bk::SceneClear()
     reliefBlasRanges.clear();
     reliefBlasNew = {};
     reliefBlasBytes = 0;
+    reliefDepth = -1.0f;
+    reliefLinksClear = true;
+    reliefStatusLogged.clear();
     reliefRanges.Reset(DisplacementEnabled() ? ReliefUnits : 0);
     reliefMeshesBuilt = 0;
     reliefTrianglesBuilt = 0;
@@ -2547,6 +2876,7 @@ bool pt::Raster::HasRelief(uint64_t instanceKey)
 
 void pt::bk::ForgetTexture(void* texture)
 {
+    LooseForget(texture);   // a texture made at its address is another
     if (!EvictTexture(texture))
         return;
     worldInstances.remove_if([&](Instance& instance)
@@ -2597,6 +2927,13 @@ bool pt::bk::SceneDescribeInstance(uint32_t instanceIndex, PickedSurface& out)
     out.hasCubemap = inst.envReflectivity > 0.01f;
     out.isMasked = inst.masked;
     out.liveHeightScale = inst.heightScale;
+    if (const LooseMaterial* loose = LooseFor(inst))
+    {
+        out.looseSet = loose->name;
+        out.looseMaps = { loose->albedo != NoTexture ? 'A' : '-', loose->normal != NoTexture ? 'N' : '-',
+            loose->roughness != NoTexture ? 'R' : '-', loose->height != NoTexture ? 'H' : '-',
+            loose->metalness != NoTexture ? 'M' : '-' };
+    }
     out.valid = true;
     return true;
 }

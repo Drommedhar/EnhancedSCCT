@@ -25,7 +25,16 @@
 #define RELIEF_MAX_STEPS 1024u   // cells a ray looks at in one triangle
 #define RELIEF_SLANT     0.05    // the most a slant shrinks a texel's area on screen, for the lattice's mip (ReliefLod)
 #define RELIEF_FLAT      64u     // seam bit: a triangle too stretched for relief, traced flat (displace.hlsl Stretched)
+// FrameConstants.lightGridSide bits (pt_backend_render.cpp): real relief is on (Graphics.PathTracingDisplacement), the
+// scene holds relief's flat triangles (mask 0x80); Graphics.PathTracingReliefSeamFade; Graphics.PathTracingReliefCarve
+// (pt_shared.hlsli ReliefCarved)
+#define FLAG_RELIEF (1u << 25)
+#define FLAG_RELIEF_SEAM_FADE (1u << 26)
+#define FLAG_RELIEF_CARVE (1u << 27)
 #define RELIEF_LINES     256u    // seam bits 8..10: corners v0..v2 carry a seam line (displace.hlsl CornersCS)
+#define RELIEF_CONTINUED 2048u   // seam bits 11..13: edges e0..e2 continued by another mesh's relief (displace.hlsl LinkCS)
+#define RELIEF_CONCAVE   16384u  // seam bits 14..16: edges e0..e2 in an inside corner with another face (ClassifyCS, LinkCS)
+#define RELIEF_CONVEX    131072u // seam bits 17..19: edges e0..e2 in an outside corner with another face's relief (ClassifyCS, LinkCS)
 
 struct ReliefHit
 {
@@ -93,6 +102,8 @@ float3 ReliefLine(Relief r, uint i)
     return i == 0u ? float3(0.0, dj, dk) : i == 1u ? float3(dk, 0.0, dj) : float3(dj, dk, 0.0);
 }
 
+// Only with Graphics.PathTracingReliefSeamFade (off): by default a height stays as its map gives it at a seam too, and
+// an edge seen along shows the relief's profile.
 // A height h (texels) at lattice point l, near a seam: on the surface within RELIEF_SEAM cells of it, down to h over
 // RELIEF_FADE cells, and never deeper than the point lies from it (object units: a 45-degree bevel). Two faces meeting at
 // a corner are each carved into the solid behind the other. With the fade alone a deep relief fell as a cliff a couple of
@@ -105,7 +116,7 @@ float3 ReliefLine(Relief r, uint i)
 // is), so every corner of a cell a seam crosses lies on the surface.
 float ReliefSeamHeight(Relief r, float2 l, float h)
 {
-    if ((r.seams & (56u | 7u * RELIEF_LINES)) == 0u)
+    if ((lightGridSide & FLAG_RELIEF_SEAM_FADE) == 0u || (r.seams & (56u | 7u * RELIEF_LINES)) == 0u)
         return h;
     const float3 b = ReliefBary(r, l);
     float reach = 1e30;
@@ -134,6 +145,27 @@ float3 ReliefPoint(Relief r, float2 l, float height)
 
 // The triangle and its relief's header, its texture coordinates in the relief map. False: they cannot carry a lattice, or
 // it is traced flat.
+// A relief triangle that meets another relief at an outside corner (RELIEF_CONVEX on one of its edges): one that relief
+// may carve away where it hangs down from it (pt_shared.hlsli FaceCarved: a slab's side above its sunken top). With
+// exitOnly, only met from its solid side (objectDirection, along its plane: ReliefLoad's r.plane), a ray leaving through
+// it: the camera ray that went on into a relief's hollow past a face it carved (pt_primary.hlsl). The relief met there
+// from the front is the surface seen through that face; tested, the two reliefs of a slab's edge carve each other away
+// into a dark groove.
+bool ReliefCorner(InstanceRecord inst, uint primitive, float3 objectDirection, bool exitOnly)
+{
+    const uint triangles = vertices.Load(inst.reliefBlock + 8u);   // the header's z (ReliefLoad)
+    const uint seams = vertices.Load(inst.reliefBlock + RELIEF_HEADER + triangles * 24u + primitive * 4u);
+    if ((seams & (7u * RELIEF_CONVEX)) == 0u)
+        return false;
+    if (!exitOnly)
+        return true;
+    const uint3 idx = indices.Load3((inst.indexBase + primitive * 3) * 4) + inst.vertexBase;
+    const float3 p0 = asfloat(vertices.Load3(idx.x * VERTEX_STRIDE));
+    const float3 normal = cross(asfloat(vertices.Load3(idx.y * VERTEX_STRIDE)) - p0, asfloat(vertices.Load3(idx.z * VERTEX_STRIDE)) - p0);
+    const float outward = dot(normal, VertexNormal(inst, idx.x) + VertexNormal(inst, idx.y) + VertexNormal(inst, idx.z));
+    return dot(normal, objectDirection) * outward > 0.0;
+}
+
 bool ReliefLoad(InstanceRecord inst, uint primitive, out Relief r)
 {
     r = (Relief)0;
@@ -149,9 +181,15 @@ bool ReliefLoad(InstanceRecord inst, uint primitive, out Relief r)
     const float3 p0 = asfloat(vertices.Load3(idx.x * VERTEX_STRIDE));
     const float3 p1 = asfloat(vertices.Load3(idx.y * VERTEX_STRIDE));
     const float3 p2 = asfloat(vertices.Load3(idx.z * VERTEX_STRIDE));
-    const float3 n0 = VertexNormal(inst, idx.x);
-    const float3 n1 = VertexNormal(inst, idx.y);
-    const float3 n2 = VertexNormal(inst, idx.z);
+    float3 n0 = VertexNormal(inst, idx.x);
+    float3 n1 = VertexNormal(inst, idx.y);
+    float3 n2 = VertexNormal(inst, idx.z);
+    // Without vertex normals the face's, as the relief was built (displace.hlsl TriangleCorner)
+    const float3 faceRaw = cross(p2 - p0, p1 - p0);
+    const float3 faceN = dot(faceRaw, faceRaw) > 1e-20 ? normalize(faceRaw) : 0.0;
+    n0 = dot(n0, n0) < 1e-6 ? faceN : n0;
+    n1 = dot(n1, n1) < 1e-6 ? faceN : n1;
+    n2 = dot(n2, n2) < 1e-6 ? faceN : n2;
     r.p0 = p0;
     r.e1 = p1 - p0;
     r.e2 = p2 - p0;
@@ -228,13 +266,18 @@ bool ReliefAcrossSeam(Relief r, float3 start, float3 d)
         return false;
     const float v1 = dot(v, r.e1), v2 = dot(v, r.e2);
     const float b1 = (g22 * v1 - g12 * v2) / gram, b2 = (g11 * v2 - g12 * v1) / gram, b0 = 1.0 - b1 - b2;
-    bool across = ((r.seams & 1u) != 0u && b2 < -1e-4) || ((r.seams & 2u) != 0u && b0 < -1e-4) ||
-        ((r.seams & 4u) != 0u && b1 < -1e-4);
-    // beyond a neighbour's seam line: an edge of the face the triangle has only a corner of
+    // An edge another draw's relief continues (RELIEF_CONTINUED) is no seam here: the ray goes on into that relief
+    const uint open = r.seams & ~(r.seams / RELIEF_CONTINUED);
+    bool across = ((open & 1u) != 0u && b2 < -1e-4) || ((open & 2u) != 0u && b0 < -1e-4) ||
+        ((open & 4u) != 0u && b1 < -1e-4);
+    // beyond a neighbour's seam line: an edge of the face the triangle has only a corner of. Only with the seam fade
+    // (PathTracingReliefSeamFade): the lines are worked out before LinkCS finds the edges other draws continue, and
+    // without the fade a ray crossing one at such an edge met no relief at all (a black line along the split); the
+    // triangles on an open edge meet the ray with their cut faces (ReliefCutFaces)
     [unroll]
     for (uint i = 0u; i < 3u; ++i)
     {
-        if ((r.seams & (RELIEF_LINES << i)) == 0u)
+        if ((lightGridSide & FLAG_RELIEF_SEAM_FADE) == 0u || (r.seams & (RELIEF_LINES << i)) == 0u)
             continue;
         const float3 edgeLine = ReliefLine(r, i);
         across = across || dot(float3(b0, b1, b2), edgeLine) < -1e-4 * (abs(edgeLine.x) + abs(edgeLine.y) + abs(edgeLine.z));
@@ -347,19 +390,33 @@ float2 ReliefRow(Relief r, int x, int y, bool swap)
                 : float2(ReliefCorner(r, int2(x, y)), ReliefCorner(r, int2(x + 1, y)));
 }
 
-// A cell's two triangles, its corners' heights h: (0, 0), (1, 0), (0, 1), (1, 1)
+// A cell's two triangles, its corners' heights h: (0, 0), (1, 0), (0, 1), (1, 1). Only from the air side: the relief is a
+// solid's carved face, and a ray that meets it from under the surface is leaving that solid. It was in another face's
+// air: where two faces' layers overlap in an outside corner (a slab's top and side) each one's solid reaches into the
+// other's hollows, and its surface met from behind lay as a dark line along the edge.
 bool ReliefCell(Relief r, int2 cell, float4 h, float3 o, float3 d, float tMin, inout ReliefHit hit)
 {
     const float2 l00 = float2(cell), l10 = l00 + float2(1, 0), l01 = l00 + float2(0, 1), l11 = l00 + float2(1, 1);
     const float3 p00 = ReliefPoint(r, l00, h.x), p10 = ReliefPoint(r, l10, h.y);
     const float3 p01 = ReliefPoint(r, l01, h.z), p11 = ReliefPoint(r, l11, h.w);
+    // The cells' normals below point to the air for the lattice's one handedness: the sign of the triangle's normal
+    // against the plane's side, times that of lattice to barycentrics
+    const float air = dot(cross(r.e1, r.e2), r.plane) * (r.Bx.x * r.By.y - r.Bx.y * r.By.x);
     bool found = false;
     float t;
     float2 uv;
     if (RayTriangle(o, d, p00, p10, p11, t, uv))
-        found = ReliefAccept(r, l00 + float2(uv.x + uv.y, uv.y), t, tMin, cross(p10 - p00, p11 - p00), hit);
+    {
+        const float3 n = cross(p10 - p00, p11 - p00);
+        if (dot(n, d) * air <= 0.0)
+            found = ReliefAccept(r, l00 + float2(uv.x + uv.y, uv.y), t, tMin, n, hit);
+    }
     if (RayTriangle(o, d, p00, p11, p01, t, uv))
-        found = ReliefAccept(r, l00 + float2(uv.x, uv.x + uv.y), t, tMin, cross(p11 - p00, p01 - p00), hit) || found;
+    {
+        const float3 n = cross(p11 - p00, p01 - p00);
+        if (dot(n, d) * air <= 0.0)
+            found = ReliefAccept(r, l00 + float2(uv.x, uv.x + uv.y), t, tMin, n, hit) || found;
+    }
     return found;
 }
 
@@ -376,6 +433,71 @@ bool ReliefFloor(Relief r, float down, float3 o, float3 d, float tMin, inout Rel
     hit.bary = uv;
     hit.normal = cross(b - a, c - a);
     return true;
+}
+
+// The relief's height at a point of the triangle (its barycentrics 1 and 2), texels: between the lattice points around it
+float ReliefHeightAt(Relief r, float2 bary)
+{
+    const float2 uv = r.uv0 + (r.uv1 - r.uv0) * bary.x + (r.uv2 - r.uv0) * bary.y;
+    const float2 c = uv * float2(MipSize(r, r.lod)) - 0.5 - float2(r.origin);
+    const int2 c0 = int2(floor(c));
+    const float2 f = c - float2(c0);
+    const float h00 = ReliefCorner(r, c0), h10 = ReliefCorner(r, c0 + int2(1, 0));
+    const float h01 = ReliefCorner(r, c0 + int2(0, 1)), h11 = ReliefCorner(r, c0 + int2(1, 1));
+    return lerp(lerp(h00, h10, f.x), lerp(h01, h11, f.x), f.y);
+}
+
+// The relief's cut faces: its open edges (a seam no other draw's relief continues, RELIEF_CONTINUED), each from the
+// relief's height along it down to its floor along the corners' normals. The relief is traced as its map gives it up to
+// its edges; a ray in a hollow there leaves the triangle under the surface and meets the solid's side, and an edge seen
+// along shows the relief's profile. In an inside corner (RELIEF_CONCAVE: a wall on a floor) the other face's solid goes on
+// past the edge: the cut face is whole, from the surface down, and a groove ends at it. In an outside corner with another
+// face's relief (RELIEF_CONVEX: a slab's top and side) neither has one: each one's cut face would lie in the other's plane,
+// above the other's relief, and cover it along the edge (a band down a slab's side, seen from above).
+bool ReliefCutFaces(Relief r, float3 o, float3 d, float tMin, inout ReliefHit hit)
+{
+    const uint open = r.seams & 7u & ~(r.seams / RELIEF_CONTINUED) & ~(r.seams / RELIEF_CONVEX);
+    if (open == 0u)
+        return false;
+    const uint whole = (r.seams / RELIEF_CONCAVE) & 7u;
+    const float down = r.floorHeight * r.scale;
+    bool found = false;
+    [loop]
+    for (uint e = 0u; e < 3u; ++e)
+    {
+        if ((open & (1u << e)) == 0u)
+            continue;
+        // Its ends' barycentrics 1 and 2: e0 v0-v1, e1 v1-v2, e2 v2-v0
+        const float2 ba = e == 0u ? float2(0, 0) : e == 1u ? float2(1, 0) : float2(0, 1);
+        const float2 bb = e == 0u ? float2(1, 0) : e == 1u ? float2(0, 1) : float2(0, 0);
+        const float3 pa = r.p0 + r.e1 * ba.x + r.e2 * ba.y, pb = r.p0 + r.e1 * bb.x + r.e2 * bb.y;
+        const float3 qa = pa + (r.n0 + r.f1 * ba.x + r.f2 * ba.y) * down, qb = pb + (r.n0 + r.f1 * bb.x + r.f2 * bb.y) * down;
+        float t, s = 0.0, z = 0.0;
+        float2 uv;
+        bool met = false;
+        if (RayTriangle(o, d, pa, pb, qb, t, uv))
+        {
+            s = uv.x + uv.y;   // along the edge
+            z = uv.y;          // down to the floor
+            met = true;
+        }
+        else if (RayTriangle(o, d, pa, qb, qa, t, uv))
+        {
+            s = uv.x;
+            z = uv.x + uv.y;
+            met = true;
+        }
+        if (!met || t < tMin || t >= hit.t)
+            continue;
+        const float2 bary = lerp(ba, bb, saturate(s));
+        if ((whole & (1u << e)) == 0u && z * r.floorHeight > ReliefHeightAt(r, bary))
+            continue;   // above the relief there: open air
+        hit.t = t;
+        hit.bary = bary;
+        hit.normal = cross(pb - pa, qa - pa);
+        found = true;
+    }
+    return found;
 }
 
 // The ray's stretch inside the relief's layer (t0..t1, ReliefLayer) on the lattice: from l0 to l1, the feet of its ends
@@ -518,6 +640,8 @@ bool ReliefIntersect(uint instance, uint primitive, float3x4 worldToObject, floa
         if (!lattice)
             break;
         found = ReliefWalk(r, o, d, tMin, t0, t1, l0, l1, reachLo, reachHi, anyHit, hit);
+        if (!(found && anyHit))
+            found = ReliefCutFaces(r, o, d, tMin, hit) || found;
         if (!found || anyHit)
             break;
         const int lodHit = ReliefLod(inst, r, o + d * hit.t, cameraLocal);

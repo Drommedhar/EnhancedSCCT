@@ -129,8 +129,13 @@ float3 ShadingNormal(InstanceRecord inst, float2 uv, float3 tangent, float3 bita
         const float2 texel = 1.0 / max(float2(w, h), 1.0);
         const float hR = SampleHeight(inst.heightTexture, uv + float2(texel.x, 0.0), heightLod);
         const float hU = SampleHeight(inst.heightTexture, uv + float2(0.0, texel.y), heightLod);
-        const float bumpStrength = (haveNormal ? 1.45 : 4.5) * nStrength * saturate(1.0 - heightLod * 0.4);
-        ts.xy += float2((centerHeight - hR) * bumpStrength, (centerHeight - hU) * bumpStrength);
+        // The game's height maps: subtle, a fixed strength. A loose set's (INST_FLAG_LOOSE_HEIGHT, no normal map at all):
+        // full range, so its own slope, heightScale deep over the uv tile (a texel's rise over its width), kept sane
+        const bool looseHeight = (inst.flags & INST_FLAG_LOOSE_HEIGHT) != 0u;
+        float2 bump = float2(centerHeight - hR, centerHeight - hU) * (haveNormal ? 1.45 : 4.5);
+        if (looseHeight)
+            bump = clamp(float2(centerHeight - hR, centerHeight - hU) * inst.heightScale * float2(w, h), -4.0, 4.0);
+        ts.xy += bump * (nStrength * saturate(1.0 - heightLod * 0.4));
         haveNormal = true;
     }
 
@@ -533,11 +538,13 @@ Surface SurfaceAt(Hit h, InstanceRecord inst, float3 rayDir, float travelled)
     float parallaxHeight = 1.0;
     float parallaxLod = 4.0;
     // Real relief (INST_FLAG_RELIEF) is not shifted by the parallax: the ray met its texel. Its height map still shades it.
+    // A loose set's height map (INST_FLAG_LOOSE_HEIGHT) neither: only its bump
     const bool displaced = (inst.flags & INST_FLAG_RELIEF) != 0u;
-    const float2 nUv = hasFrame && !displaced
+    const bool looseHeight = (inst.flags & INST_FLAG_LOOSE_HEIGHT) != 0u;
+    const float2 nUv = hasFrame && !displaced && !looseHeight
         ? ApplyParallax(inst.heightTexture, inst.heightScale, t.nUv, V, tangent, bitangent, n, nFootprint, parallaxHeight, parallaxLod)
         : t.nUv;
-    if (hasFrame && displaced && inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5)
+    if (hasFrame && (displaced || looseHeight) && inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5)
     {
         const float lod = max(TextureLod(inst.heightTexture, nFootprint) - 0.5, 0.0);
         if (saturate(1.0 - lod * 0.32) > 0.08)
@@ -554,7 +561,7 @@ Surface SurfaceAt(Hit h, InstanceRecord inst, float3 rayDir, float travelled)
     const float lod = TextureLod(inst.texture, footprint);
     const float4 texel = SampleAlbedo(inst, uv, max(lod, 0.0));
     float3 baseColor = saturate(texel.rgb);
-    if (inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5 && !displaced)
+    if (inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5 && !displaced && !looseHeight)
         baseColor *= lerp(0.68, 1.0, parallaxHeight);
 
     // On real relief the point the ray met lies off the flat triangle, at the barycentrics of its texture coordinates
@@ -608,14 +615,27 @@ bool SharesEdge(uint instance, uint a, uint b)
 }
 
 // Where a ray meeting real relief (h) first crossed a flat triangle of real relief (mask 0x80), the surface the game drew
-// there; -1: it crossed none. The relief it met past that is the crossed triangle's own, or a neighbour's across an edge
-// they share (a fold, or a ray slipping between the two). Any other surface met there lies in the crossed relief's
-// hollow and fills it (a beam through a ceiling, the ceiling's triangle running on behind the beam's face): the ray
-// meets the flat triangle it crossed instead, and h becomes the hit on it, traced flat. The line where the two meet
-// stays as the game draws it; hollows running into the other surface would show it down in dark crevices along that
-// line.
-float ReliefEntry(float3 origin, float3 direction, inout Hit h)
+// there; t -1: it crossed none. The relief it met past that is the crossed triangle's own, or a neighbour's across an
+// edge they share (a fold, or a ray slipping between the two). Any other surface met there (other) lies in the crossed
+// relief's hollow and fills it (a beam through a ceiling, the ceiling's triangle running on behind the beam's face), unless
+// a relief carves that surface away there (FaceCarved: a slab's side below its top, the top's triangle met past it not
+// the one along that edge). The line where the two meet stays as the game draws it; hollows running into the other
+// surface would show it down in dark crevices along that line.
+struct Crossing
 {
+    float    t;
+    bool     other;
+    uint     instance;
+    uint     primitive;
+    float2   bary;
+    float3x4 objectToWorld;
+    float3x3 worldToObject;
+};
+
+Crossing ReliefCrossing(float3 origin, float3 direction, Hit h)
+{
+    Crossing c = (Crossing)0;
+    c.t = -1.0;
     RayDesc ray;
     ray.Origin = origin;
     ray.Direction = direction;
@@ -625,20 +645,39 @@ float ReliefEntry(float3 origin, float3 direction, inout Hit h)
     q.TraceRayInline(scene, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, 0x80, ray);
     q.Proceed();
     if (q.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
-        return -1.0;
-    if (q.CommittedInstanceID() != h.instance ||
-        (q.CommittedPrimitiveIndex() != h.primitive && !SharesEdge(h.instance, q.CommittedPrimitiveIndex(), h.primitive)))
+        return c;
+    c.t = q.CommittedRayT();
+    c.instance = q.CommittedInstanceID();
+    c.primitive = q.CommittedPrimitiveIndex();
+    c.bary = q.CommittedTriangleBarycentrics();
+    c.objectToWorld = q.CommittedObjectToWorld3x4();
+    c.worldToObject = (float3x3)q.CommittedWorldToObject3x4();
+    // Another draw of the same relief (the game splits one surface into several, displace.hlsl LinkCS): the ray went on
+    // from its hollow into this one's
+    const bool sameRelief = c.instance != h.instance &&
+        instances[c.instance].reliefTexture == instances[h.instance].reliefTexture;
+    c.other = !sameRelief && (c.instance != h.instance ||
+        (c.primitive != h.primitive && !SharesEdge(h.instance, c.primitive, h.primitive)));
+    return c;
+}
+
+// ReliefCrossing for the hit h shaded: the other surface crossed, unless carved (the trace loop's FaceCarved), becomes h,
+// traced flat
+float ReliefEntry(float3 origin, float3 direction, inout Hit h, bool crossingCarved)
+{
+    const Crossing c = ReliefCrossing(origin, direction, h);
+    if (c.t >= 0.0 && c.other && !crossingCarved)
     {
         h.relief = false;
-        h.instance = q.CommittedInstanceID();
-        h.primitive = q.CommittedPrimitiveIndex();
-        h.bary = q.CommittedTriangleBarycentrics();
-        h.t = q.CommittedRayT();
-        h.objectToWorld = q.CommittedObjectToWorld3x4();
-        h.worldToObject = (float3x3)q.CommittedWorldToObject3x4();
+        h.instance = c.instance;
+        h.primitive = c.primitive;
+        h.bary = c.bary;
+        h.t = c.t;
+        h.objectToWorld = c.objectToWorld;
+        h.worldToObject = c.worldToObject;
         return -1.0;
     }
-    return q.CommittedRayT();
+    return c.t;
 }
 
 // Whether a ray crossed a flat triangle of real relief (mask 0x80) before tMax: asked of the camera ray up to what it
@@ -664,14 +703,14 @@ bool ReliefPassed(float3 origin, float3 direction, float tMax)
 
 // The surface a primary ray ends on, behind the glass and water it passed: what those add and let through, the water
 // over it
-void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, InstanceRecord inst, float3 rayOrig, float3 rayDir,
-                  float travelled,
+void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, bool crossingCarved, InstanceRecord inst,
+                  float3 rayOrig, float3 rayDir, float travelled,
                   bool inFront, float glassT, float3 glassOverlay, bool refracted, bool waterAbove, bool waterPuddle,
                   float waterWet, float3 waterColour, float3 puddleGround)
 {
     float reliefEntry = -1.0;
     if (h.relief)
-        reliefEntry = ReliefEntry(rayOrig, rayDir, h);
+        reliefEntry = ReliefEntry(rayOrig, rayDir, h, crossingCarved);
     inst = instances[h.instance];   // h's, which ReliefEntry may have moved to another object (loaded again here, not
                                     // held from before: the pass keeps its registers)
     const Surface s = SurfaceAt(h, inst, rayDir, travelled);
@@ -687,7 +726,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, Ins
     float specMask = inst.specularStrength;
     if (inst.specularMaskScale != 0.0)
     {
-        if (inst.specularChannel == 3 && inst.normalTexture != NO_TEXTURE)
+        if (inst.specularChannel == 3 && inst.normalTexture != NO_TEXTURE && (inst.flags & INST_FLAG_LOOSE) == 0u)
         {
             specMask += inst.specularMaskScale * normalSample.a;
         }
@@ -701,7 +740,13 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, Ins
     specMask = saturate(specMask);
 
     float exponent = inst.specularExponent;
-    if (inst.specularExponentScale != 0.0 && inst.normalTexture != NO_TEXTURE)
+    // A loose set's normal map in place of the game's: the game's, whose alpha is its mask and exponent, comes in the
+    // specular slot (pt_backend_scene.cpp WriteInstance)
+    if (inst.specularExponentScale != 0.0 && (inst.flags & INST_FLAG_LOOSE) != 0u && inst.specularChannel == 3 &&
+        inst.specularTexture != NO_TEXTURE)
+        exponent += inst.specularExponentScale * textures[NonUniformResourceIndex(inst.specularTexture)]
+            .SampleLevel(linearWrap, uv, TextureLod(inst.specularTexture, footprint)).a;
+    else if (inst.specularExponentScale != 0.0 && inst.normalTexture != NO_TEXTURE)
         exponent += inst.specularExponentScale * normalSample.a;
 
     // Glass does not bend the view, so the raster layers (the game's opaque pass) hold the surface behind it too;
@@ -720,7 +765,15 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, Ins
     bool reliefRaster = !h.relief || PixelOf(flatPos, rasterPixel);
     const int2 rasterShift = h.relief ? int2(rasterPixel) - int2(pixel) : int2(0, 0);
     reliefRaster = reliefRaster && all(abs(rasterShift) <= RASTER_SHIFT);
-    bool rasterHit = !refracted && reliefRaster && RasterSurface(rasterPixel, raster, rasterRefl, rasterTexel);
+    // A loose PBR set (INST_FLAG_LOOSE) on a game surface: the game's lighting, specular mask and reflection at the pixel
+    // stay, its albedo and normal are the set's. A loose replacement mesh is not the surface the game drew.
+    // The PBR variant (INST_FLAG_PBR) takes nothing of the game's surface: its own maps and the tracer's lights; at most
+    // the game's ambient there (INST_FLAG_PBR_GAME_AMBIENT, where the game drew this surface)
+    const bool looseSurface = (inst.flags & INST_FLAG_LOOSE) != 0u;
+    const bool pbrSurface = (inst.flags & INST_FLAG_PBR) != 0u;
+    const bool rasterSeen = !refracted && reliefRaster && (inst.flags & INST_FLAG_LOOSE_MESH) == 0u &&
+        RasterSurface(rasterPixel, raster, rasterRefl, rasterTexel);
+    bool rasterHit = rasterSeen && !pbrSurface;
     if (rasterHit && h.relief && (lightGridSide & FLAG_RASTER_SURFACE) != 0u)
     {
         const float3 drawn = rasterVertexNormal.Load(rasterTexel).xyz;
@@ -731,7 +784,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, Ins
     {
         const float4 surface = rasterSpecular.Load(rasterTexel);
         const float3 shading = rasterNormal.Load(rasterTexel).xyz;
-        if (dot(shading, shading) > 0.25)
+        if (!looseSurface && dot(shading, shading) > 0.25)
             n = VisibleNormal(normalize(shading), face, rayDir);
         // The game's normal-mapped environment passes reflect about their own normal map (on wet ground its rain
         // ripples, rendered every frame): the traced reflection too, their normals weighted by how much each adds
@@ -761,12 +814,23 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, Ins
         metallic = spec.metallic;
         F0 = spec.F0;
     }
-    // The game's surfaces have no metal: the whole colour is diffuse, as the world shaders light it
-    if (rasterHit)
+    LooseSpecular(inst, uv, max(s.lod, 0.0), baseColor, envRefl, wet, roughness, metallic, F0);
+    if (pbrSurface)
+        F0 = PbrF0(baseColor, metallic);
+    // The game's surfaces have no metal: the whole colour is diffuse, as the world shaders light it (unless a loose set's
+    // metalness map says otherwise)
+    if (rasterHit && (!looseSurface || (inst.pbrTextures >> 16) == NO_SLOT16))
         metallic = 0.0;
     if (!inFront && isCenterPixel)
+    {
         pickOut.Store4(0, uint4(h.instance, asuint(roughness), asuint(metallic), asuint(envRefl)));
-    const float3 albedo = rasterHit ? raster : baseColor;
+        // The PBR inputs at the pixel (pt_material_overrides.cpp): shading, base colour (sRGB bytes), the SCX mask and
+        // exponent the derived roughness comes from
+        const uint3 c = uint3(round(LinearToGame(saturate(baseColor)) * 255.0));
+        pickOut.Store4(16, uint4((pbrSurface ? 1u : 0u) | (looseSurface ? 2u : 0u) | (rasterHit ? 4u : 0u),
+            c.r | (c.g << 8) | (c.b << 16), asuint(specMask), asuint(exponent)));
+    }
+    const float3 albedo = rasterHit && !looseSurface ? raster : baseColor;
 
     float3 diffuseAlbedo = albedo * (1.0 - metallic);
     const float NoV = saturate(dot(n, V));
@@ -857,9 +921,19 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, Ins
     screen[S_DIFFUSE_ALBEDO][pixel]        = float4(diffuseAlbedo, 1.0);
     screen[S_SPECULAR_ALBEDO][pixel]       = float4(specularAlbedo, metallic);
     screen[S_EMISSIVE][pixel]              = emissiveOut;
-    screen[S_HIT_POS][pixel]               = float4(hitPos, PackGameSpecular(specMask, exponent));
-    screen[S_FACE_NORM][pixel]             = float4(face, PackReceiver(inst.receiverMask | (rasterHit ? RECEIVER_RASTER : 0u),
-                                                               rasterHit ? rasterShift : int2(0, 0)));
+    // The PBR variant: -(1 + code) (pt_direct.hlsl PBR_CODE_*): 1 the game's ambient there, 2 the game's light response.
+    // Where the game drew it, with LooseLightLists, RECEIVER_RASTER brings the object's light list and the game's vertex
+    // normal (with RECEIVER_LOOSE: not the layers' normal map)
+    const bool pbrGameAmbient = pbrSurface && rasterSeen && (inst.flags & INST_FLAG_PBR_GAME_AMBIENT) != 0u;
+    const bool pbrResponse = pbrSurface && (inst.flags & INST_FLAG_PBR_GAME_RESPONSE) != 0u;
+    const bool pbrLists = pbrSurface && rasterSeen && (inst.flags & INST_FLAG_PBR_LIGHT_LISTS) != 0u;
+    const bool gameReceiver = rasterHit || pbrLists;
+    const uint pbrCode = (pbrGameAmbient ? 1u : 0u) | (pbrResponse ? 2u : 0u);
+    screen[S_HIT_POS][pixel]               = float4(hitPos, pbrSurface ? -1.0 - float(pbrCode)
+                                                                       : PackGameSpecular(specMask, exponent));
+    screen[S_FACE_NORM][pixel]             = float4(face, PackReceiver(inst.receiverMask | (gameReceiver ? RECEIVER_RASTER : 0u) |
+                                                               (gameReceiver && looseSurface ? RECEIVER_LOOSE : 0u),
+                                                               gameReceiver ? rasterShift : int2(0, 0)));
     screen[S_F0][pixel]                    = float4(F0, reliefPassed ? 1.0 : 0.0);
     // Real relief: the bounce rays meet relief as its flat triangles, so they leave this one's, from just above it
     const float lift = max(dot(RayOffset(flatPos, flatFace) - hitPos, flatFace), 1e-3);
@@ -900,6 +974,7 @@ void main(uint3 id : SV_DispatchThreadID)
     // Glass the game lays flush on a surface (puddles): drawn after it with a less-or-equal depth test, so on top of it.
     // A ray meeting such a surface looks for glass about that distance, and the surface waits behind the glass.
     Hit behindGlass = (Hit)0;
+    bool behindCarved = false;   // behindGlass's crossingCarved
     bool reliefPassed = false;   // the camera ray went past a relief's flat surface (ReliefPassed)
 
     // A lane whose ray has ended waits for the others of its wave: the loop runs while any of them has a ray, and the
@@ -912,10 +987,40 @@ void main(uint3 id : SV_DispatchThreadID)
         if (done)
             continue;
         Hit h = behindGlass;
+        bool crossingCarved = behindCarved;   // the other surface the ray crossed to its relief is carved (ReliefCrossing)
         behindGlass = (Hit)0;
+        behindCarved = false;
         if (!h.hit)
         {
-            h = TraceClosestMask(rayOrig, rayDir, FAR_RAY, traceMask);
+            // A face a relief carves away (pt_shared.hlsli FaceCarved): the ray goes on past it, a triangle it meets or one
+            // it crossed on its way to a relief (ReliefCrossing). Past a carved crossing the face met is looked at next, not
+            // traced again (a slab's side left through from within its top's hollow). One trace and one test in the loop:
+            // a second of either inlined spills the pass to scratch.
+            float tStart = 0.0;
+            bool retest = false;
+            [loop]
+            for (uint carve = 0u; ; ++carve)
+            {
+                if (!retest)
+                    h = TraceClosestRange(rayOrig, rayDir, tStart, FAR_RAY, traceMask);
+                Crossing c = (Crossing)0;
+                if (!retest && h.hit && h.relief)
+                    c = ReliefCrossing(rayOrig, rayDir, h);
+                // The face met (without relief, or of relief at an outside corner of another: ReliefCorner, past a
+                // carved crossing only one the ray leaves through), or the other surface crossed on the way to the relief
+                const bool own = h.hit && !c.other;
+                const InstanceRecord faceRecord = instances[own ? h.instance : c.instance];
+                const bool candidate = CarveOn() && (c.other || (own && (h.relief ? ReliefCorner(faceRecord, h.primitive, mul(h.worldToObject, rayDir), retest)
+                                                                    : Carvable(faceRecord))));
+                const bool carved = candidate && FaceCarved(faceRecord, own ? h.primitive : c.primitive,
+                    own ? h.objectToWorld : c.objectToWorld, rayOrig + rayDir * (own ? h.t : c.t));
+                crossingCarved = (retest && crossingCarved) || (c.other && carved);
+                retest = c.other && carved;
+                if (carve >= 3u || !(retest || (own && carved)))
+                    break;
+                if (!retest)
+                    tStart = h.t * (1.0 + 1e-4) + 0.01;
+            }
             if (h.hit && (traceMask & 0x04u) != 0u && (instances[h.instance].flags & INST_FLAG_TRANSLUCENT) == 0u)
             {
                 const float window = COPLANAR_GLASS + h.t * 1e-3;
@@ -924,7 +1029,9 @@ void main(uint3 id : SV_DispatchThreadID)
                 {
                     behindGlass = h;
                     behindGlass.t = max(h.t - g.t, 0.0);
+                    behindCarved = crossingCarved;
                     h = g;
+                    crossingCarved = false;
                 }
             }
         }
@@ -936,7 +1043,10 @@ void main(uint3 id : SV_DispatchThreadID)
             if (!inFront)
             {
                 if (isCenterPixel)
+                {
                     pickOut.Store4(0, uint4(0xFFFFFFFFu, 0u, 0u, 0u));
+                    pickOut.Store4(16, uint4(0u, 0u, 0u, 0u));
+                }
                 screen[S_LINEAR_DEPTH][pixel]          = float4(0, 0, 0, 0);
                 screen[S_DEVICE_DEPTH][pixel]          = float4(1, 0, 0, 0);
                 screen[S_MOTION_VECTORS][pixel]        = float4(0, 0, 0, 0);
@@ -971,7 +1081,7 @@ void main(uint3 id : SV_DispatchThreadID)
         const InstanceRecord inst = instances[h.instance];
         if ((inst.flags & INST_FLAG_TRANSLUCENT) == 0u || layer >= GLASS_LAYERS)
         {
-            ShadeSurface(pixel, isCenterPixel, reliefPassed, h, inst, rayOrig, rayDir, travelled, inFront, glassT, glassOverlay, refracted,
+            ShadeSurface(pixel, isCenterPixel, reliefPassed, h, crossingCarved, inst, rayOrig, rayDir, travelled, inFront, glassT, glassOverlay, refracted,
                 waterAbove, waterPuddle, waterWet, waterColour, puddleGround);
             done = true;
             continue;
@@ -987,7 +1097,10 @@ void main(uint3 id : SV_DispatchThreadID)
         if (!inFront)
         {
             if (isCenterPixel)
+            {
                 pickOut.Store4(0, uint4(h.instance, asuint(0.02), asuint(0.0), asuint(inst.envReflectivity)));
+                pickOut.Store4(16, uint4(0u, 0u, 0u, 0u));
+            }
             const float3 frontView = mul(float4(hitPos, 1.0), worldToView).xyz;
             const float4 frontClip = mul(float4(frontView, 1.0), viewToClip);
             screen[S_LINEAR_DEPTH][pixel]          = float4(max(frontView.z, 1e-4), 0, 0, 0);
@@ -1098,7 +1211,8 @@ void main(uint3 id : SV_DispatchThreadID)
             // (pt_backend_scene.cpp LinkGlassLayers); this one is the top.
             float3 lights = 0.0;
             bool haveLights = false;
-            const float parallaxShade = inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5 ? lerp(0.68, 1.0, parallaxHeight) : 1.0;
+            const float parallaxShade = inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5 &&
+                (inst.flags & INST_FLAG_LOOSE_HEIGHT) == 0u ? lerp(0.68, 1.0, parallaxHeight) : 1.0;
             const float fresnelBase = pow(1.0 - NoV, 5.0);
             float3 reflSum = 0.0;   // every layer reflects along this hit's normal: one mirror ray for them all
             uint layerRecord = h.instance;

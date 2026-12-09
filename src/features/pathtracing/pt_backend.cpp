@@ -24,6 +24,12 @@ static Config::Value  bPtDisplacement("Graphics", "PathTracingDisplacement", 0);
 // How fine the relief is: a lattice cell every this many pixels of the traced image, never finer than a texel of its
 // relief map. Farther surfaces get coarser cells.
 static Config::Float  fPtDisplacementPixels("Graphics", "PathTracingDisplacementPixels", 1.0f);
+// The relief faded to the flat surface near a seam (an edge no neighbour in the same mesh shares smoothly), as it was
+// before 2026-12-09. Off: the relief as its height map gives it, up to every edge; a seam between two draws of one
+// surface left a raised strip, and an edge seen along shows its heights.
+static Config::Value  bPtReliefSeamFade("Graphics", "PathTracingReliefSeamFade", 0);
+// Faces without relief that hang from a relief's edge are carved away above its surface (pt_shared.hlsli ReliefCarved)
+static Config::Value  bPtReliefCarve("Graphics", "PathTracingReliefCarve", 0);
 static Config::Float  fPtExposure("Graphics", "PathTracingExposure", 1.0f);
 static Config::String sPtUpscaler("Graphics", "PathTracingUpscaler", "auto");
 static Config::String sPtQuality("Graphics", "PathTracingUpscaleQuality", "quality");
@@ -1180,6 +1186,16 @@ bool pt::bk::DisplacementEnabled()
     // Read once: the scene arenas are sized for it when the backend starts (pt_backend_scene.cpp SceneInit)
     static const bool enabled = bPtDisplacement != 0;
     return enabled;
+}
+
+bool pt::bk::ReliefSeamFade()
+{
+    return bPtReliefSeamFade != 0;
+}
+
+bool pt::bk::ReliefCarve()
+{
+    return bPtReliefCarve != 0;
 }
 
 float pt::bk::DisplacementPixels()

@@ -13,8 +13,13 @@
 //   CornersCS:   a triangle's corners that stand on a seam, and per corner a seam line through it: its own seam edges
 //                and its smooth neighbours'; a stretched triangle flat
 //   BoundsCS:    each triangle's box: its corners from the surface down to the lowest height along their normals
+//   LinkCS:      each open edge (a seam) into the level's link table, in world space: where another mesh's open edge
+//                continues the same surface (the same corners, relief map, facing, texture coordinates and scale), both
+//                are marked continued (RELIEF_CONTINUED): the game draws one surface in several draws, and a ray in a
+//                hollow at the split goes on into the other's relief instead of meeting a cut face (relief.hlsli)
+//   LinkClearCS: the link table, at a level's first relief
 
-#define RS "RootConstants(num32BitConstants=24, b0), UAV(u0), UAV(u1), UAV(u2)"
+#define RS "RootConstants(num32BitConstants=36, b0), UAV(u0), UAV(u1), UAV(u2), UAV(u3)"
 
 cbuffer Displace : register(b0)
 {
@@ -31,14 +36,20 @@ cbuffer Displace : register(b0)
     uint   texHeight;
     float  floorHeight;     // its lowest height, texels (0 at the top)
     float  depth;           // the relief's depth, times the normal map's
-    uint   pad0, pad1, pad2;
+    uint   mapSlot;         // the relief map's texture slot: meshes continue each other only with the same map
+    uint   linkMask;        // link table entries - 1 (a power of two)
+    uint   pad0;
     float4 rowU;            // the normal map's texture coordinates from the vertex's (InstanceRecord::normalUvRowU/V)
     float4 rowV;
+    float4 world0;          // the instance's object to world rows (x, y, z of a point: dot(row, float4(p, 1)))
+    float4 world1;
+    float4 world2;
 };
 
 RWByteAddressBuffer arenaVertices : register(u0);
 RWByteAddressBuffer arenaIndices  : register(u1);
 RWByteAddressBuffer scratch       : register(u2);   // edge table from 0, then the corner table
+RWByteAddressBuffer links         : register(u3);   // the level's open edges (LinkCS), LINK_BYTES each
 
 #define VERTEX_STRIDE 32
 #define PROBES 64
@@ -85,6 +96,11 @@ uint3 TriangleCorners(uint t)
     return arenaIndices.Load3((baseIndex + t * 3u) * 4u) + baseVertex;
 }
 
+float3 CornerPosition(uint3 corners, uint i)
+{
+    return asfloat(arenaVertices.Load3((i == 0u ? corners.x : i == 1u ? corners.y : corners.z) * VERTEX_STRIDE));
+}
+
 // As gather.hlsl PackNormal and pt_shared.hlsli UnpackNormal have it
 float3 UnpackNormal(uint p)
 {
@@ -129,6 +145,37 @@ Corner LoadCorner(uint vertex)
     return c;
 }
 
+// A mesh without vertex normals (the gather stores 0 where its draw has none: many of the game's static meshes) is
+// displaced along its triangles' faces: cross(e2, e1), the side the game's own vertex normals lie on. Its relief has no
+// other direction to go, and was flat. Faces that meet at an angle then share no normal: their edge is a seam.
+float3 FaceNormal(uint t)
+{
+    const uint3 v = TriangleCorners(t);
+    const float3 p0 = asfloat(arenaVertices.Load3(v.x * VERTEX_STRIDE));
+    const float3 p1 = asfloat(arenaVertices.Load3(v.y * VERTEX_STRIDE));
+    const float3 p2 = asfloat(arenaVertices.Load3(v.z * VERTEX_STRIDE));
+    const float3 n = cross(p2 - p0, p1 - p0);
+    return dot(n, n) > 1e-20 ? normalize(n) : 0.0;
+}
+
+// Corner vertex of triangle t, its normal the face's where the mesh has none
+Corner TriangleCorner(uint t, uint vertex)
+{
+    Corner c = LoadCorner(vertex);
+    if (dot(c.normal, c.normal) < 1e-6)
+        c.normal = FaceNormal(t);
+    return c;
+}
+
+// The direction from edge e of the triangle p0 p1 p2 into it, in its plane, unit
+float3 Inward(float3 p0, float3 p1, float3 p2, uint e)
+{
+    const float3 a = e == 0u ? p0 : e == 1u ? p1 : p2, b = e == 0u ? p1 : e == 1u ? p2 : p0, c = e == 0u ? p2 : e == 1u ? p0 : p1;
+    const float3 along = b - a;
+    const float3 inward = (c - a) - along * (dot(c - a, along) / max(dot(along, along), 1e-30));
+    return dot(inward, inward) > 1e-30 ? normalize(inward) : 0.0;
+}
+
 float2 ReliefUv(float2 uv)
 {
     return float2(dot(float4(uv, 0.0, 1.0), rowU), dot(float4(uv, 0.0, 1.0), rowV));
@@ -140,6 +187,9 @@ float2 ReliefUv(float2 uv)
 #define RELIEF_STRETCH 2.0
 #define RELIEF_FLAT    64u
 #define RELIEF_LINES   256u   // seam bits 8..10: corners v0..v2 carry a seam line (CornersCS)
+#define RELIEF_CONTINUED 2048u // seam bits 11..13: edges e0..e2 open here, continued by another mesh (LinkCS)
+#define RELIEF_CONCAVE 16384u  // seam bits 14..16: edges e0..e2 where another face meets this one in an inside corner
+#define RELIEF_CONVEX  131072u // seam bits 17..19: edges e0..e2 where another face's relief meets this one in an outside corner
 
 bool Stretched(uint t)
 {
@@ -158,6 +208,16 @@ bool Stretched(uint t)
     const float spread = 0.5 * (uu - ww);
     const float narrow = sqrt(max(0.5 * (uu + ww) - sqrt(spread * spread + uw * uw), 0.0));
     return !(narrow * RELIEF_STRETCH >= unitsPerTexel);
+}
+
+// The edge's bit for how a face facing `other` meets this one along it at an angle: an inside corner, where `other` faces
+// over this face (its inward), RELIEF_CONCAVE; an outside corner RELIEF_CONVEX; 0 where the two lie in one plane (a
+// texture seam)
+uint CornerKind(float3 facing, float3 other, float3 inward)
+{
+    if (!(dot(facing, other) < 0.999))
+        return 0u;
+    return dot(other, inward) > 1e-3 ? RELIEF_CONCAVE : RELIEF_CONVEX;
 }
 
 // The ends of a triangle's edge e: e0 v0-v1, e1 v1-v2, e2 v2-v0
@@ -238,7 +298,7 @@ void ClassifyCS(uint3 id : SV_DispatchThreadID)
     const uint t = self / 3u, e = self % 3u;
     uint a, b;
     EdgeEnds(TriangleCorners(t), e, a, b);
-    const Corner ca = LoadCorner(a), cb = LoadCorner(b);
+    const Corner ca = TriangleCorner(t, a), cb = TriangleCorner(t, b);
     const uint start = EdgeSlot(ca.position, cb.position);
     bool smooth = false;
     const bool flat = Stretched(t);
@@ -252,12 +312,32 @@ void ClassifyCS(uint3 id : SV_DispatchThreadID)
             continue;
         uint oa, ob;
         EdgeEnds(TriangleCorners(other / 3u), other % 3u, oa, ob);
-        const Corner coa = LoadCorner(oa), cob = LoadCorner(ob);
+        const Corner coa = TriangleCorner(other / 3u, oa), cob = TriangleCorner(other / 3u, ob);
+        bool joined = false;
         if (all(coa.position == ca.position) && all(cob.position == cb.position))
+        {
+            joined = true;
             smooth = SameCorner(coa, ca) && SameCorner(cob, cb);
+        }
         else if (all(coa.position == cb.position) && all(cob.position == ca.position))
+        {
+            joined = true;
             smooth = SameCorner(coa, cb) && SameCorner(cob, ca);
+        }
         smooth = smooth && !Stretched(other / 3u);
+        // A face meeting this one at an angle: in an inside corner its cut face there is the whole solid, in an outside
+        // corner with a face that has relief it has none (relief.hlsli ReliefCutFaces). A stretched neighbour is traced
+        // flat: no relief of its own there.
+        if (joined && !smooth)
+        {
+            const uint3 v = TriangleCorners(t);
+            const float3 inward = Inward(CornerPosition(v, 0u), CornerPosition(v, 1u), CornerPosition(v, 2u), e);
+            uint corner = CornerKind(FaceNormal(t), FaceNormal(other / 3u), inward);
+            if (corner == RELIEF_CONVEX && Stretched(other / 3u))
+                corner = 0u;
+            if (corner != 0u)
+                arenaVertices.InterlockedOr(SeamsAt() + t * 4u, corner << e);
+        }
     }
     if (smooth)
         return;
@@ -289,7 +369,7 @@ bool SmoothNeighbour(uint t, uint e, out uint other)
     other = 0u;
     uint a, b;
     EdgeEnds(TriangleCorners(t), e, a, b);
-    const Corner ca = LoadCorner(a), cb = LoadCorner(b);
+    const Corner ca = TriangleCorner(t, a), cb = TriangleCorner(t, b);
     const uint start = EdgeSlot(ca.position, cb.position);
     for (uint i = 0; i < PROBES; ++i)
     {
@@ -301,7 +381,7 @@ bool SmoothNeighbour(uint t, uint e, out uint other)
             continue;
         uint oa, ob;
         EdgeEnds(TriangleCorners(o / 3u), o % 3u, oa, ob);
-        const Corner coa = LoadCorner(oa), cob = LoadCorner(ob);
+        const Corner coa = TriangleCorner(o / 3u, oa), cob = TriangleCorner(o / 3u, ob);
         bool smooth = false;
         if (all(coa.position == ca.position) && all(cob.position == cb.position))
             smooth = SameCorner(coa, ca) && SameCorner(cob, cb);
@@ -314,11 +394,6 @@ bool SmoothNeighbour(uint t, uint e, out uint other)
         }
     }
     return false;
-}
-
-float3 CornerPosition(uint3 corners, uint i)
-{
-    return asfloat(arenaVertices.Load3((i == 0u ? corners.x : i == 1u ? corners.y : corners.z) * VERTEX_STRIDE));
 }
 
 // The line through corner i of the triangle p0 p1 p2 and the point w, in the triangle's plane: each corner's distance
@@ -558,7 +633,7 @@ void BoundsCS(uint3 id : SV_DispatchThreadID)
         return;
     const float scale = asfloat(arenaVertices.Load(block));
     const uint3 v = TriangleCorners(t);
-    const Corner a = LoadCorner(v.x), b = LoadCorner(v.y), c = LoadCorner(v.z);
+    const Corner a = TriangleCorner(t, v.x), b = TriangleCorner(t, v.y), c = TriangleCorner(t, v.z);
     const float down = (arenaVertices.Load(SeamsAt() + t * 4u) & RELIEF_FLAT) != 0u ? 0.0 : floorHeight * scale;
     const float3 a1 = a.position + a.normal * down, b1 = b.position + b.normal * down, c1 = c.position + c.normal * down;
     float3 lo = min(min(min(a.position, b.position), c.position), min(min(a1, b1), c1));
@@ -569,4 +644,136 @@ void BoundsCS(uint3 id : SV_DispatchThreadID)
     const uint at = block + HEADER_BYTES + t * BOX_BYTES;
     arenaVertices.Store3(at, asuint(lo));
     arenaVertices.Store3(at + 12u, asuint(hi));
+}
+
+// ---- LinkCS: one thread per triangle edge; LinkClearCS: one thread per word of the link table
+//
+// An entry: its key (0: free), the mesh's block, triangle x 3 + edge, relief map slot, its ends in world space, their
+// texture coordinates in the relief map, the triangle's facing (world), the header's scale, the direction from the edge
+// into the triangle (world)
+
+#define LINK_BYTES 96u
+#define LINK_PROBES 64u
+
+float3 WorldPoint(float3 p)
+{
+    const float4 q = float4(p, 1.0);
+    return float3(dot(world0, q), dot(world1, q), dot(world2, q));
+}
+
+// World positions to a sixteenth of a unit: two draws placing one point by different transforms still meet
+uint LinkPointHash(float3 w)
+{
+    return HashPosition(floor(w * 16.0 + 0.5));
+}
+
+bool SamePoint(float3 a, float3 b)
+{
+    return all(abs(a - b) <= 0.05 + 1e-5 * abs(a));
+}
+
+// Texture coordinates that agree up to whole repeats: the map wraps
+bool SameUv(float2 a, float2 b)
+{
+    const float2 d = a - b;
+    return all(abs(d - round(d)) < 1e-3);
+}
+
+[RootSignature(RS)]
+[numthreads(64, 1, 1)]
+void LinkClearCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint i = id.x + threadBase;
+    if (i < (linkMask + 1u) * (LINK_BYTES / 4u))
+        links.Store(i * 4u, 0u);
+}
+
+[RootSignature(RS)]
+[numthreads(64, 1, 1)]
+void LinkCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint self = id.x + threadBase;
+    if (self >= triangles * 3u)
+        return;
+    const uint t = self / 3u, e = self % 3u;
+    const uint bits = arenaVertices.Load(SeamsAt() + t * 4u);
+    if ((bits & (1u << e)) == 0u || (bits & RELIEF_FLAT) != 0u)
+        return;
+    const uint3 v = TriangleCorners(t);
+    uint a, b;
+    EdgeEnds(v, e, a, b);
+    const Corner ca = LoadCorner(a), cb = LoadCorner(b);
+    const float3 wa = WorldPoint(ca.position), wb = WorldPoint(cb.position);
+    const float3 w0 = WorldPoint(CornerPosition(v, 0u)), w1 = WorldPoint(CornerPosition(v, 1u)), w2 = WorldPoint(CornerPosition(v, 2u));
+    const float3 faceRaw = cross(w2 - w0, w1 - w0);
+    if (!(dot(faceRaw, faceRaw) > 1e-20))
+        return;
+    const float3 facing = normalize(faceRaw);
+    const float3 inward = Inward(w0, w1, w2, e);
+    const float2 ua = ReliefUv(ca.uv), ub = ReliefUv(cb.uv);
+    const float scale = asfloat(arenaVertices.Load(block));
+    const uint key = (LinkPointHash(wa) + LinkPointHash(wb)) | 1u;
+
+    for (uint p = 0u; p < LINK_PROBES; ++p)
+    {
+        const uint at = ((key + p) & linkMask) * LINK_BYTES;
+        uint stored = links.Load(at);
+        if (stored == 0u)
+        {
+            links.InterlockedCompareExchange(at, 0u, key, stored);
+            if (stored == 0u)
+            {
+                // Ours: the entry, for the meshes built after this one
+                links.Store4(at + 4u, uint4(block, self, mapSlot, asuint(wa.x)));
+                links.Store4(at + 20u, uint4(asuint(wa.yz), asuint(wb.xy)));
+                links.Store4(at + 36u, uint4(asuint(wb.z), asuint(ua), asuint(ub.x)));
+                links.Store4(at + 52u, uint4(asuint(ub.y), asuint(facing)));
+                links.Store4(at + 68u, uint4(asuint(scale), asuint(inward)));
+                return;
+            }
+        }
+        if (stored != key)
+            continue;
+        // Another mesh's open edge on the same two points: the same surface going on?
+        const uint4 q0 = links.Load4(at + 4u), q1 = links.Load4(at + 20u), q2 = links.Load4(at + 36u), q3 = links.Load4(at + 52u);
+        const uint otherBlock = q0.x, otherEdge = q0.y;
+        if (otherBlock == block)
+            continue;
+        const float3 oa = float3(asfloat(q0.w), asfloat(q1.xy)), ob = float3(asfloat(q1.zw), asfloat(q2.x));
+        const float2 oua = asfloat(q2.yz), oub = float2(asfloat(q2.w), asfloat(q3.x));
+        const float3 oFacing = asfloat(q3.yzw);
+        const float oScale = asfloat(links.Load(at + 68u));
+        bool joined = false, same = false;
+        if (SamePoint(oa, wa) && SamePoint(ob, wb))
+        {
+            joined = true;
+            same = SameUv(oua, ua) && SameUv(oub, ub);
+        }
+        else if (SamePoint(oa, wb) && SamePoint(ob, wa))
+        {
+            joined = true;
+            same = SameUv(oua, ub) && SameUv(oub, ua);
+        }
+        if (!joined)
+            continue;
+        same = same && q0.z == mapSlot && dot(oFacing, facing) > 0.999 && abs(oScale - scale) <= 0.02 * max(abs(oScale), abs(scale));
+        const uint otherTriangles = arenaVertices.Load(otherBlock + 8u);
+        const uint ot = otherEdge / 3u, oe = otherEdge % 3u;
+        const uint otherSeams = otherBlock + HEADER_BYTES + otherTriangles * BOX_BYTES + ot * 4u;
+        if (same)
+        {
+            arenaVertices.InterlockedOr(SeamsAt() + t * 4u, RELIEF_CONTINUED << e);
+            if (ot < otherTriangles)
+                arenaVertices.InterlockedOr(otherSeams, RELIEF_CONTINUED << oe);
+            continue;
+        }
+        // Two draws' faces meeting at an angle: an inside corner for either is the whole solid there, an outside corner
+        // has no cut face (both have relief: flat triangles are not in the table)
+        const float3 oInward = asfloat(links.Load3(at + 72u));
+        const uint corner = CornerKind(facing, oFacing, inward), oCorner = CornerKind(oFacing, facing, oInward);
+        if (corner != 0u)
+            arenaVertices.InterlockedOr(SeamsAt() + t * 4u, corner << e);
+        if (ot < otherTriangles && oCorner != 0u)
+            arenaVertices.InterlockedOr(otherSeams, oCorner << oe);
+    }
 }

@@ -32,6 +32,14 @@ namespace pt
         float       liveMetallic = 0.0f;
         float       liveEnvRefl = 0.0f;
         float       liveHeightScale = 0.0f;
+        // A loose PBR set on it (pt_loose_assets.cpp): its name, its maps ("ANRHM": albedo, normal, roughness, height,
+        // metalness, '-' where it has none) and, live at the picked pixel, how it is shaded and from what
+        std::string looseSet;
+        std::string looseMaps;
+        uint32_t    livePbrFlags = 0;     // 1: the PBR variant, 2: a loose set, 4: the game's raster layers
+        uint32_t    liveBaseColour = 0;   // sRGB bytes, r in the low byte
+        float       liveSpecMask = 0.0f;  // the SCX specular mask and exponent a derived roughness comes from
+        float       liveSpecExponent = 0.0f;
         bool        valid = false;
     };
 

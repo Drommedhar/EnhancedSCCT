@@ -475,6 +475,7 @@ bool pt::bk::EvictTexture(void* texture)
 void pt::bk::ResetTextureCache()
 {
     ResetReliefMaps();
+    LooseReset();   // the loose sets' textures and slots, after the relief maps made from them
     for (auto& [pointer, texture] : textures)
     {
         DeferRelease(texture.copy, texture.slot);

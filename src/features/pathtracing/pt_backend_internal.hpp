@@ -131,9 +131,20 @@ namespace pt::bk
         uint32_t reliefTexture;
         uint32_t reliefBlock;
         float    reliefPixels;
-        uint32_t reliefPad;
+        // A loose PBR set (pt_loose_assets.cpp), with flag 8192 (INST_FLAG_LOOSE): its roughness map's slot in the low 16
+        // bits, its metalness map's in the high 16, NoSlot16 where it has none (pt_shared.hlsli LooseSpecular)
+        uint32_t pbrTextures;
     };
     static_assert(sizeof(InstanceRecord) == 452);
+    static_assert(MaxTextures + TextureBase < 0xFFFF, "a texture slot fits pbrTextures' 16 bits");
+    constexpr uint32_t NoSlot16 = 0xFFFF;
+    constexpr uint32_t InstLooseFlag = 8192;   // INST_FLAG_LOOSE in common.hlsli
+    constexpr uint32_t InstLooseMeshFlag = 1048576;   // INST_FLAG_LOOSE_MESH
+    constexpr uint32_t InstPbrFlag = 2097152;         // INST_FLAG_PBR
+    constexpr uint32_t InstPbrGameAmbientFlag = 4194304;   // INST_FLAG_PBR_GAME_AMBIENT
+    constexpr uint32_t InstPbrLightListsFlag = 8388608;    // INST_FLAG_PBR_LIGHT_LISTS
+    constexpr uint32_t InstLooseHeightFlag = 262144;       // INST_FLAG_LOOSE_HEIGHT
+    constexpr uint32_t InstPbrGameResponseFlag = 16777216; // INST_FLAG_PBR_GAME_RESPONSE
 
     struct LightRecord
     {
@@ -268,6 +279,85 @@ namespace pt::bk
     ReliefMap FindReliefMap(IDirect3DBaseTexture9* normalMap, IDirect3DBaseTexture9* heightMap);
     void ForgetReliefMaps(void* texture);   // the maps made from a texture going away
     void ResetReliefMaps();
+    // Maps that are not the game's textures (a loose PBR set, pt_loose_assets.cpp), read on the relief worker's thread:
+    // normals (-1..1, +y along +v, z out of the surface) and heights (0..1, 1 at the top) on one grid
+    struct ReliefSource
+    {
+        uint32_t width = 0, height = 0;
+        std::vector<float> nx, ny, nz, heights;
+        std::string heightFormat;   // for the log
+        // >= 0: the maps are traced as given (a loose set): white the top, this the depth from white to black as a share
+        // of the map's size (the geometric mean of its sides), whatever the maps look like; depthFrom says where it came from
+        float depth = -1.0f;
+        std::string depthFrom;
+    };
+    using ReliefReader = std::function<bool(ReliefSource&)>;
+    // As EnsureReliefMap for maps `read` gives: the two keys stand for the normal and the height map (FindReliefMap,
+    // ForgetReliefMaps) and are never dereferenced
+    void EnsureReliefMapFrom(const void* normalKey, const void* heightKey, const ReliefReader& read, const std::string& material);
+
+    // pt_loose_assets.cpp: PBR materials and meshes from loose files beside the game (docs/LooseAssetLoader.md). Off
+    // (Loose* = 0 in EnhancedSCCT_PathTracing.ini, or no folder), none of these find anything.
+    struct LooseMaterial
+    {
+        uint32_t albedo = NoTexture;          // colour view (sRGB where the format has one)
+        bool     albedoDecodeSrgb = false;    // a format without an sRGB view: InstanceRecord::decodeSrgb
+        bool     albedoAlpha = false;         // its alpha varies: the original's cut-outs and blending
+        uint32_t normal = NoTexture;          // data view; DirectX convention (+y along +v), as the tracer reads normal maps
+        bool     normalSigned = false;
+        bool     normalTwoChannel = false;
+        uint32_t height = NoTexture;          // data view, r: 0..1 with 0.5 the reference plane
+        float    heightScale = -1.0f;         // its own (.pbr.json height_scale); <0: the material's or LooseHeightScale
+        float    normalStrength = -1.0f;      // its own (.pbr.json normal_strength); <0: the tracer's
+        uint32_t roughness = NoTexture;       // data views, r
+        uint32_t metalness = NoTexture;
+        float    roughnessFactor = -1.0f;     // glTF without a roughness/metalness map: its constants; <0 none
+        float    metallicFactor = -1.0f;
+        bool     fromMesh = false;            // a glTF material: the original's own maps do not fit the mesh's UVs
+        // Relief from its normal and height map (EnsureReliefMapFrom), when it has both
+        const void*  reliefNormalKey = nullptr;
+        const void*  reliefHeightKey = nullptr;
+        ReliefReader reliefReader;
+        std::string  name;
+    };
+    enum class LooseState { None, Pending, Ready };
+    void LooseUpdate(List* list);   // once a frame before the scene: settings, then the uploads of what was decoded since
+    // The set that replaces a material's base texture (the game's D3D9 texture), once it is on the GPU
+    LooseState LooseStateOf(IDirect3DBaseTexture9* baseTexture);
+    const LooseMaterial* LooseByTexture(IDirect3DBaseTexture9* baseTexture);
+    const LooseMaterial* LooseById(uint32_t id);   // 0: none
+    bool LooseTexturesOn();
+    bool LooseReliefOn();
+    bool LooseLogOn();
+    std::string LooseDescribe(IDirect3DBaseTexture9* baseTexture);   // for the log: the set a texture is mapped to, its state             // LooseLog: also log what was looked for and not found
+    float LooseHeightScale();       // LooseHeightScale: the parallax depth of a set whose material had no height map
+    void LooseReset();              // with the texture cache: all of it off the GPU, loaded again as the level asks
+    void LooseForget(const void* texture);   // a D3D9 texture freed or replaced at its address
+    // A replacement mesh's part for one of the original mesh's sections (by the section's material name)
+    struct LooseMeshPart
+    {
+        const std::vector<float>*    vertices = nullptr;   // 8 floats a vertex: position, normal, uv (gather.hlsl's layout)
+        const std::vector<uint32_t>* indices = nullptr;    // triangle list
+        uint32_t material = 0;                             // LooseById
+    };
+    enum class LooseMeshUse { Original, Wait, Replace, Drop };
+    // How a static mesh draw is traced: its own geometry, not yet (its replacement loads), a replacement part, or not at all
+    // (its mesh is replaced by parts for other sections)
+    LooseMeshUse LooseMeshFor(const std::string& meshName, const std::string& materialName, uint64_t geometryKey,
+        LooseMeshPart& out);
+    bool LooseMeshesOn();
+    // How loose sets are shaded (LooseShading, LooseAmbient, LooseLightLists, LooseLightResponse, LooseDebugRoughness,
+    // LooseDebugMetallic)
+    struct LooseShadingMode
+    {
+        bool  pbr = true;              // the PBR variant of the SCX materials (INST_FLAG_PBR); false: the game's lighting
+        bool  gameAmbient = false;     // ...with the game's ambient layer (INST_FLAG_PBR_GAME_AMBIENT)
+        bool  lightLists = true;       // ...lit by the object's own light list where the game drew it (INST_FLAG_PBR_LIGHT_LISTS)
+        bool  gameResponse = true;     // ...its diffuse light as the game's lights deliver it (INST_FLAG_PBR_GAME_RESPONSE)
+        float debugRoughness = -1.0f;  // >= 0: every loose surface's roughness
+        float debugMetallic = -1.0f;
+    };
+    LooseShadingMode LooseShading();
 
     // pt_window_map.cpp: the windows in a building wall's mask (channel 0..3 of it), for the rooms behind them
     struct WindowMap
@@ -353,10 +443,12 @@ namespace pt::bk
     ID3D12PipelineState* GatherPipeline();
     ID3D12RootSignature* GatherRootSignature();
     // displace.hlsl's passes (Graphics.PathTracingDisplacement)
-    enum class DisplacePass { Clear, Insert, Classify, Corners, Scale, Bounds, Count };
+    enum class DisplacePass { Clear, Insert, Classify, Corners, Scale, Bounds, Link, LinkClear, Count };
     ID3D12PipelineState* DisplacePipeline(DisplacePass pass);
     ID3D12RootSignature* DisplaceRootSignature();
     bool DisplacementEnabled();   // pt_backend.cpp: Graphics.PathTracingDisplacement, read once
+    bool  ReliefSeamFade();       // pt_backend.cpp: Graphics.PathTracingReliefSeamFade, the relief faded at seams (off)
+    bool  ReliefCarve();          // pt_backend.cpp: Graphics.PathTracingReliefCarve, faces hanging from relief carved by it (on)
     float DisplacementPixels();   // pt_backend.cpp: Graphics.PathTracingDisplacementPixels, screen pixels a cell of relief spans
     uint32_t RenderHeight();      // pt_backend_render.cpp: the traced image's height in pixels, 0 before the first frame
 

@@ -50,6 +50,8 @@ struct BounceHit
     float3 F0;
     uint   receiverMask;
     bool   unlit;     // drawn with the game's unlit shader (a tube, a bulb): its glow lights no other surface
+    bool   pbr;       // the PBR variant (INST_FLAG_PBR): lit by PbrLightWith, albedo linear
+    bool   gameResponse;   // ...its diffuse light as the game's lights deliver it (INST_FLAG_PBR_GAME_RESPONSE)
 };
 
 BounceHit ShadeBounce(Hit h, float3 rayDir)
@@ -83,6 +85,10 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
     const float wet = saturate(inst.wetness);
     const float envRefl = saturate(inst.envReflectivity);
     ScctSpec spec = ScctSpecular(inst, inst.specularStrength, inst.specularExponent, envRefl, wet);
+    LooseSpecular(inst, t.uv, 2.0, baseColor, envRefl, wet, spec.roughness, spec.metallic, spec.F0);
+    const bool pbr = (inst.flags & INST_FLAG_PBR) != 0u;
+    if (pbr)
+        spec.F0 = PbrF0(baseColor, spec.metallic);
     // An unlit surface (a light tube, a bulb): its colour as the game shows it is all the light it sends, lit or not
     const bool unlit = (inst.flags & INST_FLAG_UNLIT) != 0u;
     if (unlit)
@@ -102,6 +108,8 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
     bh.F0 = spec.F0;
     bh.receiverMask = inst.receiverMask;
     bh.unlit = unlit;
+    bh.pbr = pbr && !unlit;
+    bh.gameResponse = (inst.flags & INST_FLAG_PBR_GAME_RESPONSE) != 0u;
     return bh;
 }
 
@@ -129,16 +137,31 @@ float3 DirectLightAtBounce(BounceHit bh, float3 incomingDir, bool includeSpec, i
         if ((light.receiverMask & bh.receiverMask) == 0u)
             continue;
 
-        // The game's diffuse term (gamma units) on the bounce surface, as linear radiance per light
-        const GameLightTerms t = GameLight(light, bh.position, bh.normal, bh.faceNormal, bh.normal, 0.0);
-        if (dot(bh.faceNormal, t.toLight) <= 0.0 || all(t.diffuse <= 0.0))
-            continue;
-        float3 rad = GameToLinear(LinearToGame(bh.albedo) * t.diffuse);
-        if (includeSpec && light.enableSpecular != 0)
+        float3 rad;
+        if (bh.pbr)
         {
-            const GameLightTerms s = GameLight(light, bh.position, bh.normal, bh.faceNormal, reflect(incomingDir, bh.normal),
-                bh.roughness < 1.0 ? 2.0 / max(bh.roughness * bh.roughness * bh.roughness * bh.roughness, 1e-4) - 2.0 : 0.0);
-            rad += GameToLinear(s.specular * Luminance(bh.F0));
+            // The PBR variant: the light as it arrives, through its BRDF; with the game's response its diffuse term in
+            // gamma units, made linear per light as the game's surfaces' below
+            const PbrLightTerms p = PbrLightWith(light, GameLightDefaults(light), -1.0, bh.position, bh.normal, bh.faceNormal,
+                -incomingDir, bh.F0, bh.roughness, bh.gameResponse);
+            if (dot(bh.faceNormal, p.toLight) <= 0.0)
+                continue;
+            rad = (bh.gameResponse ? GameToLinear(LinearToGame(bh.albedo) * p.diffuse) : bh.albedo * p.diffuse) +
+                  (includeSpec ? p.specular : 0.0);
+        }
+        else
+        {
+            // The game's diffuse term (gamma units) on the bounce surface, as linear radiance per light
+            const GameLightTerms t = GameLight(light, bh.position, bh.normal, bh.faceNormal, bh.normal, 0.0);
+            if (dot(bh.faceNormal, t.toLight) <= 0.0 || all(t.diffuse <= 0.0))
+                continue;
+            rad = GameToLinear(LinearToGame(bh.albedo) * t.diffuse);
+            if (includeSpec && light.enableSpecular != 0)
+            {
+                const GameLightTerms s = GameLight(light, bh.position, bh.normal, bh.faceNormal, reflect(incomingDir, bh.normal),
+                    bh.roughness < 1.0 ? 2.0 / max(bh.roughness * bh.roughness * bh.roughness * bh.roughness, 1e-4) - 2.0 : 0.0);
+                rad += GameToLinear(s.specular * Luminance(bh.F0));
+            }
         }
 
         const float w = Luminance(rad);

@@ -240,6 +240,17 @@ namespace
             else if (e.Usage == D3DDECLUSAGE_COLOR)
                 it->second.color = a;
         }
+        // Without a normal the traced relief goes along its triangles' faces (displace.hlsl FaceNormal): once per layout,
+        // what it has instead
+        static std::unordered_set<uint64_t> normalLess;
+        if (it->second.normal.type == D3DDECLTYPE_UNUSED && normalLess.insert(it->second.layoutHash).second)
+        {
+            std::string list;
+            for (UINT i = 0; i < count && elements[i].Stream != 0xFF; i++)
+                list += fmt::format("{}{}.{} type {} (stream {}, offset {})", list.empty() ? "" : ", ", elements[i].Usage,
+                    elements[i].UsageIndex, elements[i].Type, elements[i].Stream, elements[i].Offset);
+            spdlog::info("PtCapture: a vertex layout without a normal (usage.index): {}", list);
+        }
         return it->second;
     }
 

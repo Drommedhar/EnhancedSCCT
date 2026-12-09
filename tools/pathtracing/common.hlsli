@@ -55,7 +55,9 @@ struct InstanceRecord
     uint   reliefTexture;
     uint   reliefBlock;
     float  reliefPixels;
-    uint   reliefPad;
+    // A loose PBR set (pt_loose_assets.cpp), with INST_FLAG_LOOSE: the slot of its roughness map in the low 16 bits, of its
+    // metalness map in the high 16; NO_SLOT16 where it has none (pt_shared.hlsli LooseSpecular)
+    uint   pbrTextures;
 };
 
 #define NO_LAYER 0xFFFFFFFFu
@@ -76,8 +78,30 @@ struct InstanceRecord
 #define INST_FLAG_SKY_GLOW           32768u // of the dome, a moon's glow the game painted (pt_capture.cpp SkyGlow)
 #define INST_FLAG_SKY_FOG            65536u // of the sky zone, fogged as the game fogs it (pt_shared.hlsli SkyFog)
 #define INST_FLAG_RELIEF             131072u // traced as real relief (relief.hlsli): no parallax on it
+// heightTexture is a loose set's height map on a surface with no normal map at all (pt_backend_scene.cpp WriteInstance):
+// full-range heights, so only a bump at their own slope (heightScale deep over the uv tile), no parallax, no darkening.
+// A set with its own normal map never puts its height here: that normal carries the detail, the height only the relief.
+#define INST_FLAG_LOOSE_HEIGHT       262144u
 #define INST_FLAG_NORMAL_UV_POSITION 524288u // its normal map's UV maps the object-space position, not the texcoord (a puddle's ripples)
 #define INST_FLAG_FACADE             2048u // a building's outside wall: rooms behind its window panes (pt_primary.hlsl InteriorRoom)
+// Its material comes from loose files (pt_loose_assets.cpp): a set's albedo, normal and height in place of the game's
+// (the raster layers still give the game's lighting, specular mask and reflection at the pixel), and roughness and
+// metalness from pbrTextures where the set has them
+#define INST_FLAG_LOOSE              8192u
+// A loose replacement mesh (with INST_FLAG_LOOSE): the raster layers drew the original mesh, which is not this surface
+#define INST_FLAG_LOOSE_MESH         1048576u
+// The PBR variant of its SCX material (with INST_FLAG_LOOSE, LooseShading = pbr): metal/roughness GGX with the tracer's
+// own lights, no raster layer (pt_shared.hlsli PbrBrdf). Without it a loose set keeps the game's lighting (LooseShading = game).
+#define INST_FLAG_PBR                2097152u
+// ...its ambient the game's ambient layer at the pixel instead of the zone's (LooseAmbient = game)
+#define INST_FLAG_PBR_GAME_AMBIENT   4194304u
+// ...lit by the lights the game lit this object with, in the colours it gave them for it, where the game drew it
+// (LooseLightLists = 1; elsewhere the light grid's)
+#define INST_FLAG_PBR_LIGHT_LISTS    8388608u
+// ...its diffuse light as the game's lights deliver it: the game's N.L' and its sum in gamma (LooseLightResponse = game);
+// without it a Lambert N.L in linear light (physical). Specular is GGX either way.
+#define INST_FLAG_PBR_GAME_RESPONSE  16777216u
+#define NO_SLOT16                    0xFFFFu
 struct LightRecord
 {
     float3 position;

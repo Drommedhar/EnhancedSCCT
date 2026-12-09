@@ -479,6 +479,8 @@ namespace
     constexpr uint32_t FlagRasterReceiver   = 1u << 23;
     constexpr uint32_t FlagNoAmbient        = 1u << 24;
     constexpr uint32_t FlagRelief           = 1u << 25;
+    constexpr uint32_t FlagReliefSeamFade   = 1u << 26;
+    constexpr uint32_t FlagReliefCarve      = 1u << 27;
 
     // Test setting: direct light only (no bounces), for comparing the traced image with the
     // native one pixel by pixel
@@ -599,7 +601,8 @@ namespace
         c.fogEnd = frame.env.fogEnd;
         c.lightGridScale = scene.lightGridScale;
         c.lightGridSide = 12u | rasterFlags |
-            (Capture::GameDrawsTranslucency() ? FlagGameTranslucency : 0u) | (DisplacementEnabled() ? FlagRelief : 0u);
+            (Capture::GameDrawsTranslucency() ? FlagGameTranslucency : 0u) | (DisplacementEnabled() ? FlagRelief : 0u) |
+            (ReliefSeamFade() ? FlagReliefSeamFade : 0u) | (ReliefCarve() ? FlagReliefCarve : 0u);
         if (camera.sky.valid)
         {
             c.skyValid = 1;
@@ -709,6 +712,8 @@ bool pt::bk::RenderInit()
     displacePSO[3] = ComputePipeline(displaceRS, PtDisplaceCornersCS, "displace corners pipeline");
     displacePSO[4] = ComputePipeline(displaceRS, PtDisplaceScaleCS, "displace scale pipeline");
     displacePSO[5] = ComputePipeline(displaceRS, PtDisplaceBoundsCS, "displace bounds pipeline");
+    displacePSO[6] = ComputePipeline(displaceRS, PtDisplaceLinkCS, "displace link pipeline");
+    displacePSO[7] = ComputePipeline(displaceRS, PtDisplaceLinkClearCS, "displace link clear pipeline");
     for (auto* pso : displacePSO)
         if (!pso)
             return false;
@@ -825,10 +830,10 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     if (MaterialOverrides::PickerActive() && pickValid[curSlot] && pickReadback[curSlot].resource)
     {
         void* mapped = nullptr;
-        D3D12_RANGE range{ 0, 16 };
+        D3D12_RANGE range{ 0, 32 };
         if (SUCCEEDED(pickReadback[curSlot].resource->Map(0, &range, &mapped)) && mapped)
         {
-            uint32_t words[4]{};
+            uint32_t words[8]{};
             std::memcpy(words, mapped, sizeof(words));
             D3D12_RANGE empty{ 0, 0 };
             pickReadback[curSlot].resource->Unmap(0, &empty);
@@ -838,6 +843,10 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
                 std::memcpy(&surf.liveRoughness, &words[1], sizeof(float));
                 std::memcpy(&surf.liveMetallic, &words[2], sizeof(float));
                 std::memcpy(&surf.liveEnvRefl, &words[3], sizeof(float));
+                surf.livePbrFlags = words[4];
+                surf.liveBaseColour = words[5];
+                std::memcpy(&surf.liveSpecMask, &words[6], sizeof(float));
+                std::memcpy(&surf.liveSpecExponent, &words[7], sizeof(float));
                 MaterialOverrides::UpdatePicked(surf);
             }
             else
@@ -903,7 +912,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     if (MaterialOverrides::PickerActive() && pickGpu.resource && pickReadback[curSlot].resource)
     {
         Transition(list, pickGpu, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        list->CopyBufferRegion(pickReadback[curSlot].resource, 0, pickGpu.resource, 0, 16);
+        list->CopyBufferRegion(pickReadback[curSlot].resource, 0, pickGpu.resource, 0, 32);
         Transition(list, pickGpu, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         pickValid[curSlot] = true;
     }
