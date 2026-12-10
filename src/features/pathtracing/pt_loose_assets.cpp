@@ -1131,6 +1131,11 @@ const pt::bk::LooseMaterial* pt::bk::LooseById(uint32_t id)
     return s && s->state == State::Ready ? &s->material : nullptr;
 }
 
+uint32_t pt::bk::LoosePending()
+{
+    return pool ? static_cast<uint32_t>(pool->Waiting()) : 0u;
+}
+
 bool pt::bk::LooseTexturesOn()
 {
     return settings.textures;

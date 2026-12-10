@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 // True when the current device can render a traced frame.
 bool PathTracing_Enabled();
@@ -47,3 +48,17 @@ bool PathTracing_SetRelief(bool on);
 // Volumetric fog (Graphics.PathTracingFog), live
 bool PathTracing_Fog();
 bool PathTracing_SetFog(bool on);
+
+// After a level load, the tracer's own preparation of the level (its survey of the level, relief maps, loose materials,
+// the virtual geometry's bake and the sections in view) is not finished: its progress 0..1 and what it is doing. The
+// loading screen holds the game until it is (coop_loading_ready.cpp). False without path tracing.
+bool PathTracing_LevelPreparing(float& progress, std::string& status);
+
+// A line of text in the tracer's overlay font (8 pixels a character times scale, uppercase ASCII) at x, y on the current
+// render target, inside a scene (coop_loading_ready.cpp: the loading screen's status line)
+struct IDirect3DDevice9;
+void PathTracing_DrawText(IDirect3DDevice9* device, float x, float y, float scale, uint32_t argb, const std::string& text);
+
+// The loading screen holds the game for the preparation: the tracer does not hold it behind its own progress screen
+// (pt_capture.cpp HoldForVirtualGeometry), it works behind the loading screen
+void PathTracing_SetLoadingHold(bool on);

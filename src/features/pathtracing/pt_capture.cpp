@@ -154,6 +154,7 @@ namespace
         std::unordered_map<uint64_t, uint32_t> surveyTranslucentIndex;
         // Capture diagnostics, logged once per level
         uint32_t composites = 0;
+        uint32_t levelFrames = 0;   // traced frames since the level changed (PathTracing_LevelPreparing)
         uint64_t rejectBlend = 0, rejectNoUv = 0, rejectAdditive = 0, decalDraws = 0, texgenDraws = 0;
         // The survey: the whole level drawn unseen now and then (Survey)
         bool     survey = false;        // inside it
@@ -713,11 +714,13 @@ namespace
 
     // The level's first virtual geometry bake (pt_vg.hpp, a worker thread): the game waits, showing its progress on the
     // back buffer, until it is done. Outside the game's scene: it is ended for the wait and begun again after.
+    bool g_loadingHold = false;   // PathTracing_SetLoadingHold: the loading screen holds the game, this does not
+
     void HoldForVirtualGeometry(IDirect3DDevice9* device)
     {
         float progress = 0.0f;
         std::string status;
-        if (!device || !pt::Backend::VirtualGeometryHolding(progress, status))
+        if (!device || g_loadingHold || !pt::Backend::VirtualGeometryHolding(progress, status))
             return;
         IDirect3DSurface9* backBuffer = nullptr;
         if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)) || !backBuffer)
@@ -2223,6 +2226,7 @@ namespace
         s.level = level;
         s.levelInfo = info;
         s.composites = 0;
+        s.levelFrames = 0;
         s.rejectBlend = s.rejectNoUv = s.rejectAdditive = s.decalDraws = s.texgenDraws = 0;
         s.surveys = 0;
         s.framesToSurvey = SurveyFirstFrames;
@@ -2736,7 +2740,10 @@ namespace
             if (s.mainViewport && s.renderInterface)
                 pt::MaterialOverrides::DrawOverlay(Device(RenderDevice(s.renderInterface)));
             if (s.main)
+            {
                 pt::Capture::EndFrame();
+                ++s.levelFrames;
+            }
             if (s.main && s.renderInterface)
                 HoldForVirtualGeometry(Device(RenderDevice(s.renderInterface)));
             s.main = false;
@@ -2892,4 +2899,28 @@ FEATURE(PreInit, PtCapture)
     if (!pt::FogSurvey::Enabled())
         pt::VolumeFog::InstallHide(vtable);
     spdlog::info("PtCapture: installed");
+}
+
+bool PathTracing_LevelPreparing(float& progress, std::string& status)
+{
+    if (!PathTracing_Enabled() || !pt::Backend::Ready())
+        return false;
+    // A few traced frames first (the level's first draws, its lights), then the survey of the whole level
+    if (s.levelFrames < 3 || s.surveys == 0)
+    {
+        progress = 0.0f;
+        status = "Surveying the level";
+        return true;
+    }
+    return pt::Backend::Preparing(progress, status);
+}
+
+void PathTracing_SetLoadingHold(bool on)
+{
+    g_loadingHold = on;
+}
+
+void PathTracing_DrawText(IDirect3DDevice9* device, float x, float y, float scale, uint32_t argb, const std::string& text)
+{
+    pt::MaterialOverrides::DrawTextLine(device, x, y, scale, argb, text);
 }

@@ -52,6 +52,7 @@ Open **Settings → Display → Advanced → Path Tracing**, apply, then restart
 | `PathTracingVirtualGeometryNoBoxPasses` | `1` | While no relief is traced as boxes, the camera, direct light and caustics passes run in their variant without the boxes' search (`PT_NO_BOX_RELIEF`): the direct pass drops from 256 to 192 registers (about 1 ms at the lighthouse, balanced) |
 | `PathTracingVirtualGeometryOutOfViewCoarse` | `0` | `1`: a seen section's patches out of the view's cone (met only by bounces, shadows and reflections) are diced twice as wide. Off: full detail; it gained nothing measurable at the lighthouse |
 | `PathTracingVirtualGeometryProbe` | `0` | Test bits for measuring what virtual geometry costs: `1` no `ReliefPassed` ray, `2` no flat markers, `4` no curtains, `8` no seen-section marks. Leave at `0` |
+| `PathTracingLoadingHold` | `1` | With path tracing, a level's loading screen stays up at the end of the load, the level paused behind it, while the tracer prepares the level (relief maps, loose materials, the virtual geometry's first batch). A bar and a status line are drawn over the game's page (`coop_loading_ready.cpp`: a picture of the page taken at the load's last frame, put back at each `Present`); then the game asks for its key. In co-op the ready handshake waits for the same work. A quickload without a loading screen (F8) is not held |
 
 ## Virtual geometry
 

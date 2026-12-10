@@ -366,5 +366,8 @@ namespace pt
         void OnDeviceRelease();
         // The level's first virtual geometry bake (pt_vg.hpp) is running: the game waits behind a progress screen
         bool VirtualGeometryHolding(float& progress, std::string& status);
+        // Work the level still needs after a load (relief maps, loose sets, the virtual geometry's bake and the sections
+        // in view): true while some is outstanding, with its progress 0..1 and what it is
+        bool Preparing(float& progress, std::string& status);
     }
 }

@@ -298,6 +298,7 @@ namespace pt::bk
     ReliefMap FindReliefMap(IDirect3DBaseTexture9* normalMap, IDirect3DBaseTexture9* heightMap);
     void ForgetReliefMaps(void* texture);   // the maps made from a texture going away
     void ResetReliefMaps();
+    uint32_t ReliefMapsPending();   // maps asked and not uploaded yet (the level's preparation, Backend::Preparing)
     // The level's ReliefSmooth (texels, EnhancedSCCT_PathTracing.ini): relief grain narrower than this is smoothed out of
     // the maps (edges kept), and VG dices a patch no finer than a triangle this many texels across; 0: the maps as given
     float ReliefSmooth();
@@ -343,6 +344,7 @@ namespace pt::bk
         std::string  name;
     };
     enum class LooseState { None, Pending, Ready };
+    uint32_t LoosePending();   // sets and meshes asked of the loader's workers and not taken yet
     void LooseUpdate(List* list);   // once a frame before the scene: settings, then the uploads of what was decoded since
     // The set that replaces a material's base texture (the game's D3D9 texture), once it is on the GPU
     LooseState LooseStateOf(IDirect3DBaseTexture9* baseTexture);
@@ -492,6 +494,8 @@ namespace pt::bk
     // pt_backend_scene.cpp: a first bake of the level's virtual geometry is under way, the game held for it (pt_capture.cpp);
     // its progress 0..1 and what it is on
     bool VirtualGeometryHolding(float& progress, std::string& status);
+    // The level's virtual geometry not ready yet: relief being read, baked, uploaded, or sections in view not diced
+    bool VirtualGeometryPreparing(float& progress, std::string& status);
     // The sections the camera saw (pt_shared.hlsli VG_SEEN): in the pick buffer past the sky's maps, a word per section
     // entry of the frame, its index + 1 where a primary ray met it. Read back a few frames later into VgSeen
     constexpr uint32_t VgSeenOffset = 256 + 128 * 64 * 16 + 32 * 16 * 16;

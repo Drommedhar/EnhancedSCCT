@@ -823,6 +823,17 @@ void pt::MaterialOverrides::DrawProgress(IDirect3DDevice9* device, std::string_v
     SubmitOverlay(device, verts);
 }
 
+void pt::MaterialOverrides::DrawTextLine(IDirect3DDevice9* device, float x, float y, float scale, uint32_t color, std::string_view text)
+{
+    if (!device || text.empty() || !EnsureFontTexture(device))
+        return;
+    std::vector<OverlayVert> verts;
+    verts.reserve(text.size() * 6);
+    PushText(verts, x, y, scale, color, text);
+    if (!verts.empty())
+        SubmitOverlay(device, verts);
+}
+
 void pt::MaterialOverrides::OnDeviceLost()
 {
     if (g_stateBlock)

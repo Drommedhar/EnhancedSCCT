@@ -786,6 +786,14 @@ pt::bk::ReliefMap pt::bk::FindReliefMap(IDirect3DBaseTexture9* normalMap, IDirec
     return it != maps.end() && it->second.state == State::Ready ? it->second.map : ReliefMap{};
 }
 
+uint32_t pt::bk::ReliefMapsPending()
+{
+    uint32_t pending = (worker ? worker->Outstanding() : 0u) + static_cast<uint32_t>(waiting.size());
+    for (const auto& [key, entry] : maps)
+        pending += entry.state == State::Building ? 1u : 0u;
+    return pending;
+}
+
 void pt::bk::ForgetReliefMaps(void* texture)
 {
     std::erase_if(maps, [&](auto& item)

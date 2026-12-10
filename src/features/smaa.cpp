@@ -16,6 +16,9 @@
 
 static Config::Value bSmaa("Graphics", "SMAA", false);
 
+// coop_loading_ready.cpp: its default-pool picture of the loading page
+void CoopLoadingReady_OnDeviceReset();
+
 namespace
 {
     // UD3DRenderDevice
@@ -310,6 +313,7 @@ namespace
     void __fastcall ResetDevice(uint8_t* self, void*, void* presentParameters)
     {
         ReleaseAll();
+        CoopLoadingReady_OnDeviceReset();
         pt::Capture::EndFrame();
         pt::Backend::OnDeviceReset();
         shReset.thiscall<void>(self, presentParameters);
@@ -318,6 +322,7 @@ namespace
     void __fastcall ReleaseDevice(uint8_t* self, void*)
     {
         ReleaseAll();
+        CoopLoadingReady_OnDeviceReset();
         pt::Capture::EndFrame();
         pt::Backend::OnDeviceRelease();
         shRelease.thiscall<void>(self);

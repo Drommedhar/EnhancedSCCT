@@ -1609,6 +1609,9 @@ namespace
     uint64_t vgPartnerSlowLogged = 0;
     uint64_t vgUpdateSlowLogged = 0;
     std::vector<VgDraw> vgDraws;                        // this frame's sections, after the stand-ins
+    // The level's preparation (VgPreparing): sections of places in view not built yet, at the last update, and when that was
+    uint32_t vgInViewUnbuilt = 0, vgInViewFirst = 0;
+    uint64_t vgUpdatedFrame = 0, vgLastFrame = 0;
     // The hold (VirtualGeometryHolding), read by the game's thread
     std::atomic<bool> vgHold{ false };
     std::atomic<uint32_t> vgHoldDone{ 0 }, vgHoldTotal{ 0 };
@@ -1736,6 +1739,7 @@ namespace
     // The relief meshes built since the last batch, read back from the arenas once no more are built for a while
     void VgAsk(List* list, const Frame& frame)
     {
+        vgLastFrame = frame.index;
         if (reliefMeshesBuilt != vgReliefSeen)
         {
             vgReliefSeen = reliefMeshesBuilt;
@@ -2861,6 +2865,13 @@ namespace
                 ++it;
         }
 
+        // The level's preparation waits for the sections in view (VgPreparing)
+        vgInViewUnbuilt = 0;
+        for (const Candidate& c : candidates)
+            vgInViewUnbuilt += c.place->inView && !c.built ? 1u : 0u;
+        vgInViewFirst = std::max(vgInViewFirst, vgInViewUnbuilt);
+        vgUpdatedFrame = frame.index;
+
         std::vector<uint8_t> jobs;
         std::vector<uint32_t> vertexMap, triangleMap, partnerWords;
         struct Built { VgPlace* place; uint32_t section; VgSection old; };
@@ -3442,6 +3453,8 @@ namespace
         vgBatches = 0;
         vgReliefSeen = UINT32_MAX;
         vgQuietSince = 0;
+        vgInViewUnbuilt = vgInViewFirst = 0;
+        vgUpdatedFrame = 0;
         vgBias = 1.0f;
         vgBiasSet = false;
         vgBiasFrame = 0;
@@ -5133,6 +5146,32 @@ void pt::bk::VgSeen(const uint32_t* words, uint64_t frame)
         if (place != vgPlaces.end() && table->entries[i].second < place->second.seen.size())
             place->second.seen[table->entries[i].second] = frame;
     }
+}
+
+bool pt::bk::VirtualGeometryPreparing(float& progress, std::string& status)
+{
+    // Relief meshes still being built, a readback or a bake under way, meshes to upload, sections in view to dice
+    if (vgHold.load())
+    {
+        const uint32_t total = vgHoldTotal.load();
+        progress = 0.5f * (total ? static_cast<float>(vgHoldDone.load()) / static_cast<float>(total) : 0.0f);
+        status = "Building detailed geometry";
+        return true;
+    }
+    if (vgBatch || vgReadback.resource || !vgUploads.empty() || vgLastFrame < vgQuietSince + VgQuietFrames)
+    {
+        progress = vgBatch || !vgUploads.empty() ? 0.5f : 0.0f;
+        status = vgBatch || !vgUploads.empty() ? "Uploading detailed geometry" : "Reading the level's relief";
+        return true;
+    }
+    if (vgInViewUnbuilt > 0 && vgUpdatedFrame + 2 >= vgLastFrame)
+    {
+        progress = 0.5f + 0.5f * (1.0f - static_cast<float>(vgInViewUnbuilt) / static_cast<float>(std::max(vgInViewFirst, 1u)));
+        status = "Dicing the relief in view";
+        return true;
+    }
+    progress = 1.0f;
+    return false;
 }
 
 bool pt::bk::VirtualGeometryHolding(float& progress, std::string& status)

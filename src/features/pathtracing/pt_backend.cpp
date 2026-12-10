@@ -1029,6 +1029,35 @@ void pt::Backend::DumpFinal(IDirect3DDevice9* d3d9, IDirect3DSurface9* target)
     shots[Shot_Final].recorded = false;
 }
 
+bool pt::Backend::Preparing(float& progress, std::string& status)
+{
+    // In the order they finish after a load: relief maps and loose sets first (the virtual geometry reads the relief)
+    if (const uint32_t maps = bk::ReliefMapsPending(); maps > 0)
+    {
+        progress = 0.1f;
+        status = fmt::format("Building relief maps ({} left)", maps);
+        return true;
+    }
+    if (const uint32_t loose = bk::LoosePending(); loose > 0)
+    {
+        progress = 0.2f;
+        status = fmt::format("Loading materials ({} left)", loose);
+        return true;
+    }
+    if (bk::VirtualGeometryEnabled())
+    {
+        float vg = 0.0f;
+        if (bk::VirtualGeometryPreparing(vg, status))
+        {
+            progress = 0.25f + 0.75f * vg;
+            return true;
+        }
+    }
+    progress = 1.0f;
+    status.clear();
+    return false;
+}
+
 bool pt::Backend::VirtualGeometryHolding(float& progress, std::string& status)
 {
     return bk::VirtualGeometryEnabled() && bk::VirtualGeometryHolding(progress, status);

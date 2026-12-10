@@ -60,6 +60,8 @@ namespace pt
         void PollInput();
         void DrawOverlay(IDirect3DDevice9* device);
         void DrawProgress(IDirect3DDevice9* device, std::string_view title, float fraction, std::string_view status);
+        // A line of the overlay's font (8 pixels a character times scale) at x, y on the current target
+        void DrawTextLine(IDirect3DDevice9* device, float x, float y, float scale, uint32_t color, std::string_view text);
         void OnDeviceLost();
     }
 }
