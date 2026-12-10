@@ -1489,6 +1489,10 @@ namespace
         uint64_t lastFrame = 0;
         bool     active = false;      // near enough that a patch is diced finer than a triangle
         bool     inView = false;      // this frame a section of it in the view's cone (VgUpdate's viewFactor under 8)
+        // It follows a mesh that moves (its instanceKey holds its transform: a new key a frame, VgFollowMoved). Out of the
+        // seam search while it moves (its seams move with it), back in once it has stood still VgStillFrames
+        bool     moving = false;
+        uint64_t movedFrame = 0;
         float    distance = 0.0f;     // this frame its nearest section's distance
         // The reliefs its seams meet (VgPartners): its open edges in world space, in the level's edge grid; per parent
         // its partner records (vg.hlsl Partner), rebuilt when a place comes or goes beside it
@@ -1521,6 +1525,10 @@ namespace
         bool Complete() const { return !sections.empty() && built == sections.size(); }
     };
     std::unordered_map<uint64_t, std::vector<std::pair<uint64_t, uint32_t>>> vgEdgeGrid;   // cell -> (place, world edge)
+    // A moved place's old keys -> its key and the frame it moved, for the seen words read back a few frames late (VgSeen)
+    std::unordered_map<uint64_t, std::pair<uint64_t, uint64_t>> vgMovedTo;
+    constexpr uint64_t VgStillFrames = 60;
+    uint64_t vgMovedLogged = 0;
     uint32_t vgPartnerStamp = 0;
 
     struct VgRetired
@@ -2481,6 +2489,68 @@ namespace
         return std::min(VgLogCeil(n), cap);
     }
 
+    // A static mesh with relief that moves (a swinging lamp, a turning part) is a new instance each frame: its key holds its
+    // transform. Its place follows it, its sections kept (they are in its object space), instead of a new place each frame
+    // whose seams the places left behind search every frame (they last VgPlaces' 300 frames: the update's time grew a frame
+    // at a time). The rule of the scene's moved copies (seenRigid): the same mesh, listed the frame before and not now,
+    // within 260 units of it.
+    void VgFollowMoved(uint64_t frameIndex)
+    {
+        std::unordered_set<uint64_t> listedNow;
+        for (const Instance* inst : submittedInstances)
+            listedNow.insert(inst->instanceKey);
+        uint32_t followed = 0;
+        for (const Instance* inst : submittedInstances)
+        {
+            if (inst->geometry.vertexBase >= StaticVertices || !ReliefFor(*inst) || vgPlaces.contains(inst->instanceKey))
+                continue;
+            const uint64_t meshKey = ReliefKey(*inst);
+            const Float3 at{ inst->localToWorld.m[3][0], inst->localToWorld.m[3][1], inst->localToWorld.m[3][2] };
+            uint64_t best = 0;
+            float bestD2 = 260.0f * 260.0f;
+            for (const auto& [key, place] : vgPlaces)
+            {
+                if (place.meshKey != meshKey || place.lastFrame >= frameIndex || place.lastFrame + 2 < frameIndex ||
+                    listedNow.contains(key))
+                    continue;
+                const Float3 was{ place.toWorld.m[3][0], place.toWorld.m[3][1], place.toWorld.m[3][2] };
+                const Float3 d = VgSub(at, was);
+                const float d2 = VgDot(d, d);
+                if (d2 < bestD2)
+                {
+                    bestD2 = d2;
+                    best = key;
+                }
+            }
+            if (best == 0)
+                continue;
+            auto node = vgPlaces.extract(best);
+            VgPlace& place = node.mapped();
+            if (place.indexed)
+                VgUnindexPlace(best, place);
+            if (!place.partnerWords.empty())
+            {
+                place.partnerWords.clear();
+                place.partnerOf.clear();
+                place.partnerHash = 0;
+                ++place.partnerGen;
+            }
+            place.moving = true;
+            place.movedFrame = frameIndex;
+            place.toWorld = inst->localToWorld;
+            node.key() = inst->instanceKey;
+            vgPlaces.insert(std::move(node));
+            vgMovedTo[best] = { inst->instanceKey, frameIndex };
+            ++followed;
+        }
+        std::erase_if(vgMovedTo, [&](const auto& e) { return e.second.second + FramesInFlight + 4 < frameIndex; });
+        if (followed > 0 && frameIndex >= vgMovedLogged + 300)
+        {
+            vgMovedLogged = frameIndex;
+            spdlog::info("PathTracing: virtual geometry follows {} moving relief mesh(es) this frame", followed);
+        }
+    }
+
     // The frame's level of detail: the sections whose detail is off by more than an octave diced again, nearest first
     void VgUpdate(List* list, const Frame& frame)
     {
@@ -2555,6 +2625,7 @@ namespace
         // sections below are built with all of this frame's places known
         const auto partnerStart = std::chrono::steady_clock::now();
         uint32_t indexedNow = 0, unindexedNow = 0, searchedNow = 0;
+        VgFollowMoved(frame.index);
         for (const Instance* inst : submittedInstances)
         {
             if (inst->geometry.vertexBase >= StaticVertices || !ReliefFor(*inst))
@@ -2564,6 +2635,12 @@ namespace
             if (mi == vgMeshes.end() || !mi->second.ready)
                 continue;
             VgPlace& place = vgPlaces[inst->instanceKey];
+            if (place.moving)
+            {
+                if (frame.index < place.movedFrame + VgStillFrames)
+                    continue;
+                place.moving = false;   // still again: its seams join those beside it
+            }
             if (place.indexed && place.indexKey != key)
             {
                 VgUnindexPlace(inst->instanceKey, place);
@@ -5039,7 +5116,20 @@ void pt::bk::VgSeen(const uint32_t* words, uint64_t frame)
     {
         if (words[i] != stamp)
             continue;
-        const auto place = vgPlaces.find(table->entries[i].first);
+        auto place = vgPlaces.find(table->entries[i].first);
+        if (place == vgPlaces.end())
+        {
+            // Moved since (VgFollowMoved): its key now, a few renames on at most
+            uint64_t key = table->entries[i].first;
+            for (int hop = 0; hop < 8 && place == vgPlaces.end(); ++hop)
+            {
+                const auto moved = vgMovedTo.find(key);
+                if (moved == vgMovedTo.end())
+                    break;
+                key = moved->second.first;
+                place = vgPlaces.find(key);
+            }
+        }
         if (place != vgPlaces.end() && table->entries[i].second < place->second.seen.size())
             place->second.seen[table->entries[i].second] = frame;
     }
