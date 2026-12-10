@@ -2,6 +2,7 @@
 #include "config.hpp"
 #include "pt_backend_internal.hpp"
 #include "pt_level_settings.hpp"
+#include "pt_light_level.hpp"
 #include "pt_raster.hpp"
 #include "pt_volume_fog.hpp"
 #include "pt_water.hpp"
@@ -193,6 +194,9 @@ namespace
     uint64_t vgSeenFrame[FramesInFlight]{};
     bool vgSeenValid[FramesInFlight]{};
     bool   pickValid[FramesInFlight]{};
+    Buffer lightProbeReadback[FramesInFlight];   // pt_light_level.cpp: the box Sam covers, a frame each
+    pt::LightLevel::Probe lightProbe[FramesInFlight]{};
+    bool   lightProbeValid[FramesInFlight]{};
 
     Float4x4 prevWorldToView{};
     Float4x4 prevViewToClip{};
@@ -977,6 +981,10 @@ bool pt::bk::RenderInit()
         if (VirtualGeometryEnabled() && !CreateBuffer(vgSeenReadback[i], VgSeenWords * 4, D3D12_HEAP_TYPE_READBACK,
                 D3D12_RESOURCE_FLAG_NONE, "virtual geometry seen readback"))
             return false;
+        lightProbeValid[i] = false;
+        if (pt::LightLevel::Enabled() && !CreateBuffer(lightProbeReadback[i], pt::LightLevel::ReadbackSize, D3D12_HEAP_TYPE_READBACK,
+                D3D12_RESOURCE_FLAG_NONE, "light level readback"))
+            return false;
     }
 
     // Launch the 64-bit reconstructor helper now so FSR/DLSS libraries are warm before the first frame
@@ -1091,6 +1099,20 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
             vgSeenReadback[curSlot].resource->Unmap(0, &empty);
         }
         vgSeenValid[curSlot] = false;
+    }
+
+    // The box Sam covered a ring of frames ago, to the player's light level
+    if (lightProbeValid[curSlot] && lightProbeReadback[curSlot].resource)
+    {
+        void* mapped = nullptr;
+        D3D12_RANGE range{ 0, size_t(pt::LightLevel::ReadbackSize) };
+        if (SUCCEEDED(lightProbeReadback[curSlot].resource->Map(0, &range, &mapped)) && mapped)
+        {
+            pt::LightLevel::Measured(lightProbe[curSlot], static_cast<const uint8_t*>(mapped));
+            D3D12_RANGE empty{ 0, 0 };
+            lightProbeReadback[curSlot].resource->Unmap(0, &empty);
+        }
+        lightProbeValid[curSlot] = false;
     }
 
     // The passes with the fog's root signature: the tracer's, and the fog's own screens and the sky's view (S_Fog..S_SkyView)
@@ -1291,6 +1313,41 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         UavBarrier(list);
     }
     TimeStamp(list, Stamp_Fog);
+
+    // The player's light level (pt_light_level.cpp): the box Sam covers, out of the diffuse lighting and the depth
+    {
+        pt::LightLevel::Probe probe;
+        ID3D12Resource* sources[3] = { sharedScreen[S_NoisyDirectDiffuse], sharedScreen[S_NoisyIndirectDiffuse],
+            sharedScreen[S_LinearDepth] };
+        const bool copy = lightProbeReadback[curSlot].resource && sources[0] && sources[1] && sources[2] &&
+            pt::LightLevel::PlanProbe(frame.camera, frame.index, renderWidth, renderHeight, probe);
+        if (copy)
+        {
+            for (auto* s : sources)
+                Transition(list, s, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            const D3D12_BOX box{ probe.x, probe.y, 0, probe.x + probe.width, probe.y + probe.height, 1 };
+            const DXGI_FORMAT formats[3] = { DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R32_FLOAT };
+            const uint64_t offsets[3] = { pt::LightLevel::DirectOffset, pt::LightLevel::IndirectOffset, pt::LightLevel::DepthOffset };
+            const uint32_t pitches[3] = { pt::LightLevel::LightPitch, pt::LightLevel::LightPitch, pt::LightLevel::DepthPitch };
+            for (int i = 0; i < 3; ++i)
+            {
+                D3D12_TEXTURE_COPY_LOCATION dst{};
+                dst.pResource = lightProbeReadback[curSlot].resource;
+                dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                dst.PlacedFootprint.Offset = offsets[i];
+                dst.PlacedFootprint.Footprint = { formats[i], probe.width, probe.height, 1, pitches[i] };
+                D3D12_TEXTURE_COPY_LOCATION src{};
+                src.pResource = sources[i];
+                src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                src.SubresourceIndex = 0;
+                list->CopyTextureRegion(&dst, 0, 0, 0, &src, &box);
+            }
+            for (auto* s : sources)
+                Transition(list, s, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        }
+        lightProbeValid[curSlot] = copy;
+        lightProbe[curSlot] = probe;
+    }
 
     // Transition shared inputs (all but S_OutputHdr) back to COMMON for zero-copy handoff to 64-bit reconstructor
     TransitionShared(list, 0, S_OutputHdr, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);

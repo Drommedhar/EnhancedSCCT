@@ -7,6 +7,7 @@
 #include "pathtracing.hpp"
 #include "pt_device.hpp"
 #include "pt_hdr_output.hpp"
+#include "pt_light_level.hpp"
 #include "pt_raster.hpp"
 #include "pt_fog_survey.hpp"
 #include "pt_level_settings.hpp"
@@ -2749,6 +2750,7 @@ namespace
                 auto rd = RenderDevice(s.renderInterface);
                 pt::Hdr::SceneDone(Device(rd), Read<IDirect3DSurface9*>(rd, dev::SceneColor),
                     s.tracedView && !g_loadingHold && pt::Capture::Current().camera.vision == pt::VisionMode::Normal);
+                pt::LightLevel::Tick();
             }
             if (s.main)
             {

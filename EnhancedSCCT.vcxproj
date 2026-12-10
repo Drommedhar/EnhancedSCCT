@@ -84,6 +84,7 @@
     <ClCompile Include="src\features\pathtracing\pt_volume_fog.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_water.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_hdr_output.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_light_level.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_vg_bake.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_level_settings.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_runtime_files.cpp" />
@@ -1169,6 +1170,7 @@
     <ClInclude Include="src\features\pathtracing\pt_volume_fog.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_water.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_hdr_output.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_light_level.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_hdr_shaders.h" />
     <ClInclude Include="src\features\pathtracing\pt_vg.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_level_settings.hpp" />

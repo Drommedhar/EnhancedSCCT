@@ -99,6 +99,9 @@
     <ClCompile Include="src\features\pathtracing\pt_hdr_output.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_light_level.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\pathtracing\pt_vg_bake.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -531,6 +534,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_hdr_output.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\pathtracing\pt_light_level.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_hdr_shaders.h">

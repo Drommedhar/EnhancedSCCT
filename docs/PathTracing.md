@@ -58,6 +58,9 @@ Open **Settings → Display → Advanced → Path Tracing**, apply, then restart
 | `PathTracingHdrPaperWhite` | `0` | Nits of the game's white. `0`: Windows' SDR content brightness for that display, so the game looks as it does in SDR |
 | `PathTracingHdrGamma22` | `0` | `1`: the game's frame decoded with gamma 2.2 (darker shadows); `0`: with the sRGB curve, as Windows shows SDR in HDR mode |
 | `PathTracingHdrDebug` | `0` | Test bits: `1` shows red where the HUD or a menu drew and green where a highlight was added; `2` writes `pt_dump_hdr.bmp` (the PQ signal, 8 bit) and logs how much of the image went past paper white, at the 300th traced HDR frame |
+| `PathTracingLightLevel` | `0` | `1`: the player's light level (the guards' sight, the light meter) comes from the traced lighting. Changes gameplay; read at start. See [Traced light level](#traced-light-level) |
+| `PathTracingLightLevelScale` | `0.65` | Scales the traced light level to the game's 0-255 range |
+| `PathTracingLightLevelLog` | `0` | Logs the game's light level next to the traced one once a second |
 
 ## Virtual geometry
 
@@ -79,6 +82,14 @@ With `PathTracingHdr = 1` (`pt_hdr_output.cpp`, `hdr_output.hlsl`), the frame is
 The result is copied into a flip-model swap chain (R10G10B10A2) on the tracer's D3D12 queue, in a child window that covers the game's client area. The child is disabled and transparent to the mouse, so input still goes to the game's window. Vision modes, fades and the original renderer show the game's frame as it is, mapped to paper white; with path tracing off the child window is hidden. At Lighthouse (2560×1440) the pass and the copy cost about 0.4 ms a frame.
 
 Not in exclusive full screen (`DisplayMode = 0`): the child window cannot cover it, and the game's frame shows as before.
+
+## Traced light level
+
+With `PathTracingLightLevel = 1` (`pt_light_level.cpp`), the player's light level is taken from the path tracer. The game measures it in the pawn's luminosity update (sample points round robin through `GetPointLuminosity`, averaged into `LuminosityFactor`, 0-255) and hands it out through `GetLuminosity`; both are hooked, for the player's pawn only, and give the traced value instead.
+
+Every third frame the backend copies the box Sam covers on screen out of the tracer's demodulated diffuse lighting (direct and indirect) and its view depth into a readback buffer. A ring of frames later each pixel is put back in the world: those inside the pawn's collision cylinder are Sam, those in a ring of three collision radii around him, from the floor to his height, are what is around him. The camera mostly sees Sam's back, so a lamp in front of him lights the floor and the walls around him more than what the camera sees of him: the brighter of the two averages counts. It is smoothed over about 0.3 s, a dark toe is taken off, and it is sRGB encoded and scaled (`PathTracingLightLevelScale`). At Lighthouse's start the traced value follows the game's (dark 0 against 0, at the first lamp about 118 against 120); next to a lit wall it reads somewhat brighter.
+
+When Sam is not on screen (out of view, behind a wall, first person) or path tracing is off, the game's own value comes back after a second. The measure costs about 0.3 ms of CPU every third frame.
 
 ## Reproducing the gameplay check
 
