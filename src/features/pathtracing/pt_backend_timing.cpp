@@ -22,9 +22,12 @@ namespace
     {
         Stamp from, to;
         const char* name;
+        uint32_t depth = 0;   // 1: a part of the line above
     };
     constexpr Interval Intervals[] = {
         { Stamp_Begin, Stamp_Scene, "scene" },
+        { Stamp_VgBegin, Stamp_VgDiced, "vg dice", 1 },    // virtual geometry (pt_vg.hpp): its patches diced,
+        { Stamp_VgDiced, Stamp_VgBuilt, "vg build", 1 },   // and its sections' acceleration structures
         { Stamp_Scene, Stamp_Water, "water" },
         { Stamp_Water, Stamp_Primary, "primary" },
         { Stamp_Primary, Stamp_Direct, "direct" },
@@ -37,7 +40,7 @@ namespace
         { Stamp_Begin, Stamp_CompositeEnd, "total" },
     };
     constexpr size_t IntervalCount = std::size(Intervals);
-    constexpr size_t ReconstructInterval = 8;   // the helper's steps are its parts
+    constexpr size_t ReconstructInterval = 10;  // the helper's steps are its parts
     constexpr size_t TotalInterval = IntervalCount - 1;
     static_assert(Intervals[ReconstructInterval].from == Stamp_Fog && Intervals[TotalInterval].from == Stamp_Begin);
     constexpr const char* StepNames[4] = { "denoise", "compose", "upscale", "finalize" };
@@ -52,13 +55,19 @@ namespace
     uint32_t frames = 0;
     LARGE_INTEGER logStart{};
 
-    constexpr const char* CpuNames[pt::Timing::Cpu_Count] = { "raster", "capture", "dynamic", "unwrap", "copy", "cookies", "render", "slot wait", "scene", "reconstruct" };
+    // The GPU's time from a traced frame's end to the next one's start: the game's own drawing on the queue the tracer
+    // shares with D3D9On12, or the GPU waiting for the CPU
+    uint64_t lastEnd = 0;       // ticks: the last frame collected's Stamp_CompositeEnd, 0 none
+    double   outsideSum = 0.0;
+    uint32_t outsideFrames = 0;
+
+    constexpr const char* CpuNames[pt::Timing::Cpu_Count] = { "raster", "capture", "dynamic", "unwrap", "copy", "cookies", "render", "slot wait", "scene", "vg", "reconstruct" };
     int64_t cpuTicks[pt::Timing::Cpu_Count] = {};
     uint32_t cpuFrames = 0;   // traced frames rendered since the last log
     double stepSums[4] = {};
     uint32_t stepFrames = 0;
     // Depth in the overlay: a span that is part of the one above it
-    constexpr uint32_t CpuDepth[pt::Timing::Cpu_Count] = { 0, 0, 1, 2, 2, 0, 0, 1, 1, 1 };
+    constexpr uint32_t CpuDepth[pt::Timing::Cpu_Count] = { 0, 0, 1, 2, 2, 0, 0, 1, 1, 2, 1 };
 
     // The overlay's half second: sums, then what it shows
     constexpr double ShowSeconds = 0.5;
@@ -71,8 +80,19 @@ namespace
         int64_t  cpu[pt::Timing::Cpu_Count] = {};
         uint32_t frames = 0;   // traced frames rendered
         int64_t  start = 0;
+        double   outside = 0.0;            // the GPU between traced frames (lastEnd)
+        uint32_t outsideFrames = 0;
+        double   gpuWorst = 0.0;           // the longest GPU total
+        int64_t  worst = 0;                // the longest traced frame, wall clock (ticks), and its spans
+        int64_t  worstCpu[pt::Timing::Cpu_Count] = {};
     };
     Window window;
+    // The spans of the frame under way (since the last traced frame's render ended), for the window's worst
+    int64_t frameCpu[pt::Timing::Cpu_Count] = {};
+    int64_t lastRenderEnd = 0;
+    // Virtual geometry's triangles (SetVirtualGeometry), the last frame's
+    float vgSeen = 0.0f, vgSeenOut = 0.0f, vgHidden = 0.0f, vgOut = 0.0f, vgPixels = 0.0f;
+    bool  vgSet = false;
     pt::Timing::OverlayData shown;
     bool shownValid = false;
 
@@ -127,6 +147,10 @@ namespace
             line += fmt::format(" {} {:.2f}", Intervals[i].name, sums[i] / frames);
             sums[i] = 0.0;
         }
+        if (outsideFrames > 0)
+            line += fmt::format(" outside the tracer (the game, idle) {:.2f}", outsideSum / outsideFrames);
+        outsideSum = 0.0;
+        outsideFrames = 0;
         if (stepFrames > 0)
         {
             line += "; reconstructor GPU ms";
@@ -143,6 +167,9 @@ namespace
             line += fmt::format(" {} {:.2f}", CpuNames[i], QpcMs(cpuTicks[i]) / traced);
             cpuTicks[i] = 0;
         }
+        if (vgSet)
+            line += fmt::format("; vg {:.2f} M triangles at {:.0f} pixels: seen {:.2f} ({:.2f} of it out of the view's cone), "
+                "hidden {:.2f}, out of view {:.2f}", vgSeen + vgHidden + vgOut, vgPixels, vgSeen, vgSeenOut, vgHidden, vgOut);
         spdlog::info(line);
         frames = 0;
         cpuFrames = 0;
@@ -180,7 +207,10 @@ void pt::bk::TimingCollect()
     written[slot] = 0;
     resolved[slot] = false;
     if (!queries || !complete)
+    {
+        lastEnd = 0;   // a frame not traced between: no gap to measure
         return;
+    }
 
     uint64_t ticks[Stamp_Count]{};
     void* mapped = nullptr;
@@ -193,15 +223,29 @@ void pt::bk::TimingCollect()
 
     const uint32_t all = (1u << Stamp_Count) - 1u;
     if (stamps != all)
+    {
+        lastEnd = 0;
         return;
+    }
     for (size_t i = 0; i < IntervalCount; ++i)
     {
         const uint64_t from = ticks[Intervals[i].from], to = ticks[Intervals[i].to];
         const double ms = to > from ? static_cast<double>(to - from) * ticksToMs : 0.0;
         sums[i] += ms;
         window.gpu[i] += ms;
+        if (i == TotalInterval)
+            window.gpuWorst = std::max(window.gpuWorst, ms);
     }
     ++window.gpuFrames;
+    if (lastEnd != 0 && ticks[Stamp_Begin] > lastEnd)
+    {
+        const double ms = static_cast<double>(ticks[Stamp_Begin] - lastEnd) * ticksToMs;
+        outsideSum += ms;
+        ++outsideFrames;
+        window.outside += ms;
+        ++window.outsideFrames;
+    }
+    lastEnd = ticks[Stamp_CompositeEnd];
     // Every LogFrames frames, or every LogSeconds when frames are slow
     LARGE_INTEGER now{};
     QueryPerformanceCounter(&now);
@@ -223,6 +267,12 @@ void pt::bk::TimingShutdown()
     stepFrames = 0;
     window = Window{};
     shownValid = false;
+    lastEnd = 0;
+    outsideSum = 0.0;
+    outsideFrames = 0;
+    std::fill(std::begin(frameCpu), std::end(frameCpu), 0);
+    lastRenderEnd = 0;
+    vgSet = false;
 }
 
 bool pt::Timing::On()
@@ -277,13 +327,63 @@ namespace
         if (window.gpuFrames > 0)
             for (size_t i = 0; i < IntervalCount; ++i)
             {
-                add(i == TotalInterval ? "GPU total" : Intervals[i].name, window.gpu[i] / gpuFrames, d.gpuMs, 0, true);
+                // The GPU's time outside the tracer's passes before the total: what the queue did between its frames
+                if (i == TotalInterval && window.outsideFrames > 0)
+                    add("outside: game, idle", window.outside / window.outsideFrames, d.gpuMs, 0, true);
+                add(i == TotalInterval ? "GPU total" : Intervals[i].name, window.gpu[i] / gpuFrames, d.gpuMs, Intervals[i].depth, true);
                 if (i == ReconstructInterval && window.stepFrames > 0)
                     for (size_t k = 0; k < std::size(StepNames); ++k)
                         add(StepNames[k], window.steps[k] / window.stepFrames, d.gpuMs, 1, true);
             }
+        // The CPU's frame not in a span: the game itself, D3D9On12, Present
+        double spans = 0.0;
         for (uint32_t i = 0; i < pt::Timing::Cpu_Count; ++i)
-            add(CpuNames[i], QpcMs(window.cpu[i]) / frames, d.frameMs, CpuDepth[i], false);
+        {
+            const double cpuMs = QpcMs(window.cpu[i]) / frames;
+            add(CpuNames[i], cpuMs, d.frameMs, CpuDepth[i], false);
+            spans += CpuDepth[i] == 0 ? cpuMs : 0.0;
+        }
+        add("other: game, present", std::max(0.0, d.frameMs - spans), d.frameMs, 0, false);
+
+        // The worst frame: its time and its costliest line, down into the parts that took most of it
+        if (window.worst > 0)
+        {
+            const double worstMs = QpcMs(window.worst);
+            double worstSpans = 0.0;
+            int best = -1;
+            for (uint32_t i = 0; i < pt::Timing::Cpu_Count; ++i)
+                if (CpuDepth[i] == 0)
+                {
+                    worstSpans += QpcMs(window.worstCpu[i]);
+                    if (best < 0 || window.worstCpu[i] > window.worstCpu[best])
+                        best = static_cast<int>(i);
+                }
+            const double otherMs = std::max(0.0, worstMs - worstSpans);
+            std::string what;
+            if (best < 0 || otherMs >= QpcMs(window.worstCpu[best]))
+                what = fmt::format("other {:.1f}", otherMs);
+            else
+            {
+                what = fmt::format("{} {:.1f}", CpuNames[best], QpcMs(window.worstCpu[best]));
+                // Its largest part, while that is most of it
+                for (int parent = best;;)
+                {
+                    int part = -1;
+                    for (uint32_t i = parent + 1; i < pt::Timing::Cpu_Count && CpuDepth[i] > CpuDepth[parent]; ++i)
+                        if (CpuDepth[i] == CpuDepth[parent] + 1 && (part < 0 || window.worstCpu[i] > window.worstCpu[part]))
+                            part = static_cast<int>(i);
+                    if (part < 0 || window.worstCpu[part] * 2 < window.worstCpu[parent])
+                        break;
+                    what += fmt::format(" > {} {:.1f}", CpuNames[part], QpcMs(window.worstCpu[part]));
+                    parent = part;
+                }
+            }
+            std::snprintf(d.notes[d.noteCount++], sizeof(d.notes[0]), "worst frame %.1f ms: %s; GPU worst %.1f",
+                worstMs, what.c_str(), window.gpuWorst);
+        }
+        if (vgSet)
+            std::snprintf(d.notes[d.noteCount++], sizeof(d.notes[0]), "vg %.2f M tris at %.0f px: seen %.2f (%.2f beside), hidden %.2f, out %.2f",
+                vgSeen + vgHidden + vgOut, vgPixels, vgSeen, vgSeenOut, vgHidden, vgOut);
 
         shown = d;
         shownValid = true;
@@ -320,9 +420,27 @@ pt::Timing::Span::~Span()
     if (!OverlayOn())
         return;
     window.cpu[which] += now.QuadPart - start;
+    frameCpu[which] += now.QuadPart - start;
     if (which == Cpu_Render)
     {
         ++window.frames;
+        if (lastRenderEnd != 0 && now.QuadPart - lastRenderEnd > window.worst)
+        {
+            window.worst = now.QuadPart - lastRenderEnd;
+            std::copy(std::begin(frameCpu), std::end(frameCpu), std::begin(window.worstCpu));
+        }
+        std::fill(std::begin(frameCpu), std::end(frameCpu), 0);
+        lastRenderEnd = now.QuadPart;
         Publish();
     }
+}
+
+void pt::Timing::SetVirtualGeometry(float seenM, float seenOutM, float hiddenM, float outM, float pixels)
+{
+    vgSeen = seenM;
+    vgSeenOut = seenOutM;
+    vgHidden = hiddenM;
+    vgOut = outM;
+    vgPixels = pixels;
+    vgSet = true;
 }

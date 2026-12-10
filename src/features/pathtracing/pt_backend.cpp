@@ -30,6 +30,36 @@ static Config::Float  fPtDisplacementPixels("Graphics", "PathTracingDisplacement
 static Config::Value  bPtReliefSeamFade("Graphics", "PathTracingReliefSeamFade", 0);
 // Faces without relief that hang from a relief's edge are carved away above its surface (pt_shared.hlsli ReliefCarved)
 static Config::Value  bPtReliefCarve("Graphics", "PathTracingReliefCarve", 0);
+// Relief traced as triangles diced as fine as their distance asks (pt_vg.hpp), in place of its boxes: with
+// PathTracingDisplacement, read once. Pixels: how wide a diced triangle is on screen at most; Smooth: smooth meshes
+// bulge as their normals say (PN triangles); Triangles: millions of diced triangles the scene holds at most
+static Config::Value  bPtVirtualGeometry("Graphics", "PathTracingVirtualGeometry", 0);
+static Config::Float  fPtVgPixels("Graphics", "PathTracingVirtualGeometryPixels", 2.0f);
+static Config::Value  bPtVgSmooth("Graphics", "PathTracingVirtualGeometrySmooth", 0);   // off: it rounds walls whose normals are averaged (lighthouse stones)
+// Outside corners: each face taken back where it stands out of the other's relief, so the corner's outline shows it
+static Config::Value  bPtVgCorners("Graphics", "PathTracingVirtualGeometryCorners", 1);
+static Config::Value  bPtVgJoin("Graphics", "PathTracingVirtualGeometryJoin", 1);
+// Off: the tracer lights every surface with the light grid's lights, not the lists the game lit each object with
+static Config::Value  bPtGameLightLists("Graphics", "PathTracingGameLightLists", 0);
+static Config::Value  iPtVgTriangles("Graphics", "PathTracingVirtualGeometryTriangles", 8);
+// Patches a section (an acceleration structure of its own) holds: fewer, larger sections overlap less in the scene's
+static Config::Value  iPtVgSectionPatches("Graphics", "PathTracingVirtualGeometrySectionPatches", 64);
+// Test switch for measuring what virtual geometry costs the tracer (bits, 0 = off): 1 no ReliefPassed ray, 2 no flat
+// markers in the acceleration structure, 4 no curtains, 8 no seen-section marks (everything diced as hidden)
+static Config::Value  iPtVgProbe("Graphics", "PathTracingVirtualGeometryProbe", 0);
+// The camera pass skips ReliefCrossing (pt_primary.hlsl) while no relief is traced in its boxes: virtual geometry's flat
+// markers never count for it, yet each one along the ray stops it (about 0.6 ms at the lighthouse). 0: always traced
+static Config::Value  bPtVgSkipCrossing("Graphics", "PathTracingVirtualGeometrySkipCrossing", 1);
+// Virtual geometry's flat markers in an acceleration structure of their own, which only the camera pass's ReliefPassed
+// traces: in the scene's, every ray steps past them (0.36 ms at the lighthouse, balanced). Read once. 0: in the scene's
+static Config::Value  bPtVgOwnMarkers("Graphics", "PathTracingVirtualGeometryOwnMarkers", 1);
+// The camera, direct light and caustics passes in their variant without the boxes' search (pt_shared.hlsli
+// PT_NO_BOX_RELIEF) while no relief is traced in its boxes: 64 registers fewer in the direct pass (256 to 192),
+// 1.06 ms at the lighthouse, balanced
+static Config::Value  bPtVgNoBoxPasses("Graphics", "PathTracingVirtualGeometryNoBoxPasses", 1);
+// A seen section's patches out of the view's cone (only bounces, shadows and reflections meet them) diced coarser
+// (pt_backend_scene.cpp VgOutPatch). Off: they keep full detail; it gained nothing measurable at the lighthouse
+static Config::Value  bPtVgOutCoarse("Graphics", "PathTracingVirtualGeometryOutOfViewCoarse", 0);
 // Light through glass and water: shadow rays let it through as the panes' alpha and colour pass it (pt_shared.hlsli
 // GlassTransmit), so a pane's texture (the wires in wired glass) shadows and its colour tints
 static Config::Value  bPtGlassShadows("Graphics", "PathTracingGlassShadows", 1);
@@ -257,7 +287,7 @@ namespace
         s.bounces        = static_cast<uint32_t>(std::clamp<int32_t>(bPtBounces, 1, 4));
         s.samples        = static_cast<uint32_t>(std::clamp<int32_t>(bPtSamples, 1, 8));
         s.denoise        = bPtDenoiser != 0;
-        s.debugView      = static_cast<uint32_t>(std::clamp<int32_t>(bPtDebugView, 0, pt::bk::Debug_Material));
+        s.debugView      = static_cast<uint32_t>(std::clamp<int32_t>(bPtDebugView, 0, pt::bk::Debug_ReliefDepth));
         if (pt::MaterialOverrides::SplitViewActive() && s.debugView == pt::bk::Debug_Final)
             s.debugView = pt::bk::Debug_Split;
         s.exposure       = std::clamp(static_cast<float>(fPtExposure), 0.0f, 64.0f);
@@ -999,6 +1029,11 @@ void pt::Backend::DumpFinal(IDirect3DDevice9* d3d9, IDirect3DSurface9* target)
     shots[Shot_Final].recorded = false;
 }
 
+bool pt::Backend::VirtualGeometryHolding(float& progress, std::string& status)
+{
+    return bk::VirtualGeometryEnabled() && bk::VirtualGeometryHolding(progress, status);
+}
+
 void pt::Backend::CompositeGlassOverSky(IDirect3DDevice9* d3d9, const Frame& frame, IDirect3DSurface9* target)
 {
     const Timing::Span span(Timing::Cpu_Render);
@@ -1189,6 +1224,76 @@ bool pt::bk::DisplacementEnabled()
     // Read once: the scene arenas are sized for it when the backend starts (pt_backend_scene.cpp SceneInit)
     static const bool enabled = bPtDisplacement != 0;
     return enabled;
+}
+
+bool pt::bk::VirtualGeometryEnabled()
+{
+    // Read once: the arenas hold its vertices and indices (pt_backend_scene.cpp SceneInit)
+    static const bool enabled = DisplacementEnabled() && bPtVirtualGeometry != 0;
+    return enabled;
+}
+
+float pt::bk::VirtualGeometryPixels()
+{
+    return std::clamp(static_cast<float>(fPtVgPixels), 0.5f, 64.0f);
+}
+
+bool pt::bk::VirtualGeometrySmooth()
+{
+    return bPtVgSmooth != 0;
+}
+
+bool pt::bk::GameLightLists()
+{
+    return bPtGameLightLists != 0;
+}
+
+bool pt::bk::VirtualGeometryCorners()
+{
+    return bPtVgCorners != 0;
+}
+
+bool pt::bk::VirtualGeometryOutOfViewCoarse()
+{
+    return bPtVgOutCoarse != 0;
+}
+
+bool pt::bk::VirtualGeometryJoin()
+{
+    return bPtVgJoin != 0;
+}
+
+uint32_t pt::bk::VirtualGeometryTriangles()
+{
+    // Read once, as the arenas are sized for it
+    static const uint32_t millions = static_cast<uint32_t>(std::clamp(static_cast<int>(iPtVgTriangles), 1, 24));
+    return millions * 1000000u;
+}
+
+bool pt::bk::VirtualGeometryNoBoxPasses()
+{
+    return bPtVgNoBoxPasses != 0;
+}
+
+bool pt::bk::VirtualGeometryOwnMarkers()
+{
+    static const bool own = bPtVgOwnMarkers != 0;
+    return own;
+}
+
+bool pt::bk::VirtualGeometrySkipCrossing()
+{
+    return bPtVgSkipCrossing != 0;
+}
+
+uint32_t pt::bk::VirtualGeometryProbe()
+{
+    return VirtualGeometryEnabled() ? static_cast<uint32_t>(static_cast<int>(iPtVgProbe)) & 15u : 0u;
+}
+
+uint32_t pt::bk::VirtualGeometrySectionPatches()
+{
+    return static_cast<uint32_t>(std::clamp(static_cast<int>(iPtVgSectionPatches), 16, 4096));
 }
 
 bool pt::bk::ReliefSeamFade()

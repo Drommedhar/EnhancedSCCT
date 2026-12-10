@@ -31,6 +31,15 @@
 #define FLAG_RELIEF (1u << 25)
 #define FLAG_RELIEF_SEAM_FADE (1u << 26)
 #define FLAG_RELIEF_CARVE (1u << 27)
+// Graphics.PathTracingVirtualGeometry (pt_vg.hpp): relief is traced as diced triangles (vg.hlsl), not as boxes; the
+// scene's flat triangles of relief (mask 0x80) stand in only for where the game drew its surface (ReliefCrossing)
+#define FLAG_VG (1u << 29)
+// PathTracingVirtualGeometryProbe test bits (pt_backend_render.cpp): no ReliefPassed ray, no seen-section marks
+#define FLAG_VG_PROBE_NO_PASSED (1u << 30)
+// Virtual geometry with no relief traced in its boxes (PathTracingVirtualGeometrySkipCrossing): ReliefCrossing could meet
+// nothing, as virtual geometry's flat markers never count for it, and is skipped
+#define FLAG_NO_BOX_RELIEF (1u << 16)
+#define FLAG_VG_PROBE_NO_SEEN (1u << 31)
 #define RELIEF_LINES     256u    // seam bits 8..10: corners v0..v2 carry a seam line (displace.hlsl CornersCS)
 #define RELIEF_CONTINUED 2048u   // seam bits 11..13: edges e0..e2 continued by another mesh's relief (displace.hlsl LinkCS)
 #define RELIEF_CONCAVE   16384u  // seam bits 14..16: edges e0..e2 in an inside corner with another face (ClassifyCS, LinkCS)

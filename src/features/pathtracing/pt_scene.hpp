@@ -364,5 +364,7 @@ namespace pt
         void CompositeGlassOverSky(IDirect3DDevice9* device, const Frame& frame, IDirect3DSurface9* target);
         void OnDeviceReset();
         void OnDeviceRelease();
+        // The level's first virtual geometry bake (pt_vg.hpp) is running: the game waits behind a progress screen
+        bool VirtualGeometryHolding(float& progress, std::string& status);
     }
 }

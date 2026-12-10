@@ -2,12 +2,15 @@
 
 #include "common.hlsli"
 
-#define PT_RS "CBV(b0), SRV(t0), SRV(t1), SRV(t2), SRV(t3), SRV(t4), SRV(t5), " \
+#define PT_RS_BASE "CBV(b0), SRV(t0), SRV(t1), SRV(t2), SRV(t3), SRV(t4), SRV(t5), " \
     "DescriptorTable(UAV(u0, space=1, numDescriptors=17, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
     "DescriptorTable(SRV(t0, space=2, numDescriptors=unbounded, flags=DESCRIPTORS_VOLATILE)), " \
     "UAV(u0, space=3), " \
     "DescriptorTable(SRV(t0, space=4, numDescriptors=13, flags=DESCRIPTORS_VOLATILE)), " \
     "StaticSampler(s0, filter=FILTER_MIN_MAG_MIP_LINEAR, addressU=TEXTURE_ADDRESS_WRAP, addressV=TEXTURE_ADDRESS_WRAP, addressW=TEXTURE_ADDRESS_WRAP)"
+// The tracing passes': the base, then (root parameter 11) the flat markers of relief, apart from the scene or the scene
+// itself (pt_primary.hlsl reliefMarkers). The fog's, sky's and water's signatures extend the base.
+#define PT_RS PT_RS_BASE ", SRV(t6)"
 
 #define FAR_RAY 1.0e6
 
@@ -168,7 +171,52 @@ struct Hit
     float3   reliefNormal;   // object space, unnormalized
 };
 
-Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, uint instanceMask)
+// Virtual geometry (FLAG_VG, vg.hlsl): the acceleration structure's entries from the first one the VG table names
+// (lightGrid after the receivers: that entry, then per section its vertices' bytes and its indices' and parents' words
+// in the arenas) are sections of diced relief. A hit on one is the hit on the mesh's own triangle it was diced from, as
+// real relief's is (Hit.relief): that triangle's barycentrics at the point met, the point and the face met there.
+#define VG_TABLE_BASE   617856u
+#define VG_VERTEX_BYTES 20u
+// The sections the camera sees: per section entry of the frame the frame's index + 1, stored by the primary rays
+// (pt_backend_internal.hpp VgSeenOffset; read back to dice what is seen finer than what is hidden)
+#define VG_SEEN         139520u
+
+bool VgOn()
+{
+    return (lightGridSide & FLAG_VG) != 0u;
+}
+
+bool VgSection(uint entry, out uint section)
+{
+    section = 0u;
+    if (!VgOn())
+        return false;
+    const uint first = lightGrid.Load(VG_TABLE_BASE * 4u);
+    if (entry < first)
+        return false;
+    section = entry - first;
+    return true;
+}
+
+void VgResolve(inout Hit h, uint section)
+{
+    const uint3 at = lightGrid.Load3((VG_TABLE_BASE + 1u + section * 3u) * 4u);
+    const uint3 v = indices.Load3((at.y + h.primitive * 3u) * 4u);
+    const uint parent = indices.Load((at.z + h.primitive) * 4u);
+    const uint a0 = at.x + v.x * VG_VERTEX_BYTES, a1 = at.x + v.y * VG_VERTEX_BYTES, a2 = at.x + v.z * VG_VERTEX_BYTES;
+    const float3 p0 = asfloat(vertices.Load3(a0)), p1 = asfloat(vertices.Load3(a1)), p2 = asfloat(vertices.Load3(a2));
+    const float2 b0 = asfloat(vertices.Load2(a0 + 12u)), b1 = asfloat(vertices.Load2(a1 + 12u)), b2 = asfloat(vertices.Load2(a2 + 12u));
+    const float w = 1.0 - h.bary.x - h.bary.y;
+    h.reliefLocal = p0 * w + p1 * h.bary.x + p2 * h.bary.y;
+    h.reliefNormal = cross(p1 - p0, p2 - p0);
+    // Debug view 7 (wireframe): the diced triangle's own barycentrics, its edges drawn (pt_primary.hlsl ShadeSurface)
+    if (debugView != 7u)
+        h.bary = b0 * w + b1 * h.bary.x + b2 * h.bary.y;
+    h.primitive = parent;
+    h.relief = true;
+}
+
+Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, uint instanceMask, bool markSeen = false)
 {
     RayDesc ray;
     ray.Origin = origin;
@@ -176,11 +224,19 @@ Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, u
     ray.TMin = tMin;
     ray.TMax = tMax;
 
+    // PT_NO_BOX_RELIEF: the passes' variant for virtual geometry with no relief in its boxes (pt_backend_render.cpp
+    // BoxReliefFree): the boxes skipped and their search compiled out, 64 registers fewer in pt_direct.hlsl
+#ifdef PT_NO_BOX_RELIEF
+    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene, RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, instanceMask, ray);
+#else
     RayQuery<RAY_FLAG_NONE> q;
     q.TraceRayInline(scene, RAY_FLAG_NONE, instanceMask, ray);
+#endif
     ReliefHit relief = (ReliefHit)0;
     while (q.Proceed())
     {
+#ifndef PT_NO_BOX_RELIEF
         if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE)
         {
             ReliefHit candidate;
@@ -191,7 +247,9 @@ Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, u
                 q.CommitProceduralPrimitiveHit(candidate.t);
             }
         }
-        else if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+        else
+#endif
+        if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
             AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
             q.CommitNonOpaqueTriangleHit();
     }
@@ -211,6 +269,13 @@ Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, u
         // the point on the object-space ray the relief was met on (ReliefHit.t is the committed t)
         h.reliefLocal = h.relief ? q.CommittedObjectRayOrigin() + q.CommittedObjectRayDirection() * h.t : 0.0;
         h.reliefNormal = relief.normal;
+        uint section;
+        if (status == COMMITTED_TRIANGLE_HIT && VgSection(q.CommittedInstanceIndex(), section))
+        {
+            if (markSeen && (lightGridSide & FLAG_VG_PROBE_NO_SEEN) == 0u)
+                pickOut.Store(VG_SEEN + section * 4u, frameIndex + 1u);
+            VgResolve(h, section);
+        }
     }
     return h;
 }
@@ -244,6 +309,9 @@ Hit TraceTrianglesRange(float3 origin, float3 direction, float tMin, float tMax,
         h.t = q.CommittedRayT();
         h.objectToWorld = q.CommittedObjectToWorld3x4();
         h.worldToObject = (float3x3)q.CommittedWorldToObject3x4();
+        uint section;
+        if (VgSection(q.CommittedInstanceIndex(), section))
+            VgResolve(h, section);
     }
     return h;
 }
@@ -351,10 +419,11 @@ bool ReliefCarved(float3 p, float3 c0, float3 c1, float3 c2)
     return carved;
 }
 
-// Graphics.PathTracingReliefCarve (default 0): off, nothing of the carving runs
+// Graphics.PathTracingReliefCarve (default 0): off, nothing of the carving runs. Nor with virtual geometry: no boxes to
+// probe
 bool CarveOn()
 {
-    return (lightGridSide & (FLAG_RELIEF | FLAG_RELIEF_CARVE)) == (FLAG_RELIEF | FLAG_RELIEF_CARVE);
+    return (lightGridSide & (FLAG_RELIEF | FLAG_RELIEF_CARVE | FLAG_VG)) == (FLAG_RELIEF | FLAG_RELIEF_CARVE);
 }
 
 // Whether a relief carves away the point p of the triangle `primitive` of `instance` (ReliefCarved)
@@ -512,8 +581,13 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
 
         // Bit 0 (0x01) = visible to primary/GI/reflection rays; Bit 1 (0x02) = casts shadows.
         // Emissive bulbs and light panels omit bit 1 so they never self-shadow their own local light source.
+#ifdef PT_NO_BOX_RELIEF
+        RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+        q.TraceRayInline(scene, flags | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, mask, ray);
+#else
         RayQuery<RAY_FLAG_NONE> q;
         q.TraceRayInline(scene, flags, mask, ray);
+#endif
         while (q.Proceed())
         {
             if (mask == GLASS_RAY_MASK)
@@ -522,6 +596,7 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
                         q.CandidateTriangleBarycentrics(), origin, direction, receiverN))
                     q.Abort();
             }
+#ifndef PT_NO_BOX_RELIEF
             else if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE)
             {
                 ReliefHit relief;
@@ -530,6 +605,7 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
                         flags != RAY_FLAG_NONE, relief))
                     q.CommitProceduralPrimitiveHit(relief.t);
             }
+#endif
             else if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
                 !OnLayerPlane(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(), origin, receiverN) &&
                 AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
@@ -565,7 +641,8 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
 }
 
 // As Visible, real relief as its flat triangles (mask 0x80): for rays from points off any relief (in the air, on glass,
-// at a bounce, which meets relief flat: pt_bounce.hlsli TraceBounce), which keeps the relief's search out of these sites
+// at a bounce, which meets relief flat: pt_bounce.hlsli TraceBounce), which keeps the relief's search out of these sites.
+// Virtual geometry is triangles: the diced relief itself, not the flat ones
 bool VisibleFlat(float3 origin, float3 direction, float distance, float3 receiverN)
 {
     RayDesc ray;
@@ -577,7 +654,7 @@ bool VisibleFlat(float3 origin, float3 direction, float distance, float3 receive
     // Bit 0 (0x01) = visible to primary/GI/reflection rays; Bit 1 (0x02) = casts shadows.
     // Emissive bulbs and light panels omit bit 1 so they never self-shadow their own local light source.
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
-    q.TraceRayInline(scene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, 0x82, ray);
+    q.TraceRayInline(scene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, VgOn() ? 0x02u : 0x82u, ray);
     while (q.Proceed())
     {
         if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&

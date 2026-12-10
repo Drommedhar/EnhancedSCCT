@@ -16,7 +16,7 @@ bool VisibleOpaque(float3 origin, float3 direction, float distance)
 
     RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
     q.TraceRayInline(scene, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES,
-        0x82, ray);
+        VgOn() ? 0x02u : 0x82u, ray);
     q.Proceed();
     return q.CommittedStatus() == COMMITTED_NOTHING;
 }
@@ -24,10 +24,10 @@ bool VisibleOpaque(float3 origin, float3 direction, float distance)
 // A bounce ray meets real relief as its flat triangles (mask 0x80), its boxes skipped: the relief's search costs many
 // times what a bounce ray does, and the light it brings back hardly changes for it. A pixel on relief starts its rays
 // just above the flat surface, which a point down in the relief lies behind, and sends them off that surface: face
-// becomes its normal (S_BOUNCE_LIFT).
+// becomes its normal (S_BOUNCE_LIFT). Virtual geometry (VgOn) is triangles: a bounce ray meets the diced relief itself.
 Hit TraceBounce(float3 origin, float3 direction, uint instanceMask)
 {
-    return TraceTrianglesRange(origin, direction, 0.0, FAR_RAY, instanceMask | 0x80u);
+    return TraceTrianglesRange(origin, direction, 0.0, FAR_RAY, instanceMask | (VgOn() ? 0u : 0x80u));
 }
 
 float3 BounceOrigin(uint2 pixel, float3 pos, inout float3 face)
@@ -61,8 +61,8 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
     const float3x3 rot = (float3x3)h.objectToWorld;
     const float3 e1 = mul(rot, t.p1 - t.p0);
     const float3 e2 = mul(rot, t.p2 - t.p0);
-    // Bounce rays meet real relief as its flat triangles (TraceBounce)
-    const float3 c12 = cross(e1, e2);
+    // Bounce rays meet real relief as its flat triangles (TraceBounce); virtual geometry as the diced face met
+    const float3 c12 = h.relief ? mul(h.reliefNormal, h.worldToObject) : cross(e1, e2);
     const float area = length(c12);
     float3 face = area > 1e-12 ? c12 / area : -rayDir;
     if (dot(face, rayDir) > 0.0)
@@ -99,7 +99,8 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
     }
 
     BounceHit bh;
-    bh.position = mul(h.objectToWorld, float4(t.p0, 1.0)) + e1 * h.bary.x + e2 * h.bary.y;
+    bh.position = h.relief ? mul(h.objectToWorld, float4(h.reliefLocal, 1.0))
+                           : mul(h.objectToWorld, float4(t.p0, 1.0)) + e1 * h.bary.x + e2 * h.bary.y;
     bh.normal = n;
     bh.faceNormal = face;
     bh.albedo = baseColor * (1.0 - spec.metallic);

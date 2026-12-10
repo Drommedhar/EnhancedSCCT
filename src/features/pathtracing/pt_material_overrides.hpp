@@ -59,6 +59,7 @@ namespace pt
         void UpdatePicked(const PickedSurface& surface);
         void PollInput();
         void DrawOverlay(IDirect3DDevice9* device);
+        void DrawProgress(IDirect3DDevice9* device, std::string_view title, float fraction, std::string_view status);
         void OnDeviceLost();
     }
 }

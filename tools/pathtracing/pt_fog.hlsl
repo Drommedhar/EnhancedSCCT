@@ -15,7 +15,7 @@
 #include "pt_shared.hlsli"
 
 // Its three volumes, then the sky's view (pt_sky.hlsl, which shares this root signature)
-#define FOG_RS PT_RS ", DescriptorTable(UAV(u0, space=5, numDescriptors=4, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE))"
+#define FOG_RS PT_RS_BASE ", DescriptorTable(UAV(u0, space=5, numDescriptors=4, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE))"
 
 RWTexture3D<float4> fogIntegrated : register(u0, space5);
 // The injected cells, alternate frames writing one and reading the other

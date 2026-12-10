@@ -711,6 +711,49 @@ namespace
         }
     }
 
+    // The level's first virtual geometry bake (pt_vg.hpp, a worker thread): the game waits, showing its progress on the
+    // back buffer, until it is done. Outside the game's scene: it is ended for the wait and begun again after.
+    void HoldForVirtualGeometry(IDirect3DDevice9* device)
+    {
+        float progress = 0.0f;
+        std::string status;
+        if (!device || !pt::Backend::VirtualGeometryHolding(progress, status))
+            return;
+        IDirect3DSurface9* backBuffer = nullptr;
+        if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)) || !backBuffer)
+            return;
+        IDirect3DSurface9* target = nullptr;
+        device->GetRenderTarget(0, &target);
+        D3DVIEWPORT9 viewport{};
+        device->GetViewport(&viewport);
+        spdlog::info("PathTracing: the game waits for the virtual geometry bake");
+        const auto start = std::chrono::steady_clock::now();
+        device->EndScene();
+        while (pt::Backend::VirtualGeometryHolding(progress, status))
+        {
+            device->SetRenderTarget(0, backBuffer);
+            if (SUCCEEDED(device->BeginScene()))
+            {
+                device->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
+                pt::MaterialOverrides::DrawProgress(device, "Building detailed geometry", progress,
+                    fmt::format("{:.0f}%  {}", progress * 100.0f, status));
+                device->EndScene();
+            }
+            device->Present(nullptr, nullptr, nullptr, nullptr);
+            MSG msg;
+            PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE);   // the window answers: no "not responding"
+            Sleep(33);
+        }
+        device->SetRenderTarget(0, target ? target : backBuffer);
+        device->SetViewport(&viewport);
+        if (target)
+            target->Release();
+        backBuffer->Release();
+        device->BeginScene();
+        spdlog::info("PathTracing: the virtual geometry bake held the game {:.1f} s",
+            std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count());
+    }
+
     // A pass of a level mirror: an SCX_reflection_material drawn outside the opaque and translucent lists
     bool MirrorSurfaceDraw(const uint8_t* renderInterface)
     {
@@ -2694,6 +2737,8 @@ namespace
                 pt::MaterialOverrides::DrawOverlay(Device(RenderDevice(s.renderInterface)));
             if (s.main)
                 pt::Capture::EndFrame();
+            if (s.main && s.renderInterface)
+                HoldForVirtualGeometry(Device(RenderDevice(s.renderInterface)));
             s.main = false;
             s.mainViewport = false;
         }

@@ -38,6 +38,33 @@ Open **Settings → Display → Advanced → Path Tracing**, apply, then restart
 | `PathTracingExposure` | `1.0` | Exposure multiplier |
 | `PathTracingLightScale` | `1.0` | Level light intensity multiplier |
 | `PathTracingDebugView` | `0` | `0` final, `1` albedo, `2` normals, `3` direct, `4` indirect GI/reflections, `5` split screen, `6` roughness/specular/metallic |
+| `PathTracingDisplacement` | `0` | Trace surfaces with a height map as real relief |
+| `PathTracingVirtualGeometry` | `0` | With displacement: trace the relief as diced triangles (below) instead of boxes |
+| `PathTracingVirtualGeometryPixels` | `2.0` | Screen pixels a diced triangle spans (at most one triangle a texel) |
+| `PathTracingVirtualGeometrySmooth` | `0` | PN smoothing of low-detail curved meshes (off by default: it also rounds flat walls with averaged normals) |
+| `PathTracingGameLightLists` | `0` | `1`: surfaces lit by the lights the game lit each object with (its per-object lists, read from its raster layers); `0`: the tracer's light grid decides which lights reach a surface |
+| `PathTracingVirtualGeometryCorners` | `1` | Outside corners between relief faces cut each other back, so the corner's outline shows the relief |
+| `PathTracingVirtualGeometryTriangles` | `8` | Millions of diced triangles held at once (`1`–`24`) |
+| `PathTracingVirtualGeometryJoin` | `1` | Where one relief mesh meets another, the seam becomes a joining strip (`vg.hlsl` `Partner`) |
+| `PathTracingVirtualGeometrySectionPatches` | `64` | Patches one section (an acceleration structure of its own) holds; fewer, larger sections overlap less |
+| `PathTracingVirtualGeometryOwnMarkers` | `1` | The flat markers of diced relief go in an acceleration structure of their own, which only the camera pass's `ReliefPassed` traces; `0` keeps them in the scene's, where every ray steps past them (about 0.4 ms at the lighthouse, balanced). Read once |
+| `PathTracingVirtualGeometrySkipCrossing` | `1` | While no relief is traced as boxes, the camera pass skips `ReliefCrossing` |
+| `PathTracingVirtualGeometryNoBoxPasses` | `1` | While no relief is traced as boxes, the camera, direct light and caustics passes run in their variant without the boxes' search (`PT_NO_BOX_RELIEF`): the direct pass drops from 256 to 192 registers (about 1 ms at the lighthouse, balanced) |
+| `PathTracingVirtualGeometryOutOfViewCoarse` | `0` | `1`: a seen section's patches out of the view's cone (met only by bounces, shadows and reflections) are diced twice as wide. Off: full detail; it gained nothing measurable at the lighthouse |
+| `PathTracingVirtualGeometryProbe` | `0` | Test bits for measuring what virtual geometry costs: `1` no `ReliefPassed` ray, `2` no flat markers, `4` no curtains, `8` no seen-section marks. Leave at `0` |
+
+## Virtual geometry
+
+With `PathTracingVirtualGeometry = 1`, a relief mesh is traced as real triangles instead of the boxes of `relief.hlsli`.
+
+* **Bake** (`pt_vg_bake.cpp`, a worker thread): once the level's relief meshes are built, they are read back from the arenas. Each mesh is welded, its edges are sorted into smooth edges and seams, and it is split into patches by conforming longest-edge bisection until no patch edge spans more than 256 texels of its relief map. The patches are grouped into sections of 64 (Morton order). The result goes to `EnhancedSCCT\VGCache\<map>.vgc` in the game's folder and is reused while the mesh and the bake settings are unchanged (`BakeVersion` in `pt_vg.hpp`). The level's first batch holds the game behind a progress screen (`pt_capture.cpp`); Lighthouse bakes in under a second and loads from the cache in 0.1 s.
+* **Dicing** (`vg.hlsl`): each patch becomes a grid of N segments a side, and each edge gets its own factor, so two patches meet without cracks. The points are displaced by the relief map's mip that matches the segment size. Seams hang a curtain down to the relief's floor. Smooth meshes bulge as PN triangles, only where each corner normal is within 30° of its face (a box with averaged normals stays flat).
+* **Level of detail** (`pt_backend_scene.cpp`, `VgUpdate`): per placement and section, triangles of `PathTracingVirtualGeometryPixels` pixels, at most one per `ReliefSmooth` texels (the level's value in `EnhancedSCCT_PathTracing.ini`, default 3: the relief maps' grain finer than that is smoothed out with a 3×3 median that keeps edges, when the maps are built in `pt_relief_map.cpp`; 0 keeps the maps as given and dices up to one triangle a texel). Relief under half a pixel deep leaves the placement flat. The primary rays record which sections they hit (`VG_SEEN` in the pick buffer, read back a few frames later): a section seen in the last 30 frames gets full detail; one inside the view cone but not seen (behind walls) gets triangles 4× wider; one out of view 8× wider. A section is diced again once its detail is an octave off, nearest first, at most 64 sections and about 2 M triangles a frame. Edges shared with a section that is not rebuilt keep their factor. A placement is traced as relief once all its sections are built. A bias, in octaves, keeps the sections between 12% and 85% of the room. A bias step rebuilds every section, and the next step waits until they are built. The baked meshes take up to 384 MB of GPU memory (Bank: 200 MB) and no 32-bit address space.
+* **Tracing**: each section is a BLAS of its own in the TLAS, after the stand-ins. The VG table in the light grid buffer maps a hit back to the mesh's own triangle and its barycentrics (`pt_shared.hlsli` `VgResolve`), so shading is unchanged (the normal map on the original surface).
+
+On Lighthouse (RX 9070 XT, 1706×960 internal) VG settles at 8 pixels a triangle, using 2 M of 8 M triangles. GPU time is 12.6 ms a frame against 14.2 ms with box relief.
+
+Later: cluster-level acceleration structures (DXR CLAS) would let sections be rebuilt without full BLAS builds and share diced clusters between placements.
 
 ## Reproducing the gameplay check
 

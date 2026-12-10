@@ -17,6 +17,7 @@ namespace pt::Timing
         Cpu_Render,        // recording and submitting the traced frame, all of the below included
         Cpu_SlotWait,      // waiting for the frame slot's previous use to finish
         Cpu_Scene,         // the scene's geometry, acceleration structures and lights
+        Cpu_VirtualGeometry,   // ...of it, virtual geometry's: its level of detail, jobs and sections (pt_vg.hpp)
         Cpu_Reconstruct,   // the reconstruction helper's handoff
         Cpu_Count
     };
@@ -43,9 +44,17 @@ namespace pt::Timing
         float       gpuMs = 0.0f;       // the GPU total
         OverlayLine lines[32]{};
         uint32_t    count = 0;
+        // Lines of text under them: the half second's worst frame and what took it, virtual geometry's triangles
+        char        notes[3][96]{};
+        uint32_t    noteCount = 0;
     };
     // False before the first half second has been measured
     bool Overlay(OverlayData& out);
+
+    // Virtual geometry's triangles as built (millions), by what the view makes of their sections (VgUpdate): seen of
+    // late (seenOutM of it in patches out of the view's cone), in the view's cone but not seen (behind walls), out of
+    // the cone; and the pixels a triangle it is at
+    void SetVirtualGeometry(float seenM, float seenOutM, float hiddenM, float outM, float pixels);
 
     // Adds the time from construction to destruction to `which`
     class Span

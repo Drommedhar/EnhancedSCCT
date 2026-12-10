@@ -135,7 +135,10 @@ namespace
         };
         s.pbr = word("LooseShading").find("game") == std::string::npos;
         s.pbrGameAmbient = word("LooseAmbient").find("game") != std::string::npos;
-        s.pbrLightLists = Switch("LooseLightLists").value_or(true);
+        // The tracer decides which lights reach a surface (the light grid's unless asked for the game's lists). Their
+        // response stays the game's unless asked for the physical one: the level's lights were set for it, and Lambert in
+        // linear light blows the lamps out (the game's bloom flares on them)
+        s.pbrLightLists = Switch("LooseLightLists").value_or(false);
         s.pbrGameResponse = word("LooseLightResponse").find("phys") == std::string::npos;
         if (const auto v = LevelSettings::Float("LooseDebugRoughness"); v && *v >= 0)
             s.debugRoughness = std::clamp(*v, 0.0f, 1.0f);

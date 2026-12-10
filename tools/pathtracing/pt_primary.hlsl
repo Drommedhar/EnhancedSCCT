@@ -442,8 +442,8 @@ Room InteriorRoom(InstanceRecord inst, bool normalAlpha, float2 uv, float3 dPdu,
 // What a mirror ray off glass or water sees (linear radiance), the surface it hits lit as GameLighting lights
 float3 MirrorRadiance(float3 pos, float3 n, float3 R)
 {
-    // From glass or water, off any relief: relief as its flat triangles
-    const Hit h = TraceTrianglesRange(RayOffset(pos, n), R, 0.0, FAR_RAY, MASK_SECONDARY | 0x80u);
+    // From glass or water, off any relief: relief as its flat triangles (virtual geometry: the diced relief)
+    const Hit h = TraceTrianglesRange(RayOffset(pos, n), R, 0.0, FAR_RAY, MASK_SECONDARY | (VgOn() ? 0u : 0x80u));
     if (!h.hit)
         return FogSkyRay(SkyRay(R), pos, R);
     const BounceHit bh = ShadeBounce(h, R);
@@ -633,8 +633,11 @@ Surface SurfaceAt(Hit h, InstanceRecord inst, float3 rayDir, float travelled)
     const float3 e2 = mul(rotation, t.p2 - t.p0);
     const float3 cross12 = cross(e1, e2);
     const float worldArea = length(cross12);
-    // Real relief: the face of the cell the ray met
-    const float3 faceRaw = h.relief ? mul(h.reliefNormal, h.worldToObject) : cross12;
+    // Real relief: the face of the cell the ray met. Diced relief (virtual geometry): its flat triangle's, where the lights
+    // end (S_FACE_NORM, pt_direct.hlsl). Up close under a grazing light every diced facet turned a little away from it
+    // went black, facet by facet; the height map's normal shades the slopes smoothly, as on the relief traced in boxes,
+    // and the diced rims still cast their shadows
+    const float3 faceRaw = h.relief && !VgOn() ? mul(h.reliefNormal, h.worldToObject) : cross12;
     float3 face = dot(faceRaw, faceRaw) > 1e-24 ? normalize(faceRaw) : -rayDir;
     if (dot(face, rayDir) > 0.0)
         face = -face;
@@ -768,9 +771,13 @@ Crossing ReliefCrossing(float3 origin, float3 direction, Hit h)
     ray.Direction = direction;
     ray.TMin = 0.0;
     ray.TMax = h.t;
-    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
-    q.TraceRayInline(scene, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, 0x80, ray);
-    q.Proceed();
+    // Virtual geometry's flat meshes (hit group index 1, pt_backend_scene.cpp WriteInstance) only mark where the game drew
+    // its surface: its relief is real geometry, met where it stands, never filled
+    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene, RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, 0x80, ray);
+    while (q.Proceed())
+        if (q.CandidateInstanceContributionToHitGroupIndex() == 0u)
+            q.CommitNonOpaqueTriangleHit();
     if (q.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
         return c;
     c.t = q.CommittedRayT();
@@ -812,9 +819,13 @@ float ReliefEntry(float3 origin, float3 direction, inout Hit h, bool crossingCar
 // cuts into. The game's depth and stencil still hold that surface, and what the game draws after the composite (its sky
 // zone, rain, glass and water) would stop at it: the composite puts the traced depth in its place (S_F0 alpha:
 // composite.hlsl, TransferReliefDepth).
+// The flat markers of relief: virtual geometry's in a structure of their own (PathTracingVirtualGeometryOwnMarkers), else
+// the scene, bound here (pt_backend_render.cpp)
+RaytracingAccelerationStructure reliefMarkers : register(t6);
+
 bool ReliefPassed(float3 origin, float3 direction, float tMax)
 {
-    if ((lightGridSide & FLAG_RELIEF) == 0u || !(tMax > 0.0))
+    if ((lightGridSide & FLAG_RELIEF) == 0u || (lightGridSide & FLAG_VG_PROBE_NO_PASSED) != 0u || !(tMax > 0.0))
         return false;
     RayDesc ray;
     ray.Origin = origin;
@@ -822,10 +833,24 @@ bool ReliefPassed(float3 origin, float3 direction, float tMax)
     ray.TMin = 0.0;
     ray.TMax = tMax;
     RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;
-    q.TraceRayInline(scene, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH,
+    q.TraceRayInline(reliefMarkers, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH,
         0x80, ray);
     q.Proceed();
     return q.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+}
+
+// Where a ray meets the plane of the flat triangle a diced relief hit (h, VgResolve) lies on, at most h.t: the depth its
+// G-buffer gives (ShadeSurface's tFlat)
+float VgFlatT(Hit h, float3 origin, float3 direction)
+{
+    const InstanceRecord ri = instances[h.instance];
+    const uint3 idx = indices.Load3((ri.indexBase + h.primitive * 3) * 4) + ri.vertexBase;
+    const float3 a = mul(h.objectToWorld, float4(asfloat(vertices.Load3(idx.x * VERTEX_STRIDE)), 1.0));
+    const float3 b = mul(h.objectToWorld, float4(asfloat(vertices.Load3(idx.y * VERTEX_STRIDE)), 1.0));
+    const float3 c = mul(h.objectToWorld, float4(asfloat(vertices.Load3(idx.z * VERTEX_STRIDE)), 1.0));
+    const float3 n = cross(b - a, c - a);
+    const float crossing = dot(direction, n);
+    return abs(crossing) > 1e-6 * length(n) ? clamp(dot(a - origin, n) / crossing, 0.0, h.t) : h.t;
 }
 
 // The surface a primary ray ends on, behind the glass and water it passed: what those add and let through, the water
@@ -835,6 +860,34 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
                   bool inFront, float glassT, float3 glassOverlay, bool refracted, bool waterAbove, bool waterPuddle,
                   float waterWet, float3 waterColour, float3 puddleGround, bool ownWaterAbove, float3 waterLight)
 {
+    // Debug view 7 (wireframe): the triangles met, their edges green on diced relief (VgResolve keeps its barycentrics),
+    // red on the rest, grey inside. Written here, while the hit is fresh: held to the end the pass spills to scratch
+    if (debugView == 7u)
+    {
+        const bool edge = min(1.0 - h.bary.x - h.bary.y, min(h.bary.x, h.bary.y)) < 0.04;
+        const bool diced = h.relief && VgOn();
+        screen[S_DIFFUSE_ALBEDO][pixel] = float4(edge ? (diced ? float3(0.1, 1.0, 0.1) : float3(1.0, 0.1, 0.1)) : 0.3, 1.0);
+    }
+    // Debug view 8 (relief depth): how far a diced relief hit lies below its triangle's plane, as a share of the relief's
+    // depth: green on the plane, red to yellow down to the floor, blue above the plane; grey where nothing is diced
+    if (debugView == 8u)
+    {
+        float3 colour = 0.25;
+        if (h.relief && VgOn())
+        {
+            const InstanceRecord ri = instances[h.instance];
+            const float4 header = asfloat(vertices.Load4(ri.reliefBlock));
+            const uint3 idx = indices.Load3((ri.indexBase + h.primitive * 3) * 4) + ri.vertexBase;
+            const float3 p0 = asfloat(vertices.Load3(idx.x * VERTEX_STRIDE));
+            float3 n = cross(asfloat(vertices.Load3(idx.y * VERTEX_STRIDE)) - p0, asfloat(vertices.Load3(idx.z * VERTEX_STRIDE)) - p0);
+            n *= dot(n, VertexNormal(ri, idx.x) + VertexNormal(ri, idx.y) + VertexNormal(ri, idx.z)) < 0.0 ? -1.0 : 1.0;
+            const float len = length(n), floorDepth = -header.w * header.x;
+            const float depth = len > 1e-15 && floorDepth > 1e-9 ? -dot(h.reliefLocal - p0, n / len) / floorDepth : 0.0;
+            colour = depth < -0.02 ? float3(0.1, 0.3, 1.0) : depth < 0.02 ? float3(0.1, 0.8, 0.1)
+                                   : float3(1.0, saturate(depth), 0.0) * (0.35 + 0.65 * saturate(depth));
+        }
+        screen[S_DIFFUSE_ALBEDO][pixel] = float4(colour, 1.0);
+    }
     float reliefEntry = -1.0;
     if (h.relief)
         reliefEntry = ReliefEntry(rayOrig, rayDir, h, crossingCarved);
@@ -1100,7 +1153,8 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     screen[S_MOTION_VECTORS][pixel]        = motion;
     screen[S_NORMALS_OCT_ROUGH_MAT][pixel] = float4(octNormal, roughness, matFrac);
     screen[S_WORLD_NORMALS_ROUGH][pixel]   = float4(n, roughness);
-    screen[S_DIFFUSE_ALBEDO][pixel]        = float4(diffuseAlbedo, 1.0);
+    if (debugView != 7u && debugView != 8u)   // the wireframe's and the relief depth's own, written above
+        screen[S_DIFFUSE_ALBEDO][pixel]    = float4(diffuseAlbedo, 1.0);
     screen[S_SPECULAR_ALBEDO][pixel]       = float4(specularAlbedo, metallic);
     screen[S_EMISSIVE][pixel]              = emissiveOut;
     // The PBR variant: -(1 + code) (pt_direct.hlsl PBR_CODE_*): 1 the game's ambient there, 2 the game's light response.
@@ -1122,9 +1176,10 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     const float waterMark = waterAbove && ownWaterAbove ? OWN_WATER_DEPTH_BASE + max(rayOrig.z - hitPos.z, 0.0) : 0.0;
     screen[S_F0][pixel]                    = float4(sheen ? -F0 : F0, waterMark > 0.0 ? (reliefPassed ? waterMark : -waterMark)
                                                                                  : reliefPassed ? 1.0 : 0.0);
-    // Real relief: the bounce rays meet relief as its flat triangles, so they leave this one's, from just above it
+    // Real relief: the bounce rays meet relief as its flat triangles, so they leave this one's, from just above it.
+    // Virtual geometry: they meet the diced relief, and leave from the point met
     const float lift = max(dot(RayOffset(flatPos, flatFace) - hitPos, flatFace), 1e-3);
-    screen[S_BOUNCE_LIFT][pixel]           = h.relief ? float4(flatFace, lift) : float4(0, 0, 0, 0);
+    screen[S_BOUNCE_LIFT][pixel]           = h.relief && !VgOn() ? float4(flatFace, lift) : float4(0, 0, 0, 0);
 }
 
 [RootSignature(PT_RS)]
@@ -1191,9 +1246,9 @@ void main(uint3 id : SV_DispatchThreadID)
             for (uint carve = 0u; ; ++carve)
             {
                 if (!retest)
-                    h = TraceClosestRange(rayOrig, rayDir, tStart, FAR_RAY, traceMask);
+                    h = TraceClosestRange(rayOrig, rayDir, tStart, FAR_RAY, traceMask, true);
                 Crossing c = (Crossing)0;
-                if (!retest && h.hit && h.relief)
+                if (!retest && h.hit && h.relief && (lightGridSide & FLAG_NO_BOX_RELIEF) == 0u)
                     c = ReliefCrossing(rayOrig, rayDir, h);
                 // The face met (without relief, or of relief at an outside corner of another: ReliefCorner, past a
                 // carved crossing only one the ray leaves through), or the other surface crossed on the way to the relief
@@ -1224,9 +1279,12 @@ void main(uint3 id : SV_DispatchThreadID)
                 }
             }
         }
-        // What the camera ray meets first; a hit just behind relief's flat triangle lies on it (a decal), not past it
-        if (layer == 0 && !h.relief)
-            reliefPassed = ReliefPassed(rayOrig, rayDir, h.hit ? h.t * 0.999 - 0.05 : FAR_RAY);
+        // What the camera ray meets first; a hit just behind relief's flat triangle lies on it (a decal), not past it.
+        // Diced relief (virtual geometry) up to its own flat plane, the depth it gives: met past a surface the game drew
+        // in front of that (beside a silhouette its relief cuts into, the carved edge of a wall before the jamb behind
+        // it), the game's depth there would hide it
+        if (layer == 0 && (!h.relief || VgOn()))
+            reliefPassed = ReliefPassed(rayOrig, rayDir, !h.hit ? FAR_RAY : (h.relief ? VgFlatT(h, rayOrig, rayDir) : h.t) * 0.999 - 0.05);
         if (!h.hit)
         {
             if (!inFront)

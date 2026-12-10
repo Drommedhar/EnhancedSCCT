@@ -3,10 +3,15 @@
 #include "pt_timing.hpp"
 #include "pt_level_settings.hpp"
 #include "pt_water.hpp"
+#include "pt_vg.hpp"
 
+#include <atomic>
+#include <chrono>
 #include <list>
 #include <condition_variable>
 #include <deque>
+#include <array>
+#include <bit>
 #include <map>
 #include <set>
 #include <mutex>
@@ -189,6 +194,10 @@ namespace
     uint64_t dynamicBlasUsed = 0;
     Buffer scratch;
     Buffer tlas, tlasScratch;
+    // Virtual geometry's flat markers apart (VirtualGeometryOwnMarkers): their acceleration structure, its instances
+    bool markersApart = false;
+    uint32_t markerCount = 0;
+    Buffer markerTlas, markerTlasScratch, markerDescs[FramesInFlight];
     Buffer instanceDescs[FramesInFlight], records[FramesInFlight], lightBuffers[FramesInFlight];
     constexpr uint32_t GridSide = 12;
     constexpr uint32_t GridCells = GridSide * GridSide * GridSide;
@@ -852,6 +861,11 @@ namespace
     constexpr uint32_t MaxDisplaceGroups     = 65535;             // thread groups of one dispatch (DisplaceDispatch)
     constexpr uint32_t MaxReliefStandIns     = 4096;              // after the frame's instances in the TLAS
     constexpr uint64_t MaxReliefBlasBytes    = 1ull << 30;        // acceleration structures of the boxes
+    // ...or with virtual geometry of its sections' triangles: about 110 bytes a triangle (RDNA4, fast trace)
+    uint64_t ReliefBlasLimit()
+    {
+        return VirtualGeometryEnabled() ? std::max<uint64_t>(MaxReliefBlasBytes, VirtualGeometryTriangles() * 128ull) : MaxReliefBlasBytes;
+    }
     constexpr uint64_t ReliefBlasChunkBytes  = 64ull << 20;       // they are placed in buffers of this size, made as needed
     constexpr uint64_t ReliefBlasUnit        = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT;
     constexpr uint32_t ReliefBuildsPerFrame  = 8;
@@ -948,6 +962,7 @@ namespace
     };
     std::unordered_map<uint64_t, ReliefMesh> reliefMeshes;
     std::unordered_set<uint64_t> reliefKeys;             // instances traced as relief by the last SceneBuild
+    uint32_t boxReliefs = 0;                              // of them, traced in their boxes (not virtual geometry) this build
     Buffer displaceScratch;
     Buffer reliefLinks;                                  // the level's open edges (displace.hlsl LinkCS)
     bool   reliefLinksClear = true;                      // cleared at the level's first relief build
@@ -979,14 +994,14 @@ namespace
         // Left by a build that did not go ahead
         FreeReliefBlas(std::exchange(reliefBlasNew, BlasRange{}));
         const auto units = static_cast<uint32_t>((size + ReliefBlasUnit - 1) / ReliefBlasUnit);
-        if (reliefBlasBytes + static_cast<uint64_t>(units) * ReliefBlasUnit > MaxReliefBlasBytes)
+        if (reliefBlasBytes + static_cast<uint64_t>(units) * ReliefBlasUnit > ReliefBlasLimit())
             return 0;
         uint32_t chunk = 0, first = 0;
         while (chunk < reliefBlasRanges.size() && !reliefBlasRanges[chunk].Allocate(units, first))
             ++chunk;
         if (chunk == reliefBlasRanges.size())
         {
-            if (reliefBlasChunks.size() >= MaxReliefBlasBytes / ReliefBlasChunkBytes + 2)
+            if (reliefBlasChunks.size() >= ReliefBlasLimit() / ReliefBlasChunkBytes + 2)
                 return 0;
             const uint64_t bytes = std::max(ReliefBlasChunkBytes, static_cast<uint64_t>(units) * ReliefBlasUnit);
             Buffer buffer;
@@ -1236,6 +1251,15 @@ namespace
         DisplaceDispatch(list, DisplacePass::Corners, c, triangles);
         DisplaceDispatch(list, DisplacePass::Bounds, c, triangles);
 
+        // Virtual geometry traces the mesh as diced triangles (UpdateVirtualGeometry): its block only, for the bake and
+        // the shading, no boxes
+        if (VirtualGeometryEnabled())
+        {
+            m.blas = 0;
+            m.blasRange = {};
+            DisplaceDispatch(list, DisplacePass::Link, c, triangles * 3ull);
+            return true;
+        }
         D3D12_RAYTRACING_GEOMETRY_DESC desc{};
         desc.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_PROCEDURAL_PRIMITIVE_AABBS;
         desc.Flags = D3D12_RAYTRACING_GEOMETRY_FLAG_NONE;   // opacity comes from the instance flags
@@ -1355,6 +1379,2002 @@ namespace
             spdlog::info("PathTracing: relief of {} meshes, {} triangles, {} MB of blocks, {} MB of acceleration structures",
                 reliefMeshesBuilt, reliefTrianglesBuilt, (static_cast<uint64_t>(reliefRanges.used) * VertexStride) >> 20,
                 reliefBlasBytes >> 20);
+    }
+
+    // ---- Virtual geometry (Graphics.PathTracingVirtualGeometry, pt_vg.hpp, vg.hlsl)
+    // The relief meshes traced as real triangles instead of boxes. Once the level's relief meshes are built (no build for
+    // VgQuietFrames frames), the new ones are read back from the arenas (vertices, indices, the relief header and seams),
+    // and a worker thread bakes them (pt_vg_bake.cpp) or takes them from the level's cache file; the level's first batch
+    // holds the game behind a progress screen (VirtualGeometryHolding, pt_capture.cpp). The baked meshes go into vgData a
+    // few MB a frame. Per place of a mesh (an instance) its sections are diced (vg.hlsl) as fine as their distance asks,
+    // each into its own acceleration structure with the place's transform and record; a section is diced again when its
+    // distance has moved its detail by more than an octave (no popping between builds: the step is half the pixels).
+    // Edges two sections share keep the factor they were built with while one of them is not rebuilt, so they meet without
+    // cracks. A place is traced as relief once all its sections are built, until then flat. Its sections follow the
+    // stand-ins in the TLAS; the VG table of the light grid buffer (VG_TABLE_BASE) gives per section its vertices, indices
+    // and parents (pt_shared.hlsli VgResolve).
+    constexpr uint32_t VgVertexBytes       = 20;                    // vg.hlsl VG_VERTEX_BYTES
+    constexpr uint32_t VgTableBase         = MaxGridWords + ReceiverWords;
+    static_assert(VgTableBase == 617856, "VG_TABLE_BASE in pt_shared.hlsli");
+    constexpr uint32_t MaxVgSections       = 16384;                 // TLAS entries after the stand-ins
+    constexpr uint32_t VgTableWords        = 1 + 3 * MaxVgSections;
+    constexpr uint64_t VgDataBytes         = 384ull << 20;          // the baked meshes on the GPU (Bank: 200 MB); GPU only, no address space
+    constexpr uint32_t VgDataUnit          = 256;
+    constexpr uint64_t VgUploadPerFrame    = 4ull << 20;
+    constexpr uint32_t VgVertexUnit        = 64;                    // vertices
+    constexpr uint32_t VgIndexUnit         = 256;                   // words
+    constexpr uint64_t MaxVgReadbackBytes  = 64ull << 20;           // a batch's sources: address space of the 32-bit game
+    constexpr uint32_t VgQuietFrames       = 30;
+    constexpr uint32_t VgSectionsPerFrame  = 64;
+    constexpr uint64_t VgSeenFrames        = 30;   // a section the camera saw stays seen this long (frames)
+    // A seen section's patches out of the view's cone (beside and behind the camera, what only the bounces, shadows and
+    // reflections meet): triangles this many times as wide, a quarter of them. The section is built again when one of
+    // them comes into the cone, or when VgOutPatchesStale of its fine ones have left it.
+    constexpr float    VgOutPatch          = 2.0f;
+    constexpr uint32_t VgOutPatchesStale   = 8;
+    constexpr uint64_t VgTrianglesPerFrame = 2ull << 20;            // diced a frame, about
+    // The room a build may fill: a section made coarser may take all of it (its old geometry stays until the new one is
+    // built, so it needs room on top), one finer or not built yet only this share, one in no view a smaller share; the
+    // rest is kept for the coarser ones
+    constexpr double   VgRoomInView        = 0.90;
+    constexpr double   VgRoomHidden        = 0.80;
+    constexpr uint32_t VgEvictionsPerFrame = 4;    // places out of view given up a frame for those in view
+    constexpr uint32_t VgMaxLog            = 8;                     // N 256 at most (BakeSettings::patchTexels)
+    constexpr uint32_t VgJobBytes          = 80;                    // vg.hlsl JOB_BYTES
+    constexpr uint32_t VgJobWords          = VgJobBytes / 4;
+    // A patch near the camera diced as M x M pieces (vg.hlsl PIECE_*, VgPlan), each as its own distance asks
+    constexpr uint32_t VgMaxPieceLog       = 3;                     // M 8 at most (vg.hlsl: the cell's i, j in 3 bits)
+    constexpr uint32_t VgPieceFromLog      = 3;                     // a patch diced into 8 segments a side or more is tried in pieces
+    constexpr uint64_t VgPieceCost         = 32;                    // a job's cost in triangles (its idle lanes, its upload)
+    constexpr uint32_t VgPieceDown         = 256;                   // vg.hlsl PIECE_DOWN
+    constexpr uint32_t VgPieceNoGrid       = 512;                   // vg.hlsl PIECE_NO_GRID
+    constexpr uint32_t VgPieceNoCurtain    = 1024;                  // vg.hlsl PIECE_NO_CURTAIN
+    constexpr uint32_t MaxVgGroups         = 65535;
+    constexpr uint64_t VgVertexStart       = static_cast<uint64_t>(ReliefBase + ReliefUnits) * VertexStride;   // bytes
+    constexpr uint32_t VgIndexStart        = StaticIndices + DynamicIndices * FramesInFlight;                  // words
+    static_assert(VgVertexStart % 16 == 0 && VgVertexStart + 24ull * 1000000 * VgVertexBytes < (1ull << 32), "VG vertices: 32-bit byte offsets");
+
+    uint32_t VgVertexCapacity() { return VirtualGeometryTriangles(); }        // vertices
+    uint32_t VgIndexCapacity() { return VirtualGeometryTriangles() * 4u; }    // words: three indices and a parent a triangle
+
+    struct VgMeshGpu
+    {
+        std::shared_ptr<const vg::Mesh> mesh;
+        std::vector<uint32_t> patchSection;   // per patch its section
+        std::vector<float>    sectionLength;  // per section its longest patch, object units
+        std::vector<float>    sectionLength2; // ...the sum of its patches' lengths squared (its triangles, about, at a length
+        std::vector<float>    sectionTexels2; // a triangle), and of their texels squared (its most triangles)
+        bool                  smooth = false; // some of its patches bulge (PN)
+        // Its parents' edges no other parent shares (by corner: a hard edge of the mesh too), the ones another relief can
+        // meet (VgPartners); `curtain`: a curtain hangs from it (not a bridge), so a partner turns it into a joining strip
+        struct OpenEdge { uint32_t parent; uint32_t lo, hi, third; uint8_t k; bool curtain; };
+        std::vector<OpenEdge> openEdges;
+        std::unordered_map<uint32_t, std::vector<uint32_t>> cornerParents;   // corner -> the relief parents on it
+        bool                  openEdgesBuilt = false;
+        std::vector<uint8_t>  bytes;          // its corners then its patches, until uploaded
+        uint32_t first = 0, units = 0;        // its range of vgData, in VgDataUnit
+        uint64_t uploaded = 0;
+        bool     ready = false;
+
+        uint32_t CornerAt() const { return first * VgDataUnit; }
+        uint32_t PatchAt() const { return CornerAt() + static_cast<uint32_t>(mesh->corners.size() * sizeof(vg::Corner)); }
+    };
+
+    struct VgSection
+    {
+        uint32_t vertexFirst = 0, vertexUnits = 0;   // VgVertexUnit of the VG vertex region
+        uint32_t indexFirst = 0, indexUnits = 0;     // VgIndexUnit of the VG index region
+        uint32_t vertices = 0, triangles = 0;
+        D3D12_GPU_VIRTUAL_ADDRESS blas = 0;
+        BlasRange blasRange;
+        float    level = 0.0f;                       // log2 of the world units a pixel step spanned at its build
+        float    bias = 0.0f;                        // vgBias at its build: a step of it builds every section again
+        uint32_t partnerGen = 0;                     // its place's partnerGen at its build: a change builds it again
+        uint64_t coarse = 0;                         // seen: per patch (bit k) built out of the view's cone (VgOutPatch)
+        uint32_t trianglesCoarse = 0;                // ...their triangles (the overlay)
+        uint32_t jobs = 0, finest = 0;               // its jobs (pieces) and its finest piece's N (log2), for the log
+
+        uint32_t VertexBytes() const { return static_cast<uint32_t>(VgVertexStart + static_cast<uint64_t>(vertexFirst) * VgVertexUnit * VgVertexBytes); }
+        uint32_t IndexWords() const { return VgIndexStart + indexFirst * VgIndexUnit; }
+    };
+
+    struct VgPlace
+    {
+        uint64_t meshKey = 0;
+        std::vector<VgSection> sections;
+        std::vector<uint8_t>   edgeLog;      // per edge the log2 of its factor as built, 0xFF: not built yet
+        std::vector<uint8_t>   rebuilding;   // per section: chosen this frame
+        std::vector<uint64_t>  seen;         // per section: the last frame a primary ray met it (VgSeen), 0 never
+        uint32_t built = 0;
+        uint64_t lastFrame = 0;
+        bool     active = false;      // near enough that a patch is diced finer than a triangle
+        bool     inView = false;      // this frame a section of it in the view's cone (VgUpdate's viewFactor under 8)
+        float    distance = 0.0f;     // this frame its nearest section's distance
+        // The reliefs its seams meet (VgPartners): its open edges in world space, in the level's edge grid; per parent
+        // its partner records (vg.hlsl Partner), rebuilt when a place comes or goes beside it
+        struct WorldEdge
+        {
+            Float3   a, b;            // the edge's lower and higher corner (by id), world
+            Float3   da, db;          // there a texel of height's displacement, world
+            float    ua[2], ub[2];    // the relief map's coordinates there
+            Float3   facing, inward;  // the parent's face (to its vertex normals' side), and from the edge into it
+            float    texelsPerUnit;   // of the relief map along the edge
+            float    floorHeight;     // its relief's lowest height, texels
+            uint32_t lo, hi;          // the edge's corners (ids in its mesh)
+            uint32_t slot;            // the relief map
+            uint32_t parent;
+            uint8_t  k;
+            bool     curtain;
+            mutable uint32_t stamp = 0;   // VgPartners: met already for this edge
+        };
+        std::vector<WorldEdge> worldEdges;
+        std::vector<uint64_t>  gridCells;
+        bool     indexed = false;
+        uint64_t indexKey = 0;        // the mesh (ReliefKey) it was indexed with
+        bool     partnersDirty = false;
+        uint32_t partnerGen = 0;
+        uint64_t partnerHash = 0;
+        Float4x4 toWorld{}, toObject{};
+        std::vector<uint32_t> partnerWords;   // PARTNER_BYTES / 4 a record, sorted by parent
+        std::unordered_map<uint32_t, std::pair<uint32_t, uint32_t>> partnerOf;   // parent -> first record, count
+
+        bool Complete() const { return !sections.empty() && built == sections.size(); }
+    };
+    std::unordered_map<uint64_t, std::vector<std::pair<uint64_t, uint32_t>>> vgEdgeGrid;   // cell -> (place, world edge)
+    uint32_t vgPartnerStamp = 0;
+
+    struct VgRetired
+    {
+        uint64_t  frame;
+        uint32_t  vertexFirst, vertexUnits, indexFirst, indexUnits;
+        BlasRange blas;
+    };
+
+    struct VgRequest
+    {
+        uint64_t key = 0;
+        uint64_t vertexAt = 0, indexAt = 0, headerAt = 0, seamAt = 0;   // bytes into the readback
+        uint32_t vertexCount = 0, indexCount = 0;
+        bool     packed = false;
+        vg::Source source;
+    };
+
+    // A batch of meshes for the worker
+    struct VgBatch
+    {
+        std::vector<vg::Source> sources;
+        std::vector<uint64_t>   keys;
+        std::vector<std::shared_ptr<vg::Mesh>> results;
+        std::atomic<bool> finished{ false };
+    };
+
+    struct VgDraw
+    {
+        D3D12_RAYTRACING_INSTANCE_DESC desc;
+        uint32_t vertexBytes, indexWords, parentWords;
+        uint64_t placeKey;   // its place (instanceKey) and section: what a primary ray's VG_SEEN word stands for
+        uint32_t section;
+    };
+    // Per recent frame its section entries' places and sections, for the words read back (VgSeen)
+    struct VgSeenTable
+    {
+        uint64_t frame = 0;
+        std::vector<std::pair<uint64_t, uint32_t>> entries;
+    };
+    std::deque<VgSeenTable> vgSeenTables;
+    static_assert(MaxVgSections == VgSeenWords);
+
+    Buffer vgData;
+    RangeAllocator vgDataRanges, vgVertexRanges, vgIndexRanges;
+    std::unordered_map<uint64_t, VgMeshGpu> vgMeshes;   // by ReliefKey
+    std::unordered_set<uint64_t> vgAsked;               // relief keys read back for the bake
+    std::unordered_map<uint64_t, VgPlace> vgPlaces;     // by instanceKey
+    std::deque<VgRetired> vgRetired;
+    std::deque<uint64_t> vgUploads;                     // meshes to upload, in turn
+    Buffer   vgReadback;
+    uint64_t vgReadbackFrame = 0;
+    std::vector<VgRequest> vgRequests;
+    std::shared_ptr<VgBatch> vgBatch;
+    // The worker; at the process's end (ExitProcess has ended it by then) let go of, never joined: that would wait in the
+    // loader lock
+    struct VgThread
+    {
+        std::thread thread;
+        ~VgThread()
+        {
+            if (thread.joinable())
+                thread.detach();
+        }
+    } vgWorker;
+    std::atomic<bool> vgCancel{ false };
+    std::shared_ptr<std::unordered_map<uint64_t, std::shared_ptr<vg::Mesh>>> vgCache;   // the level's file: the worker's
+    uint32_t vgBatches = 0;
+    uint32_t vgReliefSeen = UINT32_MAX;
+    uint64_t vgQuietSince = 0;
+    float    vgBias = 1.0f;                             // on the pixels: grows when the triangles do not fit
+    bool     vgBiasSet = false;                         // from the level's first estimate
+    uint64_t vgBiasFrame = 0;
+    bool     vgFullLogged = false;
+    bool     vgRoomLogged = false;
+    uint64_t vgDicedLogged = 0;
+    uint64_t vgPartnersLogged = 0;
+    uint64_t vgPartnerSlowLogged = 0;
+    uint64_t vgUpdateSlowLogged = 0;
+    std::vector<VgDraw> vgDraws;                        // this frame's sections, after the stand-ins
+    // The hold (VirtualGeometryHolding), read by the game's thread
+    std::atomic<bool> vgHold{ false };
+    std::atomic<uint32_t> vgHoldDone{ 0 }, vgHoldTotal{ 0 };
+    std::mutex  vgStatusMutex;
+    std::string vgHoldStatus;
+
+    void VgSetStatus(const std::string& status)
+    {
+        std::lock_guard lock(vgStatusMutex);
+        vgHoldStatus = status;
+    }
+
+    float MaxScale(const Float4x4& m)
+    {
+        float s = 0.0f;
+        for (int r = 0; r < 3; ++r)
+            s = std::max(s, std::sqrt(m.m[r][0] * m.m[r][0] + m.m[r][1] * m.m[r][1] + m.m[r][2] * m.m[r][2]));
+        return s;
+    }
+
+    Float3 VgToWorld(const float p[3], const Float4x4& m)   // row vectors: world = p * m
+    {
+        return { p[0] * m.m[0][0] + p[1] * m.m[1][0] + p[2] * m.m[2][0] + m.m[3][0],
+                 p[0] * m.m[0][1] + p[1] * m.m[1][1] + p[2] * m.m[2][1] + m.m[3][1],
+                 p[0] * m.m[0][2] + p[1] * m.m[1][2] + p[2] * m.m[2][2] + m.m[3][2] };
+    }
+
+    float VgDistance(const Float3& a, const Float3& b)
+    {
+        const float x = a.x - b.x, y = a.y - b.y, z = a.z - b.z;
+        return std::sqrt(x * x + y * y + z * z);
+    }
+
+    // The log2 of the power of two at least x, 0..VgMaxLog
+    uint32_t VgLogCeil(float x)
+    {
+        uint32_t l = 0;
+        while (l < VgMaxLog && static_cast<float>(1u << l) < x)
+            ++l;
+        return l;
+    }
+
+    uint32_t VgLogFloor(float x)
+    {
+        uint32_t l = 0;
+        while (l < 31 && static_cast<float>(2u << l) <= x)
+            ++l;
+        return l;
+    }
+
+    // The worker: the batch's meshes from the level's cache, the rest baked, then the cache written
+    void VgWork(std::shared_ptr<VgBatch> batch, std::filesystem::path path, vg::BakeSettings settings, bool hold)
+    {
+        if (!vgCache)
+        {
+            vgCache = std::make_shared<std::unordered_map<uint64_t, std::shared_ptr<vg::Mesh>>>();
+            if (hold)
+                VgSetStatus("Reading the level's cache");
+            if (vg::LoadCache(path, *vgCache))
+                spdlog::info("PathTracing: virtual geometry cache {} holds {} meshes", path.string(), vgCache->size());
+        }
+        bool dirty = false;
+        uint32_t baked = 0, cached = 0, failed = 0;
+        const auto start = std::chrono::steady_clock::now();
+        for (size_t i = 0; i < batch->sources.size() && !vgCancel.load(); ++i)
+        {
+            const vg::Source& source = batch->sources[i];
+            const uint64_t hash = vg::SourceHash(source, settings);
+            const auto it = vgCache->find(hash);
+            if (it != vgCache->end())
+            {
+                batch->results[i] = it->second;
+                ++cached;
+            }
+            else
+            {
+                if (hold)
+                    VgSetStatus("Baking " + source.name);
+                batch->results[i] = vg::Bake(source, settings, hash);
+                if (batch->results[i])
+                {
+                    (*vgCache)[hash] = batch->results[i];
+                    dirty = true;
+                    ++baked;
+                }
+                else
+                    ++failed;
+            }
+            if (hold)
+                vgHoldDone.store(static_cast<uint32_t>(i + 1));
+        }
+        if (dirty && !vgCancel.load())
+        {
+            if (hold)
+                VgSetStatus("Writing the level's cache");
+            if (!vg::SaveCache(path, *vgCache))
+                spdlog::warn("PathTracing: virtual geometry cache {} could not be written", path.string());
+        }
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+        uint64_t patches = 0, sections = 0, curtains = 0, base = 0;
+        for (const auto& mesh : batch->results)
+            if (mesh)
+            {
+                patches += mesh->patches.size();
+                sections += mesh->sections.size();
+                base += mesh->baseTriangles;
+                for (const auto& p : mesh->patches)
+                    for (uint32_t e = 0; e < 3; ++e)
+                        curtains += (p.flags & (vg::PatchCurtain << e)) && !(p.flags & vg::PatchFlat) ? 1 : 0;
+            }
+        spdlog::info("PathTracing: virtual geometry batch of {} meshes: {} from the cache, {} baked, {} failed, {} ms; {} triangles "
+            "into {} patches ({} curtain edges) in {} sections", batch->sources.size(), cached, baked, failed, ms, base, patches,
+            curtains, sections);
+        batch->finished.store(true);
+        if (hold)
+            vgHold.store(false);
+    }
+
+    void VgJoin()
+    {
+        if (vgWorker.thread.joinable())
+            vgWorker.thread.join();
+    }
+
+    // The relief meshes built since the last batch, read back from the arenas once no more are built for a while
+    void VgAsk(List* list, const Frame& frame)
+    {
+        if (reliefMeshesBuilt != vgReliefSeen)
+        {
+            vgReliefSeen = reliefMeshesBuilt;
+            vgQuietSince = frame.index;
+        }
+        if (vgBatch || vgReadback.resource || frame.index < vgQuietSince + VgQuietFrames)
+            return;
+        struct Found { const Instance* inst = nullptr; float scale = 0.0f; };
+        std::unordered_map<uint64_t, Found> found;
+        std::vector<uint64_t> order;
+        const auto visit = [&](const Instance& inst)
+        {
+            if (inst.geometry.vertexBase >= StaticVertices || !ReliefFor(inst))
+                return;
+            const uint64_t key = ReliefKey(inst);
+            if (vgAsked.contains(key))
+                return;
+            Found& f = found[key];
+            if (!f.inst)
+            {
+                f.inst = &inst;
+                order.push_back(key);
+            }
+            f.scale = std::max(f.scale, MaxScale(inst.localToWorld));
+        };
+        for (const auto& inst : frameInstances)
+            visit(inst);
+        for (const auto& inst : worldInstances)
+            visit(inst);
+        if (order.empty())
+            return;
+
+        vgRequests.clear();
+        uint64_t total = 0;
+        const auto take = [&](uint64_t bytes)
+        {
+            const uint64_t at = total;
+            total += (bytes + 15) & ~15ull;
+            return at;
+        };
+        for (const uint64_t key : order)
+        {
+            const Found& f = found[key];
+            const ReliefMesh& m = reliefMeshes[key];
+            const Geometry& g = f.inst->geometry;
+            const uint64_t bytes = static_cast<uint64_t>(g.vertexCount) * VertexStride + static_cast<uint64_t>(g.indexCount) * 4 +
+                ReliefHeaderBytes + static_cast<uint64_t>(m.triangles) * ReliefSeamBytes + 64;
+            if (!vgRequests.empty() && total + bytes > MaxVgReadbackBytes)
+                break;   // the next batch
+            VgRequest r;
+            r.key = key;
+            r.vertexCount = g.vertexCount;
+            r.indexCount = g.indexCount;
+            r.packed = f.inst->vertexColour;
+            r.vertexAt = take(static_cast<uint64_t>(g.vertexCount) * VertexStride);
+            r.indexAt = take(static_cast<uint64_t>(g.indexCount) * 4);
+            r.headerAt = take(ReliefHeaderBytes);
+            r.seamAt = take(static_cast<uint64_t>(m.triangles) * ReliefSeamBytes);
+            const ReliefMaps maps = ReliefMapsOf(*f.inst);
+            vg::Source& s = r.source;
+            s.rowU[0] = maps.rowU.x; s.rowU[1] = maps.rowU.y; s.rowU[2] = maps.rowU.z; s.rowU[3] = maps.rowU.w;
+            s.rowV[0] = maps.rowV.x; s.rowV[1] = maps.rowV.y; s.rowV[2] = maps.rowV.z; s.rowV[3] = maps.rowV.w;
+            s.mapWidth = m.map.width;
+            s.mapHeight = m.map.height;
+            s.maxScale = std::max(f.scale, 1e-3f);
+            s.name = m.materialName;
+            vgRequests.push_back(std::move(r));
+        }
+        if (!CreateBuffer(vgReadback, total, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, "virtual geometry readback"))
+        {
+            vgRequests.clear();
+            return;
+        }
+        Transition(list, vertexArena, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        Transition(list, indexArena, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        for (const VgRequest& r : vgRequests)
+        {
+            vgAsked.insert(r.key);
+            const ReliefMesh& m = reliefMeshes[r.key];
+            const Geometry& g = found[r.key].inst->geometry;
+            list->CopyBufferRegion(vgReadback.resource, r.vertexAt, vertexArena.resource,
+                static_cast<uint64_t>(g.vertexBase) * VertexStride, static_cast<uint64_t>(r.vertexCount) * VertexStride);
+            list->CopyBufferRegion(vgReadback.resource, r.indexAt, indexArena.resource, static_cast<uint64_t>(g.indexBase) * 4,
+                static_cast<uint64_t>(r.indexCount) * 4);
+            list->CopyBufferRegion(vgReadback.resource, r.headerAt, vertexArena.resource, m.Block(), ReliefHeaderBytes);
+            list->CopyBufferRegion(vgReadback.resource, r.seamAt, vertexArena.resource,
+                m.Block() + ReliefHeaderBytes + static_cast<uint64_t>(m.triangles) * ReliefBoxBytes,
+                static_cast<uint64_t>(m.triangles) * ReliefSeamBytes);
+        }
+        vgReadbackFrame = frame.index;
+        spdlog::info("PathTracing: virtual geometry reads back {} relief meshes ({} KB)", vgRequests.size(), total >> 10);
+    }
+
+    // As displace.hlsl UnpackNormal
+    void VgUnpackNormal(uint32_t p, float* n)
+    {
+        n[0] = n[1] = n[2] = 0.0f;
+        if (p == 0x80008000u)
+            return;
+        float x = static_cast<float>(static_cast<int16_t>(p & 0xFFFF)) / 32767.0f;
+        float y = static_cast<float>(static_cast<int16_t>(p >> 16)) / 32767.0f;
+        float z = 1.0f - std::fabs(x) - std::fabs(y);
+        if (z < 0.0f)
+        {
+            const float ox = x, oy = y;
+            x = (1.0f - std::fabs(oy)) * (ox >= 0.0f ? 1.0f : -1.0f);
+            y = (1.0f - std::fabs(ox)) * (oy >= 0.0f ? 1.0f : -1.0f);
+        }
+        const float l = std::sqrt(x * x + y * y + z * z);
+        if (l > 0.0f)
+        {
+            n[0] = x / l;
+            n[1] = y / l;
+            n[2] = z / l;
+        }
+    }
+
+    // The readback, once the GPU has written it: the sources to the worker
+    void VgCollect(const Frame& frame)
+    {
+        if (!vgReadback.resource || vgBatch || frame.index < vgReadbackFrame + FramesInFlight + 1)
+            return;
+        void* mapped = nullptr;
+        const D3D12_RANGE range{ 0, static_cast<SIZE_T>(vgReadback.size) };
+        if (FAILED(vgReadback.resource->Map(0, &range, &mapped)))
+        {
+            Release(vgReadback);
+            vgRequests.clear();
+            return;
+        }
+        const auto* bytes = static_cast<const uint8_t*>(mapped);
+        auto batch = std::make_shared<VgBatch>();
+        for (VgRequest& r : vgRequests)
+        {
+            vg::Source& s = r.source;
+            s.vertices.resize(static_cast<size_t>(r.vertexCount) * 8);
+            for (uint32_t v = 0; v < r.vertexCount; ++v)
+            {
+                const uint8_t* at = bytes + r.vertexAt + static_cast<uint64_t>(v) * VertexStride;
+                float* out = &s.vertices[static_cast<size_t>(v) * 8];
+                std::memcpy(out, at, 12);
+                if (r.packed)
+                {
+                    uint32_t word;
+                    std::memcpy(&word, at + 12, 4);
+                    VgUnpackNormal(word, out + 3);
+                }
+                else
+                    std::memcpy(out + 3, at + 12, 12);
+                std::memcpy(out + 6, at + 24, 8);
+            }
+            s.indices.resize(r.indexCount);
+            std::memcpy(s.indices.data(), bytes + r.indexAt, static_cast<size_t>(r.indexCount) * 4);
+            float header[4];
+            std::memcpy(header, bytes + r.headerAt, sizeof(header));
+            s.scale = header[0];
+            s.unitsPerTexel = header[1];
+            s.floorHeight = header[3];
+            s.seams.resize(r.indexCount / 3);
+            std::memcpy(s.seams.data(), bytes + r.seamAt, s.seams.size() * 4);
+            batch->keys.push_back(r.key);
+            batch->sources.push_back(std::move(s));
+        }
+        const D3D12_RANGE none{ 0, 0 };
+        vgReadback.resource->Unmap(0, &none);
+        Release(vgReadback);
+        vgRequests.clear();
+        batch->results.resize(batch->sources.size());
+
+        // The level's first batch holds the game (pt_capture.cpp), the later ones bake while it plays
+        const bool hold = vgBatches++ == 0;
+        if (hold)
+        {
+            vgHoldDone.store(0);
+            vgHoldTotal.store(static_cast<uint32_t>(batch->sources.size()));
+            VgSetStatus("Preparing");
+            vgHold.store(true);
+        }
+        vg::BakeSettings settings;
+        settings.smooth = VirtualGeometrySmooth();
+        settings.sectionPatches = VirtualGeometrySectionPatches();
+        vgBatch = batch;
+        vgCancel.store(false);
+        VgJoin();
+        vgWorker.thread = std::thread(VgWork, batch, vg::CachePath(LevelSettings::Map()), settings, hold);
+    }
+
+    bool VgSmooth(const vg::Mesh& mesh);
+
+    // The worker's meshes, into vgData's ranges, uploaded a few MB a frame
+    void VgFinish(List* list)
+    {
+        if (vgBatch && vgBatch->finished.load())
+        {
+            VgJoin();
+            for (size_t i = 0; i < vgBatch->keys.size(); ++i)
+            {
+                const auto& mesh = vgBatch->results[i];
+                if (!mesh || mesh->patches.empty())
+                    continue;
+                VgMeshGpu g;
+                g.mesh = mesh;
+                const uint64_t cornerBytes = mesh->corners.size() * sizeof(vg::Corner);
+                const uint64_t patchBytes = mesh->patches.size() * sizeof(vg::Patch);
+                const uint64_t bytes = cornerBytes + patchBytes + mesh->trims.size() * 4;
+                g.units = static_cast<uint32_t>((bytes + VgDataUnit - 1) / VgDataUnit);
+                if (!vgDataRanges.Allocate(g.units, g.first))
+                {
+                    if (!std::exchange(vgFullLogged, true))
+                        spdlog::warn("PathTracing: virtual geometry data full ({} MB); further meshes stay flat", VgDataBytes >> 20);
+                    continue;
+                }
+                g.bytes.resize(static_cast<size_t>(bytes));
+                std::memcpy(g.bytes.data(), mesh->corners.data(), static_cast<size_t>(cornerBytes));
+                std::memcpy(g.bytes.data() + cornerBytes, mesh->patches.data(), static_cast<size_t>(patchBytes));
+                if (!mesh->trims.empty())
+                    std::memcpy(g.bytes.data() + cornerBytes + patchBytes, mesh->trims.data(), mesh->trims.size() * 4);
+                g.patchSection.assign(mesh->patches.size(), 0);
+                g.smooth = VgSmooth(*mesh);
+                g.sectionLength.assign(mesh->sections.size(), 0.0f);
+                g.sectionLength2.assign(mesh->sections.size(), 0.0f);
+                g.sectionTexels2.assign(mesh->sections.size(), 0.0f);
+                for (uint32_t s = 0; s < mesh->sections.size(); ++s)
+                    for (uint32_t p = 0; p < mesh->sections[s].count; ++p)
+                    {
+                        const vg::PatchInfo& info = mesh->info[mesh->sections[s].first + p];
+                        g.patchSection[mesh->sections[s].first + p] = s;
+                        g.sectionLength[s] = std::max(g.sectionLength[s], info.length);
+                        g.sectionLength2[s] += info.length * info.length;
+                        g.sectionTexels2[s] += std::max(info.texels * info.texels, 1.0f);
+                    }
+                vgMeshes[vgBatch->keys[i]] = std::move(g);
+                vgUploads.push_back(vgBatch->keys[i]);
+            }
+            vgBatch.reset();
+        }
+        if (vgUploads.empty())
+            return;
+        Transition(list, vgData, D3D12_RESOURCE_STATE_COPY_DEST);
+        uint64_t budget = VgUploadPerFrame;
+        while (!vgUploads.empty() && budget > 0)
+        {
+            VgMeshGpu& g = vgMeshes[vgUploads.front()];
+            const uint64_t size = std::min<uint64_t>(g.bytes.size() - g.uploaded, std::min(budget, UploadPageBytes));
+            D3D12_GPU_VIRTUAL_ADDRESS va = 0;
+            uint8_t* space = UploadSpace(size, va);
+            if (!space)
+                break;
+            std::memcpy(space, g.bytes.data() + g.uploaded, static_cast<size_t>(size));
+            ID3D12Resource* page = nullptr;
+            uint64_t offset = 0;
+            for (const Buffer& p : uploadPages[Slot()])
+                if (p.resource && va >= p.Va() && va < p.Va() + p.size)
+                {
+                    page = p.resource;
+                    offset = va - p.Va();
+                }
+            if (!page)
+                break;
+            list->CopyBufferRegion(vgData.resource, static_cast<uint64_t>(g.CornerAt()) + g.uploaded, page, offset, size);
+            g.uploaded += size;
+            budget -= size;
+            if (g.uploaded == g.bytes.size())
+            {
+                g.ready = true;
+                g.bytes = {};
+                vgUploads.pop_front();
+            }
+        }
+        Transition(list, vgData, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    }
+
+    void VgRetire(VgSection& s, uint64_t frame)
+    {
+        if (s.vertexUnits || s.indexUnits || s.blasRange.count)
+            vgRetired.push_back({ frame, s.vertexFirst, s.vertexUnits, s.indexFirst, s.indexUnits, s.blasRange });
+        s = {};
+    }
+
+    void VgRetirePlace(VgPlace& place, uint64_t frame)
+    {
+        for (auto& s : place.sections)
+            VgRetire(s, frame);
+        place.built = 0;
+    }
+
+    // A complete place of the instance, its sections traced in its stead (WriteInstance); none when they do not fit
+    const VgPlace* VgPlaceFor(const Instance& inst)
+    {
+        const auto it = vgPlaces.find(inst.instanceKey);
+        if (it == vgPlaces.end() || !it->second.Complete() || it->second.meshKey != ReliefKey(inst) ||
+            vgDraws.size() + it->second.sections.size() > MaxVgSections)
+            return nullptr;
+        return &it->second;
+    }
+
+    // The mesh and where it stands: the game's other draws and remembered copies of one placed mesh share it (VgSpots)
+    uint64_t VgSpotKey(const Instance& inst)
+    {
+        uint64_t h = 1469598103934665603ull;
+        const auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+        mix(inst.geometry.vertexBase);
+        mix(inst.geometry.indexBase);
+        mix(inst.geometry.indexCount);
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 3; ++c)
+                mix(static_cast<uint64_t>(std::llround(inst.localToWorld.m[r][c] * (r == 3 ? 8.0f : 1024.0f))));
+        return h;
+    }
+
+    // The relief's depth, object units
+    float VgDepth(const vg::Mesh& mesh)
+    {
+        return std::fabs(mesh.floorHeight * mesh.scale);
+    }
+
+    bool VgSmooth(const vg::Mesh& mesh)
+    {
+        for (const auto& p : mesh.patches)
+            if (p.flags & (vg::PatchSmoothEdge * 7))
+                return true;
+        return false;
+    }
+
+    // ---- Partners: where another relief meets a seam (vg.hlsl Partner). Each place's open edges go into a world grid;
+    // a curtained edge of it takes as partner any open edge of a relief on the same line (another mesh's, or another
+    // face of its own mesh across a hard edge) whose face turns from it by up to VgPartnerAngle, over the stretch the
+    // two share
+    constexpr float    VgGridCell       = 32.0f;     // world units
+    constexpr float    VgPartnerCos     = -0.1737f;  // cos 100 degrees: the faces turn by at most this much
+    constexpr uint32_t VgPartnerWords   = 20;        // vg.hlsl PARTNER_BYTES / 4
+    constexpr uint32_t VgPartnersAnEdge = 2;
+    constexpr uint32_t VgMaxPartners    = 8;         // a parent's, vg.hlsl MAX_PARTNERS
+    constexpr uint32_t VgPartnerStrip   = 1;         // vg.hlsl PARTNER_STRIP: a curtain here becomes a joining strip
+    constexpr uint32_t VgPartnerCorner  = 2;         // vg.hlsl PARTNER_CORNER: an outside corner, trimmed (PartnerTrim)
+
+    Float3 VgSub(const Float3& a, const Float3& b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
+    Float3 VgAdd(const Float3& a, const Float3& b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
+    Float3 VgMul(const Float3& a, float s) { return { a.x * s, a.y * s, a.z * s }; }
+    float  VgDot(const Float3& a, const Float3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+    Float3 VgCross(const Float3& a, const Float3& b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
+    Float3 VgLerp(const Float3& a, const Float3& b, float t) { return VgAdd(a, VgMul(VgSub(b, a), t)); }
+    Float3 VgUnit(const Float3& a)
+    {
+        const float l = std::sqrt(VgDot(a, a));
+        return l > 1e-12f ? VgMul(a, 1.0f / l) : Float3{ 0.0f, 0.0f, 0.0f };
+    }
+    // The distance from p to the segment a b, and to the triangle a b c (Ericson, Real-Time Collision Detection 5.1.5)
+    float VgSegmentDistance(const Float3& p, const Float3& a, const Float3& b)
+    {
+        const Float3 ab = VgSub(b, a);
+        const float len2 = VgDot(ab, ab);
+        const float t = len2 > 0.0f ? std::clamp(VgDot(VgSub(p, a), ab) / len2, 0.0f, 1.0f) : 0.0f;
+        return VgDistance(p, VgAdd(a, VgMul(ab, t)));
+    }
+
+    float VgTriangleDistance(const Float3& p, const Float3& a, const Float3& b, const Float3& c)
+    {
+        const Float3 ab = VgSub(b, a), ac = VgSub(c, a), ap = VgSub(p, a);
+        const float d1 = VgDot(ab, ap), d2 = VgDot(ac, ap);
+        if (d1 <= 0.0f && d2 <= 0.0f)
+            return VgDistance(p, a);
+        const Float3 bp = VgSub(p, b);
+        const float d3 = VgDot(ab, bp), d4 = VgDot(ac, bp);
+        if (d3 >= 0.0f && d4 <= d3)
+            return VgDistance(p, b);
+        const float vc = d1 * d4 - d3 * d2;
+        if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f)
+            return VgDistance(p, VgAdd(a, VgMul(ab, d1 / (d1 - d3))));
+        const Float3 cp = VgSub(p, c);
+        const float d5 = VgDot(ab, cp), d6 = VgDot(ac, cp);
+        if (d6 >= 0.0f && d5 <= d6)
+            return VgDistance(p, c);
+        const float vb = d5 * d2 - d1 * d6;
+        if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f)
+            return VgDistance(p, VgAdd(a, VgMul(ac, d2 / (d2 - d6))));
+        const float va = d3 * d6 - d5 * d4;
+        if (va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f)
+            return VgDistance(p, VgAdd(b, VgMul(VgSub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6)))));
+        const float denom = va + vb + vc;
+        if (std::fabs(denom) < 1e-20f)
+            return std::min({ VgDistance(p, a), VgDistance(p, b), VgDistance(p, c) });
+        const float v = vb / denom, w = vc / denom;
+        return VgDistance(p, VgAdd(a, VgAdd(VgMul(ab, v), VgMul(ac, w))));
+    }
+
+    Float3 VgVector(const float v[3], const Float4x4& m)   // a direction: the linear part only
+    {
+        return { v[0] * m.m[0][0] + v[1] * m.m[1][0] + v[2] * m.m[2][0],
+                 v[0] * m.m[0][1] + v[1] * m.m[1][1] + v[2] * m.m[2][1],
+                 v[0] * m.m[0][2] + v[1] * m.m[1][2] + v[2] * m.m[2][2] };
+    }
+
+    uint64_t VgCellKey(const Float3& p)
+    {
+        const auto q = [](float v) { return static_cast<uint64_t>(static_cast<int64_t>(std::floor(v / VgGridCell)) + (1 << 20)) & 0x1FFFFFull; };
+        return q(p.x) | (q(p.y) << 21) | (q(p.z) << 42);
+    }
+
+    // The grid's cells along a world edge (its points every half cell)
+    void VgEdgeCells(const Float3& a, const Float3& b, std::vector<uint64_t>& out)
+    {
+        const float length = std::sqrt(VgDot(VgSub(b, a), VgSub(b, a)));
+        const uint32_t steps = std::min<uint32_t>(static_cast<uint32_t>(length / (0.5f * VgGridCell)) + 1, 4096);
+        for (uint32_t i = 0; i <= steps; ++i)
+        {
+            const uint64_t key = VgCellKey(VgLerp(a, b, static_cast<float>(i) / static_cast<float>(steps)));
+            if (std::find(out.begin(), out.end(), key) == out.end())
+                out.push_back(key);
+        }
+    }
+
+    // The mesh's open edges: of its parents' edges, those no other relief parent has by its two corners
+    void VgOpenEdges(VgMeshGpu& gpu)
+    {
+        if (gpu.openEdgesBuilt)
+            return;
+        gpu.openEdgesBuilt = true;
+        const vg::Mesh& mesh = *gpu.mesh;
+        struct Parent { uint32_t corners[3]; uint8_t curtain = 0, bridge = 0; bool flat = false; };
+        std::unordered_map<uint32_t, Parent> parents;
+        for (const vg::Patch& p : mesh.patches)
+        {
+            Parent& parent = parents[p.parent];
+            std::memcpy(parent.corners, p.corners, sizeof(parent.corners));
+            parent.flat |= (p.flags & vg::PatchFlat) != 0;
+            for (uint32_t e = 0; e < 3; ++e)
+            {
+                const uint32_t k = (p.flags >> (vg::PatchBaseEdgeShift + 2 * e)) & 3u;
+                if (k >= 3)
+                    continue;
+                if (p.flags & (vg::PatchCurtain << e))
+                    parent.curtain |= static_cast<uint8_t>(1u << k);
+                if (p.flags & (vg::PatchBridge << e))
+                    parent.bridge |= static_cast<uint8_t>(1u << k);
+            }
+        }
+        const auto pairKey = [](uint32_t a, uint32_t b) { return (static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b); };
+        std::unordered_map<uint64_t, uint32_t> uses;
+        for (const auto& [t, parent] : parents)
+            if (!parent.flat)
+                for (uint32_t k = 0; k < 3; ++k)
+                    ++uses[pairKey(parent.corners[k], parent.corners[(k + 1) % 3])];
+        for (const auto& [t, parent] : parents)
+            if (!parent.flat)
+                for (uint32_t k = 0; k < 3; ++k)
+                {
+                    auto& list = gpu.cornerParents[parent.corners[k]];
+                    if (std::find(list.begin(), list.end(), t) == list.end())
+                        list.push_back(t);
+                }
+        for (const auto& [t, parent] : parents)
+        {
+            if (parent.flat)
+                continue;
+            for (uint32_t k = 0; k < 3; ++k)
+            {
+                const uint32_t a = parent.corners[k], b = parent.corners[(k + 1) % 3];
+                if (a == b || uses[pairKey(a, b)] != 1)
+                    continue;
+                const bool curtain = (parent.curtain & (1u << k)) && !(parent.bridge & (1u << k));
+                gpu.openEdges.push_back({ t, std::min(a, b), std::max(a, b), parent.corners[(k + 2) % 3], static_cast<uint8_t>(k), curtain });
+            }
+        }
+    }
+
+    void VgDirtyBeside(uint64_t placeKey, const VgPlace& place);
+
+    // The place's open edges into the grid; the places beside them look for partners again
+    void VgIndexPlace(uint64_t placeKey, VgPlace& place, const Instance& inst, VgMeshGpu& gpu)
+    {
+        VgOpenEdges(gpu);
+        place.indexed = true;
+        place.partnersDirty = true;
+        place.toWorld = inst.localToWorld;
+        if (!InverseAffine(inst.localToWorld, place.toObject))
+            place.toObject = inst.localToWorld;
+        place.worldEdges.clear();
+        place.gridCells.clear();
+        const ReliefMesh* relief = ReliefFor(inst);
+        if (!relief)
+            return;
+        const vg::Mesh& mesh = *gpu.mesh;
+        const Float4x4& m = inst.localToWorld;
+        const float w = static_cast<float>(relief->map.width), h = static_cast<float>(relief->map.height);
+        std::unordered_set<uint64_t> cellSet;
+        std::vector<uint64_t> cells;
+        for (const VgMeshGpu::OpenEdge& oe : gpu.openEdges)
+        {
+            const vg::Corner& ca = mesh.corners[oe.lo];
+            const vg::Corner& cb = mesh.corners[oe.hi];
+            const vg::Corner& cc = mesh.corners[oe.third];
+            VgPlace::WorldEdge we{};
+            we.a = VgToWorld(ca.position, m);
+            we.b = VgToWorld(cb.position, m);
+            const Float3 c = VgToWorld(cc.position, m);
+            const float na[3]{ ca.normal[0] * mesh.scale, ca.normal[1] * mesh.scale, ca.normal[2] * mesh.scale };
+            const float nb[3]{ cb.normal[0] * mesh.scale, cb.normal[1] * mesh.scale, cb.normal[2] * mesh.scale };
+            we.da = VgVector(na, m);
+            we.db = VgVector(nb, m);
+            std::memcpy(we.ua, ca.uv, 8);
+            std::memcpy(we.ub, cb.uv, 8);
+            const Float3 edge = VgSub(we.b, we.a);
+            const float length = std::sqrt(VgDot(edge, edge));
+            if (!(length > 1e-4f))
+                continue;
+            Float3 facing = VgUnit(VgCross(edge, VgSub(c, we.a)));
+            const Float3 normals = VgAdd(VgAdd(VgVector(ca.normal, m), VgVector(cb.normal, m)), VgVector(cc.normal, m));
+            if (VgDot(facing, normals) < 0.0f)
+                facing = VgMul(facing, -1.0f);
+            we.facing = facing;
+            const Float3 u = VgMul(edge, 1.0f / length);
+            const Float3 off = VgSub(c, we.a);
+            we.inward = VgUnit(VgSub(off, VgMul(u, VgDot(off, u))));
+            const float du = (cb.uv[0] - ca.uv[0]) * w, dv = (cb.uv[1] - ca.uv[1]) * h;
+            we.texelsPerUnit = std::sqrt(du * du + dv * dv) / length;
+            we.slot = relief->map.slot;
+            we.floorHeight = mesh.floorHeight;
+            we.lo = oe.lo;
+            we.hi = oe.hi;
+            we.parent = oe.parent;
+            we.k = oe.k;
+            we.curtain = oe.curtain;
+            const uint32_t index = static_cast<uint32_t>(place.worldEdges.size());
+            place.worldEdges.push_back(we);
+            cells.clear();
+            VgEdgeCells(we.a, we.b, cells);
+            for (const uint64_t cell : cells)
+            {
+                vgEdgeGrid[cell].push_back({ placeKey, index });
+                if (cellSet.insert(cell).second)
+                    place.gridCells.push_back(cell);
+            }
+        }
+        VgDirtyBeside(placeKey, place);
+    }
+
+    // The places with edges in the place's cells look for partners again
+    void VgDirtyBeside(uint64_t placeKey, const VgPlace& place)
+    {
+        std::unordered_set<uint64_t> others;
+        for (const uint64_t cell : place.gridCells)
+            if (const auto it = vgEdgeGrid.find(cell); it != vgEdgeGrid.end())
+                for (const auto& ref : it->second)
+                    if (ref.first != placeKey)
+                        others.insert(ref.first);
+        for (const uint64_t key : others)
+            if (const auto it = vgPlaces.find(key); it != vgPlaces.end())
+                it->second.partnersDirty = true;
+    }
+
+    void VgUnindexPlace(uint64_t placeKey, VgPlace& place)
+    {
+        VgDirtyBeside(placeKey, place);
+        for (const uint64_t cell : place.gridCells)
+        {
+            const auto it = vgEdgeGrid.find(cell);
+            if (it == vgEdgeGrid.end())
+                continue;
+            auto& list = it->second;
+            list.erase(std::remove_if(list.begin(), list.end(), [&](const auto& e) { return e.first == placeKey; }), list.end());
+            if (list.empty())
+                vgEdgeGrid.erase(it);
+        }
+        place.gridCells.clear();
+        place.worldEdges.clear();
+        place.indexed = false;
+    }
+
+    // The place's partner records again; partnerGen moves when they changed (its sections are built again). A record
+    // (vg.hlsl Partner, PartnerTrim) is a stretch of one of its edges another relief meets: a joining strip where the edge
+    // hangs a curtain, and where it is an outside corner with another place a corner the two trim each other on (as
+    // Trim's lines do inside a mesh), given to every parent on the edge's ends too
+    void VgPartners(uint64_t placeKey, VgPlace& place)
+    {
+        place.partnersDirty = false;
+        using Words = std::array<uint32_t, VgPartnerWords>;
+        std::map<uint32_t, std::vector<Words>> own, beside;   // per parent: its edges' records, its neighbours' corners
+        const auto meshIt = vgMeshes.find(place.indexKey);
+        const VgMeshGpu* gpu = meshIt != vgMeshes.end() ? &meshIt->second : nullptr;
+        std::vector<uint64_t> cells;
+        for (const VgPlace::WorldEdge& edgeOwn : place.worldEdges)
+        {
+            const Float3 edge = VgSub(edgeOwn.b, edgeOwn.a);
+            const float length = std::sqrt(VgDot(edge, edge));
+            const Float3 u = VgMul(edge, 1.0f / length);
+            const float tolerance = std::max(0.1f, 2e-4f * length);
+            struct Found { float lo, hi; const VgPlace::WorldEdge* other; bool strip, corner; };
+            std::vector<Found> found;
+            cells.clear();
+            VgEdgeCells(edgeOwn.a, edgeOwn.b, cells);
+            const uint32_t stamp = ++vgPartnerStamp;
+            for (const uint64_t cell : cells)
+            {
+                const auto it = vgEdgeGrid.find(cell);
+                if (it == vgEdgeGrid.end())
+                    continue;
+                for (const auto& ref : it->second)
+                {
+                    const VgPlace* otherPlace = ref.first == placeKey ? &place : nullptr;
+                    if (!otherPlace)
+                    {
+                        const auto pi = vgPlaces.find(ref.first);
+                        if (pi == vgPlaces.end())
+                            continue;
+                        otherPlace = &pi->second;
+                    }
+                    if (ref.second >= otherPlace->worldEdges.size())
+                        continue;
+                    const VgPlace::WorldEdge& other = otherPlace->worldEdges[ref.second];
+                    if (other.stamp == stamp)
+                        continue;
+                    other.stamp = stamp;
+                    if (ref.first == placeKey && other.parent == edgeOwn.parent)
+                        continue;
+                    // On the same line
+                    const auto along = [&](const Float3& p, float& t)
+                    {
+                        const Float3 d = VgSub(p, edgeOwn.a);
+                        t = VgDot(d, u);
+                        const Float3 off = VgSub(d, VgMul(u, t));
+                        return VgDot(off, off) <= tolerance * tolerance;
+                    };
+                    float ta, tb;
+                    if (!along(other.a, ta) || !along(other.b, tb))
+                        continue;
+                    const float lo = std::max(0.0f, std::min(ta, tb) / length), hi = std::min(1.0f, std::max(ta, tb) / length);
+                    if ((hi - lo) * length < 2.0f * tolerance)
+                        continue;
+                    // A face beside it, turning by up to the angle (not one lying over it)
+                    if (VgDot(edgeOwn.facing, other.facing) < VgPartnerCos || VgDot(edgeOwn.inward, other.inward) > 0.5f)
+                        continue;
+                    // An outside corner (displace.hlsl CornerKind) with another place: inside a mesh Trim's lines have it
+                    const bool angled = VgDot(edgeOwn.facing, other.facing) < 0.999f;
+                    const bool corner = angled && ref.first != placeKey && !(VgDot(other.facing, edgeOwn.inward) > 1e-3f);
+                    if (!edgeOwn.curtain && !corner)
+                        continue;
+                    found.push_back({ lo, hi, &other, edgeOwn.curtain, corner });
+                }
+            }
+            // The longest shares first, each over a stretch the others do not hold
+            std::sort(found.begin(), found.end(), [](const Found& x, const Found& y) { return x.hi - x.lo > y.hi - y.lo; });
+            std::vector<Found> kept;
+            for (const Found& f : found)
+            {
+                if (kept.size() >= VgPartnersAnEdge)
+                    break;
+                bool overlaps = false;
+                for (const Found& k : kept)
+                    overlaps |= std::min(f.hi, k.hi) - std::max(f.lo, k.lo) > 0.5f * (f.hi - f.lo);
+                if (!overlaps)
+                    kept.push_back(f);
+            }
+            for (const Found& f : kept)
+            {
+                const VgPlace::WorldEdge& other = *f.other;
+                const Float3 oe = VgSub(other.b, other.a);
+                const float oLen2 = std::max(VgDot(oe, oe), 1e-12f);
+                Words w{};
+                const float taus[2]{ f.lo, f.hi };
+                std::memcpy(&w[0], &taus[0], 4);
+                std::memcpy(&w[1], &taus[1], 4);
+                w[2] = edgeOwn.k;
+                w[3] = other.slot;
+                const float bias = edgeOwn.texelsPerUnit > 1e-9f && other.texelsPerUnit > 1e-9f ? std::log2(other.texelsPerUnit / edgeOwn.texelsPerUnit) : 0.0f;
+                std::memcpy(&w[7], &bias, 4);
+                std::memcpy(&w[11], &other.floorHeight, 4);
+                for (int i = 0; i < 2; ++i)
+                {
+                    const Float3 p = VgLerp(edgeOwn.a, edgeOwn.b, taus[i]);
+                    const float s = std::clamp(VgDot(VgSub(p, other.a), oe) / oLen2, 0.0f, 1.0f);
+                    const Float3 dw = VgLerp(other.da, other.db, s);
+                    const float dv[3]{ dw.x, dw.y, dw.z };
+                    const Float3 d = VgVector(dv, place.toObject);
+                    const float uv[2]{ other.ua[0] + (other.ub[0] - other.ua[0]) * s, other.ua[1] + (other.ub[1] - other.ua[1]) * s };
+                    std::memcpy(&w[i == 0 ? 4u : 8u], &d, 12);
+                    std::memcpy(&w[12 + 2 * i], uv, 8);
+                }
+                w[16] = edgeOwn.lo;
+                w[17] = edgeOwn.hi;
+                w[18] = (f.strip ? VgPartnerStrip : 0u) | (f.corner ? VgPartnerCorner : 0u);
+                own[edgeOwn.parent].push_back(w);
+                // The corner to the parents on its ends (their points near it are taken back alike), not as a strip
+                if (f.corner && gpu)
+                {
+                    Words n = w;
+                    n[2] = 3;
+                    n[18] = VgPartnerCorner;
+                    for (const uint32_t end : { edgeOwn.lo, edgeOwn.hi })
+                        if (const auto cp = gpu->cornerParents.find(end); cp != gpu->cornerParents.end())
+                            for (const uint32_t t : cp->second)
+                                if (t != edgeOwn.parent)
+                                {
+                                    auto& list = beside[t];
+                                    if (std::find(list.begin(), list.end(), n) == list.end())
+                                        list.push_back(n);
+                                }
+                }
+            }
+        }
+        // Per parent its own edges' records first, then its neighbours' corners, at most VgMaxPartners
+        for (auto& [t, list] : beside)
+        {
+            auto& mine = own[t];
+            for (const Words& w : list)
+                if (mine.size() < VgMaxPartners)
+                    mine.push_back(w);
+        }
+        uint64_t hash = 1469598103934665603ull;
+        place.partnerWords.clear();
+        place.partnerOf.clear();
+        for (auto& [t, list] : own)
+        {
+            if (list.size() > VgMaxPartners)
+                list.resize(VgMaxPartners);
+            const uint32_t first = static_cast<uint32_t>(place.partnerWords.size() / VgPartnerWords);
+            place.partnerOf[t] = { first, static_cast<uint32_t>(list.size()) };
+            hash = (hash ^ t) * 1099511628211ull;
+            for (const Words& w : list)
+            {
+                place.partnerWords.insert(place.partnerWords.end(), w.begin(), w.end());
+                for (const uint32_t word : w)
+                    hash = (hash ^ word) * 1099511628211ull;
+            }
+        }
+        if (hash != place.partnerHash)
+        {
+            place.partnerHash = hash;
+            ++place.partnerGen;
+        }
+    }
+
+    // The segments (log2) a side or an edge `length` long (world units) over `texels` of the map is diced into, its pixels
+    // `pixel` world units wide (with the bias), a triangle `px` pixels: the mips give the heights filtered to that size.
+    // A relief under half a pixel deep shows none (flat patches). A curved (PN)
+    // span bows out about an eighth of its length: segments enough for that to be off by less than the triangle size.
+    // At most a triangle ReliefSmooth texels across, however near: the maps hold no grain finer than that.
+    uint32_t VgSegments(float texels, float length, float depth, float pixel, float px, bool curved)
+    {
+        pixel = std::max(pixel, 1e-6f);
+        // Not wider where the relief is shallow on the screen: a relief a pixel or two deep still shows each stone in its
+        // shadows and outline, as the box relief traces it texel by texel
+        float n = depth < 0.5f * pixel ? 1.0f : length / (px * pixel);
+        uint32_t cap = VgLogCeil(texels / std::max(ReliefSmooth(), 1.0f));
+        if (curved)
+        {
+            const float bow = std::sqrt(0.125f * length / (px * pixel));
+            n = std::max(n, bow);
+            cap = std::max(cap, VgLogCeil(bow));
+        }
+        return std::min(VgLogCeil(n), cap);
+    }
+
+    // The frame's level of detail: the sections whose detail is off by more than an octave diced again, nearest first
+    void VgUpdate(List* list, const Frame& frame)
+    {
+        while (!vgRetired.empty() && frame.index >= vgRetired.front().frame + FramesInFlight + 1)
+        {
+            const VgRetired& r = vgRetired.front();
+            vgVertexRanges.Free(r.vertexFirst, r.vertexUnits);
+            vgIndexRanges.Free(r.indexFirst, r.indexUnits);
+            FreeReliefBlas(r.blas);
+            vgRetired.pop_front();
+        }
+
+        const Float3 cam = frame.camera.position;
+        const float proj = std::max(std::fabs(frame.camera.viewToClip.m[1][1]), 1e-3f);
+        const float spread = 2.0f / (proj * static_cast<float>(std::max(frame.camera.height, 1u)));
+        const float px = VirtualGeometryPixels();
+        double estimate = 0.0;   // the near places' triangles at px, about (the bias for the next frames)
+        uint64_t floorPatches = 0, inView = 0;
+        uint64_t builtSeen = 0, builtSeenOut = 0, builtHidden = 0, builtOut = 0;   // the triangles built, by viewFactor (the overlay)
+        uint32_t stale = 0;      // sections built at another bias, still to be built again
+        // Out of the view (a cone 1.5 times as wide, for turning), what only the bounces, reflections and shadows see:
+        // triangles eight times as wide (three octaves: built again as it comes into view)
+        const Float4x4& view = frame.camera.worldToView;
+        const float tx = 1.5f / std::max(std::fabs(frame.camera.viewToClip.m[0][0]), 1e-3f);
+        const float ty = 1.5f / proj;
+        const float kx = std::sqrt(1.0f + tx * tx), ky = std::sqrt(1.0f + ty * ty);
+        const bool viewValid = frame.camera.valid;
+        const auto outFactor = [&](const Float3& p, float r)
+        {
+            if (!viewValid)
+                return 1.0f;
+            const float vx = p.x * view.m[0][0] + p.y * view.m[1][0] + p.z * view.m[2][0] + view.m[3][0];
+            const float vy = p.x * view.m[0][1] + p.y * view.m[1][1] + p.z * view.m[2][1] + view.m[3][1];
+            const float vz = p.x * view.m[0][2] + p.y * view.m[1][2] + p.z * view.m[2][2] + view.m[3][2];
+            const bool in = vz > -r && std::fabs(vx) - r * kx <= vz * tx && std::fabs(vy) - r * ky <= vz * ty;
+            return in ? 1.0f : 8.0f;
+        };
+        // What the camera saw of late (VgSeen, the primary rays' sections half a second back) at full detail where it is
+        // in the cone, VgOutPatch as wide out of it (per patch and edge: p, r theirs); in the cone but not seen (behind
+        // walls, round corners) four times as wide; out of it eight times
+        const auto seenOf = [&](const VgPlace& place, uint32_t s)
+        {
+            return s < place.seen.size() && place.seen[s] != 0 && place.seen[s] + VgSeenFrames >= frame.index;
+        };
+        const auto viewFactor = [&](const VgPlace& place, uint32_t s, const Float3& p, float r)
+        {
+            if (!viewValid)
+                return 1.0f;
+            if (seenOf(place, s))
+                return outFactor(p, r) == 1.0f || !VirtualGeometryOutOfViewCoarse() ? 1.0f : VgOutPatch;
+            return outFactor(p, r) == 1.0f ? 4.0f : 8.0f;
+        };
+        // A seen section's patches out of the cone now (bit k), for VgOutPatch's rebuilds
+        const auto coarseNow = [&](const vg::Mesh& mesh, const vg::Section& section, const Float4x4& toWorld, float scale)
+        {
+            uint64_t mask = 0;
+            if (!VirtualGeometryOutOfViewCoarse())
+                return mask;   // off: every patch at full detail, none to rebuild for
+            for (uint32_t k = 0; k < section.count && k < 64; ++k)
+            {
+                const vg::PatchInfo& info = mesh.info[section.first + k];
+                if (outFactor(VgToWorld(info.center, toWorld), info.radius * scale) != 1.0f)
+                    mask |= 1ull << k;
+            }
+            return mask;
+        };
+        // A pixel's width (world units) at distance d, with the bias; its log2 is a section's level
+        const auto pixelAt = [&](float d) { return std::max(d, 1.0f) * spread * vgBias; };
+        const auto levelAt = [&](float d) { return std::log2(pixelAt(d)); };
+
+        // The places' open edges into the grid first, then the partners of the places something came or went beside: the
+        // sections below are built with all of this frame's places known
+        const auto partnerStart = std::chrono::steady_clock::now();
+        uint32_t indexedNow = 0, unindexedNow = 0, searchedNow = 0;
+        for (const Instance* inst : submittedInstances)
+        {
+            if (inst->geometry.vertexBase >= StaticVertices || !ReliefFor(*inst))
+                continue;
+            const uint64_t key = ReliefKey(*inst);
+            const auto mi = vgMeshes.find(key);
+            if (mi == vgMeshes.end() || !mi->second.ready)
+                continue;
+            VgPlace& place = vgPlaces[inst->instanceKey];
+            if (place.indexed && place.indexKey != key)
+            {
+                VgUnindexPlace(inst->instanceKey, place);
+                ++unindexedNow;
+            }
+            if (!place.indexed)
+            {
+                place.indexKey = key;
+                VgIndexPlace(inst->instanceKey, place, *inst, mi->second);
+                ++indexedNow;
+            }
+        }
+        bool partnersChanged = false;
+        for (auto& [placeKey, place] : vgPlaces)
+            if (place.indexed && place.partnersDirty)
+            {
+                VgPartners(placeKey, place);
+                partnersChanged = true;
+                ++searchedNow;
+            }
+        const double partnerMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - partnerStart).count();
+        if (partnerMs > 2.0 && frame.index >= vgPartnerSlowLogged + 60)
+        {
+            vgPartnerSlowLogged = frame.index;
+            spdlog::info("PathTracing: virtual geometry partners took {:.1f} ms: {} places indexed, {} taken out, {} searched, "
+                "{} grid cells", partnerMs, indexedNow, unindexedNow, searchedNow, vgEdgeGrid.size());
+        }
+        if (partnersChanged && frame.index >= vgPartnersLogged + 120)
+        {
+            vgPartnersLogged = frame.index;
+            size_t records = 0, curtained = 0, places = 0;
+            for (const auto& [placeKey, place] : vgPlaces)
+            {
+                records += place.partnerWords.size() / VgPartnerWords;
+                places += place.partnerWords.empty() ? 0 : 1;
+                for (const auto& we : place.worldEdges)
+                    curtained += we.curtain ? 1 : 0;
+            }
+            spdlog::info("PathTracing: virtual geometry joins {} stretches of {} curtained seams to the relief beside them "
+                "({} of {} places)", records, curtained, places, vgPlaces.size());
+        }
+
+        struct Candidate { VgPlace* place; const Instance* inst; const VgMeshGpu* mesh; uint32_t section; bool built; float distance; float level; };
+        std::vector<Candidate> candidates;
+        for (const Instance* inst : submittedInstances)
+        {
+            if (inst->geometry.vertexBase >= StaticVertices || !ReliefFor(*inst))
+                continue;
+            const uint64_t key = ReliefKey(*inst);
+            const auto mi = vgMeshes.find(key);
+            if (mi == vgMeshes.end() || !mi->second.ready)
+                continue;
+            const VgMeshGpu& mesh = mi->second;
+            VgPlace& place = vgPlaces[inst->instanceKey];
+            if (place.meshKey != key)
+            {
+                VgRetirePlace(place, frame.index);
+                place.meshKey = key;
+                place.sections.assign(mesh.mesh->sections.size(), VgSection{});
+                place.edgeLog.assign(mesh.mesh->edges.size(), 0xFF);
+                place.rebuilding.assign(mesh.mesh->sections.size(), 0);
+                place.seen.assign(mesh.mesh->sections.size(), 0);
+                place.built = 0;
+            }
+            if (place.lastFrame == frame.index)
+                continue;   // listed twice
+            place.lastFrame = frame.index;
+            const float scale = MaxScale(inst->localToWorld);
+            // Far off, where its relief is less than half a pixel deep (and its bulges less than a triangle), a place is
+            // traced flat; it takes virtual geometry from there and leaves it an octave further (without the bias: its
+            // steps do not switch places)
+            const float depth = VgDepth(*mesh.mesh) * scale;
+            float finest = 0.0f;
+            for (uint32_t s = 0; s < mesh.mesh->sections.size(); ++s)
+            {
+                const vg::Section& section = mesh.mesh->sections[s];
+                const float d = std::max(VgDistance(VgToWorld(section.center, inst->localToWorld), cam) - section.radius * scale, 1.0f);
+                const float pixel = d * spread;
+                finest = std::max({ finest, depth / (0.5f * pixel), mesh.smooth ? 0.125f * mesh.sectionLength[s] * scale / (px * pixel) : 0.0f });
+            }
+            const bool active = place.active ? finest > 0.5f : finest > 1.0f;
+            if (active != place.active)
+            {
+                place.active = active;
+                if (!active)
+                {
+                    VgRetirePlace(place, frame.index);
+                    std::fill(place.edgeLog.begin(), place.edgeLog.end(), uint8_t(0xFF));
+                }
+            }
+            if (!active)
+                continue;
+            place.inView = false;
+            place.distance = (std::numeric_limits<float>::max)();
+            for (uint32_t s = 0; s < mesh.mesh->sections.size(); ++s)
+            {
+                const vg::Section& section = mesh.mesh->sections[s];
+                const Float3 center = VgToWorld(section.center, inst->localToWorld);
+                const float d = std::max(VgDistance(center, cam) - section.radius * scale, 1.0f);
+                const float factor = viewFactor(place, s, center, section.radius * scale);
+                place.inView |= factor < 8.0f;   // in the view's cone (seen, or not yet: not built, behind a wall)
+                place.distance = std::min(place.distance, d);
+                const float level = levelAt(d * factor);
+                // The estimate at its patches' typical distance (its centre's, at least half its radius): its nearest
+                // point would count its every patch as finely as the nearest one
+                const float typical = std::max({ VgDistance(center, cam), section.radius * scale * 0.5f, 1.0f });
+                const float pixel = pixelAt(typical * factor);
+                floorPatches += section.count;
+                inView += factor == 1.0f ? section.count : 0;
+                const bool seen = viewValid && seenOf(place, s);
+                (seen ? builtSeen : factor < 8.0f ? builtHidden : builtOut) += place.sections[s].triangles;
+                builtSeenOut += seen ? place.sections[s].trianglesCoarse : 0u;
+                // Per patch (length / triangle)^2 (VgSegments), at most a triangle ReliefSmooth texels across
+                double triangles = static_cast<double>(section.count);
+                if (depth >= 0.5f * pixel)
+                {
+                    const double w = px * pixel;
+                    const double feature = std::max(ReliefSmooth(), 1.0f);
+                    triangles = std::max(triangles, std::min(mesh.sectionLength2[s] * scale * scale / (w * w),
+                        static_cast<double>(mesh.sectionTexels2[s]) / (feature * feature)));
+                }
+                estimate += triangles;
+                const VgSection& state = place.sections[s];
+                // A step of the bias moves every level by an octave: not past it, so the sections built at another
+                // bias are built again by it (else a step changes nothing, the next one two octaves at once)
+                // Seen: built again when a patch built coarse comes into the cone, or enough fine ones left it (VgOutPatch)
+                bool turned = false;
+                if (state.blas && seen)
+                {
+                    const uint64_t now = coarseNow(*mesh.mesh, section, inst->localToWorld, scale);
+                    turned = (state.coarse & ~now) != 0 || static_cast<uint32_t>(std::popcount(now & ~state.coarse)) >= VgOutPatchesStale;
+                }
+                if (state.blas && state.bias != vgBias)
+                    ++stale;
+                else if (state.blas && std::fabs(level - state.level) <= 1.0f && state.partnerGen == place.partnerGen && !turned)
+                    continue;
+                candidates.push_back({ &place, inst, &mesh, s, state.blas != 0, d, level });
+            }
+        }
+        Timing::SetVirtualGeometry(builtSeen / 1e6f, builtSeenOut / 1e6f, builtHidden / 1e6f, builtOut / 1e6f,
+            VirtualGeometryPixels() * vgBias);
+        // With timing on, every few seconds: the sections that hold the most triangles, and why (distance, pieces)
+        if (Timing::On() && frame.index % 300 == 0)
+        {
+            struct Heavy { float d, radius, pixel; uint32_t triangles, patches, jobs, finest; bool seen; float texels; };
+            std::vector<Heavy> heavy;
+            for (auto& [key, place] : vgPlaces)
+            {
+                const auto mit = vgMeshes.find(place.meshKey);
+                if (mit == vgMeshes.end() || !mit->second.mesh || place.lastFrame != frame.index)
+                    continue;
+                const vg::Mesh& mesh = *mit->second.mesh;
+                const Instance* inst = nullptr;
+                for (const Instance* i : submittedInstances)
+                    if (i->instanceKey == key) { inst = i; break; }
+                if (!inst)
+                    continue;
+                const float scale = MaxScale(inst->localToWorld);
+                for (uint32_t s = 0; s < place.sections.size() && s < mesh.sections.size(); ++s)
+                {
+                    const VgSection& st = place.sections[s];
+                    if (!st.blas)
+                        continue;
+                    const vg::Section& section = mesh.sections[s];
+                    const float d = std::max(VgDistance(VgToWorld(section.center, inst->localToWorld), cam) - section.radius * scale, 1.0f);
+                    float texels = 0.0f;
+                    for (uint32_t p = section.first; p < section.first + section.count; ++p)
+                        texels = std::max(texels, mesh.info[p].texels / std::max(mesh.info[p].length * scale, 1e-3f));
+                    heavy.push_back({ d, section.radius * scale, px * pixelAt(d), st.triangles, section.count, st.jobs, st.finest,
+                        viewValid && seenOf(place, s), texels });
+                }
+            }
+            std::sort(heavy.begin(), heavy.end(), [](const Heavy& a, const Heavy& b) { return a.triangles > b.triangles; });
+            std::string line = "PathTracing: virtual geometry's heaviest sections (triangles, patches, jobs, finest N, nearest, radius, triangle wanted, texels a unit):";
+            for (size_t i = 0; i < std::min<size_t>(heavy.size(), 10); ++i)
+                line += fmt::format(" [{}K {}p {}j N{} d{:.0f} r{:.0f} w{:.2f} t{:.1f}{}]", heavy[i].triangles / 1000, heavy[i].patches, heavy[i].jobs,
+                    1u << heavy[i].finest, heavy[i].d, heavy[i].radius, heavy[i].pixel, heavy[i].texels, heavy[i].seen ? " seen" : "");
+            spdlog::info(line);
+        }
+
+        // The detail the room holds. At the level's first sections from the estimate (twice it, in octaves); then each
+        // second from what the sections take: past 85% of the room an octave coarser, under 12% an octave finer (an
+        // octave changes the triangles about four to six times: the next step lands inside the band). Octaves, as the
+        // sections are built again only past an octave.
+        if (!vgBiasSet && estimate > 0.0)
+        {
+            vgBiasSet = true;
+            const double ratio = 2.0 * estimate / (0.6 * VirtualGeometryTriangles());
+            vgBias = ratio > 1.0 ? std::min(std::exp2(std::ceil(std::log2(std::sqrt(static_cast<float>(ratio))))), 64.0f) : 1.0f;
+            vgBiasFrame = frame.index;
+            spdlog::info("PathTracing: virtual geometry starts at {:.2f} pixels a triangle (about {:.1f} M triangles near at {:.2f})",
+                VirtualGeometryPixels() * vgBias, estimate / 1e6, px);
+        }
+        else if (vgBiasSet && frame.index >= vgBiasFrame + 60 && (stale == 0 || frame.index >= vgBiasFrame + 600))
+        {
+            // Once the last step's sections are built (what they take is then the room's answer to it)
+            const double used = static_cast<double>(vgIndexRanges.used) / std::max(1u, VgIndexCapacity() / VgIndexUnit);
+            const float next = used > 0.85 ? std::min(vgBias * 2.0f, 64.0f) : used < 0.12 ? std::max(vgBias * 0.5f, 1.0f) : vgBias;
+            if (next != vgBias)
+            {
+                spdlog::info("PathTracing: virtual geometry at {:.2f} pixels a triangle ({:.0f}% of the room used)",
+                    VirtualGeometryPixels() * next, used * 100.0);
+                vgBias = next;
+            }
+            vgBiasFrame = frame.index;
+        }
+
+        // Places no longer listed
+        for (auto it = vgPlaces.begin(); it != vgPlaces.end();)
+        {
+            if (frame.index > it->second.lastFrame + 300)
+            {
+                VgUnindexPlace(it->first, it->second);
+                VgRetirePlace(it->second, frame.index);
+                it = vgPlaces.erase(it);
+            }
+            else
+                ++it;
+        }
+
+        std::vector<uint8_t> jobs;
+        std::vector<uint32_t> vertexMap, triangleMap, partnerWords;
+        struct Built { VgPlace* place; uint32_t section; VgSection old; };
+        std::vector<Built> committed;
+        if (!candidates.empty())
+        {
+            // Those to be coarser first (they free room), then those not built, then those to be finer; the places in view
+            // first, nearest first
+            const auto rank = [](const Candidate& c)
+            {
+                return !c.built ? 1 : c.level > c.place->sections[c.section].level ? 0 : 2;
+            };
+            std::sort(candidates.begin(), candidates.end(), [&](const Candidate& a, const Candidate& b)
+            {
+                const int ra = rank(a), rb = rank(b);
+                if (ra != rb)
+                    return ra < rb;
+                if (a.place->inView != b.place->inView)
+                    return a.place->inView;
+                return a.distance < b.distance;
+            });
+            // Room for one in view that does not fit: the farthest place out of every view (or not listed this frame)
+            // gives its geometry up; it is built again as it comes into view (its room comes back frames later, as retired)
+            uint32_t evictions = 0;
+            // The room retired and not yet back (it comes back frames later): no more is given up while it covers the need
+            uint64_t comingIndex = 0, comingVertex = 0;
+            for (const VgRetired& r : vgRetired)
+            {
+                comingIndex += r.indexUnits;
+                comingVertex += r.vertexUnits;
+            }
+            const auto evict = [&](const VgPlace* keep)
+            {
+                VgPlace* victim = nullptr;
+                float farthest = -1.0f;
+                for (auto& [key, other] : vgPlaces)
+                {
+                    if (&other == keep || !other.built || (other.inView && other.lastFrame == frame.index) ||
+                        std::find(other.rebuilding.begin(), other.rebuilding.end(), uint8_t(1)) != other.rebuilding.end())
+                        continue;   // in view, or a section of it diced this frame
+                    const float d = other.lastFrame == frame.index ? other.distance : (std::numeric_limits<float>::max)();
+                    if (d > farthest)
+                    {
+                        farthest = d;
+                        victim = &other;
+                    }
+                }
+                if (!victim)
+                    return;
+                for (const VgSection& vs : victim->sections)
+                {
+                    comingIndex += vs.indexUnits;
+                    comingVertex += vs.vertexUnits;
+                }
+                VgRetirePlace(*victim, frame.index);
+                std::fill(victim->edgeLog.begin(), victim->edgeLog.end(), uint8_t(0xFF));
+                ++evictions;
+            };
+
+            // The edge's factor (log2): as built while the section beyond keeps its geometry, else as its distance asks
+            const auto edgeLog = [&](const Candidate& c, const vg::Mesh& mesh, uint32_t e, uint32_t patch)
+            {
+                const vg::Edge& edge = mesh.edges[e];
+                const uint32_t other = edge.patches[0] == patch ? edge.patches[1] : edge.patches[0];
+                if (other != UINT32_MAX)
+                {
+                    const uint32_t s = c.mesh->patchSection[other];
+                    if (s != c.section && c.place->sections[s].blas && !c.place->rebuilding[s] && c.place->edgeLog[e] != 0xFF)
+                        return static_cast<uint32_t>(c.place->edgeLog[e]);
+                }
+                const Float3 a = VgToWorld(edge.pa, c.inst->localToWorld), b = VgToWorld(edge.pb, c.inst->localToWorld);
+                const Float3 mid{ (a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, (a.z + b.z) * 0.5f };
+                const float length = VgDistance(a, b);
+                // The finer of its two sides' (both work it out alike)
+                float factor = 8.0f;
+                for (int k = 0; k < 2; ++k)
+                    if (edge.patches[k] != UINT32_MAX)
+                        factor = std::min(factor, viewFactor(*c.place, c.mesh->patchSection[edge.patches[k]], mid, length * 0.5f));
+                const float pixel = pixelAt((VgDistance(mid, cam) - length * 0.5f) * factor);
+                const bool curved = (edge.patches[0] != UINT32_MAX && (mesh.patches[edge.patches[0]].flags & (vg::PatchSmoothEdge * 7))) ||
+                    (edge.patches[1] != UINT32_MAX && (mesh.patches[edge.patches[1]].flags & (vg::PatchSmoothEdge * 7)));
+                return VgSegments(edge.texels, length, VgDepth(mesh) * MaxScale(c.inst->localToWorld), pixel, px, curved);
+            };
+            const auto interiorLog = [&](const Candidate& c, const vg::Mesh& mesh, uint32_t p, float scale)
+            {
+                if (mesh.patches[p].flags & vg::PatchFlat)
+                    return 0u;
+                const vg::PatchInfo& info = mesh.info[p];
+                const Float3 center = VgToWorld(info.center, c.inst->localToWorld);
+                const float d = VgDistance(center, cam) - info.radius * scale;
+                const float pixel = pixelAt(std::max(d, 1.0f) * viewFactor(*c.place, c.section, center, info.radius * scale));
+                return VgSegments(info.texels, info.length * scale, VgDepth(mesh) * scale, pixel, px,
+                    (mesh.patches[p].flags & (vg::PatchSmoothEdge * 7)) != 0);
+            };
+
+            // The frame's choice, by an estimate of its triangles
+            uint64_t estimate = 0;
+            std::vector<const Candidate*> chosen;
+            for (const Candidate& c : candidates)
+            {
+                if (chosen.size() == VgSectionsPerFrame)
+                    break;
+                const vg::Mesh& mesh = *c.mesh->mesh;
+                const vg::Section& section = mesh.sections[c.section];
+                const float scale = MaxScale(c.inst->localToWorld);
+                uint64_t triangles = 0;
+                for (uint32_t p = section.first; p < section.first + section.count; ++p)
+                {
+                    const uint32_t n = 1u << interiorLog(c, mesh, p, scale);
+                    triangles += static_cast<uint64_t>(n) * n;
+                }
+                if (!chosen.empty() && estimate + triangles > VgTrianglesPerFrame)
+                    break;
+                estimate += triangles;
+                chosen.push_back(&c);
+                c.place->rebuilding[c.section] = 1;
+            }
+
+            // A patch's jobs: the patch whole, or near the camera M x M pieces (the cells of its grid of M segments a
+            // side, vg.hlsl PIECE_*) each diced as its own distance asks, and its curtains as a job of their own. A large
+            // patch was diced all as finely as its nearest point: a wall a few steps off took a triangle every few
+            // texels to its far end. The patch's edges keep their factors (both patches beside them work them out
+            // alike); an edge between two pieces has its own, the same from both.
+            struct Piece { uint32_t n, word, fLogs, mips, interiorMip, vertices, triangles; };
+            struct PatchPlan { uint32_t f[3], first, count, vertices, triangles; };
+            std::vector<PatchPlan> plans;
+            std::vector<Piece> pieces, trial;
+            const auto planPatch = [&](const Candidate& c, const vg::Mesh& mesh, uint32_t p, float scale, PatchPlan& plan)
+            {
+                const vg::Patch& patch = mesh.patches[p];
+                const vg::PatchInfo& info = mesh.info[p];
+                const bool curved = (patch.flags & (vg::PatchSmoothEdge * 7)) != 0;
+                const bool flat = (patch.flags & vg::PatchFlat) != 0;
+                const float depth = VgDepth(mesh) * scale;
+                // How far the relief (and a bulge) can be from the flat triangle
+                const float margin = depth + (curved ? 0.125f * info.length * scale : 0.0f);
+                Float3 corner[3];
+                float edgeTexels[3];
+                for (int e = 0; e < 3; ++e)
+                {
+                    const vg::Edge& edge = mesh.edges[info.edges[e]];
+                    corner[e] = VgToWorld(edge.a == patch.points[e] ? edge.pa : edge.pb, c.inst->localToWorld);
+                    edgeTexels[e] = edge.texels;
+                }
+                const auto at = [&](uint32_t x, uint32_t y, uint32_t m)
+                {
+                    const float u = static_cast<float>(x) / static_cast<float>(m), v = static_cast<float>(y) / static_cast<float>(m);
+                    return VgAdd(VgAdd(VgMul(corner[0], 1.0f - u - v), VgMul(corner[1], u)), VgMul(corner[2], v));
+                };
+                const auto segments = [&](float texels, float length, float d, const Float3& point, float r)
+                {
+                    const float pixel = pixelAt(std::max(d - margin, 1.0f) * viewFactor(*c.place, c.section, point, r + margin));
+                    return VgSegments(texels, length, depth, pixel, px, curved);
+                };
+                // The pieces at M = 2^L, and what they cost
+                const auto evaluate = [&](uint32_t L, std::vector<Piece>& out)
+                {
+                    const uint32_t m = 1u << L;
+                    out.clear();
+                    uint64_t cost = 0;
+                    for (uint32_t j = 0; j < m; ++j)
+                        for (uint32_t i = 0; i + j < m; ++i)
+                            for (uint32_t down = 0; down < 2; ++down)
+                            {
+                                if (down && i + j + 2 > m)
+                                    continue;
+                                uint32_t q[3][2];
+                                if (!down)
+                                {
+                                    q[0][0] = i;     q[0][1] = j;
+                                    q[1][0] = i + 1; q[1][1] = j;
+                                    q[2][0] = i;     q[2][1] = j + 1;
+                                }
+                                else
+                                {
+                                    q[0][0] = i + 1; q[0][1] = j + 1;
+                                    q[1][0] = i;     q[1][1] = j + 1;
+                                    q[2][0] = i + 1; q[2][1] = j;
+                                }
+                                const Float3 w0 = at(q[0][0], q[0][1], m), w1 = at(q[1][0], q[1][1], m), w2 = at(q[2][0], q[2][1], m);
+                                const Float3 centre = VgMul(VgAdd(VgAdd(w0, w1), w2), 1.0f / 3.0f);
+                                const float radius = std::max({ VgDistance(centre, w0), VgDistance(centre, w1), VgDistance(centre, w2) });
+                                Piece piece{};
+                                uint32_t n = flat ? 0u : segments(info.texels / static_cast<float>(m), info.length * scale / static_cast<float>(m),
+                                    VgTriangleDistance(cam, w0, w1, w2), centre, radius);
+                                for (uint32_t e = 0; e < 3; ++e)
+                                {
+                                    const uint32_t* a = q[e];
+                                    const uint32_t* b = q[(e + 1) % 3];
+                                    const int onPatch = a[1] == 0 && b[1] == 0 ? 0 : a[0] + a[1] == m && b[0] + b[1] == m ? 1 :
+                                        a[0] == 0 && b[0] == 0 ? 2 : -1;
+                                    if (onPatch >= 0)
+                                    {
+                                        // The patch edge's points in its stretch: at least as many segments
+                                        n = std::max(n, plan.f[onPatch] > L ? plan.f[onPatch] - L : 0u);
+                                        continue;
+                                    }
+                                    // Between two pieces: from its lower end (as vg.hlsl), so both work out the same
+                                    const bool aLow = a[1] * 16 + a[0] < b[1] * 16 + b[0];
+                                    const Float3 lo = aLow ? at(a[0], a[1], m) : at(b[0], b[1], m);
+                                    const Float3 hi = aLow ? at(b[0], b[1], m) : at(a[0], a[1], m);
+                                    const float len = VgDistance(lo, hi);
+                                    const uint32_t f = flat ? 0u : segments(edgeTexels[e] / static_cast<float>(m), len,
+                                        VgSegmentDistance(cam, lo, hi), VgLerp(lo, hi, 0.5f), len * 0.5f);
+                                    piece.fLogs |= f << (5 * e);
+                                    piece.mips |= std::min(VgLogFloor(edgeTexels[e] / static_cast<float>(m) / static_cast<float>(1u << f)), mesh.topMip) << (8 * e);
+                                    n = std::max(n, f);
+                                }
+                                n = std::min(n, VgMaxLog);
+                                const uint32_t segs = 1u << n;
+                                piece.n = n;
+                                piece.word = L | (i << 2) | (j << 5) | (down ? VgPieceDown : 0u) | (L > 0 ? VgPieceNoCurtain : 0u);
+                                piece.interiorMip = std::min(VgLogFloor(info.texels / static_cast<float>(m) / static_cast<float>(segs)), mesh.topMip);
+                                piece.vertices = (segs + 1) * (segs + 2) / 2;
+                                piece.triangles = segs * segs;
+                                cost += piece.triangles + VgPieceCost;
+                                out.push_back(piece);
+                            }
+                    return cost;
+                };
+
+                std::vector<Piece> best;
+                uint64_t bestCost = evaluate(0, best);
+                if (!flat && best[0].n >= VgPieceFromLog)
+                    for (uint32_t L = 1; L <= VgMaxPieceLog; ++L)
+                    {
+                        const uint64_t cost = evaluate(L, trial);
+                        if (cost * 5 >= bestCost * 4)
+                            break;   // under a fifth less: not worth the pieces
+                        bestCost = cost;
+                        best.swap(trial);
+                    }
+                // The pieces' corners inside the patch: one mip for all (the finest of theirs)
+                if (best.size() > 1)
+                {
+                    uint32_t cornerMip = mesh.topMip;
+                    for (const Piece& piece : best)
+                        cornerMip = std::min(cornerMip, piece.interiorMip);
+                    for (Piece& piece : best)
+                        piece.word |= cornerMip << 16;
+                }
+                // Its curtains
+                if (best.size() > 1)
+                {
+                    Piece curtains{};
+                    curtains.word = VgPieceNoGrid;
+                    for (int e = 0; e < 3; ++e)
+                        if ((patch.flags & (vg::PatchCurtain << e)) && !flat && !(VirtualGeometryProbe() & 4u))
+                        {
+                            curtains.vertices += 2 * ((1u << plan.f[e]) + 1);
+                            curtains.triangles += 2 * (1u << plan.f[e]);
+                        }
+                    if (curtains.triangles > 0)
+                        best.push_back(curtains);
+                }
+                else
+                {
+                    if (VirtualGeometryProbe() & 4u)
+                        best[0].word |= VgPieceNoCurtain;   // probe: its curtains left out (vg.hlsl Curtain)
+                    for (int e = 0; e < 3; ++e)
+                        if ((patch.flags & (vg::PatchCurtain << e)) && !flat && !(VirtualGeometryProbe() & 4u))
+                        {
+                            best[0].vertices += 2 * ((1u << plan.f[e]) + 1);
+                            best[0].triangles += 2 * (1u << plan.f[e]);
+                        }
+                }
+                plan.first = static_cast<uint32_t>(pieces.size());
+                plan.count = static_cast<uint32_t>(best.size());
+                plan.vertices = plan.triangles = 0;
+                for (const Piece& piece : best)
+                {
+                    plan.vertices += piece.vertices;
+                    plan.triangles += piece.triangles;
+                    pieces.push_back(piece);
+                }
+            };
+            bool full = false, coarser = false;
+            for (const Candidate* cp : chosen)
+            {
+                const Candidate& c = *cp;
+                const vg::Mesh& mesh = *c.mesh->mesh;
+                const vg::Section& section = mesh.sections[c.section];
+                const float scale = MaxScale(c.inst->localToWorld);
+                plans.assign(section.count, {});
+                pieces.clear();
+                uint32_t vertices = 0, triangles = 0;
+                const uint64_t coarse = viewValid && seenOf(*c.place, c.section) ? coarseNow(mesh, section, c.inst->localToWorld, scale) : 0;
+                uint32_t trianglesCoarse = 0;
+                for (uint32_t k = 0; k < section.count; ++k)
+                {
+                    const uint32_t p = section.first + k;
+                    const vg::PatchInfo& info = mesh.info[p];
+                    PatchPlan& plan = plans[k];
+                    for (int e = 0; e < 3; ++e)
+                        plan.f[e] = edgeLog(c, mesh, info.edges[e], p);
+                    planPatch(c, mesh, p, scale, plan);
+                    vertices += plan.vertices;
+                    triangles += plan.triangles;
+                    trianglesCoarse += k < 64 && (coarse >> k & 1) ? plan.triangles : 0u;
+                }
+                uint32_t finest = 0;
+                for (const Piece& piece : pieces)
+                    finest = std::max(finest, piece.word & VgPieceNoGrid ? 0u : piece.n);
+
+                VgSection next;
+                next.vertices = vertices;
+                next.triangles = triangles;
+                next.coarse = coarse;
+                next.trianglesCoarse = trianglesCoarse;
+                next.jobs = static_cast<uint32_t>(pieces.size());
+                next.finest = finest;
+                next.level = c.level;
+                next.bias = vgBias;
+                next.partnerGen = c.place->partnerGen;
+                next.vertexUnits = (vertices + VgVertexUnit - 1) / VgVertexUnit;
+                next.indexUnits = (triangles * 4 + VgIndexUnit - 1) / VgIndexUnit;
+                const VgSection& was = c.place->sections[c.section];
+                const bool toCoarser = was.blas && c.level > was.level;
+                const double share = toCoarser ? 1.0 : c.place->inView ? VgRoomInView : VgRoomHidden;
+                bool ok = static_cast<double>(vgVertexRanges.used + next.vertexUnits) <= share * (VgVertexCapacity() / VgVertexUnit) &&
+                    static_cast<double>(vgIndexRanges.used + next.indexUnits) <= share * (VgIndexCapacity() / VgIndexUnit);
+                const bool underShare = ok;
+                ok = ok && vgVertexRanges.Allocate(next.vertexUnits, next.vertexFirst);
+                if (ok && !vgIndexRanges.Allocate(next.indexUnits, next.indexFirst))
+                {
+                    vgVertexRanges.Free(next.vertexFirst, next.vertexUnits);
+                    ok = false;
+                }
+                if (ok)
+                {
+                    D3D12_RAYTRACING_GEOMETRY_DESC desc{};
+                    desc.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
+                    desc.Flags = D3D12_RAYTRACING_GEOMETRY_FLAG_NONE;
+                    desc.Triangles.VertexBuffer.StartAddress = vertexArena.Va() + next.VertexBytes();
+                    desc.Triangles.VertexBuffer.StrideInBytes = VgVertexBytes;
+                    desc.Triangles.VertexFormat = DXGI_FORMAT_R32G32B32_FLOAT;
+                    desc.Triangles.VertexCount = vertices;
+                    desc.Triangles.IndexBuffer = indexArena.Va() + static_cast<uint64_t>(next.IndexWords()) * 4;
+                    desc.Triangles.IndexFormat = DXGI_FORMAT_R32_UINT;
+                    desc.Triangles.IndexCount = triangles * 3;
+                    next.blas = QueueBuild(desc, false, true, nullptr, triangles);
+                    if (next.blas)
+                        next.blasRange = std::exchange(reliefBlasNew, BlasRange{});
+                    else
+                    {
+                        vgVertexRanges.Free(next.vertexFirst, next.vertexUnits);
+                        vgIndexRanges.Free(next.indexFirst, next.indexUnits);
+                        ok = false;
+                    }
+                }
+                if (!ok)
+                {
+                    full = true;
+                    VgSection& state = c.place->sections[c.section];
+                    if (toCoarser && !c.place->inView)
+                    {
+                        // Out of view, to be coarser and no room even for that: its old geometry goes (its place flat in
+                        // the bounces until it is built again), so the room comes back
+                        VgRetire(state, frame.index);
+                        --c.place->built;
+                        continue;
+                    }
+                    // In view: never flat. Its old geometry kept until the new one fits (the sections after it take their
+                    // edges with it as built); room taken from a place out of view, only when its share is what stops it
+                    // (not a range too long for the room's gaps: giving up places would not make one), and not while the
+                    // room on its way back covers it
+                    if (c.place->inView && !underShare && evictions < VgEvictionsPerFrame &&
+                        (comingIndex < next.indexUnits || comingVertex < next.vertexUnits))
+                        evict(c.place);
+                    c.place->rebuilding[c.section] = 0;
+                    continue;
+                }
+
+                // Its jobs
+                uint32_t firstVertex = 0, firstTriangle = 0;
+                for (uint32_t k = 0; k < section.count; ++k)
+                {
+                    const uint32_t p = section.first + k;
+                    const PatchPlan& plan = plans[k];
+                    const vg::PatchInfo& info = mesh.info[p];
+                    uint32_t edgeMips = 0;
+                    for (int e = 0; e < 3; ++e)
+                    {
+                        const float texels = mesh.edges[info.edges[e]].texels;
+                        edgeMips |= std::min(VgLogFloor(texels / static_cast<float>(1u << plan.f[e])), mesh.topMip) << (8 + 8 * e);
+                    }
+                    // Its parent's partner records (vg.hlsl Partner), after the groups' maps: one copy for its jobs
+                    uint32_t partnerFirst = 0, partnerCount = 0;
+                    if (const auto pr = c.place->partnerOf.find(mesh.patches[p].parent); VirtualGeometryJoin() && pr != c.place->partnerOf.end())
+                    {
+                        partnerFirst = static_cast<uint32_t>(partnerWords.size() / VgPartnerWords);
+                        partnerCount = pr->second.second;
+                        const auto first = c.place->partnerWords.begin() + static_cast<ptrdiff_t>(pr->second.first) * VgPartnerWords;
+                        partnerWords.insert(partnerWords.end(), first, first + static_cast<ptrdiff_t>(pr->second.second) * VgPartnerWords);
+                    }
+                    for (uint32_t q = plan.first; q < plan.first + plan.count; ++q)
+                    {
+                        const Piece& piece = pieces[q];
+                        uint32_t job[VgJobWords]{};
+                        job[0] = c.mesh->PatchAt() + p * static_cast<uint32_t>(sizeof(vg::Patch));
+                        job[1] = c.mesh->CornerAt();
+                        std::memcpy(&job[2], &mesh.scale, 4);
+                        std::memcpy(&job[3], &mesh.floorHeight, 4);
+                        job[4] = ReliefFor(*c.inst)->map.slot;
+                        job[5] = piece.n | (plan.f[0] << 5) | (plan.f[1] << 10) | (plan.f[2] << 15);
+                        job[6] = piece.interiorMip | edgeMips;
+                        job[7] = next.VertexBytes() + firstVertex * VgVertexBytes;
+                        job[8] = firstVertex;
+                        job[9] = next.IndexWords() + firstTriangle * 3;
+                        job[10] = next.IndexWords() + triangles * 3 + firstTriangle;
+                        job[11] = piece.vertices;
+                        job[12] = piece.triangles;
+                        job[13] = partnerFirst;
+                        job[14] = partnerCount;
+                        job[15] = piece.word;
+                        job[16] = piece.fLogs;
+                        job[17] = piece.mips;
+                        const uint32_t index = static_cast<uint32_t>(jobs.size() / VgJobBytes);
+                        jobs.insert(jobs.end(), reinterpret_cast<const uint8_t*>(job), reinterpret_cast<const uint8_t*>(job) + VgJobBytes);
+                        for (uint32_t item = 0; item < piece.vertices; item += 64)
+                        {
+                            vertexMap.push_back(index);
+                            vertexMap.push_back(item);
+                        }
+                        for (uint32_t item = 0; item < piece.triangles; item += 64)
+                        {
+                            triangleMap.push_back(index);
+                            triangleMap.push_back(item);
+                        }
+                        firstVertex += piece.vertices;
+                        firstTriangle += piece.triangles;
+                    }
+                    for (int e = 0; e < 3; ++e)
+                        c.place->edgeLog[info.edges[e]] = static_cast<uint8_t>(plan.f[e]);
+                }
+
+                VgSection& state = c.place->sections[c.section];
+                if (!state.blas)
+                    ++c.place->built;
+                else if (c.level > state.level)
+                    coarser = true;
+                // The old geometry retired once the new one's jobs are uploaded (else it stays)
+                committed.push_back({ c.place, c.section, state });
+                state = next;
+            }
+            for (const Candidate* cp : chosen)
+                cp->place->rebuilding[cp->section] = 0;
+            if (full && !std::exchange(vgRoomLogged, true))
+            {
+                spdlog::warn("PathTracing: virtual geometry full ({} of {} K triangles' indices, {} of {} K vertices, {} MB of "
+                    "acceleration structures) at {:.2f} pixels a triangle; coarser ones make room",
+                    static_cast<uint64_t>(vgIndexRanges.used) * VgIndexUnit / 4000, VirtualGeometryTriangles() / 1000,
+                    static_cast<uint64_t>(vgVertexRanges.used) * VgVertexUnit / 1000, VgVertexCapacity() / 1000, reliefBlasBytes >> 20,
+                    VirtualGeometryPixels() * vgBias);
+            }
+        }
+
+        TimeStamp(list, Stamp_VgBegin);
+        if (!jobs.empty())
+        {
+            // The jobs and the groups' maps, read from an upload page
+            const uint64_t mapBytes = (vertexMap.size() + triangleMap.size()) * 4;
+            const uint32_t partnerBase = static_cast<uint32_t>(jobs.size() + mapBytes);
+            D3D12_GPU_VIRTUAL_ADDRESS va = 0;
+            uint8_t* space = UploadSpace(jobs.size() + mapBytes + partnerWords.size() * 4, va);
+            if (space)
+            {
+                std::memcpy(space, jobs.data(), jobs.size());
+                std::memcpy(space + jobs.size(), vertexMap.data(), vertexMap.size() * 4);
+                std::memcpy(space + jobs.size() + vertexMap.size() * 4, triangleMap.data(), triangleMap.size() * 4);
+                if (!partnerWords.empty())
+                    std::memcpy(space + partnerBase, partnerWords.data(), partnerWords.size() * 4);
+                Transition(list, vertexArena, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                Transition(list, indexArena, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                UavBarrier(list);
+                list->SetComputeRootSignature(VgRootSignature());
+                list->SetComputeRootUnorderedAccessView(1, vertexArena.Va());
+                list->SetComputeRootUnorderedAccessView(2, indexArena.Va());
+                list->SetComputeRootShaderResourceView(3, vgData.Va());
+                list->SetComputeRootShaderResourceView(4, va);
+                list->SetComputeRootDescriptorTable(5, GpuHandle(TextureBase));
+                const auto dice = [&](bool triangles, uint32_t mapOffset, uint32_t groups)
+                {
+                    list->SetPipelineState(VgPipeline(triangles));
+                    for (uint32_t first = 0; first < groups; first += MaxVgGroups)
+                    {
+                        const uint32_t count = std::min(groups - first, MaxVgGroups);
+                        // vg.hlsl DICE_*: what the dicing does
+                        const uint32_t constants[4]{ mapOffset + first * 8, count, VirtualGeometryCorners() ? 1u : 0u, partnerBase };
+                        list->SetComputeRoot32BitConstants(0, 4, constants, 0);
+                        list->Dispatch(count, 1, 1);
+                    }
+                };
+                dice(false, static_cast<uint32_t>(jobs.size()), static_cast<uint32_t>(vertexMap.size() / 2));
+                dice(true, static_cast<uint32_t>(jobs.size() + vertexMap.size() * 4), static_cast<uint32_t>(triangleMap.size() / 2));
+                UavBarrier(list);
+                for (Built& b : committed)
+                    VgRetire(b.old, frame.index);
+            }
+            else
+            {
+                // No upload space: the new sections' geometry is not written, so they are not built either; the old
+                // geometry stays (a section not built before goes back to not built)
+                pending.clear();
+                for (Built& b : committed)
+                {
+                    VgSection& state = b.place->sections[b.section];
+                    VgRetire(state, frame.index);
+                    state = b.old;
+                    if (!state.blas)
+                        --b.place->built;
+                }
+                committed.clear();
+            }
+        }
+        TimeStamp(list, Stamp_VgDiced);
+        FlushBuilds(list);
+        TimeStamp(list, Stamp_VgBuilt);
+        const double updateMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - partnerStart).count();
+        if (updateMs > 20.0 && frame.index >= vgUpdateSlowLogged + 60)
+        {
+            vgUpdateSlowLogged = frame.index;
+            spdlog::info("PathTracing: virtual geometry update took {:.1f} ms (partners {:.1f} ms), {} jobs, {} candidates",
+                updateMs, partnerMs, jobs.size() / VgJobBytes, candidates.size());
+        }
+
+        uint64_t diced = 0;
+        for (const Built& b : committed)
+            diced += b.place->sections[b.section].triangles;
+        if (diced && frame.index >= vgDicedLogged + 300)
+        {
+            vgDicedLogged = frame.index;
+            uint32_t active = 0;
+            for (const auto& [key, place] : vgPlaces)
+                active += place.active ? 1 : 0;
+            spdlog::info("PathTracing: virtual geometry diced {} sections ({} K triangles) this frame at {:.2f} pixels a triangle; "
+                "{} of {} places near ({} K patches, {} K in view), {} M of {} M triangles' room used", committed.size(), diced / 1000, px * vgBias,
+                active, vgPlaces.size(), floorPatches / 1000, inView / 1000,
+                (static_cast<uint64_t>(vgIndexRanges.used) * VgIndexUnit / 4) / 1000000, VirtualGeometryTriangles() / 1000000);
+        }
+    }
+
+    // The frame's virtual geometry work, after the relief builds; its three GPU stamps always
+    void UpdateVirtualGeometry(List* list, const Frame& frame)
+    {
+        if (!VirtualGeometryEnabled() || !vgData.resource)
+        {
+            TimeStamp(list, Stamp_VgBegin);
+            TimeStamp(list, Stamp_VgDiced);
+            TimeStamp(list, Stamp_VgBuilt);
+            return;
+        }
+        const Timing::Span span(Timing::Cpu_VirtualGeometry);
+        VgCollect(frame);
+        VgFinish(list);
+        VgAsk(list, frame);
+        VgUpdate(list, frame);
+    }
+
+    void VgReset()
+    {
+        vgCancel.store(true);
+        VgJoin();
+        vgCancel.store(false);
+        vgHold.store(false);
+        vgBatch.reset();
+        vgCache.reset();
+        if (vgReadback.resource)
+            Release(vgReadback);
+        vgRequests.clear();
+        vgMeshes.clear();
+        vgAsked.clear();
+        vgPlaces.clear();
+        vgEdgeGrid.clear();
+        vgRetired.clear();
+        vgUploads.clear();
+        vgDraws.clear();
+        vgSeenTables.clear();
+        vgBatches = 0;
+        vgReliefSeen = UINT32_MAX;
+        vgQuietSince = 0;
+        vgBias = 1.0f;
+        vgBiasSet = false;
+        vgBiasFrame = 0;
+        vgFullLogged = false;
+        vgRoomLogged = false;
+        vgDicedLogged = 0;
+        const bool on = VirtualGeometryEnabled();
+        vgDataRanges.Reset(on ? static_cast<uint32_t>(VgDataBytes / VgDataUnit) : 0);
+        vgVertexRanges.Reset(on ? VgVertexCapacity() / VgVertexUnit : 0);
+        vgIndexRanges.Reset(on ? VgIndexCapacity() / VgIndexUnit : 0);
     }
 
     bool InWorldSpace(const Float4x4& transform)
@@ -1631,6 +3651,15 @@ namespace
     {
         // A mesh whose normal map shows depth traces that relief (UpdateRelief)
         const ReliefMesh* relief = standIns < MaxReliefStandIns ? ReliefFor(inst) : nullptr;
+        // With virtual geometry, relief only once its place's sections are all built; flat until then
+        const VgPlace* vgPlace = nullptr;
+        if (VirtualGeometryEnabled())
+        {
+            relief = ReliefFor(inst);
+            vgPlace = relief ? VgPlaceFor(inst) : nullptr;
+            if (!vgPlace)
+                relief = nullptr;
+        }
         if (drawn && LooseLogOn())
         {
             const std::string status = ReliefStatus(inst, standIns >= MaxReliefStandIns);
@@ -1707,14 +3736,43 @@ namespace
             desc.InstanceMask = 0;
         desc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE |
             ((masked || decal) ? D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_NON_OPAQUE : D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_OPAQUE);
-        desc.AccelerationStructure = relief ? relief->blas : geometry.blas;
+        desc.AccelerationStructure = relief && !vgPlace ? relief->blas : geometry.blas;
+        if (relief && !vgPlace && desc.InstanceMask != 0)
+            ++boxReliefs;
+        // Its flat mesh as a marker of the surface the game drew there (below), for virtual geometry too: with what it
+        // masked before its sections take its place
+        const bool flatMarker = relief && desc.InstanceMask != 0 && standIns < MaxReliefStandIns &&
+            !(vgPlace && (VirtualGeometryProbe() & 2u));   // probe: virtual geometry's markers left out
+        // Virtual geometry: its sections in its stead, after the stand-ins, with its record (VgResolve)
+        if (vgPlace && desc.InstanceMask != 0)
+        {
+            for (uint32_t i = 0; i < vgPlace->sections.size(); ++i)
+            {
+                const VgSection& s = vgPlace->sections[i];
+                VgDraw draw{ desc, s.VertexBytes(), s.IndexWords(), s.IndexWords() + s.triangles * 3, inst.instanceKey, i };
+                draw.desc.AccelerationStructure = s.blas;
+                vgDraws.push_back(draw);
+            }
+            desc.InstanceMask = 0;
+            if (drawn)
+                reliefKeys.insert(inst.instanceKey);
+        }
         memcpy(instanceDescs[Slot()].mapped + static_cast<size_t>(index) * sizeof(desc), &desc, sizeof(desc));
-        // Its flat mesh, for the rays that look at triangles only (pt_shared.hlsli VisibleFlat, TraceTrianglesRange)
-        if (relief && desc.InstanceMask != 0)
+        // Its flat mesh, for the rays that look at triangles only (pt_shared.hlsli VisibleFlat, TraceTrianglesRange). Of
+        // virtual geometry, only a marker of where the game drew that surface, which no ray meets as a surface: for the
+        // camera ray that went past it, which the composite's depth would hide behind it (pt_primary.hlsl ReliefPassed);
+        // its hit group index 1 (unused by inline rays) keeps it out of ReliefCrossing
+        if (flatMarker)
         {
             desc.InstanceMask = 0x80;
             desc.AccelerationStructure = geometry.blas;
-            memcpy(instanceDescs[Slot()].mapped + static_cast<size_t>(count + standIns++) * sizeof(desc), &desc, sizeof(desc));
+            desc.InstanceContributionToHitGroupIndex = vgPlace ? 1u : 0u;
+            // Apart (VirtualGeometryOwnMarkers): every marker in their own structure, ReliefPassed's; of them only those of
+            // relief in its boxes in the scene's too, for ReliefCrossing
+            if (markersApart && markerCount < MaxReliefStandIns)
+                memcpy(markerDescs[Slot()].mapped + static_cast<size_t>(markerCount++) * sizeof(desc), &desc, sizeof(desc));
+            if (!markersApart || !vgPlace)
+                memcpy(instanceDescs[Slot()].mapped + static_cast<size_t>(count + standIns++) * sizeof(desc), &desc, sizeof(desc));
             if (drawn)
                 reliefKeys.insert(inst.instanceKey);
         }
@@ -2432,11 +4490,14 @@ bool pt::bk::SceneInit()
     // The relief region after the dynamic ones, and the stand-ins after the instances, only with
     // Graphics.PathTracingDisplacement
     const bool relief = DisplacementEnabled();
-    const uint32_t tlasEntries = MaxInstances + (relief ? MaxReliefStandIns : 0);
-    if (!CreateBuffer(vertexArena, static_cast<uint64_t>(ReliefBase + (relief ? ReliefUnits : 0)) * VertexStride,
-            D3D12_HEAP_TYPE_DEFAULT, uav, "vertex arena") ||
-        !CreateBuffer(indexArena, static_cast<uint64_t>(StaticIndices + DynamicIndices * FramesInFlight) * 4,
-            D3D12_HEAP_TYPE_DEFAULT, uav, "index arena") ||
+    // Virtual geometry's regions after those, its sections after the stand-ins and its table after the receivers
+    const bool vgOn = VirtualGeometryEnabled();
+    const uint32_t tlasEntries = MaxInstances + (relief ? MaxReliefStandIns : 0) + (vgOn ? MaxVgSections : 0);
+    const uint64_t vertexBytes = vgOn ? VgVertexStart + static_cast<uint64_t>(VgVertexCapacity()) * VgVertexBytes
+                                      : static_cast<uint64_t>(ReliefBase + (relief ? ReliefUnits : 0)) * VertexStride;
+    const uint64_t indexWords = static_cast<uint64_t>(VgIndexStart) + (vgOn ? VgIndexCapacity() : 0);
+    if (!CreateBuffer(vertexArena, vertexBytes, D3D12_HEAP_TYPE_DEFAULT, uav, "vertex arena") ||
+        !CreateBuffer(indexArena, indexWords * 4, D3D12_HEAP_TYPE_DEFAULT, uav, "index arena") ||
         !CreateBuffer(scratch, ScratchSize, D3D12_HEAP_TYPE_DEFAULT, uav, "BLAS scratch", D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
         return false;
 
@@ -2448,6 +4509,23 @@ bool pt::bk::SceneInit()
         !CreateBuffer(tlasScratch, info.ScratchDataSizeInBytes, D3D12_HEAP_TYPE_DEFAULT, uav, "TLAS scratch",
             D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
         return false;
+    markersApart = relief && vgOn && VirtualGeometryOwnMarkers();
+    if (markersApart)
+    {
+        D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO markerInfo{};
+        const auto markerInputs = TlasInputs(MaxReliefStandIns);
+        Dev()->GetRaytracingAccelerationStructurePrebuildInfo(&markerInputs, &markerInfo);
+        if (!CreateBuffer(markerTlas, markerInfo.ResultDataMaxSizeInBytes, D3D12_HEAP_TYPE_DEFAULT, uav, "relief marker TLAS",
+                D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE) ||
+            !CreateBuffer(markerTlasScratch, markerInfo.ScratchDataSizeInBytes, D3D12_HEAP_TYPE_DEFAULT, uav, "relief marker TLAS scratch",
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
+            return false;
+        for (uint32_t i = 0; i < FramesInFlight; i++)
+            if (!CreateBuffer(markerDescs[i], MaxReliefStandIns * sizeof(D3D12_RAYTRACING_INSTANCE_DESC), D3D12_HEAP_TYPE_UPLOAD,
+                    D3D12_RESOURCE_FLAG_NONE, "relief marker instance descs"))
+                return false;
+        spdlog::info("PathTracing: virtual geometry's flat markers in their own acceleration structure");
+    }
 
     for (uint32_t i = 0; i < FramesInFlight; i++)
     {
@@ -2457,7 +4535,7 @@ bool pt::bk::SceneInit()
                 D3D12_RESOURCE_FLAG_NONE, "instance descs") ||
             !CreateBuffer(records[i], MaxInstances * sizeof(InstanceRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "instance records") ||
             !CreateBuffer(lightBuffers[i], MaxLights * sizeof(LightRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "lights") ||
-            !CreateBuffer(lightGrids[i], (MaxGridWords + ReceiverWords) * sizeof(uint32_t), D3D12_HEAP_TYPE_UPLOAD,
+            !CreateBuffer(lightGrids[i], (MaxGridWords + ReceiverWords + (vgOn ? VgTableWords : 0)) * sizeof(uint32_t), D3D12_HEAP_TYPE_UPLOAD,
                 D3D12_RESOURCE_FLAG_NONE, "spatial light index"))
             return false;
     }
@@ -2471,6 +4549,16 @@ bool pt::bk::SceneInit()
         reliefLinksClear = true;
         reliefRanges.Reset(ReliefUnits);
     }
+    if (vgOn)
+    {
+        if (!CreateBuffer(vgData, VgDataBytes, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_NONE, "virtual geometry meshes",
+                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE))
+            return false;
+        spdlog::info("PathTracing: virtual geometry on: {} M diced triangles at most, {:.2f} pixels a triangle, smoothing {}, "
+            "corners {}", VirtualGeometryTriangles() / 1000000, VirtualGeometryPixels(), VirtualGeometrySmooth() ? "on" : "off",
+            VirtualGeometryCorners() ? "on" : "off");
+    }
+    VgReset();
     return true;
 }
 
@@ -2579,6 +4667,8 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     }
     const auto layers = LinkGlassLayers();
     const auto count = static_cast<uint32_t>(submittedInstances.size());
+    UpdateVirtualGeometry(list, frame);
+    vgDraws.clear();
 
     // The level's stand-ins (low-detail models of what is near, which the game draws only from afar: the lighthouse
     // beach's SM_MOCKUP_Fort encloses the real fort) are traced only while the game draws them; every other remembered
@@ -2586,20 +4676,46 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     const MeshZones* zones = frame.env.meshZones.get();
     uint32_t standIns = 0;
     reliefKeys.clear();
+    boxReliefs = 0;
+    markerCount = 0;
+    // Where a mesh is traced as virtual geometry, no source mesh of it is traced (by any ray): the game's other draws of
+    // it and its remembered copies (other keys, the same mesh where it stands) would stand flat over the relief, its
+    // shadows and bounces
+    std::unordered_map<uint64_t, uint32_t> vgSpots;
+    if (VirtualGeometryEnabled())
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const Instance& inst = *submittedInstances[i];
+            if (ReliefFor(inst) && VgPlaceFor(inst))
+                vgSpots.try_emplace(VgSpotKey(inst), i);
+        }
     for (uint32_t i = 0; i < count; ++i)
     {
         const Instance& inst = *submittedInstances[i];
-        const bool standIn = !drawn[i] && zones && !inst.sky && !inst.inWorldSpace && zones->StandIn(inst.worldAnchor);
+        bool standIn = !drawn[i] && zones && !inst.sky && !inst.inWorldSpace && zones->StandIn(inst.worldAnchor);
+        if (!vgSpots.empty())
+        {
+            const auto spot = vgSpots.find(VgSpotKey(inst));
+            standIn |= spot != vgSpots.end() && spot->second != i;
+        }
         WriteInstance(i, inst, drawn[i], standIn, layers[i], count, standIns);
     }
-    if (DisplacementEnabled() && standIns != reliefInstancesLogged && frame.index >= reliefLogFrame + 300)
+    // Virtual geometry's sections after the stand-ins
+    const auto vgCount = static_cast<uint32_t>(vgDraws.size());
+    for (uint32_t i = 0; i < vgCount; ++i)
+        memcpy(instanceDescs[Slot()].mapped + static_cast<size_t>(count + standIns + i) * sizeof(D3D12_RAYTRACING_INSTANCE_DESC),
+            &vgDraws[i].desc, sizeof(D3D12_RAYTRACING_INSTANCE_DESC));
+    const uint32_t reliefMarked = markersApart ? markerCount : standIns;
+    if (DisplacementEnabled() && reliefMarked != reliefInstancesLogged && frame.index >= reliefLogFrame + 300)
     {
-        reliefInstancesLogged = standIns;
+        reliefInstancesLogged = reliefMarked;
         reliefLogFrame = frame.index;
-        spdlog::info("PathTracing: {} instances traced as relief, {} of them drawn this frame", standIns, reliefKeys.size());
+        spdlog::info("PathTracing: {} instances traced as relief, {} of them drawn this frame{}", reliefMarked, reliefKeys.size(),
+            markersApart ? fmt::format(" ({} flat markers in the scene's acceleration structure)", standIns) : std::string());
     }
     out.skyGlow = false;
     out.ownWater = false;
+    out.boxRelief = boxReliefs > 0;
     for (const Instance* inst : submittedInstances)
     {
         out.skyGlow = out.skyGlow || inst->skyGlow;
@@ -2635,12 +4751,22 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
 
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC desc{};
     desc.DestAccelerationStructureData = tlas.Va();
-    desc.Inputs = TlasInputs(count + standIns);
+    desc.Inputs = TlasInputs(count + standIns + vgCount);
     desc.ScratchAccelerationStructureData = tlasScratch.Va();
     list->BuildRaytracingAccelerationStructure(&desc, 0, nullptr);
+    if (markersApart)
+    {
+        D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC markerDesc{};
+        markerDesc.DestAccelerationStructureData = markerTlas.Va();
+        markerDesc.Inputs = TlasInputs(markerCount);
+        markerDesc.Inputs.InstanceDescs = markerDescs[Slot()].Va();
+        markerDesc.ScratchAccelerationStructureData = markerTlasScratch.Va();
+        list->BuildRaytracingAccelerationStructure(&markerDesc, 0, nullptr);
+    }
     UavBarrier(list);
 
     out.tlas = tlas.Va();
+    out.markerTlas = markersApart ? markerTlas.Va() : tlas.Va();
     out.vertices = vertexArena.Va();
     out.indices = indexArena.Va();
     out.instances = records[Slot()].Va();
@@ -2648,6 +4774,27 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     AttachLightsToMovers(frame);
     out.lightCount = WriteLights(frame);
     WriteLightGrid(frame, out);
+    // The VG table (pt_shared.hlsli VgSection, VgResolve): the sections' first TLAS entry, then per section its vertices
+    // (bytes), indices and parents (words)
+    if (VirtualGeometryEnabled() && lightGrids[Slot()].mapped)
+    {
+        auto* words = reinterpret_cast<uint32_t*>(lightGrids[Slot()].mapped) + VgTableBase;
+        words[0] = count + standIns;
+        VgSeenTable table;
+        table.frame = frame.index;
+        table.entries.reserve(vgCount);
+        for (uint32_t i = 0; i < vgCount; ++i)
+            table.entries.push_back({ vgDraws[i].placeKey, vgDraws[i].section });
+        vgSeenTables.push_back(std::move(table));
+        while (vgSeenTables.size() > FramesInFlight + 2)
+            vgSeenTables.pop_front();
+        for (uint32_t i = 0; i < vgCount; ++i)
+        {
+            words[1 + i * 3] = vgDraws[i].vertexBytes;
+            words[2 + i * 3] = vgDraws[i].indexWords;
+            words[3 + i * 3] = vgDraws[i].parentWords;
+        }
+    }
     out.instanceCount = count;
     static const bool viewDiag = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG", b, sizeof(b)) > 0 && b[0] == '1'; }();
     if (viewDiag)
@@ -2855,6 +5002,7 @@ void pt::bk::SceneClear()
     pending.clear();
     staticVertexUsed = staticIndexUsed = 0;
     dynamicVertexUsed = dynamicIndexUsed = 0;
+    VgReset();   // before the relief: its sections' acceleration structures lie in the relief's chunks
     reliefMeshes.clear();
     reliefKeys.clear();
     for (auto& chunk : reliefBlasChunks)
@@ -2878,6 +5026,34 @@ void pt::bk::SceneClear()
     buildsSinceClear = 0;
     // The arenas are rewritten from offset 0 by the next gathers
     ResetTextureCache();
+}
+
+void pt::bk::VgSeen(const uint32_t* words, uint64_t frame)
+{
+    const auto table = std::find_if(vgSeenTables.begin(), vgSeenTables.end(), [&](const VgSeenTable& t) { return t.frame == frame; });
+    if (table == vgSeenTables.end())
+        return;
+    const uint32_t stamp = static_cast<uint32_t>(frame + 1);
+    const size_t n = std::min<size_t>(table->entries.size(), VgSeenWords);
+    for (size_t i = 0; i < n; ++i)
+    {
+        if (words[i] != stamp)
+            continue;
+        const auto place = vgPlaces.find(table->entries[i].first);
+        if (place != vgPlaces.end() && table->entries[i].second < place->second.seen.size())
+            place->second.seen[table->entries[i].second] = frame;
+    }
+}
+
+bool pt::bk::VirtualGeometryHolding(float& progress, std::string& status)
+{
+    if (!vgHold.load())
+        return false;
+    const uint32_t total = vgHoldTotal.load();
+    progress = total ? static_cast<float>(vgHoldDone.load()) / static_cast<float>(total) : 0.0f;
+    std::lock_guard lock(vgStatusMutex);
+    status = vgHoldStatus;
+    return true;
 }
 
 bool pt::Raster::HasRelief(uint64_t instanceKey)

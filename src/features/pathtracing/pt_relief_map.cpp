@@ -12,6 +12,8 @@
 #include <thread>
 #include <unordered_map>
 
+#include "pt_level_settings.hpp"
+
 // Real relief's maps (relief.hlsli, Graphics.PathTracingDisplacement): per normal map (and the height map the material
 // pairs with it) the heights the normal map shows, in texels, so that the relief traced lies where the shading says it
 // does: the material's height map scaled to fit the normal map's slopes (its sign too: some height maps are inverted
@@ -39,9 +41,11 @@ namespace
     // or a model's baked shape (a cap's at 3.7, a rifle's at 1.0; roof tiles, the steepest surface, at 0.86)
     constexpr float    MaxRmsSlope     = 0.9f;
     constexpr float    FloorShare      = 0.002f;  // the lowest heights clamped up to this share of the texels: specks
+    constexpr float    TopShare        = 0.002f;  // the highest heights clamped down to this share of the texels: specks
     constexpr uint32_t ReadsPerFrame   = 2;       // maps read per frame (the Lock and the decode are on the frame's thread)
     constexpr uint32_t MaxOutstanding  = 4;       // maps read and not yet built: the rest wait, their textures unread
     constexpr uint32_t UploadsPerFrame = 2;
+    constexpr float    ReliefSmoothDefault = 3.0f;   // the level's ReliefSmooth where it gives none (SmoothGrain)
 
     struct Job
     {
@@ -57,6 +61,7 @@ namespace
         std::string material;
         float       depth = -1.0f;   // ReliefSource::depth: >= 0, the maps as given
         std::string depthFrom;
+        uint32_t    smooth = 0;      // the level's ReliefSmooth: passes of SmoothGrain
     };
 
     struct Result
@@ -154,6 +159,35 @@ namespace
         for (size_t i = 0; i < n; ++i)
             h[i] = z[i].real() / static_cast<float>(n);
     }
+
+    // Grain smoothed away, edges kept: `passes` times the median of each texel's 3x3 (wrapping, the maps tile). A median
+    // keeps a step where it is (a brick's edge stays as sharp as it was) and a groove two texels wide or more (mortar),
+    // and takes out what is narrower than its window: per pass the specks and the rims of blobs, so that a few passes
+    // leave bumps a few texels across no more. The per-texel up and down of a map fitted to a normal map read as sand,
+    // not as the brick or stone it is, and asked VG for a triangle a texel (ReliefSmooth).
+    void SmoothGrain(uint32_t width, uint32_t height, std::vector<float>& h, uint32_t passes)
+    {
+        std::vector<float> next(h.size());
+        for (uint32_t pass = 0; pass < passes; ++pass)
+        {
+            for (uint32_t y = 0; y < height; ++y)
+            {
+                const uint32_t rows[3] = { (y + height - 1) & (height - 1), y, (y + 1) & (height - 1) };
+                for (uint32_t x = 0; x < width; ++x)
+                {
+                    const uint32_t cols[3] = { (x + width - 1) & (width - 1), x, (x + 1) & (width - 1) };
+                    float v[9];
+                    for (uint32_t k = 0; k < 9; ++k)
+                        v[k] = h[static_cast<size_t>(rows[k / 3]) * width + cols[k % 3]];
+                    std::nth_element(v, v + 4, v + 9);
+                    next[static_cast<size_t>(y) * width + x] = v[4];
+                }
+            }
+            h.swap(next);
+        }
+    }
+
+    float reliefSmooth = -1.0f;   // the level's ReliefSmooth, read at its first relief map (ResetReliefMaps forgets it)
 
     uint16_t ToHalf(float f)
     {
@@ -286,12 +320,21 @@ namespace
         }
         if (flipped)
             out.how += ", its green flipped";
+        if (job.smooth > 0)
+        {
+            SmoothGrain(w, h, heights, job.smooth);
+            out.how += fmt::format(", grain under {} texels smoothed", job.smooth);
+        }
 
-        // The top at 0; the deepest specks clamped
-        const float top = *std::max_element(heights.begin(), heights.end());
-        for (float& v : heights)
-            v -= top;
+        // The top at 0, its specks clamped (a few bright texels would set the top and leave the rest shallow; also for
+        // maps as given); the deepest specks clamped
         std::vector<float> sorted = heights;
+        const size_t topSpeck = std::min(n - 1, static_cast<size_t>(static_cast<double>(n) * TopShare));
+        std::nth_element(sorted.begin(), sorted.begin() + (n - 1 - topSpeck), sorted.end());
+        const float top = sorted[n - 1 - topSpeck];
+        for (float& v : heights)
+            v = std::min(v, top) - top;
+        sorted = heights;
         const size_t speck = asGiven ? 0 : std::min(n - 1, static_cast<size_t>(static_cast<double>(n) * FloorShare));
         std::nth_element(sorted.begin(), sorted.begin() + speck, sorted.end());
         const float floor = sorted[speck];
@@ -694,6 +737,7 @@ void pt::bk::EnsureReliefMap(IDirect3DBaseTexture9* normalMap, IDirect3DBaseText
     job.key = key;
     job.serial = entry.serial;
     job.material = material;
+    job.smooth = static_cast<uint32_t>(ReliefSmooth() + 0.5f);
     if (!ReadNormals(static_cast<IDirect3DTexture9*>(normalMap), slots.signedNormal, slots.twoChannelNormal, job))
     {
         entry.state = State::None;
@@ -729,6 +773,7 @@ void pt::bk::EnsureReliefMapFrom(const void* normalKey, const void* heightKey, c
     job.key = key;
     job.serial = entry.serial;
     job.material = material;
+    job.smooth = static_cast<uint32_t>(ReliefSmooth() + 0.5f);
     job.read = read;
     if (!worker)
         worker = new Worker();
@@ -753,8 +798,19 @@ void pt::bk::ForgetReliefMaps(void* texture)
     });
 }
 
+float pt::bk::ReliefSmooth()
+{
+    if (reliefSmooth < 0.0f)
+    {
+        reliefSmooth = std::clamp(LevelSettings::Float("ReliefSmooth").value_or(ReliefSmoothDefault), 0.0f, 16.0f);
+        spdlog::info("PathTracing: relief grain under {:.0f} texels smoothed", reliefSmooth);
+    }
+    return reliefSmooth;
+}
+
 void pt::bk::ResetReliefMaps()
 {
+    reliefSmooth = -1.0f;
     for (auto& [key, entry] : maps)
         DeferRelease(entry.resource, entry.map.slot);
     maps.clear();

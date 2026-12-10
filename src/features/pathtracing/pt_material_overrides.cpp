@@ -535,6 +535,50 @@ void pt::MaterialOverrides::PollInput()
     }
 }
 
+namespace
+{
+    // The overlay's quads, drawn over what the device's target holds, its state kept
+    void SubmitOverlay(IDirect3DDevice9* device, const std::vector<OverlayVert>& verts)
+    {
+        if (g_stateBlock)
+            g_stateBlock->Capture();
+
+        device->SetVertexShader(nullptr);
+        device->SetPixelShader(nullptr);
+        device->SetFVF(OverlayFvf);
+        device->SetTexture(0, g_fontTex);
+        device->SetRenderState(D3DRS_ZENABLE, FALSE);
+        device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+        device->SetRenderState(D3DRS_FOGENABLE, FALSE);
+        device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x0Fu);
+        device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        device->SetRenderState(D3DRS_LIGHTING, FALSE);
+        device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+        device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+        device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+        device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+        device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+        device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+        device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+        device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+        device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+        device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+        device->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+        device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        device->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+        device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+        device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+        device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+
+        device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(verts.size() / 3), verts.data(), sizeof(OverlayVert));
+
+        if (g_stateBlock)
+            g_stateBlock->Apply();
+    }
+}
+
 void pt::MaterialOverrides::DrawOverlay(IDirect3DDevice9* device)
 {
     const bool showPicker = g_pickerOpen && !g_rendererBypassed;
@@ -692,10 +736,13 @@ void pt::MaterialOverrides::DrawOverlay(IDirect3DDevice9* device)
         const float tx = panelX + 10.0f * ts;
         const float barX = tx + 30.0f * 7.0f * ts;
         const float barW = 110.0f * ts;
-        const float w = barX - panelX + barW + 10.0f * ts;
+        float w = barX - panelX + barW + 10.0f * ts;
+        for (uint32_t i = 0; i < timing.noteCount; ++i)
+            w = std::max(w, tx - panelX + static_cast<float>(std::strlen(timing.notes[i])) * 7.0f * ts + 10.0f * ts);
         const uint32_t gpuLines = static_cast<uint32_t>(std::count_if(timing.lines, timing.lines + timing.count,
             [](const Timing::OverlayLine& l) { return l.gpu; }));
-        const float h = (static_cast<float>(timing.count) + (gpuLines > 0 ? 4.6f : 3.4f)) * th;
+        const float h = (static_cast<float>(timing.count + timing.noteCount) + (gpuLines > 0 ? 4.6f : 3.4f) +
+            (timing.noteCount > 0 ? 0.2f : 0.0f)) * th;
         const float y0 = showPicker ? panelY + panelH + 8.0f * scale : showToast ? panelY + 30.0f * scale : panelY;
 
         // The costliest pass of the GPU's own (not the total, not a part)
@@ -736,47 +783,44 @@ void pt::MaterialOverrides::DrawOverlay(IDirect3DDevice9* device)
             }
             y += th;
         }
+        // The worst frame of the half second, virtual geometry's triangles
+        if (timing.noteCount > 0)
+            y += th * 0.2f;
+        for (uint32_t i = 0; i < timing.noteCount; ++i)
+        {
+            PushText(verts, tx, y, ts, i == 0 ? 0xFFFFE066u : dimCol, timing.notes[i]);
+            y += th;
+        }
     }
 
     if (verts.empty())
         return;
 
-    if (g_stateBlock)
-        g_stateBlock->Capture();
+    SubmitOverlay(device, verts);
+}
 
-    device->SetVertexShader(nullptr);
-    device->SetPixelShader(nullptr);
-    device->SetFVF(OverlayFvf);
-    device->SetTexture(0, g_fontTex);
-    device->SetRenderState(D3DRS_ZENABLE, FALSE);
-    device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-    device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
-    device->SetRenderState(D3DRS_FOGENABLE, FALSE);
-    device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
-    device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x0Fu);
-    device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
-    device->SetRenderState(D3DRS_LIGHTING, FALSE);
-    device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
-    device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-    device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
-    device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-    device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
-    device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
-    device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
-    device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
-    device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
-    device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-    device->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
-    device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
-    device->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
-    device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
-    device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
-    device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
-
-    device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(verts.size() / 3), verts.data(), sizeof(OverlayVert));
-
-    if (g_stateBlock)
-        g_stateBlock->Apply();
+// A progress screen: the title, a bar and a status line in the middle of a black target (the virtual geometry's bake,
+// pt_capture.cpp)
+void pt::MaterialOverrides::DrawProgress(IDirect3DDevice9* device, std::string_view title, float fraction, std::string_view status)
+{
+    if (!device || !EnsureFontTexture(device))
+        return;
+    D3DVIEWPORT9 vp{};
+    if (FAILED(device->GetViewport(&vp)) || vp.Width < 320 || vp.Height < 200)
+        return;
+    const float scale = std::clamp(static_cast<float>(vp.Height) / 540.0f, 1.0f, 4.0f);
+    const float w = static_cast<float>(vp.Width), h = static_cast<float>(vp.Height);
+    const float barW = std::min(w * 0.5f, 640.0f * scale), barH = 10.0f * scale;
+    const float barX = (w - barW) * 0.5f, barY = h * 0.5f;
+    const auto centred = [&](std::string_view text, float textScale) { return (w - 8.0f * textScale * static_cast<float>(text.size())) * 0.5f; };
+    std::vector<OverlayVert> verts;
+    verts.reserve(2048);
+    PushText(verts, centred(title, scale * 1.5f), barY - 30.0f * scale, scale * 1.5f, 0xFFFFFFFFu, title);
+    PushRect(verts, barX, barY, barW, barH, 0x50FFFFFFu);
+    PushRect(verts, barX, barY, barW * std::clamp(fraction, 0.0f, 1.0f), barH, 0xFFE0E0E0u);
+    std::string line(status.substr(0, 72));
+    PushText(verts, centred(line, scale), barY + barH + 12.0f * scale, scale, 0xFFA0A0A0u, line);
+    SubmitOverlay(device, verts);
 }
 
 void pt::MaterialOverrides::OnDeviceLost()

@@ -111,7 +111,7 @@ float3 ComposeAt(int3 p)
     const float3 emissive = glass ? 0.0 : SafeRadiance(emissiveRaw.rgb);
 
     float3 color = 0.0;
-    if (debugView == 1)
+    if (debugView == 1 || debugView == 8)   // 8: the relief depth (pt_primary.hlsl), unlit in the albedo
     {
         color = diffAlb.rgb;
     }

@@ -117,8 +117,9 @@ layer normal, no layer lighting. What it takes of the game is the light the leve
 **Light** (`pt_direct.hlsl`, `pt_bounce.hlsli DirectLightAtBounce`, `pt_shared.hlsli PbrLightWith`): the same RIS
 pick and soft ray-traced shadows as the rest of the frame. Which lights: where the game drew the surface, the lights the
 game lit that object with, in the colours it gave them for it, with the omni range term as the game interpolates it
-between the vertices (the receiver's light list, as the game's own surfaces get; `LooseLightLists = 1`, flag
-`INST_FLAG_PBR_LIGHT_LISTS`); elsewhere, on bounces and with `LooseLightLists = 0` the light grid's. A light's arriving
+between the vertices (the receiver's light list; `LooseLightLists = 1` with `PathTracingGameLightLists = 1`, flag
+`INST_FLAG_PBR_LIGHT_LISTS`); by default, elsewhere and on bounces the light grid's: the tracer decides which lights reach
+a surface. A light's arriving
 light is its colour times its fall-off, spot shape or projected texture exactly as the game forms it, turned linear.
 
 Specular: arriving * pi * D * Vis * F * N.L in linear light, summed in linear light.
@@ -185,7 +186,8 @@ With `LooseRelief = 1` and the set having both a normal and a height map, the in
 (`PathTracingDisplacement`, `pt_relief_map.cpp`) is built from the set's files: the relief worker reads them again
 (`ReliefSource` reader: the first normal-map level no larger than 1024, the height map resampled onto it) and traces
 them as given: white the top, the depth `relief_depth` from the set's .pbr.json (else `LooseReliefDepth`), times the
-level's `ReliefDepth`. Nothing is dropped, flipped or filtered: what looks wrong (heights against the normal map, a
+level's `ReliefDepth`. Nothing is dropped, flipped or filtered (but for the level's `ReliefSmooth`, which takes the
+grain out of every relief map, the game's and the sets', when it is above 0): what looks wrong (heights against the normal map, a
 poor fit, a green that looks the other way round from `normal_convention`, normals too steep for a surface) is a
 `relief of ...` warning in the log. Matching a set's height to its normal map is the job of whoever makes the set
 (`tools/pbr_remake.py` fits it and writes `relief_depth`). The game's own maps are still fitted as before. The relief keys are addresses inside the set (never dereferenced). A set with a normal map and no height
@@ -242,7 +244,7 @@ changes). No new ini. Documented in `data/System/plugins/EnhancedSCCT_PathTracin
 | `LooseLog` | 0 | log names not found |
 | `LooseShading` | `pbr` | `pbr`: the PBR variants (section 3a). `game`: the set's maps with the game's lighting |
 | `LooseAmbient` | `zone` | ambient of PBR surfaces: the zone's, or `game`: the game's ambient layer where it drew them |
-| `LooseLightLists` | 1 | PBR surfaces lit by the game's per-object light lists and colours where it drew them; 0: the light grid's |
+| `LooseLightLists` | 0 | PBR surfaces lit by the light grid's lights; 1: the game's per-object light lists and colours where it drew them (needs `PathTracingGameLightLists = 1`) |
 | `LooseLightResponse` | `game` | diffuse light of PBR surfaces as the game's lights deliver it (gamma-space N.L' sum); `physical`: linear Lambert |
 | `LooseDebugRoughness` | -1 | >= 0: every loose surface's roughness (0..1) |
 | `LooseDebugMetallic` | -1 | >= 0: every loose surface's metalness (0..1) |

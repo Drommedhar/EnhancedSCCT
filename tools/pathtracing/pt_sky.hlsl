@@ -11,7 +11,7 @@
 
 #include "pt_shared.hlsli"
 
-#define SKY_RS PT_RS ", DescriptorTable(UAV(u0, space=5, numDescriptors=4, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE))"
+#define SKY_RS PT_RS_BASE ", DescriptorTable(UAV(u0, space=5, numDescriptors=4, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE))"
 
 RWTexture2D<float4> skyView : register(u3, space5);
 

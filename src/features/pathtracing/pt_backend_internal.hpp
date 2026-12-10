@@ -91,6 +91,9 @@ namespace pt::bk
         Debug_Indirect = 4,
         Debug_Split    = 5,
         Debug_Material = 6,
+        Debug_Wireframe = 7,   // the triangles the camera meets, their edges over the albedo (diced relief green)
+        Debug_ReliefDepth = 8, // diced relief: how far below its triangle the camera meets it (green none, red to yellow
+                               // down to its floor, blue above)
     };
 
     struct InstanceRecord
@@ -295,6 +298,9 @@ namespace pt::bk
     ReliefMap FindReliefMap(IDirect3DBaseTexture9* normalMap, IDirect3DBaseTexture9* heightMap);
     void ForgetReliefMaps(void* texture);   // the maps made from a texture going away
     void ResetReliefMaps();
+    // The level's ReliefSmooth (texels, EnhancedSCCT_PathTracing.ini): relief grain narrower than this is smoothed out of
+    // the maps (edges kept), and VG dices a patch no finer than a triangle this many texels across; 0: the maps as given
+    float ReliefSmooth();
     // Maps that are not the game's textures (a loose PBR set, pt_loose_assets.cpp), read on the relief worker's thread:
     // normals (-1..1, +y along +v, z out of the surface) and heights (0..1, 1 at the top) on one grid
     struct ReliefSource
@@ -368,7 +374,7 @@ namespace pt::bk
     {
         bool  pbr = true;              // the PBR variant of the SCX materials (INST_FLAG_PBR); false: the game's lighting
         bool  gameAmbient = false;     // ...with the game's ambient layer (INST_FLAG_PBR_GAME_AMBIENT)
-        bool  lightLists = true;       // ...lit by the object's own light list where the game drew it (INST_FLAG_PBR_LIGHT_LISTS)
+        bool  lightLists = false;      // ...lit by the object's own light list where the game drew it (INST_FLAG_PBR_LIGHT_LISTS)
         bool  gameResponse = true;     // ...its diffuse light as the game's lights deliver it (INST_FLAG_PBR_GAME_RESPONSE)
         float debugRoughness = -1.0f;  // >= 0: every loose surface's roughness
         float debugMetallic = -1.0f;
@@ -390,7 +396,8 @@ namespace pt::bk
     // pt_backend_scene.cpp: geometry, acceleration structures, textures, lights
     struct SceneBindings
     {
-        D3D12_GPU_VIRTUAL_ADDRESS tlas = 0, vertices = 0, indices = 0, instances = 0, lights = 0, lightGrid = 0;
+        // markerTlas: the flat markers of relief ReliefPassed traces (pt_primary.hlsl): their own, or the scene's
+        D3D12_GPU_VIRTUAL_ADDRESS tlas = 0, markerTlas = 0, vertices = 0, indices = 0, instances = 0, lights = 0, lightGrid = 0;
         Float3 lightGridOrigin{}, lightGridScale{};
         uint32_t lightCount = 0;
         uint32_t instanceCount = 0;
@@ -398,6 +405,7 @@ namespace pt::bk
         uint32_t roomTextures[4]{ NoTexture, NoTexture, NoTexture, 0 };
         bool skyGlow = false;   // the sky zone has a moon glow painted on its own card (pt_capture.cpp SkyGlow)
         bool ownWater = false;  // the scene has the tracer's own water (INST_FLAG_OWN_WATER): its ripples run (pt_water.hlsl)
+        bool boxRelief = false; // relief traced in its boxes (relief.hlsli), not as virtual geometry: ReliefCrossing meets it
     };
     bool SceneInit();
     void SceneBeginSlot();
@@ -452,7 +460,8 @@ namespace pt::bk
 
     // pt_backend_timing.cpp: GPU time per pass when PathTracingTiming is on (logged every few seconds, 2: shown on screen)
     enum Stamp : uint32_t { Stamp_Begin, Stamp_Scene, Stamp_Water, Stamp_Primary, Stamp_Direct, Stamp_Caustics, Stamp_IndirectDiffuse,
-                            Stamp_IndirectSpecular, Stamp_Fog, Stamp_CompositeBegin, Stamp_CompositeEnd, Stamp_Count };
+                            Stamp_IndirectSpecular, Stamp_Fog, Stamp_CompositeBegin, Stamp_CompositeEnd,
+                            Stamp_VgBegin, Stamp_VgDiced, Stamp_VgBuilt, Stamp_Count };
     void TimeStamp(List* list, Stamp stamp);
     void TimingResolve(List* list);   // the frame's last list, before it closes
     void TimingCollect();             // once the slot's previous frame has completed
@@ -464,6 +473,30 @@ namespace pt::bk
     ID3D12PipelineState* DisplacePipeline(DisplacePass pass);
     ID3D12RootSignature* DisplaceRootSignature();
     bool DisplacementEnabled();   // pt_backend.cpp: Graphics.PathTracingDisplacement, read once
+    // vg.hlsl's passes (Graphics.PathTracingVirtualGeometry, pt_vg.hpp)
+    ID3D12PipelineState* VgPipeline(bool triangles);
+    ID3D12RootSignature* VgRootSignature();
+    bool     VirtualGeometryEnabled();    // pt_backend.cpp: Graphics.PathTracingVirtualGeometry (with displacement), read once
+    float    VirtualGeometryPixels();     // ...Pixels: screen pixels a diced triangle spans (at most one a texel)
+    bool     VirtualGeometrySmooth();     // ...Smooth: PN triangles where the normals are smooth
+    bool     GameLightLists();            // PathTracingGameLightLists: the game's per-object light lists (pt_direct.hlsl)
+    bool     VirtualGeometryJoin();       // ...Join: a seam another relief meets becomes a joining strip (vg.hlsl Partner)
+    bool     VirtualGeometryCorners();    // ...Corners: outside corners trimmed by each other's relief (vg.hlsl Trim)
+    bool     VirtualGeometryOutOfViewCoarse();   // ...OutOfViewCoarse: seen patches out of the cone diced coarser (VgOutPatch)
+    bool     VirtualGeometryNoBoxPasses();    // ...NoBoxPasses: the passes' variants without box relief, where none is traced
+    bool     VirtualGeometryOwnMarkers();     // ...OwnMarkers: its flat markers in their own acceleration structure
+    bool     VirtualGeometrySkipCrossing();   // ...SkipCrossing: no ReliefCrossing ray where all relief is virtual geometry
+    uint32_t VirtualGeometryProbe();      // ...Probe: test bits that turn VG costs off, for measuring (pt_backend.cpp)
+    uint32_t VirtualGeometrySectionPatches();   // ...SectionPatches: patches a section at the bake
+    uint32_t VirtualGeometryTriangles();  // ...Triangles (millions): diced triangles the scene holds at most, read once
+    // pt_backend_scene.cpp: a first bake of the level's virtual geometry is under way, the game held for it (pt_capture.cpp);
+    // its progress 0..1 and what it is on
+    bool VirtualGeometryHolding(float& progress, std::string& status);
+    // The sections the camera saw (pt_shared.hlsli VG_SEEN): in the pick buffer past the sky's maps, a word per section
+    // entry of the frame, its index + 1 where a primary ray met it. Read back a few frames later into VgSeen
+    constexpr uint32_t VgSeenOffset = 256 + 128 * 64 * 16 + 32 * 16 * 16;
+    constexpr uint32_t VgSeenWords  = 16384;
+    void VgSeen(const uint32_t* words, uint64_t frame);   // pt_backend_scene.cpp: frame's words, as the primary rays left them
     bool  ReliefSeamFade();       // pt_backend.cpp: Graphics.PathTracingReliefSeamFade, the relief faded at seams (off)
     bool  ReliefCarve();          // pt_backend.cpp: Graphics.PathTracingReliefCarve, faces hanging from relief carved by it (off)
     bool  GlassShadows();         // pt_backend.cpp: Graphics.PathTracingGlassShadows, light through glass and water (on)

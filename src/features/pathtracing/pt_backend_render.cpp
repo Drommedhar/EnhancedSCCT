@@ -125,9 +125,17 @@ namespace
     // displace.hlsl (Graphics.PathTracingDisplacement): its passes in DisplacePass order
     ID3D12RootSignature* displaceRS = nullptr;
     ID3D12PipelineState* displacePSO[static_cast<size_t>(pt::bk::DisplacePass::Count)]{};
+    // vg.hlsl (Graphics.PathTracingVirtualGeometry): its vertex and triangle passes
+    ID3D12RootSignature* vgRS = nullptr;
+    ID3D12PipelineState* vgVerticesPSO = nullptr;
+    ID3D12PipelineState* vgTrianglesPSO = nullptr;
     ID3D12PipelineState* primaryPSO = nullptr;
     ID3D12PipelineState* directPSO = nullptr;
     ID3D12PipelineState* directCausticPSO = nullptr;   // own water's caustics on the direct light (pt_direct.hlsl CausticCS)
+    // Their variants without the boxes' search (PT_NO_BOX_RELIEF): virtual geometry with no relief in its boxes
+    ID3D12PipelineState* primaryNoBoxPSO = nullptr;
+    ID3D12PipelineState* directNoBoxPSO = nullptr;
+    ID3D12PipelineState* directCausticNoBoxPSO = nullptr;
     ID3D12PipelineState* indirectDiffPSO = nullptr;
     ID3D12PipelineState* indirectSpecPSO = nullptr;
     std::vector<GraphicsPipeline> compositePSOs;
@@ -181,6 +189,9 @@ namespace
     uint32_t displayWidth = 0, displayHeight = 0;
     Buffer constants;
     Buffer pickGpu, pickReadback[FramesInFlight];
+    Buffer vgSeenReadback[FramesInFlight];     // the pick buffer's VG_SEEN words, a frame each
+    uint64_t vgSeenFrame[FramesInFlight]{};
+    bool vgSeenValid[FramesInFlight]{};
     bool   pickValid[FramesInFlight]{};
 
     Float4x4 prevWorldToView{};
@@ -656,6 +667,12 @@ namespace
     constexpr uint32_t FlagReliefSeamFade   = 1u << 26;
     constexpr uint32_t FlagReliefCarve      = 1u << 27;
     constexpr uint32_t FlagGlassShadows     = 1u << 28;
+    constexpr uint32_t FlagVirtualGeometry  = 1u << 29;
+    // PathTracingVirtualGeometryProbe bits 1 and 8 (relief.hlsli): no ReliefPassed ray, no seen-section marks
+    // Virtual geometry with no relief traced in its boxes: the camera pass skips ReliefCrossing (relief.hlsli)
+    constexpr uint32_t FlagNoBoxRelief      = 1u << 16;
+    constexpr uint32_t FlagVgProbeNoPassed  = 1u << 30;
+    constexpr uint32_t FlagVgProbeNoSeen    = 1u << 31;
 
     // Test setting: direct light only (no bounces), for comparing the traced image with the
     // native one pixel by pixel
@@ -778,7 +795,9 @@ namespace
         c.lightGridSide = 12u | rasterFlags |
             (Capture::GameDrawsTranslucency() ? FlagGameTranslucency : 0u) | (DisplacementEnabled() ? FlagRelief : 0u) |
             (ReliefSeamFade() ? FlagReliefSeamFade : 0u) | (ReliefCarve() ? FlagReliefCarve : 0u) |
-            (GlassShadows() ? FlagGlassShadows : 0u);
+            (GlassShadows() ? FlagGlassShadows : 0u) | (VirtualGeometryEnabled() ? FlagVirtualGeometry : 0u) |
+            (VirtualGeometryEnabled() && VirtualGeometrySkipCrossing() && !scene.boxRelief ? FlagNoBoxRelief : 0u) |
+            ((VirtualGeometryProbe() & 1u) ? FlagVgProbeNoPassed : 0u) | ((VirtualGeometryProbe() & 8u) ? FlagVgProbeNoSeen : 0u);
         if (camera.sky.valid)
         {
             c.skyValid = 1;
@@ -903,11 +922,19 @@ bool pt::bk::RenderInit()
     for (auto* pso : displacePSO)
         if (!pso)
             return false;
+    vgRS = RootSignature(PtVgVerticesCS, "virtual geometry root signature");
+    vgVerticesPSO = vgRS ? ComputePipeline(vgRS, PtVgVerticesCS, "virtual geometry vertices pipeline") : nullptr;
+    vgTrianglesPSO = vgRS ? ComputePipeline(vgRS, PtVgTrianglesCS, "virtual geometry triangles pipeline") : nullptr;
+    if (!vgVerticesPSO || !vgTrianglesPSO)
+        return false;
 
     gatherPSO = ComputePipeline(gatherRS, PtGatherCS, "gather pipeline");
     primaryPSO = ComputePipeline(ptRS, PtPrimaryCS, "primary ray pipeline");
     directPSO = ComputePipeline(ptRS, PtDirectCS, "direct lighting pipeline");
     directCausticPSO = ComputePipeline(ptRS, PtDirectCausticCS, "water caustics pipeline");
+    primaryNoBoxPSO = ComputePipeline(ptRS, PtPrimaryNoBoxCS, "primary ray pipeline without box relief");
+    directNoBoxPSO = ComputePipeline(ptRS, PtDirectNoBoxCS, "direct lighting pipeline without box relief");
+    directCausticNoBoxPSO = ComputePipeline(ptRS, PtDirectCausticNoBoxCS, "water caustics pipeline without box relief");
     indirectDiffPSO = ComputePipeline(ptRS, PtIndirectDiffuseCS, "indirect diffuse GI pipeline");
     indirectSpecPSO = ComputePipeline(ptRS, PtIndirectSpecularCS, "indirect specular reflection pipeline");
     fogPSO = ComputePipeline(fogRS, PtFogInjectCS, "fog inject pipeline");
@@ -936,7 +963,9 @@ bool pt::bk::RenderInit()
     WriteNullRasterViews();
     // The picker's result (16 bytes), then the physical sky's measure of the game's sky, its map and the game's sky's
     // (pt_sky.hlsli SKY_STATS, SKY_MAP: 128 x 64 float4, SKY_GAME: 32 x 16 float4)
-    if (!CreateBuffer(pickGpu, 256 + 128 * 64 * 16 + 32 * 16 * 16, D3D12_HEAP_TYPE_DEFAULT,
+    // (pt_sky.hlsli SKY_STATS, SKY_MAP: 128 x 64 float4, SKY_GAME: 32 x 16 float4), then the sections the camera saw
+    // (VgSeenOffset)
+    if (!CreateBuffer(pickGpu, VgSeenOffset + VgSeenWords * 4, D3D12_HEAP_TYPE_DEFAULT,
             D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, "material pick UAV", D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
         return false;
     for (uint32_t i = 0; i < FramesInFlight; ++i)
@@ -944,6 +973,10 @@ bool pt::bk::RenderInit()
         if (!CreateBuffer(pickReadback[i], 64, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, "material pick readback"))
             return false;
         pickValid[i] = false;
+        vgSeenValid[i] = false;
+        if (VirtualGeometryEnabled() && !CreateBuffer(vgSeenReadback[i], VgSeenWords * 4, D3D12_HEAP_TYPE_READBACK,
+                D3D12_RESOURCE_FLAG_NONE, "virtual geometry seen readback"))
+            return false;
     }
 
     // Launch the 64-bit reconstructor helper now so FSR/DLSS libraries are warm before the first frame
@@ -995,7 +1028,10 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
             rasterFlags |= FlagRasterSurface;
         if (BindRasterView(raster.ambient, S_RasterAmbient) && BindRasterView(raster.gameSpecular, S_RasterGameSpecular))
             rasterFlags |= FlagRasterAmbient;
-        if (BindRasterView(raster.receiver, S_RasterReceiver) && BindRasterView(raster.omniFalloff, S_RasterOmniFalloff))
+        // The game's per-object light lists, only when asked for (PathTracingGameLightLists): the tracer decides which
+        // lights reach a surface
+        if (GameLightLists() && BindRasterView(raster.receiver, S_RasterReceiver) &&
+            BindRasterView(raster.omniFalloff, S_RasterOmniFalloff))
             rasterFlags |= FlagRasterReceiver;
     }
     if (bPtParity != 0)
@@ -1041,6 +1077,20 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
                 MaterialOverrides::UpdatePicked({});
             }
         }
+    }
+
+    // The sections the camera saw a ring of frames ago, to the virtual geometry's level of detail
+    if (vgSeenValid[curSlot] && vgSeenReadback[curSlot].resource)
+    {
+        void* mapped = nullptr;
+        D3D12_RANGE range{ 0, VgSeenWords * 4 };
+        if (SUCCEEDED(vgSeenReadback[curSlot].resource->Map(0, &range, &mapped)) && mapped)
+        {
+            VgSeen(static_cast<const uint32_t*>(mapped), vgSeenFrame[curSlot]);
+            D3D12_RANGE empty{ 0, 0 };
+            vgSeenReadback[curSlot].resource->Unmap(0, &empty);
+        }
+        vgSeenValid[curSlot] = false;
     }
 
     // The passes with the fog's root signature: the tracer's, and the fog's own screens and the sky's view (S_Fog..S_SkyView)
@@ -1140,6 +1190,8 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     list->SetComputeRootSignature(ptRS);
     list->SetComputeRootConstantBufferView(0, cb);
     list->SetComputeRootShaderResourceView(1, scene.tlas);
+    // The flat markers of relief (pt_primary.hlsl ReliefPassed): their own structure, or the scene's
+    list->SetComputeRootShaderResourceView(11, scene.markerTlas ? scene.markerTlas : scene.tlas);
     list->SetComputeRootShaderResourceView(2, scene.vertices);
     list->SetComputeRootShaderResourceView(3, scene.indices);
     list->SetComputeRootShaderResourceView(4, scene.instances);
@@ -1151,25 +1203,31 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
 
     // Pass 1: Primary G-buffer
-    list->SetPipelineState(primaryPSO);
+    // Virtual geometry with no relief in its boxes: the variants without the boxes' search (fewer registers)
+    const bool noBox = VirtualGeometryEnabled() && VirtualGeometryNoBoxPasses() && !scene.boxRelief &&
+        primaryNoBoxPSO && directNoBoxPSO && directCausticNoBoxPSO;
+    list->SetPipelineState(noBox ? primaryNoBoxPSO : primaryPSO);
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);
     TimeStamp(list, Stamp_Primary);
 
-    if (MaterialOverrides::PickerActive() && pickGpu.resource && pickReadback[curSlot].resource)
+    const bool pickCopy = MaterialOverrides::PickerActive() && pickGpu.resource && pickReadback[curSlot].resource;
+    const bool vgSeenCopy = pickGpu.resource && vgSeenReadback[curSlot].resource;
+    if (pickCopy || vgSeenCopy)
     {
         Transition(list, pickGpu, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        list->CopyBufferRegion(pickReadback[curSlot].resource, 0, pickGpu.resource, 0, 32);
+        if (pickCopy)
+            list->CopyBufferRegion(pickReadback[curSlot].resource, 0, pickGpu.resource, 0, 32);
+        if (vgSeenCopy)
+            list->CopyBufferRegion(vgSeenReadback[curSlot].resource, 0, pickGpu.resource, VgSeenOffset, VgSeenWords * 4);
         Transition(list, pickGpu, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        pickValid[curSlot] = true;
     }
-    else
-    {
-        pickValid[curSlot] = false;
-    }
+    pickValid[curSlot] = pickCopy;
+    vgSeenValid[curSlot] = vgSeenCopy;
+    vgSeenFrame[curSlot] = frame.index;
 
     // Pass 2: Direct lighting
-    list->SetPipelineState(directPSO);
+    list->SetPipelineState(noBox ? directNoBoxPSO : directPSO);
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);
     TimeStamp(list, Stamp_Direct);
@@ -1177,7 +1235,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     // pass left none to lay)
     if (Water::CausticsOn())
     {
-        list->SetPipelineState(directCausticPSO);
+        list->SetPipelineState(noBox ? directCausticNoBoxPSO : directCausticPSO);
         list->Dispatch(gx, gy, 1);
         UavBarrier(list);
     }
@@ -1556,6 +1614,16 @@ ID3D12PipelineState* pt::bk::DisplacePipeline(DisplacePass pass)
 ID3D12RootSignature* pt::bk::DisplaceRootSignature()
 {
     return displaceRS;
+}
+
+ID3D12PipelineState* pt::bk::VgPipeline(bool triangles)
+{
+    return triangles ? vgTrianglesPSO : vgVerticesPSO;
+}
+
+ID3D12RootSignature* pt::bk::VgRootSignature()
+{
+    return vgRS;
 }
 
 uint32_t pt::bk::RenderHeight()

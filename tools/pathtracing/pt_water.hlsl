@@ -16,7 +16,7 @@
 
 #include "pt_shared.hlsli"
 
-#define WATER_RS PT_RS ", DescriptorTable(UAV(u0, space=6, numDescriptors=6, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
+#define WATER_RS PT_RS_BASE ", DescriptorTable(UAV(u0, space=6, numDescriptors=6, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
     "RootConstants(num32BitConstants=2, b1)"
 
 #define WATER_CELLS  1024           // pt_backend_render.cpp WaterCells
