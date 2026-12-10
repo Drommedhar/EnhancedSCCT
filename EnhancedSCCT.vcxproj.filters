@@ -93,6 +93,9 @@
     <ClCompile Include="src\features\pathtracing\pt_volume_fog.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_water.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\pathtracing\pt_level_settings.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -516,6 +519,9 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_volume_fog.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\pathtracing\pt_water.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_level_settings.hpp">

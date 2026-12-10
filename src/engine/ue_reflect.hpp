@@ -6,6 +6,9 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 #include <type_traits>
 
 // The engine owns these objects. Use reflection on the game/render thread.
@@ -61,4 +64,11 @@ namespace ue
     }
 
     std::optional<bool> ReadBool(View object, Property field);
+
+    // Every property of an object's class and its parents (diagnostics): its name, its property class's name
+    // (ByteProperty, ObjectProperty...) and where it lies
+    void ForEachProperty(const void* object,
+        const std::function<void(std::string_view name, std::string_view propertyClass, Property field)>& visit);
+    // The value names of the enum a byte property of a class (or its parents) takes (diagnostics)
+    std::vector<std::string> EnumNames(const UClass* owner, const char* property);
 }

@@ -2,6 +2,7 @@
 #include "common.hpp"
 #include "pt_backend_internal.hpp"
 #include "pt_reconstruct_ipc.hpp"
+#include "pt_timing.hpp"
 
 #include <cwchar>
 
@@ -344,7 +345,9 @@ bool pt::bk::ReconstructDispatch(ID3D12CommandQueue* queue, const ReconstructFra
     blk->jitterOffset[1] = p.jitterY;
     blk->sharpness = p.sharpness;
     blk->viewSpaceToMeters = 0.01f; // Chaos Theory: 1 Unreal unit = 1 cm
+    blk->timing = Timing::On() ? 1u : 0u;
 
+    const uint32_t timedBefore = blk->timedFrames;
     blk->command = Cmd_DispatchFrame;
     SetEvent(hReq);
     if (!WaitAck(10000, "DispatchFrame") || blk->status != 0)
@@ -352,6 +355,9 @@ bool pt::bk::ReconstructDispatch(ID3D12CommandQueue* queue, const ReconstructFra
         spdlog::error("PathTracing: reconstructor DispatchFrame failed (status {})", blk->status);
         return false;
     }
+    // Its steps' GPU time, for an earlier frame (the helper reads them back when that frame's slot comes round)
+    if (blk->timedFrames != timedBefore)
+        Timing::AddReconstruct(blk->stepMs);
 
     if (Fail(queue->Wait(sharedFence, signalVal), "Wait(sharedFence)"))
         return false;

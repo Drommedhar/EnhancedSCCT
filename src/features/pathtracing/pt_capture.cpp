@@ -1358,14 +1358,14 @@ namespace
             s.loggedGlass.insert(p.materialHash ^ (pass.base ? 1u : 2u)).second)
         {
             if (pass.base && pass.color.type != D3DDECLTYPE_UNUSED)
-                spdlog::info("PtCapture: glass {} base: colour {:.3f} {:.3f} {:.3f} opacity {:.3f}, vertex colour per vertex, {}, ambient {:.3f} {:.3f} {:.3f}",
+                spdlog::info("PtCapture: glass {} base: colour {:.3f} {:.3f} {:.3f} opacity {:.3f}, vertex colour per vertex, {}, ambient {:.3f} {:.3f} {:.3f}, water level {:.3f}",
                     p.materialName, pass.colour[0], pass.colour[1], pass.colour[2], pass.colour[3],
-                    !pass.lightsKnown ? "lights unknown" : pass.lit ? "lit" : "unlit", pass.ambient[0], pass.ambient[1], pass.ambient[2]);
+                    !pass.lightsKnown ? "lights unknown" : pass.lit ? "lit" : "unlit", pass.ambient[0], pass.ambient[1], pass.ambient[2], p.wetness);
             else if (pass.base)
-                spdlog::info("PtCapture: glass {} base: colour {:.3f} {:.3f} {:.3f} opacity {:.3f}, vertex colour {:.3f} {:.3f} {:.3f} alpha {:.3f}, {}, ambient {:.3f} {:.3f} {:.3f}",
+                spdlog::info("PtCapture: glass {} base: colour {:.3f} {:.3f} {:.3f} opacity {:.3f}, vertex colour {:.3f} {:.3f} {:.3f} alpha {:.3f}, {}, ambient {:.3f} {:.3f} {:.3f}, water level {:.3f}",
                     p.materialName, pass.colour[0], pass.colour[1], pass.colour[2], pass.colour[3], pass.vertex.x, pass.vertex.y,
                     pass.vertex.z, pass.vertex.w, !pass.lightsKnown ? "lights unknown" : pass.lit ? "lit" : "unlit",
-                    pass.ambient[0], pass.ambient[1], pass.ambient[2]);
+                    pass.ambient[0], pass.ambient[1], pass.ambient[2], p.wetness);
             else
                 spdlog::info("PtCapture: glass {} environment: colour {:.3f} {:.3f} {:.3f}, b0-2 {}{}{}, PS c1 {:.3f} {:.3f} {:.3f} {:.3f}, VS c123 {:.3f} {:.3f} {:.3f} {:.3f}",
                     p.materialName, pass.colour[0], pass.colour[1], pass.colour[2], pass.flags[0] ? 1 : 0, pass.flags[1] ? 1 : 0,

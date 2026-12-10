@@ -2,6 +2,7 @@
 #include "pt_material_overrides.hpp"
 #include "common.hpp"
 #include "pt_scene.hpp"
+#include "pt_timing.hpp"
 
 #include <algorithm>
 #include <array>
@@ -538,7 +539,10 @@ void pt::MaterialOverrides::DrawOverlay(IDirect3DDevice9* device)
 {
     const bool showPicker = g_pickerOpen && !g_rendererBypassed;
     const bool showToast = g_toastFrames > 0 && !g_toastMsg.empty();
-    if ((!showPicker && !showToast) || !device || !EnsureFontTexture(device))
+    // PathTracingTiming = 2: the passes' times (pt_backend_timing.cpp), while the frames are traced
+    Timing::OverlayData timing;
+    const bool showTiming = !g_rendererBypassed && Timing::Overlay(timing);
+    if ((!showPicker && !showToast && !showTiming) || !device || !EnsureFontTexture(device))
         return;
 
     D3DVIEWPORT9 vp{};
@@ -677,6 +681,61 @@ void pt::MaterialOverrides::DrawOverlay(IDirect3DDevice9* device)
         PushText(verts, tx, y, scale * 0.82f, dimCol, "F7/INS:HIDE  U/NUM5:LOCK  IJKL/NUM:EDIT");
         y += lineH * 0.90f;
         PushText(verts, tx, y, scale * 0.82f, dimCol, "H/NUM+:SAVE  DEL/NUM0:RESET  F6:PT/ORIG  F10:SPLIT");
+    }
+
+    // The timing panel: under the picker or the toast where they show. Per line its average ms over the last half second
+    // and a bar for its share of the GPU total (GPU lines) or of the frame (CPU lines); the costliest pass highlighted
+    if (showTiming)
+    {
+        const float ts = scale * 0.8f;
+        const float th = 11.0f * ts;
+        const float tx = panelX + 10.0f * ts;
+        const float barX = tx + 30.0f * 7.0f * ts;
+        const float barW = 110.0f * ts;
+        const float w = barX - panelX + barW + 10.0f * ts;
+        const uint32_t gpuLines = static_cast<uint32_t>(std::count_if(timing.lines, timing.lines + timing.count,
+            [](const Timing::OverlayLine& l) { return l.gpu; }));
+        const float h = (static_cast<float>(timing.count) + (gpuLines > 0 ? 4.6f : 3.4f)) * th;
+        const float y0 = showPicker ? panelY + panelH + 8.0f * scale : showToast ? panelY + 30.0f * scale : panelY;
+
+        // The costliest pass of the GPU's own (not the total, not a part)
+        int top = -1;
+        for (uint32_t i = 0; i + 1 < gpuLines; ++i)
+            if (timing.lines[i].depth == 0 && (top < 0 || timing.lines[i].ms > timing.lines[top].ms))
+                top = static_cast<int>(i);
+
+        PushRect(verts, panelX, y0, w, h, bgCol);
+        PushRect(verts, panelX, y0, w, 1.5f * ts, borderCol);
+        PushRect(verts, panelX, y0 + h - 1.5f * ts, w, 1.5f * ts, borderCol);
+        PushRect(verts, panelX, y0, 1.5f * ts, h, borderCol);
+        PushRect(verts, panelX + w - 1.5f * ts, y0, 1.5f * ts, h, borderCol);
+
+        char buf[96];
+        float y = y0 + 7.0f * ts;
+        std::snprintf(buf, sizeof(buf), "PT FRAME %.2f MS (%.0f FPS)", timing.frameMs, timing.frameMs > 0.0f ? 1000.0f / timing.frameMs : 0.0f);
+        PushText(verts, tx, y, ts, titleCol, buf);
+        y += th * 1.2f;
+        for (uint32_t i = 0; i < timing.count; ++i)
+        {
+            const Timing::OverlayLine& l = timing.lines[i];
+            if (i == 0 || l.gpu != timing.lines[i - 1].gpu)
+            {
+                if (i > 0)
+                    y += th * 0.2f;
+                PushText(verts, tx, y, ts, dimCol, l.gpu ? "GPU                     MS" : "CPU                     MS");
+                y += th;
+            }
+            const bool total = l.gpu && i + 1 == gpuLines;
+            std::snprintf(buf, sizeof(buf), "%*s%-*s%7.2f", static_cast<int>(l.depth * 2), "", static_cast<int>(22 - l.depth * 2), l.name, l.ms);
+            const D3DCOLOR col = static_cast<int>(i) == top ? 0xFFFFE066u : l.depth > 0 ? dimCol : total ? selTxt : titleCol;
+            PushText(verts, tx, y, ts, col, buf);
+            if (!total)
+            {
+                PushRect(verts, barX, y + 1.0f * ts, barW, 6.0f * ts, 0x40FFFFFFu);
+                PushRect(verts, barX, y + 1.0f * ts, barW * l.share, 6.0f * ts, l.gpu ? 0xDD72D66Cu : 0xDD6CA8D6u);
+            }
+            y += th;
+        }
     }
 
     if (verts.empty())

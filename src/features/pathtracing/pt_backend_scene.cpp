@@ -2,6 +2,7 @@
 #include "pt_backend_internal.hpp"
 #include "pt_timing.hpp"
 #include "pt_level_settings.hpp"
+#include "pt_water.hpp"
 
 #include <list>
 #include <condition_variable>
@@ -104,6 +105,7 @@ namespace
         float                  specularMaskScale = 0, specularExponentScale = 0;
         float                  envReflectivity = 0;
         float                  wetness = 0;
+        bool                   deepWater = false;
         uint32_t               specularChannel = 2;
         uint32_t               materialType = 0;
         uint32_t               receiverMask = WorldReceiver;
@@ -1563,6 +1565,7 @@ namespace
         inst.specularExponentScale = draw.specularExponentScale;
         inst.envReflectivity = draw.envReflectivity;
         inst.wetness = draw.wetness;
+        inst.deepWater = draw.deepWater;
         inst.specularChannel = draw.specularChannel;
         inst.materialType = draw.palette ? 1u : draw.materialType;
         inst.receiverMask = draw.palette ? CharacterReceiver : WorldReceiver;
@@ -1883,7 +1886,8 @@ namespace
             (geometry.looseMesh ? InstLooseMeshFlag : 0u) | (pbr ? InstPbrFlag : 0u) |
             (pbr && shading.gameAmbient ? InstPbrGameAmbientFlag : 0u) |
             (pbr && shading.lightLists ? InstPbrLightListsFlag : 0u) | (pbr && shading.gameResponse ? InstPbrGameResponseFlag : 0u) |
-            (inst.twoSided && !translucent && !decal && !inst.mirror && !inst.sky ? InstTwoSidedFlag : 0u);
+            (inst.twoSided && !translucent && !decal && !inst.mirror && !inst.sky ? InstTwoSidedFlag : 0u) |
+            (isWater && inst.deepWater ? InstDeepWaterFlag : 0u) | (isWater && inst.deepWater && Water::On() ? InstOwnWaterFlag : 0u);
         record.pbrTextures = pbrTextures;
         record.reliefTexture = relief ? relief->map.slot : NoTexture;
         record.reliefBlock = relief ? relief->Block() : 0;
@@ -2595,8 +2599,12 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
         spdlog::info("PathTracing: {} instances traced as relief, {} of them drawn this frame", standIns, reliefKeys.size());
     }
     out.skyGlow = false;
+    out.ownWater = false;
     for (const Instance* inst : submittedInstances)
+    {
         out.skyGlow = out.skyGlow || inst->skyGlow;
+        out.ownWater = out.ownWater || (inst->deepWater && inst->translucent && inst->wetness >= 0.95f && Water::On());
+    }
 
     // The rooms' surfaces: of each kind the textured material first by name, so the choice holds from frame to frame
     {

@@ -82,6 +82,7 @@
     <ClCompile Include="src\features\pathtracing\pt_capture.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_fog_survey.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_volume_fog.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_water.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_level_settings.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_runtime_files.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_material.cpp" />
@@ -1164,6 +1165,7 @@
     <ClInclude Include="src\features\pathtracing\pt_scene.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_fog_survey.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_volume_fog.hpp" />
+    <ClInclude Include="src\features\pathtracing\pt_water.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_level_settings.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_loose_assets.hpp" />
     <ClInclude Include="src\features\pathtracing\pt_loose_internal.hpp" />

@@ -3,7 +3,7 @@
 #include <cstdint>
 
 // CPU time of the tracer's work on the render thread (PathTracingTiming = 1), logged with the GPU passes'
-// (pt_backend_timing.cpp)
+// (pt_backend_timing.cpp); PathTracingTiming = 2 shows them on screen as well (pt_material_overrides.cpp DrawOverlay)
 namespace pt::Timing
 {
     enum Cpu : uint32_t
@@ -22,6 +22,30 @@ namespace pt::Timing
     };
 
     bool On();
+    bool OverlayOn();
+
+    // The reconstruction helper's steps' GPU time (pt_reconstruct_ipc.hpp ReconstructStep), for a frame it has finished
+    void AddReconstruct(const float stepMs[4]);
+
+    // What the overlay shows, averaged over the last half second: one line per pass or step, depth 1 for a part of the
+    // line above it; share: of the GPU total (gpu lines) or of the frame (CPU lines)
+    struct OverlayLine
+    {
+        const char* name;
+        float       ms;
+        float       share;
+        uint32_t    depth;
+        bool        gpu;
+    };
+    struct OverlayData
+    {
+        float       frameMs = 0.0f;     // a traced frame, wall clock
+        float       gpuMs = 0.0f;       // the GPU total
+        OverlayLine lines[32]{};
+        uint32_t    count = 0;
+    };
+    // False before the first half second has been measured
+    bool Overlay(OverlayData& out);
 
     // Adds the time from construction to destruction to `which`
     class Span

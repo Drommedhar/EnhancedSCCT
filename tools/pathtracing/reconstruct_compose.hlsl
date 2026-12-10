@@ -6,7 +6,7 @@
 
 #define RS "RootConstants(num32BitConstants=8, b0), " \
     "DescriptorTable(SRV(t0, numDescriptors=9, flags=DESCRIPTORS_VOLATILE)), " \
-    "DescriptorTable(UAV(u0, numDescriptors=1, flags=DESCRIPTORS_VOLATILE))"
+    "DescriptorTable(UAV(u0, numDescriptors=2, flags=DESCRIPTORS_VOLATILE))"
 
 cbuffer Params : register(b0)
 {
@@ -22,7 +22,7 @@ cbuffer Params : register(b0)
 // t0 = directDiffuse, t1 = directSpecular, t2 = indirectDiffuse, t3 = indirectSpecular
 // t4 = diffuseAlbedo (a = hit mask), t5 = specularAlbedo, t6 = emissive, t7 = worldNormalsRough
 // t8 = fog (rgb its light, linear; a the share of the surface that shows through it: pt_fog.hlsl ScreenCS)
-// u0 = composedColor (renderSize)
+// u0 = composedColor (renderSize), u1 = the upscaler's reactive mask (renderSize, R8): own water in front
 Texture2D<float4> t0 : register(t0);
 Texture2D<float4> t1 : register(t1);
 Texture2D<float4> t2 : register(t2);
@@ -33,6 +33,27 @@ Texture2D<float4> t6 : register(t6);
 Texture2D<float4> t7 : register(t7);
 Texture2D<float4> t8 : register(t8);
 RWTexture2D<float4> u0 : register(u0);
+RWTexture2D<float>  u1 : register(u1);
+
+// How much the upscaler takes the current frame where own water is in front (FSR's reactive mask): its surface, the
+// glints and specks on it and the floor seen through it move while what is behind stays (its motion vectors)
+#define WATER_REACTIVE 0.6
+
+// emissive.a of glass or water in front (pt_primary.hlsl): 1 + 0.49 * the share it lets through, 1.5 + ... own water
+bool OwnWaterInFront(float a)
+{
+    return a >= 1.495 && a < 2.5;
+}
+
+float GlassShare(float a)
+{
+    return saturate((a - (OwnWaterInFront(a) ? 1.5 : 1.0)) / 0.49);
+}
+
+float Luminance(float3 c)
+{
+    return dot(c, float3(0.2126, 0.7152, 0.0722));
+}
 
 float3 SafeRadiance(float3 c)
 {
@@ -74,13 +95,18 @@ float3 ComposeAt(int3 p)
     const float4 diffAlb = t4.Load(p);
 
     const float4 specAlb = t5.Load(p);
-    const float3 dirDiff = SafeRadiance(t0.Load(p).rgb);
+    // a: own water's caustics on the direct light (pt_direct.hlsl CausticCS), a factor kept out of the denoiser's input
+    // (it passes the alpha through)
+    const float4 dirDiffRaw = t0.Load(p);
+    const float caustics = dirDiffRaw.a > 0.0 && dirDiffRaw.a <= 32.0 ? dirDiffRaw.a : 1.0;
+    const float3 dirDiff = SafeRadiance(dirDiffRaw.rgb) * caustics;
     const float3 dirSpec = SafeRadiance(t1.Load(p).rgb);
     const float3 indDiff = SafeRadiance(t2.Load(p).rgb);
     const float3 indSpec = SafeRadiance(t3.Load(p).rgb);
     // emissive.a >= 1: glass or water in front (pt_primary.hlsl), rgb its overlay in game units, a - 1 the share of the
     // surface behind that shows through it. The game blends glass in gamma space, so it is laid over here.
     const float4 emissiveRaw = t6.Load(p);
+    // a = REFLECT_MARK (pt_direct.hlsl ReflectedCaustic): own water's reflected light is in the emissive's rgb
     const bool glass = emissiveRaw.a >= 0.5;
     const float3 emissive = glass ? 0.0 : SafeRadiance(emissiveRaw.rgb);
 
@@ -115,7 +141,7 @@ float3 ComposeAt(int3 p)
         const float3 specular = (dirSpec + indSpec) * specAlb.rgb;
         color = (diffuse + specular + emissive) * exposure;
         if (glass)
-            color = GameToLinear(LinearToGame(SafeRadiance(color)) * saturate(emissiveRaw.a - 1.0) + SafeRadiance(emissiveRaw.rgb));
+            color = GameToLinear(LinearToGame(SafeRadiance(color)) * GlassShare(emissiveRaw.a) + SafeRadiance(emissiveRaw.rgb));
         // The volumetric fog in front, at this pixel's own depth, before the upscaler smooths its edges
         if (fogBaked != 0u)
         {
@@ -137,9 +163,16 @@ void ComposeCS(uint3 id : SV_DispatchThreadID)
     const int3 p = int3(id.xy, 0);
     if (t4.Load(p).a > 0.0)
     {
-        u0[id.xy] = float4(ComposeAt(p), 1.0);
+        const float3 color = ComposeAt(p);
+        u0[id.xy] = float4(color, 1.0);
+        // Own water in front, or the light it reflects (pt_direct.hlsl REFLECT_MARK) as far as it makes this pixel's colour
+        const float4 emissiveRaw = t6.Load(p);
+        const bool reflected = emissiveRaw.a > 0.2 && emissiveRaw.a < 0.3;
+        const float share = reflected ? saturate(4.0 * Luminance(SafeRadiance(emissiveRaw.rgb)) * exposure / max(Luminance(color), 1e-4)) : 0.0;
+        u1[id.xy] = OwnWaterInFront(emissiveRaw.a) ? WATER_REACTIVE : WATER_REACTIVE * share;
         return;
     }
+    u1[id.xy] = 0.0;
     // Where the trace sees the sky, the colour of a surface beside it, if any: the upscaler blends a silhouette's pixels
     // with their neighbours, and black here would darken its edge (the composite shows the sky by the hit mask)
     static const int2 Around[8] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1),

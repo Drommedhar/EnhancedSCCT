@@ -12,6 +12,10 @@
 // lights deliver it (PBR_CODE_GAME_RESPONSE: the game's N.L' terms and ambient summed in gamma, then linear times the
 // albedo, as the game sums them) or Lambert in linear light; its specular GGX in linear light.
 
+// Own water's caustics on the strongest light: kept out of the light, the denoiser's input, and laid on the diffuse
+// albedo as the share they change the diffuse light by (pt_shared.hlsli GlassThrough). The tail light's stay in its
+// light: a random pick each frame, as a factor they would flicker unfiltered.
+#define WATER_CAUSTIC_SPLIT
 #include "pt_shared.hlsli"
 
 #define RIS_CANDIDATES 16
@@ -185,6 +189,7 @@ void main(uint3 id : SV_DispatchThreadID)
 
     // One shadow-ray loop (a single RayQuery site): the strongest light, then the tail pick, then the moon
     float3 sumDiff = 0.0, sumSpec = 0.0;
+    float topLum = 0.0;   // the strongest light's share of sumDiff as it arrived (luminance): own water's caustics
     for (uint i = 0; i < 3u; ++i)
     {
         bool lit = true, traced = false, through = false;
@@ -236,8 +241,12 @@ void main(uint3 id : SV_DispatchThreadID)
         {
             // The sums are in the game's units but where the PBR variant keeps them linear
             const float3 transGame = LinearToGame(trans);
-            sumDiff += (tail ? tailDiff : topDiff) * scale * (pbr && !pbrGameResponse ? trans : transGame);
-            sumSpec += (tail ? tailSpec : topSpec) * scale * (pbr ? trans : transGame);
+            const float3 part = (tail ? tailDiff : topDiff) * scale * (pbr && !pbrGameResponse ? trans : transGame);
+            const float3 partSpec = (tail ? tailSpec : topSpec) * scale * (pbr ? trans : transGame);
+            sumDiff += part;
+            sumSpec += partSpec;
+            if (i == 0u)
+                topLum = Luminance(part);
         }
     }
 
@@ -257,7 +266,8 @@ void main(uint3 id : SV_DispatchThreadID)
 
     // The game's sum, then linear radiance split into the demodulated diffuse and specular signals. The PBR variant's
     // specular sum is linear already, its diffuse too without the game's response.
-    float3 diffuseLinear, specularLinear;
+    // lightSum: the light the diffuse sum is of, in its units (the game's, or linear): the strongest light's share of it
+    float3 diffuseLinear, specularLinear, lightSum;
     if (pbr)
     {
         // The ambient in gamma units: the zone's, or the game's ambient layer at the pixel
@@ -266,9 +276,15 @@ void main(uint3 id : SV_DispatchThreadID)
             (lightGridSide & FLAG_NO_AMBIENT) == 0u)
             pbrAmbient = max(rasterAmbient.Load(RasterTexel(rasterPixel)).rgb, 0.0);
         if (pbrGameResponse)
+        {
             diffuseLinear = GameToLinear(albedoGame * (pbrAmbient + sumDiff)) + diffAlb.rgb * moonDiffuse;
+            lightSum = pbrAmbient + sumDiff;
+        }
         else
-            diffuseLinear = diffAlb.rgb * (GameToLinear(pbrAmbient) + sumDiff + moonDiffuse);
+        {
+            lightSum = GameToLinear(pbrAmbient) + sumDiff + moonDiffuse;
+            diffuseLinear = diffAlb.rgb * lightSum;
+        }
         specularLinear = sumSpec;
     }
     else
@@ -277,10 +293,229 @@ void main(uint3 id : SV_DispatchThreadID)
         const float3 gameDiffuseLinear = GameToLinear(diffuseGame);
         specularLinear = max(GameToLinear(diffuseGame + sumSpec + gameSpecular) - gameDiffuseLinear, 0.0);
         diffuseLinear = gameDiffuseLinear + diffAlb.rgb * moonDiffuse;
+        lightSum = ambientTerm + sumDiff;
     }
     const float3 dirDiff = min(diffuseLinear / max(diffAlb.rgb, 0.004), 64.0);
     const float3 dirSpec = min(specularLinear / max(specAlb, 0.004), 64.0);
 
-    screen[S_NOISY_DIRECT_DIFFUSE][pixel]  = float4(dirDiff, 0.0);
-    screen[S_NOISY_DIRECT_SPECULAR][pixel] = float4(dirSpec, 0.0);
+    // Under own water (pt_primary.hlsl S_F0.a), for CausticCS: diffuse a = 2 + the strongest light's share of the
+    // diffuse light (negated where the sum is linear), specular a = that light's index. Elsewhere diffuse a = 1, the
+    // caustics' factor (none). The denoiser keeps both alphas as they are.
+    float shareOut = 1.0, lightOut = 0.0;
+    if (abs(screen[S_F0][pixel].a) >= OWN_WATER_DEPTH_BASE && (waterInfo.x & WATER_CAUSTICS) != 0u && topLum > 0.0)
+    {
+        const float share = saturate(topLum / max(Luminance(lightSum), 1e-6));
+        shareOut = pbr && !pbrGameResponse ? -(2.0 + share) : 2.0 + share;
+        lightOut = float(topIdx & ~THROUGH_BIT);
+    }
+
+    screen[S_NOISY_DIRECT_DIFFUSE][pixel]  = float4(dirDiff, shareOut);
+    screen[S_NOISY_DIRECT_SPECULAR][pixel] = float4(dirSpec, lightOut);
 }
+
+// Own water's caustics on the strongest light at a camera hit under it (pt_shared.hlsli WaterCaustic, toward that
+// light's centre where it crosses the water's flat plane, on a light above it), after the direct pass: the factor they
+// change the direct diffuse light by, in its alpha (1: none). The compose pass lays it on the denoised light
+// (reconstruct_compose.hlsl): the light under rippling water changes where nothing moves, the denoiser would smear it. A
+// pass of its own: in the direct pass it spilled registers on RDNA4.
+//
+// Over it: the light its surface reflects onto what stands above it (walls, ledges, a wading leg), from the lights the
+// direct pass takes (this cell's), each as the water's flat plane mirrors it (the light seen in it: below the plane as far
+// as it stands above). A light's share comes from where the line to its mirror image crosses the plane: the game's light
+// there (inside its radius where it lights the water, its own N.L taken out), carried on over the rest of the path (inverse
+// square over the path's whole length), this point's N.L toward the image, the water's Fresnel term at that angle. As in
+// the direct pass the strongest is traced and the rest are one weighted pick: own water must lie where it reflects, nothing
+// between it and this point or the light (a ray each way), its curvature there gathers or spreads it (pt_water.hlsli
+// WaterReflectCaustic), times the level's WaterReflection (waterPrev.z). It changes where nothing moves, so it is kept out
+// of the denoiser as well: added to the emissive slot (linear, the compose pass adds it), its alpha REFLECT_MARK for the
+// upscaler's reactive mask.
+#define REFLECT_MARK      0.25    // emissive.a: < 0.5, no glass in front (reconstruct_compose.hlsl)
+#define REFLECT_HEIGHT    1200.0  // units over the water a surface takes its light up to
+#define REFLECT_F0        0.02    // water's reflectance head on (IOR 1.333)
+
+// The exact inverse of GameToLinear, overbright values included (reconstruct_compose.hlsl GameFromLinear)
+float3 GameFromLinear(float3 c)
+{
+    c = max(c, 0.0);
+    return LinearToGame(select(c <= 1.0, c, 1.0 + 1.6 * (c - 1.0) / (1.0 + 0.55 * (c - 1.0))));
+}
+
+// One light's reflected light at pos (game units, unshadowed); water: where it reflects
+float3 MirroredLight(LightRecord light, float3 pos, float3 N, float3 Ng, float plane, out float3 water)
+{
+    water = pos;
+    if (light.kind == 2u || light.position.z <= plane + 1.0)
+        return 0.0;
+    const float3 toImage = float3(light.position.xy, 2.0 * plane - light.position.z) - pos;
+    if (dot(toImage, Ng) <= 0.0 || toImage.z >= -1e-3)
+        return 0.0;
+    water = pos + toImage * ((plane - pos.z) / toImage.z);
+    const float3 Z = float3(0.0, 0.0, 1.0);
+    const GameLightTerms t = GameLightWith(light, GameLightDefaults(light), water, Z, Z, Z, 1.0, -1.0);
+    if (all(t.diffuse <= 0.0))
+        return 0.0;
+    const float cosWater = saturate(GameSpecularVector(t.toLight, Z).z);
+    const float NoL = saturate(dot(N, GameSpecularVector(normalize(toImage), Ng)));
+    const float cosI = saturate(t.toLight.z);
+    const float fresnel = REFLECT_F0 + (1.0 - REFLECT_F0) * pow(1.0 - cosI, 5.0);
+    const float carry = t.distance / max(t.distance + length(water - pos), 1e-3);
+    return t.diffuse * (NoL * fresnel * carry * carry / max(cosWater, 0.05));
+}
+
+void ReflectedCaustic(uint2 pixel, float3 albedo)
+{
+    if ((lightGridSide & FLAG_GAME_TRANSLUCENCY) != 0u || pickOut.Load(WATER_VALID) == 0u || lightCount == 0u ||
+        waterPrev.z <= 0.0)
+        return;
+    const float4 emissive = screen[S_EMISSIVE][pixel];
+    if (emissive.a >= 0.5)
+        return;   // glass or water in front: the slot holds what it lays over
+    const float plane = WaterGridPlane();
+    const float3 pos = screen[S_HIT_POS][pixel].xyz;
+    const float height = pos.z - plane;
+    if (height <= 0.5 || height > REFLECT_HEIGHT)
+        return;
+    const float3 N = normalize(screen[S_WORLD_NORMALS_ROUGH][pixel].xyz);
+    const float4 faceMask = screen[S_FACE_NORM][pixel];
+    const float3 face = normalize(faceMask.xyz);
+    const float3 Ng = dot(face, N) < 0.0 ? -face : face;
+    int2 shift;
+    const uint recMask = max(UnpackReceiver(faceMask.w, shift) & 3u, 1u);
+
+    // This cell's lights as the direct pass scans them: the strongest kept, the rest one weighted pick
+    uint rng = Hash(pixel.x * 1973u + pixel.y * 9277u + frameIndex * 26699u + 29u);
+    const uint2 cell = LightGridCell(pos);
+    const uint scanCount = min(cell.y, (uint)RIS_CANDIDATES);
+    const bool exhaustive = cell.y <= (uint)RIS_CANDIDATES;
+    const float cellScale = exhaustive ? 1.0 : float(cell.y) / float(max(scanCount, 1u));
+    uint topIdx = 0u, tailIdx = 0u;
+    float topW = 0.0, tailSum = 0.0, tailW = 0.0;
+    float3 topLight = 0.0, tailLight = 0.0, topWater = 0.0, tailWater = 0.0;
+    for (uint k = 0; k < scanCount; ++k)
+    {
+        const uint pick = exhaustive ? k : min(uint(Random(rng) * float(cell.y)), cell.y - 1u);
+        const uint lightIdx = lightGrid.Load((cell.x + pick) * 4u);
+        const LightRecord light = lights[lightIdx];
+        if ((light.receiverMask & recMask) == 0u)
+            continue;
+        float3 water;
+        float3 term = MirroredLight(light, pos, N, Ng, plane, water);
+        float w = Luminance(term);
+        if (w <= 1e-6)
+            continue;
+        uint idx = lightIdx;
+        if (w > topW)
+        {
+            const uint i0 = topIdx; const float w0 = topW; const float3 t0 = topLight, p0 = topWater;
+            topIdx = idx; topW = w; topLight = term; topWater = water;
+            idx = i0; w = w0; term = t0; water = p0;
+        }
+        if (w > 1e-6)
+        {
+            tailSum += w;
+            if (Random(rng) * tailSum < w)
+            {
+                tailIdx = idx;
+                tailW = w;
+                tailLight = term;
+                tailWater = water;
+            }
+        }
+    }
+    if (topW <= 0.0)
+        return;
+
+    // The two picked, traced: for each, own water where it reflects (the first thing the ray from this point to it meets,
+    // about where the flat plane lies: its waves within its shell), then nothing between that water and the light, as the
+    // direct pass traces it (SoftShadowRay): not for a light that casts no shadows, and short of the light by its fixture's
+    // margin (the lamp's own mesh around it). One RayQuery site for all four rays: two spilled registers on RDNA4
+    const bool ripples = RipplesOn();
+    const float shell = WaterShell(ripples);
+    float3 light = 0.0;
+    bool reaches = false;
+    [loop]
+    for (uint step = 0; step < 4u; ++step)
+    {
+        const bool tail = step >= 2u;
+        const bool toLight = (step & 1u) != 0u;
+        if ((tail ? tailW : topW) <= 0.0 || (toLight && !reaches))
+            continue;
+        const LightRecord l = lights[tail ? tailIdx : topIdx];
+        const float3 water = tail ? tailWater : topWater;
+        const float reach = length(water - pos);
+        const float3 up = l.position - water;
+        const float sourceDist = length(up);
+        if (toLight && l.castShadows == 0)
+        {
+            light += (tail ? tailLight * (tailSum / tailW) : topLight) * (cellScale * WaterReflectCaustic(water.xy, reach, sourceDist, ripples));
+            continue;
+        }
+        const float3 down = (water - pos) / max(reach, 1e-3);
+        const float slack = (shell + 1.0) / max(-down.z, 0.05);
+        const float3 origin = toLight ? water + float3(0.0, 0.0, shell + 0.5) : RayOffset(pos, face);
+        const float3 dir = toLight ? up / max(sourceDist, 1e-3) : down;
+        const float range = toLight ? max(sourceDist - LightFixtureMargin(l), 0.0) : reach + slack;
+        const Hit h = TraceClosestRange(origin, dir, 0.0, range, toLight ? 0x02u : 0x05u);
+        if (!toLight)
+            reaches = h.hit && (instances[h.instance].flags & INST_FLAG_OWN_WATER) != 0u && h.t >= reach - slack;
+        else if (!h.hit)
+            light += (tail ? tailLight * (tailSum / tailW) : topLight) * (cellScale * WaterReflectCaustic(water.xy, reach, sourceDist, ripples));
+    }
+    light *= waterPrev.z;
+    if (all(light <= 0.0))
+        return;
+
+    // The game sums its lights in gamma units (main): this one joins the sum the direct pass formed, the radiance it adds
+    // what that sum gains (the PBR variant's linear sum: its albedo times it)
+    const float4 hitPos = screen[S_HIT_POS][pixel];
+    const bool linearSum = hitPos.w < 0.0 && (uint(-hitPos.w - 0.5) & PBR_CODE_GAME_RESPONSE) == 0u;
+    const float3 before = max(screen[S_NOISY_DIRECT_DIFFUSE][pixel].rgb * albedo, 0.0);
+    const float3 radiance = linearSum ? albedo * GameToLinear(light)
+                                      : GameToLinear(GameFromLinear(before) + LinearToGame(albedo) * light) - before;
+    if (all(radiance <= 0.0) || any(!isfinite(radiance)))
+        return;
+    screen[S_EMISSIVE][pixel] = float4(emissive.rgb + max(radiance, 0.0), REFLECT_MARK);
+}
+
+[RootSignature(PT_RS)]
+[numthreads(8, 8, 1)]
+void CausticCS(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= renderSize))
+        return;
+    const uint2 pixel = id.xy;
+    const float4 albedo = screen[S_DIFFUSE_ALBEDO][pixel];
+    if (albedo.a <= 0.5)
+        return;
+    const float waterMark = abs(screen[S_F0][pixel].a);
+    if (waterMark < OWN_WATER_DEPTH_BASE)
+    {
+        ReflectedCaustic(pixel, albedo.rgb);
+        return;
+    }
+    const float4 direct = screen[S_NOISY_DIRECT_DIFFUSE][pixel];
+    if (abs(direct.a) < 1.5)
+        return;
+    float factor = 1.0;
+    const float share = saturate(abs(direct.a) - 2.0);
+    if (share > 0.0)
+    {
+        const float3 pos = screen[S_HIT_POS][pixel].xyz;
+        const float depth = waterMark - OWN_WATER_DEPTH_BASE;
+        const LightRecord light = lights[min(uint(screen[S_NOISY_DIRECT_SPECULAR][pixel].a + 0.5), lightCount - 1u)];
+        const float3 toLight = light.kind == 2u ? -light.direction : light.position - pos;
+        const float reach = light.kind == 2u ? FAR_RAY : length(toLight);
+        const float3 dir = normalize(toLight);
+        if (dir.z > 0.05 && depth / dir.z < reach)
+        {
+            const bool ripples = RipplesOn() && abs(pos.z + depth - WaterGridPlane()) < WATER_PLANE_BAND;
+            const float caustic = WaterCaustic(pos.xy + dir.xy * (depth / dir.z), depth, ripples);
+            // A share of a sum in the game's units scales as its light's power 1 / 2.4 (LinearToGame), the sum's
+            // light as that sum's power 2.4
+            factor = direct.a > 0.0 ? pow(max(1.0 + share * (pow(max(caustic, 0.0), 1.0 / 2.4) - 1.0), 0.0), 2.4)
+                                    : max(1.0 + share * (caustic - 1.0), 0.0);
+        }
+    }
+    screen[S_NOISY_DIRECT_DIFFUSE][pixel] = float4(direct.rgb, min(factor, 32.0));
+}
+

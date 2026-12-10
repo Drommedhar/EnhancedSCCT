@@ -42,6 +42,8 @@ Texture2D<float4> rasterRainNormal   : register(t11, space4);
 Texture2D<float4> rasterReflectionNormal : register(t12, space4);
 SamplerState linearWrap : register(s0);
 
+#include "pt_water.hlsli"
+
 struct Triangle
 {
     float3 p0, p1, p2;
@@ -266,7 +268,8 @@ Hit TraceClosest(float3 origin, float3 direction, float tMax)
 // game's shadows never catch it, and its parallax shows the layer sunk into that surface. The layers of one crater lie
 // up to some 30 units off each other's planes. The surface lit (origin, its normal receiverN) lies within LAYER_GAP of
 // the layer's plane and faces as the layer does: a grass card or a fence stands across the ground and still shadows it.
-// receiverN zero (a point in the air): no layer is skipped.
+// receiverN zero (a point in the air): no layer is skipped. Own water (INST_FLAG_OWN_WATER) is a body over what it
+// covers, no layer: the floor under shallow water still gets its light through the surface.
 #define LAYER_GAP 30.0
 #define LAYER_PARALLEL 0.9
 
@@ -280,7 +283,8 @@ bool OnLayerPlane(uint instance, uint primitive, float3x4 objectToWorld, float3 
     const float3 c = cross(p1 - p0, p2 - p0);
     const float area = length(c);
     const float receiverLength = length(receiverN);
-    return area > 1e-8 && receiverLength > 1e-4 && abs(dot(c, receiverN)) > LAYER_PARALLEL * area * receiverLength &&
+    return (inst.flags & INST_FLAG_OWN_WATER) == 0u && area > 1e-8 && receiverLength > 1e-4 &&
+        abs(dot(c, receiverN)) > LAYER_PARALLEL * area * receiverLength &&
         abs(dot(origin - p0, c)) < LAYER_GAP * area;
 }
 
@@ -401,6 +405,14 @@ bool GlassShadowsOn()
     return (lightGridSide & FLAG_GLASS_SHADOWS) != 0u;
 }
 
+// pt_direct.hlsl (WATER_CAUSTIC_SPLIT): own water's caustics are not laid on the shadow rays here; that pass lays them
+// itself after each ray (a value held through the traversal spilled registers on RDNA4), the strongest light's on the
+// albedo, not on the denoised light (the light under rippling water changes from frame to frame where nothing moves:
+// the denoiser smears it)
+// Own water above a camera hit (pt_primary.hlsl): S_F0.a = +-(OWN_WATER_DEPTH_BASE + its depth there), the sign the
+// relief flag (the composite's >= 0.5)
+#define OWN_WATER_DEPTH_BASE 2.0
+
 // One pane a glass ray meets (a candidate of its query): what it lets through times through; false once nearly nothing is
 // left (the ray may end)
 bool GlassThrough(inout float3 through, uint id, uint primitive, float3x4 toWorld, float2 bary, float3 origin, float3 direction,
@@ -415,10 +427,27 @@ bool GlassThrough(inout float3 through, uint id, uint primitive, float3x4 toWorl
         const float3 c = mul((float3x3)toWorld, cross(t.p1 - t.p0, t.p2 - t.p0));
         const float len = length(c);
         through *= 1.0 - FresnelSchlick(0.02, len > 1e-12 ? abs(dot(c, direction)) / len : 1.0).x;
+        // Own water's caustics (Graphics.PathTracingWaterCaustics): light down through its surface onto a point under it.
+        // The crossing is on its flat plane, where the ray from the point meets it.
+#ifndef WATER_CAUSTIC_SPLIT
+        if ((head.flags & INST_FLAG_OWN_WATER) != 0u && (waterInfo.x & WATER_CAUSTICS) != 0u && direction.z > 0.05 &&
+            abs(c.z) > 0.9 * len)
+        {
+            const float planeZ = mul(toWorld, float4(t.p0, 1.0)).z;
+            const float depth = planeZ - origin.z;
+            if (depth > 0.0)
+            {
+                const float2 crossing = origin.xy + direction.xy * (depth / direction.z);
+                const bool ripples = RipplesOn() && abs(planeZ - WaterGridPlane()) < WATER_PLANE_BAND;
+                through *= WaterCaustic(crossing, depth, ripples);
+            }
+        }
+#endif
     }
     // Each glass layer the game lays over this surface: only the top one is in the scene, the rest follow it
     // (pt_backend_scene.cpp LinkGlassLayers: wired glass's wires are a layer under its pane)
-    if ((head.flags & INST_FLAG_WATER) == 0u || (head.flags & INST_FLAG_GLASS_SHADERS) != 0u)
+    // (own water, INST_FLAG_OWN_WATER: none, the game's layers are not drawn)
+    if ((head.flags & INST_FLAG_WATER) == 0u || (head.flags & (INST_FLAG_GLASS_SHADERS | INST_FLAG_OWN_WATER)) == INST_FLAG_GLASS_SHADERS)
     {
         uint record = id;
         for (uint stack = 0u; stack < GLASS_SHADOW_STACK && record != NO_LAYER; ++stack)
@@ -707,6 +736,13 @@ uint2 LightGridCell(float3 worldPos)
 }
 
 // Compute jittered shadow ray direction & distance toward a finite-radius area light for physical soft shadows
+// Clear small unlit bulb cores (~3..8cm) around light.position while keeping crisp shadows from shades, bars, and walls:
+// how far short of the light a shadow ray stops
+float LightFixtureMargin(LightRecord light)
+{
+    return light.kind == 1 ? clamp(light.sourceRadius * 0.90, 3.0, 5.5) : clamp(light.sourceRadius * 1.15, 4.5, 8.5);
+}
+
 void SoftShadowRay(LightRecord light, float3 origin, inout uint rng, out float3 dir, out float dist)
 {
     if (light.kind == 2)
@@ -742,11 +778,7 @@ void SoftShadowRay(LightRecord light, float3 origin, inout uint rng, out float3 
     const float3 toSample = samplePos - origin;
     const float sampleDist = length(toSample);
     dir = toSample / max(sampleDist, 1e-4);
-    // Clear small unlit bulb cores (~3..8cm) around light.position while keeping crisp shadows from shades, bars, and walls
-    const float fixtureMargin = (light.kind == 1)
-        ? clamp(light.sourceRadius * 0.90, 3.0, 5.5)
-        : clamp(light.sourceRadius * 1.15, 4.5, 8.5);
-    dist = max(sampleDist - fixtureMargin, 0.0);
+    dist = max(sampleDist - LightFixtureMargin(light), 0.0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

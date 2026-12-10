@@ -135,7 +135,7 @@ namespace
             freeSlots.pop_back();
             return slot;
         }
-        return nextSlot < MaxTextures ? nextSlot++ : NoTexture;
+        return nextSlot < WaterFirstSlot ? nextSlot++ : NoTexture;   // the water's slots are never handed out
     }
 
     DXGI_FORMAT DxgiFormat(D3DFORMAT format)
@@ -307,7 +307,7 @@ void pt::bk::EnsureTexture(List* list, Unwrapper& unwrapper, IDirect3DBaseTextur
     auto it = textures.find(base);
     if (it == textures.end())
     {
-        if (!budget || (nextSlot >= MaxTextures && freeSlots.empty()))
+        if (!budget || (nextSlot >= WaterFirstSlot && freeSlots.empty()))
             return;
         Texture entry{};
         const bool permanent = CopyMaterialTexture(list, unwrapper, base, entry, data, rendered);

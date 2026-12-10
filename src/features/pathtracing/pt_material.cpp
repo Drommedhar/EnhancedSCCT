@@ -5,6 +5,7 @@
 #include "ue_reflect.hpp"
 
 #include <unordered_map>
+#include <unordered_set>
 
 namespace
 {
@@ -126,6 +127,63 @@ namespace
     static_assert(offsetof(BasicParameters, environment) == 0x28);
     static_assert(offsetof(BasicParameters, hdrMask) == 0x30);
 
+    // Diagnostics (PT_DIAG_MATPROPS=<text>): every property of the first material drawn whose name contains the text, with
+    // its value (MATPROPS), once per material: what the engine knows of it that the capture does not read
+    void DiagMaterialProps(const void* material, const std::string& name)
+    {
+        static const std::string want = [] {
+            char b[128]{};
+            const DWORD n = GetEnvironmentVariableA("PT_DIAG_MATPROPS", b, sizeof(b));
+            return n > 0 && n < sizeof(b) ? std::string(b, n) : std::string{};
+        }();
+        static std::unordered_set<std::string> logged;
+        if (want.empty() || name.find(want) == std::string::npos || logged.size() >= 64 || !logged.insert(name).second)
+            return;
+        const auto view = ue::Reference(material).Open();
+        std::string text;
+        ue::ForEachProperty(material, [&](std::string_view field, std::string_view type, ue::Property p) {
+            std::string value;
+            if (type == "ByteProperty")
+                value = std::to_string(ue::Read<uint8_t>(view, p).value_or(0));
+            else if (type == "IntProperty")
+                value = std::to_string(ue::Read<int32_t>(view, p).value_or(0));
+            else if (type == "FloatProperty")
+                value = fmt::format("{:.3f}", ue::Read<float>(view, p).value_or(0.0f));
+            else if (type == "BoolProperty")
+            {
+                const auto b = ue::ReadBool(view, p);
+                value = b ? (*b ? "true" : "false") : "?";
+            }
+            else if (type == "ObjectProperty" || type == "ClassProperty")
+            {
+                const void* o = ue::Read<const void*>(view, p).value_or(nullptr);
+                value = o ? UObjectName(o) : "None";
+            }
+            else if (type == "NameProperty")
+            {
+                const int32_t n = ue::Read<int32_t>(view, p).value_or(-1);
+                const char* str = n > 0 && n < scct::FNameNames.ArrayNum ? scct::NameAnsi(n) : nullptr;
+                value = str ? str : "?";
+            }
+            else
+                value = fmt::format("({} bytes)", int(p.elementSize) * p.arrayDim);
+            text += fmt::format("{}:{}={} ", field, type.substr(0, type.size() > 8 ? type.size() - 8 : type.size()), value);
+        });
+        spdlog::info("MATPROPS {} class {}: {}", name, UObjectName(ue::Reference(material).type), text);
+        static bool enumLogged = false;
+        if (!std::exchange(enumLogged, true))
+        {
+            const auto names = ue::EnumNames(ue::Reference(material).type, "SurfaceType");
+            std::string list;
+            for (size_t i = 0; i < names.size(); ++i)
+                list += fmt::format("{}={} ", i, names[i]);
+            spdlog::info("MATPROPS SurfaceType: {}", list);
+        }
+    }
+
+    // Engine.Material ESurfaceType values
+    constexpr uint8_t SurfaceWaterPuddle = 11, SurfaceMediumWater = 16;
+
     SafetyHookInline basicPass{}, sm3Pass{}, glassPass{}, waterPass{}, reflPass{};
     const BasicMaterial* currentMaterial = nullptr;
     const BasicParameters* currentParameters = nullptr;
@@ -141,6 +199,7 @@ namespace
     {
         bool resolved = false;
         ue::Property glassBase, glassNormal, glassHeight, glassAlpha, glassEnvBri, glassDiffBri, glassDiffHue, glassDiffSat, glassWater, glassHeightScale;
+        ue::Property glassSurface;
         ue::Property waterRefr, waterBri, waterHue, waterSat, waterEnvBri, waterFresnel;
         ue::Property reflBase, reflVal, reflDiffBri, reflDiffHue, reflDiffSat;
 
@@ -161,6 +220,8 @@ namespace
                 glassDiffSat     = ue::FindProperty(cls, "DiffuseSaturation", "ByteProperty");
                 glassWater       = ue::FindProperty(cls, "WaterLevel", "ByteProperty");
                 glassHeightScale = ue::FindProperty(cls, "HeightScale", "ByteProperty");
+                // Material.SurfaceType (ESurfaceType), what the game's footsteps and impacts go by
+                glassSurface     = ue::FindProperty(cls, "SurfaceType", "ByteProperty");
             }
             if (auto cls = ue::FindClass("Engine.SCX_water_material"))
             {
@@ -312,6 +373,7 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
             else if (currentSpecialKind == Kind::Water) matName = "SCX_WATER";
             else matName = "SCX_REFLECTION";
         }
+        DiagMaterialProps(currentSpecialMaterial, matName);
         draw.materialName = std::move(matName);
         draw.materialHash = HashName(draw.materialName);
         draw.sm3Material = true;
@@ -352,6 +414,12 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
             draw.specularExponentScale = 1.0f;
             draw.specularChannel = 2;
             draw.wetness = ue::Read<uint8_t>(view, specialProps.glassWater).value_or(0) / 255.0f;
+            // Glass the game walks as water (its splashes): SURFACE_WaterPuddle (11) or SURFACE_MediumWater (16). The
+            // cargo ship's puddles and the water over its hold's floor are glass materials with no water level.
+            const uint8_t surface = ue::Read<uint8_t>(view, specialProps.glassSurface).value_or(0);
+            if (surface == SurfaceWaterPuddle || surface == SurfaceMediumWater)
+                draw.wetness = 1.0f;
+            draw.deepWater = surface == SurfaceMediumWater;
             draw.specularStrength = 0.85f;
             draw.specularExponent = 148.0f;
         }
@@ -449,6 +517,8 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
         matName = UObjectName(p.base);
     if (!matName.empty())
     {
+        if (hasMat)
+            DiagMaterialProps(currentMaterial, matName);
         draw.materialName = std::move(matName);
         draw.materialHash = HashName(draw.materialName);
     }

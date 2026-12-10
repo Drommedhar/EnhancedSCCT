@@ -4,6 +4,7 @@
 #include "pt_level_settings.hpp"
 #include "pt_raster.hpp"
 #include "pt_volume_fog.hpp"
+#include "pt_water.hpp"
 
 #include "pt_shaders.h"
 
@@ -69,9 +70,20 @@ namespace
         float    volumeRange[4];     // nearest and farthest view depth of the cells, log(far / near), one light's light at most
         uint32_t volumeSize[4];      // cells across, down, in depth; w bit 0: last frame's cells are valid
         float    volumeNoise[4];     // the density's variation: amount, 1 / patch size, drift (units a second); the lights' falloff distance
+        // The tracer's own water (pt_water.hlsli), pt::Water::Values
+        float    waterWave[4];       // the waves' height, longest wavelength, wind angle (radians), seconds
+        float    waterGrid[4];       // the ripples' grid: a cell's size, cells across, the ripples' speed, damping
+        int32_t  waterOrigin[4];     // the grid's first cell, this frame's and last frame's
+        float    waterBody[4];       // the hue deep water keeps (r < 0: its base texture's), the depth for it
+        uint32_t waterInfo[4];       // WATER_* bits, the ripples' texture slot, splashes, steps
+        float    waterSim[4];        // a step's seconds, the push of a thing moving in, the ripples' largest height, caustics
+        float    waterSplash[8][4];  // the game's splashes: world position, strength
+        float    waterAbsorb[4];     // what the water absorbs per unit, given (1) or from its colour and depth (0)
+        float    waterVolume[4];     // what it scatters per unit, its particles' chance in a cell, radius, cell side
+        float    waterPrev[4];       // last frame's surface: the seconds since, the ripples' kept (1); the reflected light's scale
     };
-    static_assert(sizeof(FrameConstants) == 736);
-    constexpr uint64_t ConstantsStride = 768;
+    static_assert(sizeof(FrameConstants) == 1008);
+    constexpr uint64_t ConstantsStride = 1024;
 
     constexpr uint32_t LocalScreenCount = 3; // S_HitPos, S_FaceNorm, S_F0
     constexpr DXGI_FORMAT LocalScreenFormats[LocalScreenCount] =
@@ -115,6 +127,7 @@ namespace
     ID3D12PipelineState* displacePSO[static_cast<size_t>(pt::bk::DisplacePass::Count)]{};
     ID3D12PipelineState* primaryPSO = nullptr;
     ID3D12PipelineState* directPSO = nullptr;
+    ID3D12PipelineState* directCausticPSO = nullptr;   // own water's caustics on the direct light (pt_direct.hlsl CausticCS)
     ID3D12PipelineState* indirectDiffPSO = nullptr;
     ID3D12PipelineState* indirectSpecPSO = nullptr;
     std::vector<GraphicsPipeline> compositePSOs;
@@ -133,6 +146,33 @@ namespace
     float fogRange[2]{};      // the cells' nearest view depth, log(farthest / nearest)
     ID3D12PipelineState* fogIntegratePSO = nullptr;
     ID3D12PipelineState* fogScreenPSO = nullptr;
+    // pt_water.hlsl: the ripples of the tracer's own water, on a grid of WaterCells x WaterCells cells that follows the
+    // camera. Its heights (two, alternate steps writing one), the mask of what stands in the water, the surface the
+    // tracing passes read (a texture in WaterSurfaceSlot, NON_PIXEL_SHADER_RESOURCE while they run)
+    // A cell is a unit (some 2 cm): rings as short as a few cells are steep enough to show and to gather light (the
+    // caustics grow with their curvature); the window still reaches 512 units around the camera.
+    constexpr uint32_t WaterCells = 1024;           // WATER_CELLS in pt_water.hlsl
+    constexpr float    WaterCellSize = 1.0f;        // units
+    constexpr double   WaterStep = 1.0 / 240.0;     // seconds a step of the ripples: speed * step / cell below 0.67
+    constexpr uint32_t WaterMaxSteps = 8;           // a frame's at most; a longer one drops the rest
+    constexpr float    WaterParticleCell = 3.0f;    // units: the side of the cells the water's particles are hashed in
+    ID3D12RootSignature* waterRS = nullptr;
+    ID3D12PipelineState* waterPlanePSO = nullptr;
+    ID3D12PipelineState* waterMaskPSO = nullptr;
+    ID3D12PipelineState* waterSimPSO = nullptr;
+    ID3D12PipelineState* waterSurfacePSO = nullptr;
+    ID3D12PipelineState* waterFlowPSO = nullptr;
+    ID3D12Resource* waterTextures[6]{};             // S_WaterHeightA.. S_WaterSurfacePrev
+    D3D12_RESOURCE_STATES waterSurfaceState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    bool     waterSurfaceValid = false;   // the surface holds the ripples of a step
+    bool     waterActive = false;         // this frame's: the scene has own water, the grid steps
+    uint32_t waterSteps = 0;              // this frame's steps
+    uint32_t waterRead = 0;               // the heights the next step reads (the last one written)
+    int32_t  waterOrigin[2]{};            // the grid's first cell, as of the last step
+    bool     waterOriginValid = false;
+    double   waterClock = 0.0;            // seconds not yet stepped
+    LARGE_INTEGER waterLast{};
+    std::vector<Water::Splash> waterSplashes;   // waiting for a frame with a step
     ID3D12Resource* sceneColorCopy = nullptr;
     bool rasterLogged = false;
     uint32_t sceneCopyW = 0, sceneCopyH = 0;
@@ -387,6 +427,140 @@ namespace
         sceneCopyH = h;
         sceneCopyFormat = format;
         return true;
+    }
+
+    // The water's grid (pt_water.hlsl), once: its textures start as still water (committed resources are zeroed)
+    bool EnsureWater()
+    {
+        if (waterTextures[0])
+            return true;
+        constexpr DXGI_FORMAT formats[6]{ DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R8G8_UNORM,
+                                          DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT,
+                                          DXGI_FORMAT_R16G16_FLOAT };
+        D3D12_HEAP_PROPERTIES props{ D3D12_HEAP_TYPE_DEFAULT };
+        for (uint32_t i = 0; i < 6; ++i)
+        {
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            desc.Width = WaterCells;
+            desc.Height = WaterCells;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = 1;
+            desc.Format = formats[i];
+            desc.SampleDesc.Count = 1;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            if (Fail(Dev()->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                    __uuidof(ID3D12Resource), reinterpret_cast<void**>(&waterTextures[i])), "water grid"))
+                return false;
+            D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};
+            uav.Format = formats[i];
+            uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+            Dev()->CreateUnorderedAccessView(waterTextures[i], nullptr, &uav, CpuHandle(S_WaterHeightA + i));
+        }
+        D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+        srv.Format = formats[3];
+        srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srv.Texture2D.MipLevels = 1;
+        Dev()->CreateShaderResourceView(waterTextures[3], &srv, CpuHandle(TextureBase + WaterSurfaceSlot));
+        srv.Format = formats[4];
+        Dev()->CreateShaderResourceView(waterTextures[4], &srv, CpuHandle(TextureBase + WaterFlowSlot));
+        srv.Format = formats[5];
+        Dev()->CreateShaderResourceView(waterTextures[5], &srv, CpuHandle(TextureBase + WaterPrevSlot));
+        waterSurfaceState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        waterSurfaceValid = false;
+        spdlog::info("PathTracing: the water's ripples: a grid of {} x {} cells of {} units", WaterCells, WaterCells, WaterCellSize);
+        return true;
+    }
+
+    // This frame's water: whether the grid steps and how often, where it lies, the level's values and the splashes
+    void WriteWaterConstants(FrameConstants& c, const SceneBindings& scene, const Settings& settings)
+    {
+        LARGE_INTEGER now{};
+        QueryPerformanceCounter(&now);
+        const double elapsed = waterLast.QuadPart && qpcFreq.QuadPart > 0
+            ? static_cast<double>(now.QuadPart - waterLast.QuadPart) / static_cast<double>(qpcFreq.QuadPart) : 0.0;
+        waterLast = now;
+        waterActive = Water::On() && scene.ownWater && waterRS && settings.debugView != Debug_Material && EnsureWater();
+        waterSteps = 0;
+        if (waterActive)
+        {
+            waterClock = std::min(waterClock + std::clamp(elapsed, 0.0, 0.25), WaterStep * WaterMaxSteps);
+            waterSteps = static_cast<uint32_t>(waterClock / WaterStep);
+            waterClock -= waterSteps * WaterStep;
+        }
+        else
+            waterClock = 0.0;
+        // The grid's window around the camera, moved at a step (the surface the tracing passes read is the last step's)
+        int32_t previous[2]{ waterOrigin[0], waterOrigin[1] };
+        if (waterSteps > 0)
+        {
+            waterOrigin[0] = static_cast<int32_t>(std::floor(c.cameraPos[0] / WaterCellSize)) - static_cast<int32_t>(WaterCells / 2);
+            waterOrigin[1] = static_cast<int32_t>(std::floor(c.cameraPos[1] / WaterCellSize)) - static_cast<int32_t>(WaterCells / 2);
+            if (!waterOriginValid)
+            {
+                previous[0] = waterOrigin[0] + static_cast<int32_t>(WaterCells) * 4;   // all of it new
+                previous[1] = waterOrigin[1];
+            }
+            waterOriginValid = true;
+        }
+        const Water::Values& level = Water::Level();
+        static LARGE_INTEGER epoch = now;
+        const double seconds = qpcFreq.QuadPart > 0 ? static_cast<double>(now.QuadPart - epoch.QuadPart) / static_cast<double>(qpcFreq.QuadPart) : 0.0;
+        const float wave[4]{ level.waveHeight, level.waveLength, level.wind * 3.14159265f / 180.0f, static_cast<float>(std::fmod(seconds, 3600.0)) };
+        const float grid[4]{ WaterCellSize, static_cast<float>(WaterCells), level.rippleSpeed, level.rippleDamping };
+        const float body[4]{ level.colourGiven ? level.colour.x : -1.0f, level.colour.y, level.colour.z, level.depth };
+        const float sim[4]{ static_cast<float>(WaterStep), level.ripplePush, level.rippleMax, level.caustics };
+        std::memcpy(c.waterWave, wave, sizeof(wave));
+        std::memcpy(c.waterGrid, grid, sizeof(grid));
+        std::memcpy(c.waterBody, body, sizeof(body));
+        std::memcpy(c.waterSim, sim, sizeof(sim));
+        // The volume under the surface (pt_primary.hlsl WaterVolume): the level's values are per 100 units, particles
+        // per 1000 cubic units; one particle at most in a cell of WaterParticleCell units
+        const float cell = WaterParticleCell;
+        const float absorb[4]{ level.absorption.x * 0.01f, level.absorption.y * 0.01f, level.absorption.z * 0.01f,
+                               level.absorptionGiven ? 1.0f : 0.0f };
+        const float volume[4]{ level.turbidity * 0.01f, std::min(level.particles * cell * cell * cell * 0.001f, 1.0f),
+                               level.particleSize, cell };
+        std::memcpy(c.waterAbsorb, absorb, sizeof(absorb));
+        std::memcpy(c.waterVolume, volume, sizeof(volume));
+        // Last frame's surface, for the motion of what is seen through it (pt_primary.hlsl): the waves at the time then,
+        // the ripples' slope SurfaceCS kept (there is one once it has run). z: the light the water reflects onto what stands
+        // over it, times (pt_direct.hlsl ReflectedCaustic; 0, none, unless Graphics.PathTracingWaterReflection)
+        const float prev[4]{ static_cast<float>(std::clamp(elapsed, 0.0, 0.25)), waterActive && waterSurfaceValid ? 1.0f : 0.0f,
+                             Water::ReflectionOn() ? level.reflection : 0.0f, 0.0f };
+        std::memcpy(c.waterPrev, prev, sizeof(prev));
+        c.waterOrigin[0] = waterOrigin[0];
+        c.waterOrigin[1] = waterOrigin[1];
+        c.waterOrigin[2] = previous[0];
+        c.waterOrigin[3] = previous[1];
+        // The game's splashes since the last step (a frame without one keeps them for the next)
+        auto fresh = Water::TakeSplashes();
+        if (waterActive)
+            waterSplashes.insert(waterSplashes.end(), fresh.begin(), fresh.end());
+        uint32_t splashes = 0;
+        if (waterSteps > 0)
+        {
+            for (const auto& splash : waterSplashes)
+            {
+                if (splashes == std::size(c.waterSplash))
+                    break;
+                const float row[4]{ splash.position.x, splash.position.y, splash.position.z, splash.strength * level.splash };
+                std::memcpy(c.waterSplash[splashes++], row, sizeof(row));
+            }
+            waterSplashes.clear();
+        }
+        if (!waterActive)
+            waterSplashes.clear();
+        // WATER_OWN, WATER_CAUSTICS, WATER_RIPPLES (pt_water.hlsli)
+        const bool ripples = waterActive && (waterSurfaceValid || waterSteps > 0);
+        c.waterInfo[0] = (Water::On() ? 1u : 0u) | (Water::CausticsOn() ? 2u : 0u) | (ripples ? 4u : 0u);
+        c.waterInfo[1] = WaterSurfaceSlot;
+        c.waterInfo[2] = splashes;
+        c.waterInfo[3] = waterSteps;
+        static int logged = -1;
+        if (std::exchange(logged, waterActive ? 1 : 0) != (waterActive ? 1 : 0))
+            spdlog::info("PathTracing: own water {} (setting {}, in the scene {})", waterActive ? "on" : "off", Water::On(), scene.ownWater);
     }
 
     bool EnsureTargets(uint32_t dw, uint32_t dh, const Settings& settings)
@@ -689,6 +863,8 @@ namespace
                     fog.lightScale, fog.nearDepth, fog.farDepth, c.cameraPos[2]);
         }
 
+        WriteWaterConstants(c, scene, settings);
+
         const uint64_t offset = Slot() * ConstantsStride;
         memcpy(constants.mapped + offset, &c, sizeof(c));
         return constants.Va() + offset;
@@ -706,7 +882,15 @@ bool pt::bk::RenderInit()
     compositeRS = RootSignature(PtCompositeVS, "composite root signature");
     fogRS = RootSignature(PtFogInjectCS, "fog root signature");
     displaceRS = RootSignature(PtDisplaceClearCS, "displace root signature");
-    if (!gatherRS || !ptRS || !compositeRS || !fogRS || !displaceRS)
+    waterRS = RootSignature(PtWaterPlaneCS, "water root signature");
+    if (!gatherRS || !ptRS || !compositeRS || !fogRS || !displaceRS || !waterRS)
+        return false;
+    waterPlanePSO = ComputePipeline(waterRS, PtWaterPlaneCS, "water plane pipeline");
+    waterMaskPSO = ComputePipeline(waterRS, PtWaterMaskCS, "water mask pipeline");
+    waterSimPSO = ComputePipeline(waterRS, PtWaterSimCS, "water ripples pipeline");
+    waterSurfacePSO = ComputePipeline(waterRS, PtWaterSurfaceCS, "water surface pipeline");
+    waterFlowPSO = ComputePipeline(waterRS, PtWaterFlowCS, "water flow pipeline");
+    if (!waterPlanePSO || !waterMaskPSO || !waterSimPSO || !waterSurfacePSO || !waterFlowPSO)
         return false;
     displacePSO[0] = ComputePipeline(displaceRS, PtDisplaceClearCS, "displace clear pipeline");
     displacePSO[1] = ComputePipeline(displaceRS, PtDisplaceInsertCS, "displace edge insert pipeline");
@@ -723,6 +907,7 @@ bool pt::bk::RenderInit()
     gatherPSO = ComputePipeline(gatherRS, PtGatherCS, "gather pipeline");
     primaryPSO = ComputePipeline(ptRS, PtPrimaryCS, "primary ray pipeline");
     directPSO = ComputePipeline(ptRS, PtDirectCS, "direct lighting pipeline");
+    directCausticPSO = ComputePipeline(ptRS, PtDirectCausticCS, "water caustics pipeline");
     indirectDiffPSO = ComputePipeline(ptRS, PtIndirectDiffuseCS, "indirect diffuse GI pipeline");
     indirectSpecPSO = ComputePipeline(ptRS, PtIndirectSpecularCS, "indirect specular reflection pipeline");
     fogPSO = ComputePipeline(fogRS, PtFogInjectCS, "fog inject pipeline");
@@ -732,7 +917,7 @@ bool pt::bk::RenderInit()
     skyStatsPSO = ComputePipeline(fogRS, PtSkyStatsCS, "sky stats pipeline");
     skyMapPSO = ComputePipeline(fogRS, PtSkyMapCS, "sky map pipeline");
     skyViewPSO = ComputePipeline(fogRS, PtSkyViewCS, "sky view pipeline");
-    if (!gatherPSO || !primaryPSO || !directPSO || !indirectDiffPSO || !indirectSpecPSO || !fogPSO || !fogIntegratePSO || !fogScreenPSO || !skyGameMapPSO || !skyStatsPSO || !skyMapPSO ||
+    if (!gatherPSO || !primaryPSO || !directPSO || !directCausticPSO || !indirectDiffPSO || !indirectSpecPSO || !fogPSO || !fogIntegratePSO || !fogScreenPSO || !skyGameMapPSO || !skyStatsPSO || !skyMapPSO ||
         !skyViewPSO)
         return false;
 
@@ -892,6 +1077,66 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         UavBarrier(list);
     }
 
+    // Pass 0b: the water's ripples (pt_water.hlsl): its plane, what stands in it, its steps, its surface for the tracing passes
+    if (waterActive && waterSteps > 0)
+    {
+        list->SetComputeRootSignature(waterRS);
+        list->SetComputeRootConstantBufferView(0, cb);
+        list->SetComputeRootShaderResourceView(1, scene.tlas);
+        list->SetComputeRootShaderResourceView(2, scene.vertices);
+        list->SetComputeRootShaderResourceView(3, scene.indices);
+        list->SetComputeRootShaderResourceView(4, scene.instances);
+        list->SetComputeRootShaderResourceView(5, scene.lights);
+        list->SetComputeRootShaderResourceView(6, scene.lightGrid);
+        list->SetComputeRootDescriptorTable(7, GpuHandle(0));
+        list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
+        list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
+        list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
+        list->SetComputeRootDescriptorTable(11, GpuHandle(S_WaterHeightA));
+        const auto step = [&](uint32_t read, uint32_t first)
+        {
+            const uint32_t values[2]{ read, first };
+            list->SetComputeRoot32BitConstants(12, 2, values, 0);
+        };
+        const uint32_t groups = WaterCells / 8;
+        step(waterRead, 1);
+        list->SetPipelineState(waterPlanePSO);
+        list->Dispatch(1, 1, 1);
+        UavBarrier(list);
+        if (waterSurfaceState != D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
+        {
+            Transition(list, waterTextures[3], waterSurfaceState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            Transition(list, waterTextures[4], waterSurfaceState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            Transition(list, waterTextures[5], waterSurfaceState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            waterSurfaceState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        }
+        list->SetPipelineState(waterMaskPSO);
+        list->Dispatch(groups, groups, 1);
+        UavBarrier(list);
+        list->SetPipelineState(waterSimPSO);
+        for (uint32_t i = 0; i < waterSteps; ++i)
+        {
+            step(waterRead, i == 0 ? 1u : 0u);
+            list->Dispatch(groups, groups, 1);
+            UavBarrier(list);
+            waterRead ^= 1u;
+        }
+        // The water's flow over the frame (the window may have moved since the last: as a first step)
+        step(waterRead, 1);
+        list->SetPipelineState(waterFlowPSO);
+        list->Dispatch(groups, groups, 1);
+        step(waterRead, 0);
+        list->SetPipelineState(waterSurfacePSO);
+        list->Dispatch(groups, groups, 1);
+        UavBarrier(list);
+        Transition(list, waterTextures[3], D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        Transition(list, waterTextures[4], D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        Transition(list, waterTextures[5], D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        waterSurfaceState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        waterSurfaceValid = true;
+    }
+    TimeStamp(list, Stamp_Water);
+
     list->SetComputeRootSignature(ptRS);
     list->SetComputeRootConstantBufferView(0, cb);
     list->SetComputeRootShaderResourceView(1, scene.tlas);
@@ -928,6 +1173,15 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);
     TimeStamp(list, Stamp_Direct);
+    // Own water's caustics on the strongest light, as a factor in the direct diffuse light's alpha (1 where the direct
+    // pass left none to lay)
+    if (Water::CausticsOn())
+    {
+        list->SetPipelineState(directCausticPSO);
+        list->Dispatch(gx, gy, 1);
+        UavBarrier(list);
+    }
+    TimeStamp(list, Stamp_Caustics);
 
     // Diagnostics, set in the environment: PT_DIAG_NOINDDIFF=1 / PT_DIAG_NOINDSPEC=1 skip the indirect diffuse / specular
     // pass (its buffer keeps what it held, zero from the start)
@@ -1257,6 +1511,13 @@ void pt::bk::RenderReleaseScreen()
         texture = nullptr;
     }
     fogRan = false;
+    for (auto& texture : waterTextures)
+    {
+        DeferRelease(texture);
+        texture = nullptr;
+    }
+    waterSurfaceValid = false;
+    waterOriginValid = false;
     DeferRelease(sceneColorCopy);
     sceneColorCopy = nullptr;
     sceneCopyW = sceneCopyH = 0;

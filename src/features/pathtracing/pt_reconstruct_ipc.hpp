@@ -7,7 +7,7 @@
 
 namespace pt::ipc
 {
-    constexpr uint32_t ProtocolVersion = 3;
+    constexpr uint32_t ProtocolVersion = 4;
 
     // Shared D3D12 texture indices opened via OpenSharedHandleByName
     enum SharedTexture : uint32_t
@@ -61,6 +61,17 @@ namespace pt::ipc
         Backend_FSR_Up  = 2,   // AMD FSR 4 / 3.1 Upscaler (without RR)
         Backend_DLSS_RR = 3,   // NVIDIA DLSS Ray Reconstruction
         Backend_DLSS_SR = 4,   // NVIDIA DLSS Super Resolution
+    };
+
+    // The helper's GPU work, timed when SharedBlock::timing asks (PathTracingTiming): DLSS-RR denoises inside its upscale,
+    // so there the denoise step is 0 and compose comes before it
+    enum ReconstructStep : uint32_t
+    {
+        Step_Denoise = 0,   // FSR Ray Regeneration
+        Step_Compose,       // the lighting remodulated with albedo, emissive, fog
+        Step_Upscale,       // FSR 4 / 3.1, DLSS-RR or DLSS
+        Step_Finalize,      // the hit mask and glass marks in OutputHdr.a
+        Step_Count
     };
 
     struct alignas(8) SharedBlock
@@ -120,6 +131,12 @@ namespace pt::ipc
         float viewSpaceToMeters;     // 1 Unreal unit = 0.01m (1 cm in Chaos Theory!)
 
         char  backendSummary[128];   // human-readable description written by 64-bit helper
+
+        // GPU time of the helper's steps (ReconstructStep), when timing is 1: read back when its command slot comes round
+        // again, so a few frames late; timedFrames counts the times written
+        uint32_t timing;
+        uint32_t timedFrames;
+        float    stepMs[Step_Count];
     };
 
     // Helper for building deterministic cross-process Windows kernel object names

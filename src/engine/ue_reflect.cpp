@@ -418,3 +418,56 @@ std::optional<bool> ue::ReadBool(View object, Property field)
         return {};
     return (*word & mask) != 0;
 }
+
+void ue::ForEachProperty(const void* object,
+    const std::function<void(std::string_view name, std::string_view propertyClass, Property field)>& visit)
+{
+    if (!object || !visit || !Validate())
+        return;
+    const auto h = Load<Header>(object, 0);
+    const auto* base = LookupClass("Core.Property");
+    if (!Live(h) || !base)
+        return;
+    int depth = 0;
+    for (const void* owner = h.type; owner && depth < 128; owner = Load<const void*>(owner, Super), ++depth)
+    {
+        const void* field = Load<const void*>(owner, Children);
+        for (int n = 0; field && n < 8192; ++n, field = Load<const void*>(field, Next))
+        {
+            const auto f = Load<Header>(field, 0);
+            if (!Live(f) || f.outer != owner)
+                break;
+            if (!Derived(f.type, base))
+                continue;
+            const auto property = Describe(field, Load<int>(owner, PropertiesSize), f.type);
+            if (property.offset >= 0)
+                visit(Name(f.name), Name(Load<Header>(f.type, 0).name), property);
+        }
+    }
+}
+
+
+std::vector<std::string> ue::EnumNames(const UClass* owner, const char* property)
+{
+    std::vector<std::string> names;
+    if (!owner || !property || !Validate())
+        return names;
+    const auto* byteProperty = LookupClass("Core.ByteProperty");
+    for (const void* type = owner; type; type = Load<const void*>(type, Super))
+        for (const void* field = Load<const void*>(type, Children); field; field = Load<const void*>(field, Next))
+        {
+            const auto f = Load<Header>(field, 0);
+            if (!Live(f) || f.outer != type)
+                break;
+            if (f.type != byteProperty || !Named(Name(f.name), property))
+                continue;
+            // UByteProperty::Enum; UEnum::Names, a TArray<FName> at +0x34 (ESurfaceType: 30)
+            const void* e = Load<const void*>(field, TypeData);
+            const auto data = Load<const int*>(e, 0x34);
+            const int count = Load<int>(e, 0x38);
+            for (int i = 0; data && i < count && i < 256; ++i)
+                names.emplace_back(Name(Load<int>(data, size_t(i) * sizeof(int))));   // an FName is its index
+            return names;
+        }
+    return names;
+}

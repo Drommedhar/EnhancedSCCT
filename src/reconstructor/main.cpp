@@ -310,7 +310,9 @@ namespace
         ComPtr<ID3D12Resource> denoisedIndDiff;
         ComPtr<ID3D12Resource> denoisedIndSpec;
         ComPtr<ID3D12Resource> composedHdr;
-        D3D12_RESOURCE_STATES internalState[5]{};
+        // The upscaler's reactive mask (R8): where own water is in front, written by ComposeCS
+        ComPtr<ID3D12Resource> reactiveMask;
+        D3D12_RESOURCE_STATES internalState[6]{};
 
         uint32_t renderW = 0, renderH = 0;
         uint32_t displayW = 0, displayH = 0;
@@ -325,6 +327,76 @@ namespace
 
         SlLoader sl;
         bool slTried = false;
+
+        // GPU time of the steps (SharedBlock::timing): a timestamp before the first and after each, per command slot, read
+        // back when the slot comes round again
+        enum Mark : uint32_t { Mark_Begin, Mark_Denoised, Mark_Composed, Mark_Upscaled, Mark_End, Mark_Count };
+        ComPtr<ID3D12QueryHeap> timeQueries;
+        ComPtr<ID3D12Resource> timeReadback;
+        double ticksToMs = 0.0;
+        bool timeUnavailable = false;
+        bool timing = false;          // this frame's list is timed
+        bool timed[3]{};              // the slot's last list was timed and resolved
+
+        bool TimingReady()
+        {
+            if (timeQueries)
+                return true;
+            if (timeUnavailable)
+                return false;
+            uint64_t frequency = 0;
+            D3D12_QUERY_HEAP_DESC qd{};
+            qd.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+            qd.Count = Mark_Count * 3;
+            D3D12_HEAP_PROPERTIES hp{};
+            hp.Type = D3D12_HEAP_TYPE_READBACK;
+            D3D12_RESOURCE_DESC rd{};
+            rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            rd.Width = sizeof(uint64_t) * qd.Count;
+            rd.Height = 1;
+            rd.DepthOrArraySize = 1;
+            rd.MipLevels = 1;
+            rd.SampleDesc.Count = 1;
+            rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            if (FAILED(queue->GetTimestampFrequency(&frequency)) || frequency == 0 ||
+                FAILED(device->CreateQueryHeap(&qd, IID_PPV_ARGS(&timeQueries))) ||
+                FAILED(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                    IID_PPV_ARGS(&timeReadback))))
+            {
+                Log("GPU timestamps are not available, the steps are not timed");
+                timeQueries.Reset();
+                timeReadback.Reset();
+                timeUnavailable = true;
+                return false;
+            }
+            ticksToMs = 1000.0 / static_cast<double>(frequency);
+            return true;
+        }
+
+        void Stamp(Mark mark)
+        {
+            if (timing)
+                cmdList->EndQuery(timeQueries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, slot * Mark_Count + mark);
+        }
+
+        // The slot's last timed list has completed (its fence waited for): its steps into the block
+        void CollectTiming(SharedBlock& blk)
+        {
+            if (!timed[slot])
+                return;
+            timed[slot] = false;
+            void* mapped = nullptr;
+            const D3D12_RANGE range{ slot * Mark_Count * sizeof(uint64_t), (slot + 1) * Mark_Count * sizeof(uint64_t) };
+            if (FAILED(timeReadback->Map(0, &range, &mapped)) || !mapped)
+                return;
+            uint64_t ticks[Mark_Count]{};
+            std::memcpy(ticks, static_cast<const uint8_t*>(mapped) + range.Begin, sizeof(ticks));
+            const D3D12_RANGE none{ 0, 0 };
+            timeReadback->Unmap(0, &none);
+            for (uint32_t s = 0; s < Step_Count; ++s)
+                blk.stepMs[s] = ticks[s + 1] > ticks[s] ? static_cast<float>(static_cast<double>(ticks[s + 1] - ticks[s]) * ticksToMs) : 0.0f;
+            ++blk.timedFrames;
+        }
 
         void WaitIdle()
         {
@@ -448,6 +520,7 @@ namespace
             denoisedIndDiff.Reset();
             denoisedIndSpec.Reset();
             composedHdr.Reset();
+            reactiveMask.Reset();
             for (auto& t : sharedTex) t.Reset();
             sharedFence.Reset();
             activeBackend = Backend_None;
@@ -521,7 +594,8 @@ namespace
                 !CreateInternalTexture(denoisedDirSpec, renderW, renderH, DXGI_FORMAT_R16G16B16A16_FLOAT, internalState[1]) ||
                 !CreateInternalTexture(denoisedIndDiff, renderW, renderH, DXGI_FORMAT_R16G16B16A16_FLOAT, internalState[2]) ||
                 !CreateInternalTexture(denoisedIndSpec, renderW, renderH, DXGI_FORMAT_R16G16B16A16_FLOAT, internalState[3]) ||
-                !CreateInternalTexture(composedHdr,     renderW, renderH, DXGI_FORMAT_R16G16B16A16_FLOAT, internalState[4]))
+                !CreateInternalTexture(composedHdr,     renderW, renderH, DXGI_FORMAT_R16G16B16A16_FLOAT, internalState[4]) ||
+                !CreateInternalTexture(reactiveMask,    renderW, renderH, DXGI_FORMAT_R8_UNORM, internalState[5]))
             {
                 Log("CreateInternalTexture failed (%ux%u)", renderW, renderH);
                 return false;
@@ -723,6 +797,8 @@ namespace
             CreateSrv(baseSlot + 7, sharedTex[Tex_WorldNormalsRough].Get());
             CreateSrv(baseSlot + 8, sharedTex[Tex_Fog].Get());
             CreateUav(baseSlot + 9, composedHdr.Get());
+            CreateUav(baseSlot + 10, reactiveMask.Get());
+            Transition(cmdList.Get(), reactiveMask.Get(), internalState[5], D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
             ID3D12DescriptorHeap* heaps[] = { descHeap.Get() };
             cmdList->SetDescriptorHeaps(1, heaps);
@@ -736,6 +812,8 @@ namespace
             cmdList->SetComputeRootDescriptorTable(2, GpuHandle(baseSlot + 9));
             cmdList->Dispatch((renderW + 7) / 8, (renderH + 7) / 8, 1);
             UavBarrier(cmdList.Get(), composedHdr.Get());
+            UavBarrier(cmdList.Get(), reactiveMask.Get());
+            Transition(cmdList.Get(), reactiveMask.Get(), internalState[5], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         }
 
         void RunFinalizeAlpha(uint32_t baseSlot, bool copyRgb)
@@ -750,6 +828,7 @@ namespace
             CreateSrv(baseSlot + 23, sharedTex[Tex_WorldNormalsRough].Get());
             CreateSrv(baseSlot + 24, sharedTex[Tex_Fog].Get());
             CreateUav(baseSlot + 25, sharedTex[Tex_OutputHdr].Get());
+            CreateUav(baseSlot + 26, sharedTex[Tex_OutputHdr].Get());   // u1, unused here (the table holds two)
 
             ID3D12DescriptorHeap* heaps[] = { descHeap.Get() };
             cmdList->SetDescriptorHeaps(1, heaps);
@@ -777,11 +856,15 @@ namespace
                 WaitForSingleObject(localFenceEvent, 5000);
             }
 
+            CollectTiming(blk);
+
             // GPU-side wait for 32-bit process to finish tracing into shared textures
             queue->Wait(sharedFence.Get(), blk.waitFenceValue);
 
             if (FAILED(allocators[slot]->Reset()) || FAILED(cmdList->Reset(allocators[slot].Get(), nullptr)))
                 return false;
+            timing = blk.timing != 0 && TimingReady();
+            Stamp(Mark_Begin);
 
             const uint32_t baseDesc = slot * 32;
             const bool isLightingView = (blk.debugView == 0 || blk.debugView == 3 || blk.debugView == 4 || blk.debugView == 5);
@@ -796,12 +879,14 @@ namespace
 
             if ((activeBackend == Backend_DLSS_RR || activeBackend == Backend_DLSS_SR) && sl.initialized)
             {
-                // Compose raw noisy lighting for DLSS-RR / DLSS-SR input
+                // Compose raw noisy lighting for DLSS-RR / DLSS-SR input (DLSS-RR denoises in its upscale)
+                Stamp(Mark_Denoised);
                 Transition(cmdList.Get(), composedHdr.Get(), internalState[4], D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                 RunCompose(baseDesc,
                     sharedTex[Tex_NoisyDirectDiffuse].Get(), sharedTex[Tex_NoisyDirectSpecular].Get(),
                     sharedTex[Tex_NoisyIndirectDiffuse].Get(), sharedTex[Tex_NoisyIndirectSpecular].Get(),
                     blk.debugView, blk.exposure, blk.fogBaked != 0);
+                Stamp(Mark_Composed);
 
                 if (isFinalUpscaleView)
                 {
@@ -852,12 +937,15 @@ namespace
                         sl::Resource rDiffAlb(sl::ResourceType::eTex2d, sharedTex[Tex_DiffuseAlbedo].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                         sl::Resource rSpecAlb(sl::ResourceType::eTex2d, sharedTex[Tex_SpecularAlbedo].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                         sl::Resource rNorm(sl::ResourceType::eTex2d, sharedTex[Tex_WorldNormalsRough].Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                        sl::Resource rBias(sl::ResourceType::eTex2d, reactiveMask.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 
                         std::vector<sl::ResourceTag> tags = {
                             sl::ResourceTag(&rColor, sl::kBufferTypeScalingInputColor, sl::ResourceLifecycle::eOnlyValidNow, &renderExt),
                             sl::ResourceTag(&rOut,   sl::kBufferTypeScalingOutputColor, sl::ResourceLifecycle::eOnlyValidNow, &displayExt),
                             sl::ResourceTag(&rDepth, sl::kBufferTypeDepth, sl::ResourceLifecycle::eOnlyValidNow, &renderExt),
                             sl::ResourceTag(&rMvec,  sl::kBufferTypeMotionVectors, sl::ResourceLifecycle::eOnlyValidNow, &renderExt),
+                            // Own water in front (ComposeCS): the current frame preferred there
+                            sl::ResourceTag(&rBias,  sl::kBufferTypeBiasCurrentColorHint, sl::ResourceLifecycle::eOnlyValidNow, &renderExt),
                         };
                         if (activeBackend == Backend_DLSS_RR && sl.dlssdSetOptions)
                         {
@@ -892,6 +980,7 @@ namespace
                         }
                     }
                 }
+                Stamp(Mark_Upscaled);
             }
             else
             {
@@ -973,9 +1062,12 @@ namespace
                     }
                 }
 
+                Stamp(Mark_Denoised);
+
                 // Remodulate denoised signals with albedo + emissive -> composedHdr
                 Transition(cmdList.Get(), composedHdr.Get(), internalState[4], D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                 RunCompose(baseDesc, dirDiffOut, dirSpecOut, indDiffOut, indSpecOut, blk.debugView, blk.exposure, blk.fogBaked != 0);
+                Stamp(Mark_Composed);
 
                 // Upscale with AMD FSR 4 / 3.1
                 if (ffxUpscaleCtx && isFinalUpscaleView)
@@ -989,6 +1081,7 @@ namespace
                     ud.color = ffxApiGetResourceDX12(composedHdr.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
                     ud.depth = ffxApiGetResourceDX12(sharedTex[Tex_DeviceDepth].Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
                     ud.motionVectors = ffxApiGetResourceDX12(sharedTex[Tex_MotionVectors].Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
+                    ud.reactive = ffxApiGetResourceDX12(reactiveMask.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
                     ud.output = ffxApiGetResourceDX12(sharedTex[Tex_OutputHdr].Get(), FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
                     ud.jitterOffset = { blk.jitterOffset[0], blk.jitterOffset[1] };
                     ud.motionVectorScale = { static_cast<float>(renderW), static_cast<float>(renderH) };
@@ -1013,12 +1106,17 @@ namespace
                         if (!logged) { Log("FFX Upscale dispatch failed: %u", rc); logged = true; }
                     }
                 }
+                Stamp(Mark_Upscaled);
             }
 
             // The hit mask and the glass marks in OutputHdr.a
             Transition(cmdList.Get(), composedHdr.Get(), internalState[4], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             Transition(cmdList.Get(), sharedTex[Tex_OutputHdr].Get(), sharedState[Tex_OutputHdr], D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             RunFinalizeAlpha(baseDesc, !upscaled);
+            Stamp(Mark_End);
+            if (timing)
+                cmdList->ResolveQueryData(timeQueries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, slot * Mark_Count, Mark_Count,
+                    timeReadback.Get(), slot * Mark_Count * sizeof(uint64_t));
 
             // Transition all shared textures back to COMMON before returning to 32-bit process
             for (uint32_t i = 0; i < Tex_Count; ++i)
@@ -1033,6 +1131,7 @@ namespace
             ++localFenceValue;
             queue->Signal(localFence.Get(), localFenceValue);
             slotFences[slot] = localFenceValue;
+            timed[slot] = timing;
             slot = (slot + 1) % 3;
             return true;
         }

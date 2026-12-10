@@ -104,6 +104,12 @@ struct InstanceRecord
 // A two-sided static surface (cloth, leaves, sheets, a single-plane wall): light behind it comes through, thin cloth's
 // diffuse transmission (pt_direct.hlsl TRANSMISSION). Its face normal goes out at length 0.5 (pt_primary.hlsl).
 #define INST_FLAG_TWO_SIDED          33554432u
+// Water drawn with the game's glass shaders that the game walks as SURFACE_MediumWater (the cargo ship's flooded hold):
+// as deep as things stand in it, not a film on its ground like a puddle (pt_primary.hlsl)
+#define INST_FLAG_DEEP_WATER         67108864u
+// Water traced as the tracer's own (Graphics.PathTracingWater, pt_water.hlsli): deep water, its surface from the waves and
+// ripples, not the game's normal map and layers
+#define INST_FLAG_OWN_WATER          134217728u
 #define NO_SLOT16                    0xFFFFu
 struct LightRecord
 {
@@ -218,6 +224,26 @@ cbuffer FrameConstants : register(b0)
     uint4  volumeSize;        // cells across, down, in depth; bit 0 of w: the cells of the last frame are valid
     float4 volumeNoise;       // the density's variation (pt_fog.hlsl Density): amount, 1 / patch size, drift (units a second);
                               // w: the distance past which the lights' light in the fog falls off as 1 / d^2 (FogFalloff)
+    // The tracer's own water (pt_water.hlsli, Graphics.PathTracingWater), the level's values (pt_water.cpp)
+    float4 waterWave;         // the waves: their height (sum of amplitudes, units), longest wavelength (units), wind angle
+                              // (radians), seconds
+    float4 waterGrid;         // the ripples' grid (pt_water.hlsl): a cell's size (units), cells across, the waves' speed
+                              // (units a second), damping (per second)
+    int4   waterOrigin;       // the grid's first cell (world cell index), this frame's (xy) and last frame's (zw)
+    float4 waterBody;         // rgb: the hue deep water keeps (what it absorbs least), w: the depth (units) at which
+                              // WATER_DEEP of it gets through
+    uint4  waterInfo;         // x: WATER_* bits, y: the ripples' surface (a texture slot), z: splashes this frame, w: the
+                              // grid's steps this frame
+    float4 waterSim;          // x: a step's seconds, y: how far a thing moving into the water pushes it up (units), z: the
+                              // ripples' largest height (units), w: the caustics' strength
+    float4 waterSplash[8];    // the game's splashes this frame: world position, strength (units)
+    float4 waterAbsorb;       // rgb: what own water absorbs, per unit (Beer-Lambert); w: 1 given (WaterAbsorption), 0 from
+                              // its colour and depth (waterBody)
+    float4 waterVolume;       // x: what it scatters, per unit (WaterTurbidity); y: its particles, a cell's chance of one;
+                              // z: their radius (units); w: their cells' side (units)
+    float4 waterPrev;         // last frame's surface (the motion of what is seen through it): x the seconds since, y 1
+                              // where the ripples' last surface is kept (pt_water.hlsl SurfaceCS); z the light it reflects
+                              // onto what stands over it, times (pt_direct.hlsl ReflectedCaustic); w unused
 };
 
 RWTexture2D<float4> screen[S_COUNT] : register(u0, space1);

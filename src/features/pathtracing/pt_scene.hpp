@@ -184,6 +184,7 @@ namespace pt
         float    specularExponentScale = 0.0f;
         float    envReflectivity = 0.0f;           // 0..1 from SCX_basic_material Environment / WaterLevel
         float    wetness = 0.0f;                   // 0..1 from StateWet/StateRain WaterLevel
+        bool     deepWater = false;                // glass the game walks as SURFACE_MediumWater: water objects stand in
         uint32_t specularChannel = 2;              // 0=R, 1=G, 2=B, 3=Normal.A
         uint32_t materialType = 0;                 // 0=world, 1=character, 2=reflective/metal
         Blend    blend     = Blend::Opaque;

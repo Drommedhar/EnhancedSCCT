@@ -16,11 +16,18 @@ namespace pt::bk
     constexpr uint32_t FramesInFlight = 3;
 
     // Shader-visible CBV/SRV/UAV heap: screen UAVs/SRVs first (0..13 shared with 64-bit reconstructor,
-    // 14..16 local G-buffer, 17 native SceneColor copy SRV, 18..30 raster layer SRVs, 31..33 the fog's UAVs, 34 the physical sky's view), then the
-    // bindless texture table
-    constexpr uint32_t ScreenCount    = 35;
-    constexpr uint32_t TextureBase    = 35;
+    // 14..16 local G-buffer, 17 native SceneColor copy SRV, 18..30 raster layer SRVs, 31..33 the fog's UAVs, 34 the physical sky's view,
+    // 35..40 the water's UAVs), then the bindless texture table
+    constexpr uint32_t ScreenCount    = 41;
+    constexpr uint32_t TextureBase    = 41;
     constexpr uint32_t MaxTextures    = 8192;
+    // The last bindless slots are the water's ripples (pt_water.hlsli RippleField), its flow (WaterFlowField) and the
+    // ripples' slope last frame (RippleSlopePrev), never handed out (AllocateTextureSlot stops at WaterFirstSlot).
+    // WaterFlowSlot is WaterSurfaceSlot - 1 in the shaders, WaterPrevSlot WaterSurfaceSlot - 2.
+    constexpr uint32_t WaterSurfaceSlot = MaxTextures - 1;
+    constexpr uint32_t WaterFlowSlot  = MaxTextures - 2;
+    constexpr uint32_t WaterPrevSlot  = MaxTextures - 3;
+    constexpr uint32_t WaterFirstSlot = WaterPrevSlot;
     constexpr uint32_t HeapSize       = TextureBase + MaxTextures;
 
     constexpr uint32_t MaxInstances   = 16384;
@@ -66,8 +73,14 @@ namespace pt::bk
         S_FogHistoryA,
         S_FogHistoryB,
         S_SkyView,            // pt_sky.hlsl ViewCS: the physical sky where the camera sees it, the game's gamma space
+        S_WaterHeightA,       // pt_water.hlsl: the ripples' heights, alternate steps writing one and reading the other,
+        S_WaterHeightB,
+        S_WaterMask,          // what stands in the water at each cell,
+        S_WaterSurface,       // and each cell's height and slope (also a texture: WaterSurfaceSlot),
+        S_WaterFlow,          // and how the water there moves and how far it has moved (also a texture: WaterFlowSlot),
+        S_WaterSurfacePrev,   // and each cell's slope last frame (also a texture: WaterPrevSlot)
     };
-    static_assert(S_SkyView + 1 == ScreenCount && ScreenCount <= TextureBase, "the screens end where the textures begin");
+    static_assert(S_WaterSurfacePrev + 1 == ScreenCount && ScreenCount <= TextureBase, "the screens end where the textures begin");
 
     enum DebugView : uint32_t
     {
@@ -146,6 +159,8 @@ namespace pt::bk
     constexpr uint32_t InstLooseHeightFlag = 262144;       // INST_FLAG_LOOSE_HEIGHT
     constexpr uint32_t InstPbrGameResponseFlag = 16777216; // INST_FLAG_PBR_GAME_RESPONSE
     constexpr uint32_t InstTwoSidedFlag = 33554432;        // INST_FLAG_TWO_SIDED
+    constexpr uint32_t InstDeepWaterFlag = 67108864;       // INST_FLAG_DEEP_WATER
+    constexpr uint32_t InstOwnWaterFlag = 134217728;       // INST_FLAG_OWN_WATER
 
     struct LightRecord
     {
@@ -382,6 +397,7 @@ namespace pt::bk
         // Rooms behind windows (pt_primary.hlsl InteriorRoom): wall, floor and ceiling texture slots, sRGB bits in [3]
         uint32_t roomTextures[4]{ NoTexture, NoTexture, NoTexture, 0 };
         bool skyGlow = false;   // the sky zone has a moon glow painted on its own card (pt_capture.cpp SkyGlow)
+        bool ownWater = false;  // the scene has the tracer's own water (INST_FLAG_OWN_WATER): its ripples run (pt_water.hlsl)
     };
     bool SceneInit();
     void SceneBeginSlot();
@@ -434,9 +450,9 @@ namespace pt::bk
     bool FogActive();
     void RenderShutdown();
 
-    // pt_backend_timing.cpp: GPU time per pass when PathTracingTiming is on (logged every few seconds)
-    enum Stamp : uint32_t { Stamp_Begin, Stamp_Scene, Stamp_Primary, Stamp_Direct, Stamp_IndirectDiffuse, Stamp_IndirectSpecular,
-                            Stamp_Fog, Stamp_CompositeBegin, Stamp_CompositeEnd, Stamp_Count };
+    // pt_backend_timing.cpp: GPU time per pass when PathTracingTiming is on (logged every few seconds, 2: shown on screen)
+    enum Stamp : uint32_t { Stamp_Begin, Stamp_Scene, Stamp_Water, Stamp_Primary, Stamp_Direct, Stamp_Caustics, Stamp_IndirectDiffuse,
+                            Stamp_IndirectSpecular, Stamp_Fog, Stamp_CompositeBegin, Stamp_CompositeEnd, Stamp_Count };
     void TimeStamp(List* list, Stamp stamp);
     void TimingResolve(List* list);   // the frame's last list, before it closes
     void TimingCollect();             // once the slot's previous frame has completed
