@@ -53,6 +53,11 @@ Open **Settings → Display → Advanced → Path Tracing**, apply, then restart
 | `PathTracingVirtualGeometryOutOfViewCoarse` | `0` | `1`: a seen section's patches out of the view's cone (met only by bounces, shadows and reflections) are diced twice as wide. Off: full detail; it gained nothing measurable at the lighthouse |
 | `PathTracingVirtualGeometryProbe` | `0` | Test bits for measuring what virtual geometry costs: `1` no `ReliefPassed` ray, `2` no flat markers, `4` no curtains, `8` no seen-section marks. Leave at `0` |
 | `PathTracingLoadingHold` | `1` | With path tracing, a level's loading screen stays up at the end of the load, the level paused behind it, while the tracer prepares the level (relief maps, loose materials, the virtual geometry's first batch). A bar and a status line are drawn over the game's page (`coop_loading_ready.cpp`: a picture of the page taken at the load's last frame, put back at each `Present`); then the game asks for its key. In co-op the ready handshake waits for the same work. A quickload without a loading screen (F8) is not held |
+| `PathTracingHdr` | `0` | `1`: HDR10 output under path tracing, while the game is in a window or borderless and its display is in Windows' HDR mode (this never changes that setting). See [HDR output](#hdr-output) |
+| `PathTracingHdrPeakNits` | `0` | Nits of the brightest highlight. `0`: what the display reports |
+| `PathTracingHdrPaperWhite` | `0` | Nits of the game's white. `0`: Windows' SDR content brightness for that display, so the game looks as it does in SDR |
+| `PathTracingHdrGamma22` | `0` | `1`: the game's frame decoded with gamma 2.2 (darker shadows); `0`: with the sRGB curve, as Windows shows SDR in HDR mode |
+| `PathTracingHdrDebug` | `0` | Test bits: `1` shows red where the HUD or a menu drew and green where a highlight was added; `2` writes `pt_dump_hdr.bmp` (the PQ signal, 8 bit) and logs how much of the image went past paper white, at the 300th traced HDR frame |
 
 ## Virtual geometry
 
@@ -66,6 +71,14 @@ With `PathTracingVirtualGeometry = 1`, a relief mesh is traced as real triangles
 On Lighthouse (RX 9070 XT, 1706×960 internal) VG settles at 8 pixels a triangle, using 2 M of 8 M triangles. GPU time is 12.6 ms a frame against 14.2 ms with box relief.
 
 Later: cluster-level acceleration structures (DXR CLAS) would let sections be rebuilt without full BLAS builds and share diced clusters between placements.
+
+## HDR output
+
+With `PathTracingHdr = 1` (`pt_hdr_output.cpp`, `hdr_output.hlsl`), the frame is shown in HDR10 (BT.2020, PQ). The game's D3D9 device keeps presenting its 8-bit sRGB frame; at its `Present`, after the HUD, menus and the loading screen's hold have drawn, that frame is mapped to paper white. Where the traced scene held more than the game's white, and the game's frame shows that white, the rest is added back from the scene colour target as the main view ended (`composite.hlsl` writes it there in its gamma-HDR encoding, which goes past 1). Pixels the HUD or a menu drew on keep the game's frame: the back buffer is copied as the page stack starts (`show_hud.cpp`), and what differs from it at `Present` was drawn by them. Each channel then rolls off from the higher of paper white and 60% of the peak towards the peak, so the brightest highlights go to white as the game's clip makes them.
+
+The result is copied into a flip-model swap chain (R10G10B10A2) on the tracer's D3D12 queue, in a child window that covers the game's client area. The child is disabled and transparent to the mouse, so input still goes to the game's window. Vision modes, fades and the original renderer show the game's frame as it is, mapped to paper white; with path tracing off the child window is hidden. At Lighthouse (2560×1440) the pass and the copy cost about 0.4 ms a frame.
+
+Not in exclusive full screen (`DisplayMode = 0`): the child window cannot cover it, and the game's frame shows as before.
 
 ## Reproducing the gameplay check
 

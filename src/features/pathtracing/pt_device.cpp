@@ -2,6 +2,7 @@
 #include "common.hpp"
 #include "pt_device.hpp"
 #include "pt_backend_internal.hpp"
+#include "pt_hdr_output.hpp"
 
 #include <dxgi1_4.h>
 
@@ -342,6 +343,7 @@ namespace
         if (!active)
             FixVisionGridUpload();
         pt::bk::SelfTestInstall(*result);
+        pt::Hdr::Install(*result);
         active = true;
         // Compile D3D12 pipelines and allocate arenas while 32-bit VA space is plentiful
         pt::Backend::Ready();

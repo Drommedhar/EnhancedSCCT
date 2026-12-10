@@ -3,6 +3,7 @@
 #include "feature.hpp"
 #include "scct_globals.hpp"
 #include "show_hud.hpp"
+#include "pathtracing/pathtracing.hpp"
 
 #include <span>
 
@@ -174,6 +175,8 @@ namespace
 
     void __fastcall DrawStack_Hook(uint8_t* stack)
     {
+        // The frame before the HUD and menus draw on it, which the HDR output keeps them out of
+        PathTracing_HdrBeforeUi();
         const bool popObject = InPopObjectView();
         const bool showHUD = bShowHUD && !popObject;
         if (showHUD && bShowGoggleBorder)

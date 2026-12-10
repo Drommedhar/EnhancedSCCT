@@ -62,3 +62,8 @@ void PathTracing_DrawText(IDirect3DDevice9* device, float x, float y, float scal
 // The loading screen holds the game for the preparation: the tracer does not hold it behind its own progress screen
 // (pt_capture.cpp HoldForVirtualGeometry), it works behind the loading screen
 void PathTracing_SetLoadingHold(bool on);
+
+// HDR output (pt_hdr_output.cpp): show_hud.cpp calls it as the page stack (HUD, menus) starts drawing, smaa.cpp as the
+// device resets or is released
+void PathTracing_HdrBeforeUi();
+void PathTracing_HdrDeviceReset();

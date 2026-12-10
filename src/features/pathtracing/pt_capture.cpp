@@ -6,6 +6,7 @@
 #include "scct_globals.hpp"
 #include "pathtracing.hpp"
 #include "pt_device.hpp"
+#include "pt_hdr_output.hpp"
 #include "pt_raster.hpp"
 #include "pt_fog_survey.hpp"
 #include "pt_level_settings.hpp"
@@ -149,6 +150,7 @@ namespace
         std::unordered_map<uint64_t, uint32_t> seenTranslucentThisFrame;   // into nextTranslucentDraws
         std::unordered_set<uint64_t> loggedGlass;   // glass materials whose passes were logged this level
         bool glassOverSkyPending = false;           // the sky zone is drawing over this frame's composite
+        bool tracedView = false;                    // the main view was traced (pt_hdr_output.cpp takes its highlights)
         // The survey's translucent surfaces, added to the frame when it ends
         std::vector<pt::DrawPacket> surveyTranslucent;
         std::unordered_map<uint64_t, uint32_t> surveyTranslucentIndex;
@@ -2396,6 +2398,7 @@ namespace
             return;
         const auto& frame = pt::Capture::Current();
         const bool traced = pt::Backend::RenderAndComposite(device, frame, target, true, pt::Raster::Resolve(device));
+        s.tracedView = s.tracedView || traced;
         s.glassOverSkyPending = traced && s.depth > 1;   // composited as the sky zone starts: it will draw over the glass
 
         if (++s.composites == 300)
@@ -2695,6 +2698,7 @@ namespace
         if (++s.depth == 1)
         {
             s.renderInterface = renderInterface;
+            s.tracedView = false;
             s.mainViewport = false;
             s.main = BeginMain(sceneNode, renderInterface);
             if (s.main)
@@ -2739,6 +2743,13 @@ namespace
                 DumpFinal();
             if (s.mainViewport && s.renderInterface)
                 pt::MaterialOverrides::DrawOverlay(Device(RenderDevice(s.renderInterface)));
+            if (s.main && s.renderInterface)
+            {
+                // The scene as it stands before the game's post-process, for the HDR output's highlights
+                auto rd = RenderDevice(s.renderInterface);
+                pt::Hdr::SceneDone(Device(rd), Read<IDirect3DSurface9*>(rd, dev::SceneColor),
+                    s.tracedView && !g_loadingHold && pt::Capture::Current().camera.vision == pt::VisionMode::Normal);
+            }
             if (s.main)
             {
                 pt::Capture::EndFrame();

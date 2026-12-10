@@ -314,6 +314,7 @@ namespace
     {
         ReleaseAll();
         CoopLoadingReady_OnDeviceReset();
+        PathTracing_HdrDeviceReset();
         pt::Capture::EndFrame();
         pt::Backend::OnDeviceReset();
         shReset.thiscall<void>(self, presentParameters);
@@ -323,6 +324,7 @@ namespace
     {
         ReleaseAll();
         CoopLoadingReady_OnDeviceReset();
+        PathTracing_HdrDeviceReset();
         pt::Capture::EndFrame();
         pt::Backend::OnDeviceRelease();
         shRelease.thiscall<void>(self);
