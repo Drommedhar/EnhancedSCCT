@@ -3674,8 +3674,10 @@ namespace
         inst.specularMaskScale = draw.specularMaskScale;
         inst.specularExponentScale = draw.specularExponentScale;
         inst.envReflectivity = draw.envReflectivity;
-        inst.wetness = draw.wetness;
-        inst.deepWater = draw.deepWater;
+        // Glass the level lists as its water (WaterMeshes): deep water, as the game's beach water beside it
+        const bool levelWater = draw.blend == Blend::Translucent && Water::LevelWater(draw.materialName);
+        inst.wetness = levelWater ? 1.0f : draw.wetness;
+        inst.deepWater = draw.deepWater || levelWater;
         inst.specularChannel = draw.specularChannel;
         inst.materialType = draw.palette ? 1u : draw.materialType;
         inst.receiverMask = draw.palette ? CharacterReceiver : WorldReceiver;

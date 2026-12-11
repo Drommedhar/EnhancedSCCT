@@ -2,6 +2,8 @@
 
 #include "pt_scene.hpp"
 
+#include <string>
+#include <string_view>
 #include <vector>
 
 // The tracer's own water (tools/pathtracing/pt_water.hlsli, pt_water.hlsl): deep water (the game walks it as
@@ -34,8 +36,12 @@ namespace pt::Water
         float turbidity = 0.0f;      // WaterTurbidity: what 100 units of it scatter (its glow in the light), as absorption
         float particles = 0.0f;      // WaterParticles: specks drifting in it, per 1000 cubic units (at most one per cell)
         float particleSize = 0.3f;   // WaterParticleSize: their radius, units
+        // WaterMeshes: glass materials, comma separated, traced as the level's deep water though the game does not walk
+        // them as water (the lighthouse's open sea, OceanWave_LGH and Ocean_LGH, beside its beach water): one sea
+        std::vector<std::string> meshes;
     };
     const Values& Level();
+    bool LevelWater(std::string_view materialName);   // one of the level's WaterMeshes (its name, any case)
 
     // The game's water splashes (its script Spawn of a splash effect), since the last Take
     struct Splash

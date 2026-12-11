@@ -9,8 +9,10 @@
 #include "ue_reflect.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <mutex>
+#include <sstream>
 
 // The tracer's own water: its switches, the level's values, and the game's splashes. The splashes come from the engine's
 // ULevel::SpawnActor (hooked through the script's Spawn, native 278, the first time it runs): a spawned actor whose class
@@ -182,6 +184,21 @@ const pt::Water::Values& pt::Water::Level()
     values.turbidity = LevelFloat("WaterTurbidity", defaults.turbidity, 0.0f, 1000.0f);
     values.particles = LevelFloat("WaterParticles", defaults.particles, 0.0f, 100.0f);
     values.particleSize = LevelFloat("WaterParticleSize", defaults.particleSize, 0.02f, 2.0f);
+    values.meshes.clear();
+    if (const auto text = LevelSettings::Key("WaterMeshes"))
+    {
+        std::istringstream in(*text);
+        std::string name;
+        while (std::getline(in, name, ','))
+        {
+            name.erase(0, name.find_first_not_of(" \t"));
+            name.erase(name.find_last_not_of(" \t") + 1);
+            if (!name.empty())
+                values.meshes.push_back(name);
+        }
+        spdlog::info("PtLevelSettings: map {}: {} glass materials traced as its water (WaterMeshes)",
+            LevelSettings::Map().empty() ? "?" : LevelSettings::Map(), values.meshes.size());
+    }
     spdlog::info("PtLevelSettings: map {}: water waves {:.2f} high, {:.0f} long, wind {:.0f} deg; ripples {:.0f}/s, damping {:.2f}, "
         "push {:.2f}, max {:.1f}, splashes x{:.1f}; caustics x{:.1f}, reflected {}; depth {:.0f}, colour {}; absorption {}, turbidity {:.2f}, "
         "particles {:.2f} of {:.2f}",
@@ -192,6 +209,15 @@ const pt::Water::Values& pt::Water::Level()
                                : std::string("from the colour"),
         values.turbidity, values.particles, values.particleSize);
     return values;
+}
+
+bool pt::Water::LevelWater(std::string_view materialName)
+{
+    for (const auto& name : Level().meshes)
+        if (name.size() == materialName.size() && std::equal(name.begin(), name.end(), materialName.begin(),
+                [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); }))
+            return true;
+    return false;
 }
 
 std::vector<pt::Water::Splash> pt::Water::TakeSplashes()

@@ -1326,6 +1326,16 @@ void main(uint3 id : SV_DispatchThreadID)
 
         // The surface the ray ends on; glass and water are shaded below and the ray goes on through them
         const InstanceRecord inst = instances[h.instance];
+        // Own water met from above under own water: one sea of two meshes, one over the other (the lighthouse's beach
+        // water a little over its open sea, OceanWave_LGH: WaterMeshes). Its surface is the first one; the ray goes on.
+        if (ownWaterAbove && (inst.flags & INST_FLAG_OWN_WATER) != 0u && rayDir.z < 0.0 && layer < GLASS_LAYERS)
+        {
+            travelled += h.t;
+            rayOrig += rayDir * (h.t + 0.05);
+            if (layer + 1 >= GLASS_LAYERS)
+                traceMask = 0x01;
+            continue;
+        }
         if ((inst.flags & INST_FLAG_TRANSLUCENT) == 0u || layer >= GLASS_LAYERS)
         {
             ShadeSurface(pixel, isCenterPixel, reliefPassed, h, crossingCarved, inst, rayOrig, rayDir, travelled, inFront, glassT, glassOverlay, refracted,
