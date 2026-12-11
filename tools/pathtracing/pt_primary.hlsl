@@ -1312,7 +1312,10 @@ void main(uint3 id : SV_DispatchThreadID)
             // Open sky behind the glass or water: the G-buffer is the front surface's, the overlay what the glass adds.
             // The game draws its sky zone after the composite; the glass is laid over that sky afterwards with the share
             // of it the glass lets through (emissive.a = 3 + that share: composite.hlsl TransferGlassOverSky).
-            const bool gameSky = !refracted;
+            // A ray water bent down that meets nothing (no sea floor under it: the lighthouse's beach water past the end
+            // of its ground) shows that sky too, as the game shows it behind the water, unbent: its sky zone there is its
+            // far sea. The traced sky down there is dark. Bent up (seen from under the surface), the traced sky.
+            const bool gameSky = !refracted || rayDir.z < 0.0;
             if (!gameSky)
                 glassOverlay += glassT * LinearToGame(SkyRay(rayDir));
             screen[S_DIFFUSE_ALBEDO][pixel]        = float4(0, 0, 0, 1.0);

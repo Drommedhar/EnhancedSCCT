@@ -239,6 +239,12 @@ Measured on the lighthouse demo frame 400 with `PathTracingParity = 1` (direct l
 - **Clean close**: when the device is removed, every fence of it signals `UINT64_MAX`. A fence waited on for that value calls `pt::Device::CloseLostDevice` from the thread pool: report, a message box, end of the process. Without that, the game trips over the dead device a frame or two later, in its own code (a forced removal crashed at `0x10a26838`, a write through the null pointer of a failed buffer lock) before ever reaching Reset. A vectored handler sends an access violation while the device is removed the same way. With native D3D9, SetRes without a device closes the same way. A forced `RemoveDevice` was caught in 2 ms, logged, showed the message over the game, and left no crash dump.
 - **Open**: what removes the device. The next lost device logs DRED's breadcrumbs and page fault.
 
+### 2026-12-11 — The lighthouse sea past the end of its ground
+- **Symptom**: off the lighthouse beach a piece of the sea looked missing: a dark band with a hard straight edge between the near water and the far sea, and bright rippled water around Sam where he wades out. The game shows one even grey sea there.
+- **Not the cause** (measured): every sea and beach-wave draw is captured with its full index range, is in the scene and is traced; none is a hidden glass layer or a relief stand-in. Own water off and displacement off leave the band as it is, and a build from before the day has it too.
+- **Cause**: the beach-wave water (WaveBeachBase1/2_LGH, deep water) bends the camera ray down into it. Past the end of the sea floor there is nothing under it, so the bent ray left the world and took the traced sky in a downward direction, which is dark. The far sea (OceanWave_LGH) is plain glass, does not bend the ray, and shows the game's sky zone behind it, whose far sea is what the game shows there for the beach water too.
+- **Fix** (`pt_primary.hlsl`, the open-sky branch): a ray water bent down that meets nothing shows the game's sky zone at the pixel, unbent, as glass does. Bent up (from under the surface) it keeps the traced sky. Puddles and pools have a floor; glass does not bend rays. RGA: scratch 0, 256 VGPRs, as before. At the user's quicksave the sea now matches the game's frame.
+
 ## 6. Recommended Implementation Sequence for the Next Agent
 
 1. **Fix automated timedemo testing first** (`01_lighthouse -playtimedemo=01_lighthouse.dem` with `FPSLimit = 60`, investigate why `menu.scl` blocked map launch) + add the `F11` diagnostic dump hotkey.
