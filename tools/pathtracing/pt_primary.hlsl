@@ -965,8 +965,12 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
         const float3 drawn = rasterVertexNormal.Load(rasterTexel).xyz;
         rasterHit = dot(drawn, drawn) > 0.25 && dot(normalize(drawn), vertexNormal) > 0.98;
     }
-    // The normal, specular mask and exponent the game's world shaders light this pixel with
-    if (rasterHit && (lightGridSide & FLAG_RASTER_SURFACE) != 0u)
+    // The normal, specular mask and exponent the game's world shaders light this pixel with. The PBR variant: only the
+    // environment pass's normal map, and only under a puddle, where the game's layers show it (rasterSeen; a vertex
+    // normal check on relief, as rasterHit's, spilled registers on RDNA4): the water's ripples, which the puddle's ground
+    // reflects about (the lighthouse's puddles lost them to their ground's set). Elsewhere its set's normal map shades it:
+    // the game's pass laid over the lighthouse's whole ground flattened its set's relief
+    if ((pbrSurface ? rasterSeen && waterPuddle && waterAbove : rasterHit) && (lightGridSide & FLAG_RASTER_SURFACE) != 0u)
     {
         const float4 surface = rasterSpecular.Load(rasterTexel);
         const float3 shading = rasterNormal.Load(rasterTexel).xyz;
@@ -982,7 +986,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
             if (dot(blended, blended) > 1e-8)
                 n = VisibleNormal(normalize(blended), face, rayDir);
         }
-        if (surface.a > 0.5)
+        if (surface.a > 0.5 && !pbrSurface)
         {
             specMask = saturate(surface.r);
             exponent = surface.g;
@@ -1001,8 +1005,16 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
         F0 = spec.F0;
     }
     LooseSpecular(inst, uv, max(s.lod, 0.0), baseColor, envRefl, wet, roughness, metallic, F0);
+    // The PBR variant under a puddle: the film of water on it is what reflects, as smooth as water as far as it is wet
+    // (its set's rough map lit the lighthouse's puddles as a broad milky glow under the lamp; the game's surface takes its
+    // highlight from the game's specular, pt_direct.hlsl). Not the game's environment pass elsewhere: on the sets of the
+    // lighthouse's wet rock and sand its strength sharpened them out of their own look
     if (pbrSurface)
+    {
         F0 = PbrF0(baseColor, metallic);
+        if (waterPuddle && waterAbove)
+            roughness = lerp(roughness, min(roughness, 0.03), waterWet);
+    }
     // The game's surfaces have no metal: the whole colour is diffuse, as the world shaders light it (unless a loose set's
     // metalness map says otherwise)
     if (rasterHit && (!looseSurface || (inst.pbrTextures >> 16) == NO_SLOT16))
