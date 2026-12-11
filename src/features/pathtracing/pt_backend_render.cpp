@@ -153,6 +153,10 @@ namespace
     // run where the constants say the emitters light the scene (EMIT_LIGHTING and EMIT_ON: emitPickRun, WriteConstants)
     ID3D12PipelineState* directEmitPickPSO = nullptr;
     bool emitPickRun = false;
+    // The direct pass for the emissive lighting alone (pt_direct.hlsl PT_EMIT_LIGHTING): its shadow rays search only the
+    // relief of the surface they leave, any other met flat (pt_shared.hlsli Visible). Where it is missing, the direct
+    // pass searches all of it
+    ID3D12PipelineState* directEmitPSO = nullptr;
     // Their variants without the boxes' search (PT_NO_BOX_RELIEF): virtual geometry with no relief in its boxes
     ID3D12PipelineState* primaryNoBoxPSO = nullptr;
     ID3D12PipelineState* directNoBoxPSO = nullptr;
@@ -972,6 +976,7 @@ bool pt::bk::RenderInit()
     directPSO = ComputePipeline(ptRS, PtDirectCS, "direct lighting pipeline");
     directCausticPSO = ComputePipeline(ptRS, PtDirectCausticCS, "water caustics pipeline");
     directEmitPickPSO = ComputePipeline(ptRS, PtDirectEmitPickCS, "emissive lighting pick pipeline");
+    directEmitPSO = ComputePipeline(ptRS, PtDirectEmitCS, "emissive lighting direct pipeline");
     primaryNoBoxPSO = ComputePipeline(ptRS, PtPrimaryNoBoxCS, "primary ray pipeline without box relief");
     directNoBoxPSO = ComputePipeline(ptRS, PtDirectNoBoxCS, "direct lighting pipeline without box relief");
     directCausticNoBoxPSO = ComputePipeline(ptRS, PtDirectCausticNoBoxCS, "water caustics pipeline without box relief");
@@ -1383,7 +1388,8 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         list->Dispatch(gx, gy, 1);
         UavBarrier(list);
     }
-    list->SetPipelineState(noBox ? directNoBoxPSO : directPSO);
+    // The EMIT_LIGHTING bit is scene.emitLighting's (WriteConstants)
+    list->SetPipelineState(noBox ? directNoBoxPSO : scene.emitLighting && directEmitPSO ? directEmitPSO : directPSO);
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);
     TimeStamp(list, Stamp_Direct);

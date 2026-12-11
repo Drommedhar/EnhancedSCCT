@@ -900,8 +900,24 @@ const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
 namespace
 {
     // Emissive lighting: glowing surfaces light the scene in place of the game's placed lights and ambient, only with the
-    // traced light level (the game's own light level goes by its placed lights)
-    Config::Value bPtEmissiveLighting("Graphics", "PathTracingEmissiveLighting", 1);
+    // traced light level (the game's own light level goes by its placed lights). Off by default (disabled 2026-12-11): 1
+    // turns it on
+    Config::Value bPtEmissiveLighting("Graphics", "PathTracingEmissiveLighting", 0);
+    // Particles (fire, smoke, dust, spray) as lights of it: off by default (a smoke or dust system lights a whole yard flat)
+    Config::Value bPtEmissiveParticles("Graphics", "PathTracingEmissiveParticles", 0);
+    // Glows with no surface of their own (bRenderBase off: light beams, halo cards) as lights of it: off by default, they
+    // paint light that is already there
+    Config::Value bPtEmissiveGlowCards("Graphics", "PathTracingEmissiveGlowCards", 0);
+}
+
+bool pt::Lights::EmissiveParticles()
+{
+    return EmissiveLighting() && bPtEmissiveParticles != 0;
+}
+
+bool pt::Lights::EmissiveGlowCards()
+{
+    return EmissiveLighting() && bPtEmissiveGlowCards != 0;
 }
 
 bool pt::Lights::EmissiveLighting()

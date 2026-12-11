@@ -273,9 +273,14 @@ cbuffer FrameConstants : register(b0)
 // linear (reconstruct_compose.hlsl COMPOSE_LINEAR_LIGHT), not the game's gamma-space sums
 #define EMIT_LIGHTING       2u
 
+// PT_EMIT_LIGHTING: a pass's variant for the emissive lighting alone (pt_direct.hlsl's: the placed lights' code left out)
 bool EmitLighting()
 {
+#ifdef PT_EMIT_LIGHTING
+    return true;
+#else
     return (emitInfo.w & EMIT_LIGHTING) != 0u;
+#endif
 }
 
 RWTexture2D<float4> screen[S_COUNT] : register(u0, space1);

@@ -62,6 +62,11 @@ namespace pt
         Kind ActiveKind(const uint8_t* renderInterface);
         // The material object being drawn through one of the hooked material passes, null outside them
         const void* ActiveObject(const uint8_t* renderInterface);
+        // The material being drawn is the game's interface's (the OPSAT's 3D map, a HUD or menu package): not the world's
+        bool MenuDraw(const uint8_t* renderInterface);
+        // The glow or particle material being drawn is a light of the emissive lighting: a glow with a surface of its own
+        // (bRenderBase), a glow card or beam only with Lights::EmissiveGlowCards, a particle only with Lights::EmissiveParticles
+        bool GlowLights(const uint8_t* renderInterface);
         void Capture(DrawPacket& draw, const uint8_t* renderInterface);
         // The glow or particle material being drawn, its bytes as text for the capture's log; empty outside one
         std::string GlowDetails(const uint8_t* renderInterface);

@@ -564,13 +564,22 @@ float3 GlassTransmit(float3 origin, float3 direction, float tMin, float distance
 // traces the glass and water on the way (GlassThrough, a pass of its own: a second query site spilled registers in
 // pt_direct.hlsl on RDNA4). Returns what reaches the point of the light, linear: 0 shadowed, 1 lit, between through glass.
 // tMin: where the ray starts along its direction (a ray from a two-sided surface's front side through to its back:
-// pt_direct.hlsl)
-float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN, float tMin = 0.0)
+// pt_direct.hlsl). nearEnd, in the emissive lighting's variant (PT_EMIT_LIGHTING) only: how far along the ray the boxes'
+// relief is searched; on from there the ray meets relief as its flat triangles (mask 0x80, as VisibleFlat), a pass of
+// its own. The search costs per box the ray goes through, not per unit of length searched, so along the long rays to the
+// glowing surfaces it cost most of the direct pass's time at the lighthouse (46 ms); the near stretch keeps a surface's
+// relief's shadows on itself. In the pass's other variants the stretch spilled registers on RDNA4.
+float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN, float tMin = 0.0, float nearEnd = FAR_RAY)
 {
     float tStart = tMin;
     uint flags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
     uint mask = 0x02u;
     float3 through = 1.0;
+#ifdef PT_EMIT_LIGHTING
+    float tEnd = min(distance, max(nearEnd, tMin));
+#else
+    const float tEnd = distance;
+#endif
     [loop]
     for (uint pass = 0u; pass < 5u; ++pass)
     {
@@ -578,7 +587,7 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
         ray.Origin = origin;
         ray.Direction = direction;
         ray.TMin = tStart;
-        ray.TMax = distance;
+        ray.TMax = tEnd;
 
         // Bit 0 (0x01) = visible to primary/GI/reflection rays; Bit 1 (0x02) = casts shadows.
         // Emissive bulbs and light panels omit bit 1 so they never self-shadow their own local light source.
@@ -618,7 +627,13 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
         // its sunken top). The hit's record only of a hit: with none, the instance index is undefined (on RDNA4 one far past
         // the records, whose read page-faulted the GPU in the emissive lighting's shadow rays)
         const InstanceRecord inst = instances[q.CommittedStatus() != COMMITTED_NOTHING ? q.CommittedInstanceID() : 0u];
-        const bool candidate = !CarveOn() ? false : q.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? Carvable(inst)
+#ifdef PT_EMIT_LIGHTING
+        // The far stretch meets relief flat and carves nothing (as VisibleFlat)
+        const bool farStretch = (flags & RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES) != 0u;
+#else
+        const bool farStretch = false;
+#endif
+        const bool candidate = !CarveOn() || farStretch ? false : q.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? Carvable(inst)
             : q.CommittedStatus() == COMMITTED_PROCEDURAL_PRIMITIVE_HIT &&
               ReliefCorner(inst, q.CommittedPrimitiveIndex(), 0.0, false);
         if (!candidate || !FaceCarved(inst, q.CommittedPrimitiveIndex(), q.CommittedObjectToWorld3x4(),
@@ -626,6 +641,17 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
         {
             if (q.CommittedStatus() != COMMITTED_NOTHING)
                 return 0.0;
+#ifdef PT_EMIT_LIGHTING
+            // The near stretch unshadowed: the rest of the way, relief as its flat triangles
+            if (tEnd < distance)
+            {
+                tStart = tEnd;
+                tEnd = distance;
+                mask = VgOn() ? 0x02u : 0x82u;
+                flags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES;
+                continue;
+            }
+#endif
             if (!GlassShadowsOn())
                 return through;
             // Unshadowed: the glass on the way, from where the ray started

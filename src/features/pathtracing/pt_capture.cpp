@@ -942,6 +942,9 @@ namespace
                      uint32_t minIndex, uint32_t numVertices)
     {
         const pt::Timing::Span span(pt::Timing::Cpu_Capture);
+        // The game's interface (the OPSAT's 3D map): not the world (pt::Material::MenuDraw)
+        if (pt::Material::MenuDraw(renderInterface))
+            return;
         auto rd = RenderDevice(renderInterface);
         auto state = [rd](State i) { return Read<uint32_t>(rd, dev::States + 4 * i); };
 
@@ -959,8 +962,13 @@ namespace
         // also add with the lighten blend (fire, smoke, flares): dest + src * (1 - dest). The game draws a glow's base in
         // the opaque list, its glow passes outside the lists (before the composite) and again in the translucent list (left
         // to the game), its particles outside the lists after the composite (taken for the next frame).
-        const auto activeKind = sensor || !pt::Lights::EmissiveLighting() ? pt::Material::Kind::None
-                                                                          : pt::Material::ActiveKind(renderInterface);
+        auto activeKind = sensor || !pt::Lights::EmissiveLighting() ? pt::Material::Kind::None
+                                                                    : pt::Material::ActiveKind(renderInterface);
+        // A particle, a beam or a halo card is light only with its switch (pt::Material::GlowLights): otherwise drawn as
+        // without the emissive lighting
+        if ((activeKind == pt::Material::Kind::Particle || activeKind == pt::Material::Kind::Glow) &&
+            !pt::Material::GlowLights(renderInterface))
+            activeKind = pt::Material::Kind::None;
         const bool glowMaterial = activeKind == pt::Material::Kind::Glow || activeKind == pt::Material::Kind::Particle;
         const bool lightenBlend = glowMaterial && state(AlphaBlend) && state(SrcBlend) == D3DBLEND_ONE &&
             state(DestBlend) == D3DBLEND_INVSRCCOLOR;
@@ -1503,7 +1511,7 @@ namespace
                                 uint32_t minIndex, uint32_t numVertices)
     {
         const pt::Timing::Span span(pt::Timing::Cpu_Capture);
-        if (pt::UsesSensorMaterials(pt::Capture::Current().camera.vision))
+        if (pt::UsesSensorMaterials(pt::Capture::Current().camera.vision) || pt::Material::MenuDraw(renderInterface))
             return;
 
         const auto matKind = pt::Material::ActiveKind(renderInterface);

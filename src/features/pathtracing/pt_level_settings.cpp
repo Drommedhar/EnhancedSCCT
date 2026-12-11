@@ -106,7 +106,7 @@ float pt::LevelSettings::EmissiveScale()
     {
         emissiveGeneration = generation;
         const auto v = Float("EmissiveScale");
-        emissiveScale = v ? std::max(*v, 0.0f) : 1.0f;
+        emissiveScale = v ? std::max(*v, 0.0f) : 10.0f;
         spdlog::info("PtLevelSettings: map {}: glowing surfaces' light x{}", map.empty() ? "?" : map, emissiveScale);
     }
     return emissiveScale;

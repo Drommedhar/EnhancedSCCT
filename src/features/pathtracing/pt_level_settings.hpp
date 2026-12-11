@@ -22,6 +22,6 @@ namespace pt::LevelSettings
     // How much of the sky's light a diffuse bounce gathers (SkyLight), 0..1
     float SkyLight();
     // The emissive lighting (Graphics.PathTracingEmissiveLighting): the light of the glowing surfaces, times
-    // (EmissiveScale, 1 when not given)
+    // (EmissiveScale, 10 when not given)
     float EmissiveScale();
 }

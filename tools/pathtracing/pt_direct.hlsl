@@ -39,6 +39,11 @@
 // EMIT_SHADOW_MARGIN short of the point: a glowing mesh that is a surface too does not shadow its own light.
 #define EMIT_CANDIDATES     16u
 #define EMIT_SHADOW_MARGIN  1.0
+// The emissive lighting's shadow rays: how far along them the boxes' relief is searched (Visible nearEnd), world units:
+// the reach, and from a relief's point on until EMIT_RELIEF_LEAVE above its flat surface. At the lighthouse 8 cost as
+// little as 0 and as much as 128 (the search costs per box met, not per unit searched)
+#define EMIT_RELIEF_REACH   8.0
+#define EMIT_RELIEF_LEAVE   0.5
 
 struct EmitTerms
 {
@@ -313,7 +318,22 @@ void main(uint3 id : SV_DispatchThreadID)
             const float crossing = dot(shadowOrigin - pos, face) / max(-dot(sDir, face), 0.05);
             const float start = through ? 2.0 * crossing : 0.0;
             const float3 receiverN = through ? -face : face;
-            trans = Visible(shadowOrigin, sDir, sDist, receiverN, start);
+            // The emissive lighting's rays search the boxes' relief only near the surface (Visible nearEnd), in its own
+            // variant (PT_EMIT_LIGHTING): the reach, and on real relief on until the ray has left it, above its flat
+            // surface (S_BOUNCE_LIFT): further on the ray meets relief flat, and below its own flat surface it would meet
+            // that from behind. The moon's searches the whole way.
+#ifdef PT_EMIT_LIGHTING
+            float nearEnd = FAR_RAY;
+            if (i != 2u)
+            {
+                const float4 lift = screen[S_BOUNCE_LIFT][pixel];
+                const float leave = lift.w > 0.0 ? (lift.w + EMIT_RELIEF_LEAVE) / max(dot(sDir, lift.xyz), 1e-3) : 0.0;
+                nearEnd = start + max(EMIT_RELIEF_REACH, leave);
+            }
+#else
+            const float nearEnd = FAR_RAY;
+#endif
+            trans = Visible(shadowOrigin, sDir, sDist, receiverN, start, nearEnd);
             lit = any(trans > 0.0);
         }
         if (!lit || all(trans <= 0.0))

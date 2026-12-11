@@ -359,10 +359,16 @@ namespace pt
         // its Rotation the transform's axes. search: look through the level's actors (once a while per mesh); otherwise
         // only the actors already found. Its pose then is in pose; from then on Collect reports where it stands each frame.
         const void* ActorOf(const Float4x4& localToWorld, bool search, Float4x4& pose);
-        // Emissive lighting (Graphics.PathTracingEmissiveLighting, on by default, with the traced light level): glowing
+        // Emissive lighting (Graphics.PathTracingEmissiveLighting, off by default, with the traced light level): glowing
         // surfaces light the scene in place of the game's placed lights and its ambient (pt_emitters.hlsl). Fixed for the
         // session, as the traced light level is.
         bool EmissiveLighting();
+        // Particles light with it too (Graphics.PathTracingEmissiveParticles, off by default): otherwise a particle is
+        // drawn as without the emissive lighting
+        bool EmissiveParticles();
+        // Glows with no surface of their own (bRenderBase off: light beams, halo cards) light with it too
+        // (Graphics.PathTracingEmissiveGlowCards, off by default): otherwise drawn as without the emissive lighting
+        bool EmissiveGlowCards();
         // The level's sky zones: each SkyZoneInfo's zone (as MeshZones gives it for the meshes in it) and where it stands,
         // which is where the game draws that sky zone from
         struct SkyZone

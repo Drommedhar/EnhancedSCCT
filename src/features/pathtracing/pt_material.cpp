@@ -400,6 +400,46 @@ const void* pt::Material::ActiveObject(const uint8_t* ri)
     return currentParameters ? static_cast<const void*>(currentMaterial) : nullptr;
 }
 
+// The game's interface: the OPSAT's 3D map (its package Opsatmap_TEX) and any HUD or menu package. The map's meshes lie in
+// the level, far out of the way, drawn for the OPSAT's own view; traced, its glow lit the whole level as one large light
+// (the bank's courtyard flat and even). By the material's outermost package (UObject::Outer at +0x18), its name looked
+// at once.
+bool pt::Material::MenuDraw(const uint8_t* ri)
+{
+    const uint8_t* o = static_cast<const uint8_t*>(ActiveObject(ri));
+    if (!o)
+        return false;
+    for (int depth = 0; depth < 8; ++depth)
+    {
+        if (!scct::IsReadable(o, 0x28))
+            return false;
+        const uint8_t* outer = nullptr;
+        std::memcpy(&outer, o + 0x18, sizeof(outer));
+        if (!outer)
+            break;
+        o = outer;
+    }
+    if (!scct::IsReadable(o, 0x28))
+        return false;
+    int32_t nameIdx = 0;
+    std::memcpy(&nameIdx, o + 0x20, sizeof(nameIdx));
+    static std::unordered_map<int32_t, bool> menuPackages;
+    auto known = menuPackages.find(nameIdx);
+    if (known == menuPackages.end())
+    {
+        const std::string name = UObjectName(o);
+        std::string lower(name);
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        bool menu = false;
+        for (const char* prefix : { "opsatmap", "hud", "shud", "menu", "gui" })
+            menu = menu || lower.rfind(prefix, 0) == 0;
+        if (menu)
+            spdlog::info("PtCapture: package {} is the game's interface (the OPSAT's map, a HUD or menu): its meshes are left out", name);
+        known = menuPackages.emplace(nameIdx, menu).first;
+    }
+    return known->second;
+}
+
 void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
 {
     if (draw.palette)
@@ -414,7 +454,7 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
     // A glow or particle material: the light it gives (emissive lighting; without it, nothing is taken from it)
     if ((currentSpecialKind == Kind::Glow || currentSpecialKind == Kind::Particle) && currentSpecialMaterial)
     {
-        if (!Lights::EmissiveLighting())
+        if (!GlowLights(ri))
             return;
         specialProps.Resolve();
         auto view = ue::Reference(currentSpecialMaterial).Open();
@@ -678,6 +718,23 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
         spdlog::info("PathTracing: SM3 material capture ({} calls: {} normal, {} height, {} spec-masked, {} env-reflective, {} HDR-masked, {} punch-through, {} albedo-corrected)",
             diagSm3Calls, diagNormals, diagHeights, diagSpecs, diagEnvs, diagHdr, diagMasked, diagAlbedoFixed);
     }
+}
+
+bool pt::Material::GlowLights(const uint8_t* ri)
+{
+    if (ri != currentInterface || !currentSpecialMaterial || !Lights::EmissiveLighting())
+        return false;
+    if (currentSpecialKind == Kind::Particle)
+        return Lights::EmissiveParticles();
+    if (currentSpecialKind != Kind::Glow)
+        return false;
+    if (Lights::EmissiveGlowCards())
+        return true;
+    // A glow drawn over its own base is a surface that glows (a bulb, a screen); without one it only paints light (a
+    // beam, a halo card). Unread, it stays a light.
+    specialProps.Resolve();
+    auto view = ue::Reference(currentSpecialMaterial).Open();
+    return ue::ReadBool(view, specialProps.glowRenderBase).value_or(true);
 }
 
 std::string pt::Material::GlowDetails(const uint8_t* ri)
