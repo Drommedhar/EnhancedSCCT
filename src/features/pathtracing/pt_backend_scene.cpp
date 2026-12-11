@@ -4054,9 +4054,12 @@ namespace
         record.heightTexture = heightSlot;
         record.heightScale = heightScale;
         const bool isWater = translucent && inst.wetness >= 0.95f;
+        // Glass lit as the game's base pass lights it (INST_FLAG_GAME_AMBIENT: its ambient and four lights), never in the
+        // emissive lighting, which has none of the game's lights (pt_bounce.hlsli GlassLayerLights)
+        const bool gameGlassLights = inst.glassLighting != GlassLighting::Unknown && !Lights::EmissiveLighting();
         record.flags = (normalSlots.signedNormal ? 1u : 0u) | (normalSlots.twoChannelNormal ? 2u : 0u) |
             (translucent ? 4u : 0u) | (isWater ? 8u : 0u) | (decal ? 16u : 0u) | (inst.mirror ? 32u : 0u) | (inst.sky ? 64u : 0u) |
-            (inst.vertexColour ? 128u : 0u) | (inst.glassLighting != GlassLighting::Unknown ? 256u : 0u) |
+            (inst.vertexColour ? 128u : 0u) | (gameGlassLights ? 256u : 0u) |
             (inst.glassLighting == GlassLighting::GameUnlit ? 512u : 0u) | (inst.translucent && inst.layerGroup != 0 ? 1024u : 0u) |
             (inst.facade && !translucent ? 2048u : 0u) | (inst.unlit && !translucent ? 4096u : 0u) | (inst.skyDome ? 16384u : 0u) |
             (inst.skyGlow ? 32768u : 0u) | (inst.skyFog ? 65536u : 0u) | (relief ? 131072u : 0u) |

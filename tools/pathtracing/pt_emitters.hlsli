@@ -153,15 +153,36 @@ Emitter LoadEmitter(uint e)
 }
 
 // A point on the glowing surfaces, picked for a point at p in proportion to how much light each cluster could send to
-// p's cell, each emitter of the cluster to the light it sends, and evenly over the emitter's area
+// p's cell, each emitter of the cluster to the light it sends, and evenly over the emitter's area. Its light is read only
+// for a point kept (EmitterSampleRadiance): estimate, its emitter's mean, stands for it in a choice among several.
 struct EmitterSample
 {
     float3 position;
     float3 normal;     // the emitter's (it sends light to both sides)
-    float3 radiance;   // linear, the level's scale applied
     float  pdfArea;    // the chance per unit of area of picking it
+    float  estimate;   // the luminance of the emitter's mean light, before the level's scale
     uint   instance;
+    float2 uv;
+    uint   colour;     // its vertex colour, RGBA8
+    uint   emitter;    // which (EmitterAt gives it again from this and bary)
+    float2 bary;       // the point: the weights of the emitter's corners 1 and 2
 };
+
+// The point bary of emitter e as SampleEmitter gives it, without its chance (pdfArea, estimate 0)
+EmitterSample EmitterAt(uint e, float2 b)
+{
+    EmitterSample s = (EmitterSample)0;
+    const Emitter r = LoadEmitter(e);
+    const float3 cr = cross(r.e1, r.e2);
+    s.position = r.p0 + r.e1 * b.x + r.e2 * b.y;
+    s.normal = cr * rsqrt(max(dot(cr, cr), 1e-30));
+    s.instance = r.instance;
+    s.uv = r.uv0 + r.duv1 * b.x + r.duv2 * b.y;
+    s.colour = r.colour;
+    s.emitter = e;
+    s.bary = b;
+    return s;
+}
 
 bool SampleEmitter(float3 p, float3 u, float u4, out EmitterSample s)
 {
@@ -192,10 +213,18 @@ bool SampleEmitter(float3 p, float3 u, float u4, out EmitterSample s)
     const float2 b = float2(su * (1.0 - u4), su * u4);
     s.position = e.p0 + e.e1 * b.x + e.e2 * b.y;
     s.normal = cr / area2;
-    const InstanceRecord inst = instances[e.instance];
-    const float2 uv = e.uv0 + e.duv1 * b.x + e.duv2 * b.y;
-    s.radiance = GlowRadiance(inst, uv, 0.0, UnpackColour8(e.colour)) * emitLight.x;
     s.pdfArea = pk * pe / (0.5 * area2);
+    s.estimate = e.power / (0.5 * area2);
     s.instance = e.instance;
+    s.uv = e.uv0 + e.duv1 * b.x + e.duv2 * b.y;
+    s.colour = e.colour;
+    s.emitter = cluster.x + i;
+    s.bary = b;
     return true;
+}
+
+// The light a point picked sends (linear radiance), the level's scale applied
+float3 EmitterSampleRadiance(EmitterSample s)
+{
+    return GlowRadiance(instances[s.instance], s.uv, 0.0, UnpackColour8(s.colour)) * emitLight.x;
 }

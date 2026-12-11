@@ -21,6 +21,7 @@
 // light: a random pick each frame, as a factor they would flicker unfiltered.
 #define WATER_CAUSTIC_SPLIT
 #include "pt_shared.hlsli"
+#include "pt_emitters.hlsli"
 
 #define RIS_CANDIDATES 16
 // Thin cloth, leaves, paper (INST_FLAG_TWO_SIDED): the share of the diffuse light from behind that comes through, tinted
@@ -30,6 +31,48 @@
 #define THROUGH_BIT  0x80000000u
 #define PBR_CODE_GAME_AMBIENT  1u
 #define PBR_CODE_GAME_RESPONSE 2u
+
+// The emissive lighting (common.hlsli EMIT_LIGHTING): the glowing surfaces' light. EmitPickCS picks EMIT_CANDIDATES points
+// on them (pt_emitters.hlsli SampleEmitter), weighs each by what it would give here unshadowed (its emitter's mean light
+// through EmitResponse) over the chance it was picked with, and keeps one by its weight (RIS); main takes its own light
+// over its weight times the weights' mean, traced by the shadow ray loop as the strongest light is. The shadow ray ends
+// EMIT_SHADOW_MARGIN short of the point: a glowing mesh that is a surface too does not shadow its own light.
+#define EMIT_CANDIDATES     16u
+#define EMIT_SHADOW_MARGIN  1.0
+
+struct EmitTerms
+{
+    float3 diffuse;    // light per unit of diffuse albedo
+    float3 specular;   // radiance
+    bool   through;    // from behind a two-sided surface
+};
+
+// What a point on a glowing surface gives here per unit of its radiance, unshadowed: as PbrBrdf takes a light's light,
+// that radiance times the solid angle the point's unit of area fills from here, over pi (a white Lambert surface facing a
+// glowing one of radiance L that fills the half space shows L). It sends light to both sides. From behind a two-sided
+// surface its diffuse light comes through (TRANSMISSION), no specular.
+EmitTerms EmitResponse(EmitterSample s, float3 pos, float3 N, float3 face, float3 V, float3 F0, float roughness, bool twoSided)
+{
+    EmitTerms r;
+    r.diffuse = 0.0;
+    r.specular = 0.0;
+    const float3 d = s.position - pos;
+    const float dist2 = dot(d, d);
+    const float3 L = d * rsqrt(max(dist2, 1e-8));
+    r.through = dot(face, L) <= 0.0;
+    if (dist2 <= 1e-4 || (r.through && !twoSided))
+        return r;
+    const float arriving = abs(dot(s.normal, L)) / (dist2 * PI);
+    if (r.through)
+    {
+        r.diffuse = arriving * TRANSMISSION * saturate(dot(dot(N, face) > 0.0 ? -N : N, L));
+        return r;
+    }
+    const PbrTerms p = PbrBrdf(N, V, L, F0, roughness);
+    r.diffuse = arriving * p.diffuse;
+    r.specular = arriving * p.specular;
+    return r;
+}
 
 [RootSignature(PT_RS)]
 [numthreads(8, 8, 1)]
@@ -54,7 +97,8 @@ void main(uint3 id : SV_DispatchThreadID)
     const bool   pbr      = hitPos.w < 0.0;
     const uint   pbrCode  = pbr ? uint(-hitPos.w - 0.5) : 0u;
     const bool   pbrGameResponse = !EmitLighting() && (pbrCode & PBR_CODE_GAME_RESPONSE) != 0u;
-    const float3 F0       = pbr ? screen[S_F0][pixel].rgb : 0.0;
+    // The emissive lighting lights every surface with GGX: its F0 (a cloth's sheen colour, stored negated, taken as it)
+    const float3 F0       = pbr ? screen[S_F0][pixel].rgb : EmitLighting() ? abs(screen[S_F0][pixel].rgb) : 0.0;
     const float4 faceMask = screen[S_FACE_NORM][pixel];
     const float3 face     = normalize(faceMask.xyz);
     const bool   twoSided = dot(faceMask.xyz, faceMask.xyz) < 0.5;   // pt_primary.hlsl: length 0.5
@@ -184,6 +228,27 @@ void main(uint3 id : SV_DispatchThreadID)
         }
     }
 
+    // The emissive lighting: the point on the glowing surfaces EmitPickCS kept, in the strongest light's place (the level's
+    // lights are none, the loop above took none)
+    float3 emitPoint = 0.0;
+    if (EmitLighting() && EmittersOn())
+    {
+        const float4 pick = screen[S_NOISY_DIRECT_DIFFUSE][pixel];
+        const float2 factor = screen[S_NOISY_DIRECT_SPECULAR][pixel].rg;
+        if (factor.x > 0.0)
+        {
+            const uint emitter = min(uint(pick.x + 0.5) + (uint(pick.y + 0.5) << 11), MAX_EMITTERS - 1u);
+            const EmitterSample s = EmitterAt(emitter, saturate(pick.zw));
+            const EmitTerms t = EmitResponse(s, pos, N, face, V, F0, normalRough.w, twoSided);
+            const float3 radiance = EmitterSampleRadiance(s) * ldexp(factor.x, factor.y);
+            topDiff = radiance * t.diffuse;
+            topSpec = radiance * t.specular;
+            topW = 1.0;
+            topIdx = t.through ? THROUGH_BIT : 0u;
+            emitPoint = s.position;
+        }
+    }
+
     // The moon, with the physical sky (pt_sky.hlsli): a light of the world, not of the game, so added in linear below
     float3 toMoon;
     const float3 moon = MoonLight(pos, rng, toMoon);
@@ -214,10 +279,24 @@ void main(uint3 id : SV_DispatchThreadID)
             const uint lIdx = tail ? tailIdx : topIdx;
             through = (lIdx & THROUGH_BIT) != 0u;
             scale = (tail ? tailWeightSum / tailChosenW : 1.0) * cellScale;
-            const LightRecord light = lights[lIdx & ~THROUGH_BIT];
-            if (light.castShadows != 0)
+            bool shadowed = true;
+            if (EmitLighting())
             {
-                SoftShadowRay(light, shadowOrigin, rng, sDir, sDist);
+                // The point on a glowing surface the emissive lighting kept, itself a sample of its area
+                const float3 toPoint = emitPoint - shadowOrigin;
+                const float reach = length(toPoint);
+                sDir = toPoint / max(reach, 1e-4);
+                sDist = max(reach - EMIT_SHADOW_MARGIN, 0.0);
+            }
+            else
+            {
+                const LightRecord light = lights[lIdx & ~THROUGH_BIT];
+                shadowed = light.castShadows != 0;
+                if (shadowed)
+                    SoftShadowRay(light, shadowOrigin, rng, sDir, sDist);
+            }
+            if (shadowed)
+            {
                 // In front of the surface, or behind it for a light that comes through it (traced from its back side)
                 if ((dot(sDir, face) <= 0.0) != through)
                     lit = false;
@@ -243,10 +322,11 @@ void main(uint3 id : SV_DispatchThreadID)
             moonDiffuse = moon * moonNoL * trans;
         else
         {
-            // The sums are in the game's units but where the PBR variant keeps them linear
+            // The sums are in the game's units but where the PBR variant or the emissive lighting keeps them linear
             const float3 transGame = LinearToGame(trans);
-            const float3 part = (tail ? tailDiff : topDiff) * scale * (pbr && !pbrGameResponse ? trans : transGame);
-            const float3 partSpec = (tail ? tailSpec : topSpec) * scale * (pbr ? trans : transGame);
+            const bool linearDiffuse = EmitLighting() || (pbr && !pbrGameResponse);
+            const float3 part = (tail ? tailDiff : topDiff) * scale * (linearDiffuse ? trans : transGame);
+            const float3 partSpec = (tail ? tailSpec : topSpec) * scale * (pbr || EmitLighting() ? trans : transGame);
             sumDiff += part;
             sumSpec += partSpec;
             if (i == 0u)
@@ -321,7 +401,8 @@ void main(uint3 id : SV_DispatchThreadID)
     // diffuse light (negated where the sum is linear), specular a = that light's index. Elsewhere diffuse a = 1, the
     // caustics' factor (none). The denoiser keeps both alphas as they are.
     float shareOut = 1.0, lightOut = 0.0;
-    if (abs(screen[S_F0][pixel].a) >= OWN_WATER_DEPTH_BASE && (waterInfo.x & WATER_CAUSTICS) != 0u && topLum > 0.0)
+    // Not yet in the emissive lighting: its strongest light is no light of the level's
+    if (!EmitLighting() && abs(screen[S_F0][pixel].a) >= OWN_WATER_DEPTH_BASE && (waterInfo.x & WATER_CAUSTICS) != 0u && topLum > 0.0)
     {
         const float share = saturate(topLum / max(Luminance(lightSum), 1e-6));
         shareOut = pbr && !pbrGameResponse ? -(2.0 + share) : 2.0 + share;
@@ -530,5 +611,59 @@ void CausticCS(uint3 id : SV_DispatchThreadID)
         }
     }
     screen[S_NOISY_DIRECT_DIFFUSE][pixel] = float4(direct.rgb, min(factor, 32.0));
+}
+
+// The emissive lighting's point on the glowing surfaces per pixel, before main (EMIT_CANDIDATES, RIS). A pass of its own,
+// with few registers: its picks are chains of reads (the cell's and the cluster's running sums, searched), which the many
+// waves it runs at once hide; in main, whose registers are all taken, they cost 30 ms at the lighthouse. It leaves its
+// choice in main's own outputs, which main reads first: diffuse rg the emitter (its 11 low bits and the rest, whole numbers
+// a half float holds exactly), ba the point (the weights of the emitter's corners 1 and 2); specular rg the factor its light
+// is taken times (the weights' mean over its own weight: an area, past a half float's range) as mantissa and exponent,
+// 0 for none.
+[RootSignature(PT_RS)]
+[numthreads(8, 8, 1)]
+void EmitPickCS(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= renderSize))
+        return;
+    const uint2 pixel = id.xy;
+    const float4 diffAlb = screen[S_DIFFUSE_ALBEDO][pixel];
+    if (diffAlb.a <= 0.5)
+        return;
+    const float3 pos = screen[S_HIT_POS][pixel].xyz;
+    const float4 normalRough = screen[S_WORLD_NORMALS_ROUGH][pixel];
+    const float3 N = normalize(normalRough.xyz);
+    const float4 faceMask = screen[S_FACE_NORM][pixel];
+    const float3 face = normalize(faceMask.xyz);
+    const bool twoSided = dot(faceMask.xyz, faceMask.xyz) < 0.5;   // pt_primary.hlsl: length 0.5
+    const float3 F0 = abs(screen[S_F0][pixel].rgb);
+    const float3 V = normalize(cameraPos - pos);
+
+    uint rng = Hash(pixel.x * 7919u + pixel.y * 104729u + frameIndex * 31337u + 53u);
+    uint keptEmitter = 0u;
+    float2 keptBary = 0.0;
+    float keptTarget = 0.0, weightSum = 0.0;
+    for (uint c = 0; c < EMIT_CANDIDATES; ++c)
+    {
+        EmitterSample s;
+        if (!SampleEmitter(pos, float3(Random(rng), Random(rng), Random(rng)), Random(rng), s))
+            continue;
+        const EmitTerms t = EmitResponse(s, pos, N, face, V, F0, normalRough.w, twoSided);
+        const float target = s.estimate * Luminance(t.diffuse * diffAlb.rgb + t.specular);
+        const float w = target / max(s.pdfArea, 1e-30);
+        if (!(w > 0.0) || !isfinite(w))
+            continue;
+        weightSum += w;
+        if (Random(rng) * weightSum < w)
+        {
+            keptEmitter = s.emitter;
+            keptBary = s.bary;
+            keptTarget = target;
+        }
+    }
+    float exponent = 0.0;
+    const float mantissa = keptTarget > 0.0 ? frexp(weightSum / (float(EMIT_CANDIDATES) * keptTarget), exponent) : 0.0;
+    screen[S_NOISY_DIRECT_DIFFUSE][pixel] = float4(float(keptEmitter & 2047u), float(keptEmitter >> 11), keptBary);
+    screen[S_NOISY_DIRECT_SPECULAR][pixel] = float4(mantissa, exponent, 0.0, 0.0);
 }
 

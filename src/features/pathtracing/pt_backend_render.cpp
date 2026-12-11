@@ -149,6 +149,10 @@ namespace
     ID3D12PipelineState* primaryPSO = nullptr;
     ID3D12PipelineState* directPSO = nullptr;
     ID3D12PipelineState* directCausticPSO = nullptr;   // own water's caustics on the direct light (pt_direct.hlsl CausticCS)
+    // The emissive lighting's point on the glowing surfaces per pixel, before the direct pass (pt_direct.hlsl EmitPickCS),
+    // run where the constants say the emitters light the scene (EMIT_LIGHTING and EMIT_ON: emitPickRun, WriteConstants)
+    ID3D12PipelineState* directEmitPickPSO = nullptr;
+    bool emitPickRun = false;
     // Their variants without the boxes' search (PT_NO_BOX_RELIEF): virtual geometry with no relief in its boxes
     ID3D12PipelineState* primaryNoBoxPSO = nullptr;
     ID3D12PipelineState* directNoBoxPSO = nullptr;
@@ -912,8 +916,11 @@ namespace
         c.emitInfo[0] = scene.emitMeshes;
         c.emitInfo[1] = scene.emitTriangles;
         c.emitInfo[2] = 0;
-        c.emitInfo[3] = (scene.emitTriangles > 0 && emitGpu.resource ? 1u : 0u) |   // EMIT_ON
-                        (scene.emitLighting ? 2u : 0u);                             // EMIT_LIGHTING
+        // EMIT_ON with the pass that picks from them: the direct pass reads its picks then
+        const bool emitOn = scene.emitTriangles > 0 && emitGpu.resource && directEmitPickPSO;
+        c.emitInfo[3] = (emitOn ? 1u : 0u) |                 // EMIT_ON
+                        (scene.emitLighting ? 2u : 0u);      // EMIT_LIGHTING
+        emitPickRun = emitOn && scene.emitLighting;
         c.emitLight[0] = scene.emitTriangles > 0 ? LevelSettings::EmissiveScale() : 0.0f;
 
         const uint64_t offset = Slot() * ConstantsStride;
@@ -964,6 +971,7 @@ bool pt::bk::RenderInit()
     primaryPSO = ComputePipeline(ptRS, PtPrimaryCS, "primary ray pipeline");
     directPSO = ComputePipeline(ptRS, PtDirectCS, "direct lighting pipeline");
     directCausticPSO = ComputePipeline(ptRS, PtDirectCausticCS, "water caustics pipeline");
+    directEmitPickPSO = ComputePipeline(ptRS, PtDirectEmitPickCS, "emissive lighting pick pipeline");
     primaryNoBoxPSO = ComputePipeline(ptRS, PtPrimaryNoBoxCS, "primary ray pipeline without box relief");
     directNoBoxPSO = ComputePipeline(ptRS, PtDirectNoBoxCS, "direct lighting pipeline without box relief");
     directCausticNoBoxPSO = ComputePipeline(ptRS, PtDirectCausticNoBoxCS, "water caustics pipeline without box relief");
@@ -1368,7 +1376,13 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     vgSeenValid[curSlot] = vgSeenCopy;
     vgSeenFrame[curSlot] = frame.index;
 
-    // Pass 2: Direct lighting
+    // Pass 2: Direct lighting. The emissive lighting's points on the glowing surfaces first, in the direct pass's outputs
+    if (emitPickRun)
+    {
+        list->SetPipelineState(directEmitPickPSO);
+        list->Dispatch(gx, gy, 1);
+        UavBarrier(list);
+    }
     list->SetPipelineState(noBox ? directNoBoxPSO : directPSO);
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);

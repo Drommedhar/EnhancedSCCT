@@ -308,10 +308,11 @@ float3 GlassVertexLights(InstanceRecord li, float3 pos, float3 n)
 
 // The lights on a glass layer at a hit: the game's own when its base pass told them, else the traced ones (GameLights,
 // looked up once a hit: traced, haveTraced)
-// The emissive lighting has no game lights (common.hlsli EMIT_LIGHTING): never the base pass's four
+// The emissive lighting has no game lights (common.hlsli EMIT_LIGHTING): its glass is never INST_FLAG_GAME_AMBIENT
+// (pt_backend_scene.cpp WriteInstance; a test of it here made pt_primary.hlsl spill registers on RDNA4)
 float3 GlassLayerLights(InstanceRecord li, float3 pos, float3 n, uint receiverMask, inout float3 traced, inout bool haveTraced)
 {
-    if ((li.flags & INST_FLAG_GAME_AMBIENT) != 0u && !EmitLighting())
+    if ((li.flags & INST_FLAG_GAME_AMBIENT) != 0u)
         return GlassVertexLights(li, pos, n);
     if (!haveTraced)
     {

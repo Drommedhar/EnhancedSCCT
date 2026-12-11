@@ -615,8 +615,9 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
         if (mask == GLASS_RAY_MASK)
             return through;
         // A triangle without relief, or one of relief at an outside corner of another (ReliefCorner: a slab's side above
-        // its sunken top)
-        const InstanceRecord inst = instances[q.CommittedInstanceID()];
+        // its sunken top). The hit's record only of a hit: with none, the instance index is undefined (on RDNA4 one far past
+        // the records, whose read page-faulted the GPU in the emissive lighting's shadow rays)
+        const InstanceRecord inst = instances[q.CommittedStatus() != COMMITTED_NOTHING ? q.CommittedInstanceID() : 0u];
         const bool candidate = !CarveOn() ? false : q.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? Carvable(inst)
             : q.CommittedStatus() == COMMITTED_PROCEDURAL_PRIMITIVE_HIT &&
               ReliefCorner(inst, q.CommittedPrimitiveIndex(), 0.0, false);
