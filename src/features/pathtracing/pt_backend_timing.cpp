@@ -28,7 +28,8 @@ namespace
         { Stamp_Begin, Stamp_Scene, "scene" },
         { Stamp_VgBegin, Stamp_VgDiced, "vg dice", 1 },    // virtual geometry (pt_vg.hpp): its patches diced,
         { Stamp_VgDiced, Stamp_VgBuilt, "vg build", 1 },   // and its sections' acceleration structures
-        { Stamp_Scene, Stamp_Water, "water" },
+        { Stamp_Scene, Stamp_Emitters, "emitters" },
+        { Stamp_Emitters, Stamp_Water, "water" },
         { Stamp_Water, Stamp_Primary, "primary" },
         { Stamp_Primary, Stamp_Direct, "direct" },
         { Stamp_Direct, Stamp_Caustics, "caustics" },
@@ -40,7 +41,7 @@ namespace
         { Stamp_Begin, Stamp_CompositeEnd, "total" },
     };
     constexpr size_t IntervalCount = std::size(Intervals);
-    constexpr size_t ReconstructInterval = 10;  // the helper's steps are its parts
+    constexpr size_t ReconstructInterval = 11;  // the helper's steps are its parts
     constexpr size_t TotalInterval = IntervalCount - 1;
     static_assert(Intervals[ReconstructInterval].from == Stamp_Fog && Intervals[TotalInterval].from == Stamp_Begin);
     constexpr const char* StepNames[4] = { "denoise", "compose", "upscale", "finalize" };

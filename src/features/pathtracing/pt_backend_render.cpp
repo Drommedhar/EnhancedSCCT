@@ -82,9 +82,13 @@ namespace
         float    waterAbsorb[4];     // what the water absorbs per unit, given (1) or from its colour and depth (0)
         float    waterVolume[4];     // what it scatters per unit, its particles' chance in a cell, radius, cell side
         float    waterPrev[4];       // last frame's surface: the seconds since, the ripples' kept (1); the reflected light's scale
+        // The emissive lighting (pt_emitters.hlsli)
+        float    emitGrid[4];        // the emitters' grid: its first corner (world), a cell's side
+        uint32_t emitInfo[4];        // the glowing meshes, their triangles, the clusters, EMIT_ON bits
+        float    emitLight[4];       // the level's EmissiveScale, unused
     };
-    static_assert(sizeof(FrameConstants) == 1008);
-    constexpr uint64_t ConstantsStride = 1024;
+    static_assert(sizeof(FrameConstants) == 1056);
+    constexpr uint64_t ConstantsStride = 1280;
 
     constexpr uint32_t LocalScreenCount = 3; // S_HitPos, S_FaceNorm, S_F0
     constexpr DXGI_FORMAT LocalScreenFormats[LocalScreenCount] =
@@ -120,6 +124,18 @@ namespace
     ID3D12PipelineState* skyStatsPSO = nullptr;
     ID3D12PipelineState* skyMapPSO = nullptr;
     ID3D12PipelineState* skyViewPSO = nullptr;
+    // pt_emitters.hlsl: the emissive lighting's lights, built each frame (TrianglesCS, ScanCS, WriteCS, ClustersCS, GridCS),
+    // and their header read back for the log
+    ID3D12RootSignature* emitRS = nullptr;
+    ID3D12PipelineState* emitPSO[5]{};
+    Buffer emitGpu, emitReadback[FramesInFlight];
+    bool emitReadbackValid[FramesInFlight]{};
+    struct EmitGpuLogged
+    {
+        uint32_t emitters = 0, clusters = 0, left = 0, run = 0;
+        std::chrono::steady_clock::time_point when{};
+        bool     any = false;
+    } emitGpuLogged;
     bool skyActive = false;   // this frame's: the physical sky replaces the game's (skyMode), the composite shows S_SkyView
     LARGE_INTEGER skyEpoch{};
     ID3D12PipelineState* gatherPSO = nullptr;
@@ -888,6 +904,16 @@ namespace
 
         WriteWaterConstants(c, scene, settings);
 
+        // The emitters' grid around the camera, on whole cells: a cell keeps its place while the camera moves within one
+        for (int i = 0; i < 3; ++i)
+            c.emitGrid[i] = (std::floor(c.cameraPos[i] / EmitCellSize) - 0.5f * EmitGridSide) * EmitCellSize;
+        c.emitGrid[3] = EmitCellSize;
+        c.emitInfo[0] = scene.emitMeshes;
+        c.emitInfo[1] = scene.emitTriangles;
+        c.emitInfo[2] = 0;
+        c.emitInfo[3] = scene.emitTriangles > 0 && emitGpu.resource ? 1u : 0u;   // EMIT_ON
+        c.emitLight[0] = scene.emitTriangles > 0 ? LevelSettings::EmissiveScale() : 0.0f;
+
         const uint64_t offset = Slot() * ConstantsStride;
         memcpy(constants.mapped + offset, &c, sizeof(c));
         return constants.Va() + offset;
@@ -951,6 +977,17 @@ bool pt::bk::RenderInit()
     if (!gatherPSO || !primaryPSO || !directPSO || !directCausticPSO || !indirectDiffPSO || !indirectSpecPSO || !fogPSO || !fogIntegratePSO || !fogScreenPSO || !skyGameMapPSO || !skyStatsPSO || !skyMapPSO ||
         !skyViewPSO)
         return false;
+    emitRS = RootSignature(PtEmitTrianglesCS, "emitters root signature");
+    if (!emitRS)
+        return false;
+    emitPSO[0] = ComputePipeline(emitRS, PtEmitTrianglesCS, "emitter triangles pipeline");
+    emitPSO[1] = ComputePipeline(emitRS, PtEmitScanCS, "emitter scan pipeline");
+    emitPSO[2] = ComputePipeline(emitRS, PtEmitWriteCS, "emitter write pipeline");
+    emitPSO[3] = ComputePipeline(emitRS, PtEmitClustersCS, "emitter clusters pipeline");
+    emitPSO[4] = ComputePipeline(emitRS, PtEmitGridCS, "emitter grid pipeline");
+    for (auto* pso : emitPSO)
+        if (!pso)
+            return false;
 
     D3D12_DESCRIPTOR_HEAP_DESC rtv{};
     rtv.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
@@ -982,6 +1019,9 @@ bool pt::bk::RenderInit()
                 D3D12_RESOURCE_FLAG_NONE, "virtual geometry seen readback"))
             return false;
         lightProbeValid[i] = false;
+        emitReadbackValid[i] = false;
+        if (!CreateBuffer(emitReadback[i], 64, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, "emitters readback"))
+            return false;
         if (pt::LightLevel::Enabled() && !CreateBuffer(lightProbeReadback[i], pt::LightLevel::ReadbackSize, D3D12_HEAP_TYPE_READBACK,
                 D3D12_RESOURCE_FLAG_NONE, "light level readback"))
             return false;
@@ -1115,6 +1155,81 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         lightProbeValid[curSlot] = false;
     }
 
+    // The emissive lighting's lights (pt_emitters.hlsl), built for this frame, before every pass that is lit by them. Their
+    // buffer is made at the first frame with any (13 MB); their header of a ring of frames ago goes to the log.
+    if (emitReadbackValid[curSlot] && emitReadback[curSlot].resource)
+    {
+        void* mapped = nullptr;
+        D3D12_RANGE range{ 0, 28 };
+        if (SUCCEEDED(emitReadback[curSlot].resource->Map(0, &range, &mapped)) && mapped)
+        {
+            uint32_t h[7]{};
+            std::memcpy(h, mapped, sizeof(h));
+            D3D12_RANGE empty{ 0, 0 };
+            emitReadback[curSlot].resource->Unmap(0, &empty);
+            float power = 0.0f;
+            std::memcpy(&power, &h[3], sizeof(power));
+            const bool changed = h[0] != emitGpuLogged.emitters || h[4] != emitGpuLogged.clusters || h[2] != emitGpuLogged.left ||
+                h[6] != emitGpuLogged.run;
+            const auto now = std::chrono::steady_clock::now();
+            if (!emitGpuLogged.any || (changed && now - emitGpuLogged.when >= std::chrono::seconds(5)))
+            {
+                spdlog::info("PathTracing: emissive lighting: {} emitters from {} triangles that glow, in {} clusters of {} at most "
+                    "({} send light), light {:.4g} x{}{}", h[0], h[1], h[4], h[6], h[5], power, LevelSettings::EmissiveScale(),
+                    h[2] ? fmt::format(" ({} emitters left out past {})", h[2], MaxEmitters) : std::string());
+                emitGpuLogged = { h[0], h[4], h[2], h[6], now, true };
+            }
+        }
+        emitReadbackValid[curSlot] = false;
+    }
+    if (scene.emitTriangles > 0 && !emitGpu.resource)
+    {
+        if (CreateBuffer(emitGpu, EmitBytes, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, "emitters",
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
+            spdlog::info("PathTracing: emissive lighting: emitters' buffer {:.1f} MB", EmitBytes / 1048576.0);
+    }
+    if (scene.emitTriangles > 0 && emitGpu.resource)
+    {
+        list->SetComputeRootSignature(emitRS);
+        list->SetComputeRootConstantBufferView(0, cb);
+        list->SetComputeRootShaderResourceView(1, scene.tlas);
+        list->SetComputeRootShaderResourceView(2, scene.vertices);
+        list->SetComputeRootShaderResourceView(3, scene.indices);
+        list->SetComputeRootShaderResourceView(4, scene.instances);
+        list->SetComputeRootShaderResourceView(5, scene.lights);
+        list->SetComputeRootShaderResourceView(6, scene.lightGrid);
+        list->SetComputeRootDescriptorTable(7, GpuHandle(0));
+        list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
+        list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
+        list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
+        list->SetComputeRootShaderResourceView(11, scene.emitTable);
+        list->SetComputeRootUnorderedAccessView(12, emitGpu.Va());
+        const uint32_t triangleGroups = (scene.emitTriangles + 63) / 64;
+        list->SetPipelineState(emitPSO[0]);
+        list->Dispatch(triangleGroups, 1, 1);
+        UavBarrier(list);
+        list->SetPipelineState(emitPSO[1]);
+        list->Dispatch(1, 1, 1);
+        UavBarrier(list);
+        list->SetPipelineState(emitPSO[2]);
+        list->Dispatch(triangleGroups, 1, 1);
+        UavBarrier(list);
+        list->SetPipelineState(emitPSO[3]);
+        list->Dispatch(MaxEmitClusters, 1, 1);   // the clusters ScanCS made; the rest return at once
+        UavBarrier(list);
+        list->SetPipelineState(emitPSO[4]);
+        list->Dispatch(EmitGridCells, 1, 1);
+        UavBarrier(list);
+        if (emitReadback[curSlot].resource)
+        {
+            Transition(list, emitGpu, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            list->CopyBufferRegion(emitReadback[curSlot].resource, 0, emitGpu.resource, 0, 64);
+            Transition(list, emitGpu, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            emitReadbackValid[curSlot] = true;
+        }
+    }
+    TimeStamp(list, Stamp_Emitters);
+
     // The passes with the fog's root signature: the tracer's, and the fog's own screens and the sky's view (S_Fog..S_SkyView)
     const auto bindFogSignature = [&]
     {
@@ -1223,6 +1338,8 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
     list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
     list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
+    // The emissive lighting's lights (pt_emitters.hlsli), or a stand-in no pass reads without them (EMIT_ON)
+    list->SetComputeRootUnorderedAccessView(12, emitGpu.resource ? emitGpu.Va() : pickGpu.Va());
 
     // Pass 1: Primary G-buffer
     // Virtual geometry with no relief in its boxes: the variants without the boxes' search (fewer registers)

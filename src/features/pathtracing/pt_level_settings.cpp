@@ -16,6 +16,8 @@ namespace
 
     float skyLight = 1.0f;
     uint32_t skyGeneration = 0;
+    float emissiveScale = 1.0f;
+    uint32_t emissiveGeneration = 0;
 
     std::filesystem::path File()
     {
@@ -96,6 +98,18 @@ std::optional<float> pt::LevelSettings::Float(const char* key)
         return std::nullopt;
     }
     return value;
+}
+
+float pt::LevelSettings::EmissiveScale()
+{
+    if (emissiveGeneration != generation)
+    {
+        emissiveGeneration = generation;
+        const auto v = Float("EmissiveScale");
+        emissiveScale = v ? std::max(*v, 0.0f) : 1.0f;
+        spdlog::info("PtLevelSettings: map {}: glowing surfaces' light x{}", map.empty() ? "?" : map, emissiveScale);
+    }
+    return emissiveScale;
 }
 
 float pt::LevelSettings::SkyLight()

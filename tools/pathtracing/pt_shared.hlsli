@@ -9,8 +9,9 @@
     "DescriptorTable(SRV(t0, space=4, numDescriptors=13, flags=DESCRIPTORS_VOLATILE)), " \
     "StaticSampler(s0, filter=FILTER_MIN_MAG_MIP_LINEAR, addressU=TEXTURE_ADDRESS_WRAP, addressV=TEXTURE_ADDRESS_WRAP, addressW=TEXTURE_ADDRESS_WRAP)"
 // The tracing passes': the base, then (root parameter 11) the flat markers of relief, apart from the scene or the scene
-// itself (pt_primary.hlsl reliefMarkers). The fog's, sky's and water's signatures extend the base.
-#define PT_RS PT_RS_BASE ", SRV(t6)"
+// itself (pt_primary.hlsl reliefMarkers), (12) the emissive lighting's lights (pt_emitters.hlsli emitData). The fog's,
+// sky's and water's signatures extend the base.
+#define PT_RS PT_RS_BASE ", SRV(t6), UAV(u1, space=3)"
 
 #define FAR_RAY 1.0e6
 

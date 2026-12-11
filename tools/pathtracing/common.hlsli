@@ -62,6 +62,8 @@ struct InstanceRecord
     // (linear) is the light it gives, over the light of its unlit surface (pt_emitters.hlsl)
     float3 glowColour;
     uint   glowTexture;
+    // ...its first triangle in the emitters' triangles (pt_emitters.hlsli EMIT_TRIANGLES), NO_EMITTER without any
+    uint   glowTriangle;
 };
 
 #define NO_LAYER 0xFFFFFFFFu
@@ -121,6 +123,8 @@ struct InstanceRecord
 #define INST_FLAG_GLOW_SIDE_FADE     536870912u
 // ...whose glowTexture holds sRGB colour, decoded as it is read (as SampleTexel decodes with decodeSrgb)
 #define INST_FLAG_GLOW_SRGB          1073741824u
+// ...whose light is times its vertex colour (a particle's, which fades it)
+#define INST_FLAG_GLOW_PARTICLE      2147483648u
 #define NO_SLOT16                    0xFFFFu
 struct LightRecord
 {
@@ -255,6 +259,10 @@ cbuffer FrameConstants : register(b0)
     float4 waterPrev;         // last frame's surface (the motion of what is seen through it): x the seconds since, y 1
                               // where the ripples' last surface is kept (pt_water.hlsl SurfaceCS); z the light it reflects
                               // onto what stands over it, times (pt_direct.hlsl ReflectedCaustic); w unused
+    // The emissive lighting (pt_emitters.hlsli, Graphics.PathTracingEmissiveLighting with the traced light level)
+    float4 emitGrid;          // the emitters' grid: xyz its first corner (world), w a cell's side (units)
+    uint4  emitInfo;          // x the glowing meshes, y their triangles, z unused, w EMIT_ON bits
+    float4 emitLight;         // x the level's EmissiveScale, yzw unused
 };
 
 RWTexture2D<float4> screen[S_COUNT] : register(u0, space1);

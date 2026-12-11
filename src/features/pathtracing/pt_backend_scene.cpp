@@ -235,6 +235,9 @@ namespace
     std::vector<PendingBuild> pending;
     std::vector<Instance> frameInstances;
     std::vector<const Instance*> submittedInstances;
+    // The emissive lighting's table of glowing meshes (PlanEmitters), and per submitted instance its first triangle in it
+    Buffer emitTables[FramesInFlight];
+    std::vector<uint32_t> emitFirstTriangle;
     uint32_t buildsSinceClear = 0;
     std::string roomNames;             // the rooms' materials last logged
 
@@ -4070,9 +4073,10 @@ namespace
         const MaterialTextureSlots glowSlots = inst.glow ? TextureSlots(inst.glowTexture ? inst.glowTexture : inst.albedo)
                                                         : MaterialTextureSlots{};
         record.glowTexture = glowSlots.color;
+        record.glowTriangle = index < emitFirstTriangle.size() ? emitFirstTriangle[index] : NoEmitter;
         if (inst.glow)
             record.flags |= InstGlowFlag | (inst.glowSideFade ? InstGlowSideFadeFlag : 0u) |
-                (glowSlots.decodeSrgb ? InstGlowSrgbFlag : 0u);
+                (glowSlots.decodeSrgb ? InstGlowSrgbFlag : 0u) | (inst.glowParticle && inst.vertexColour ? InstGlowParticleFlag : 0u);
         record.reliefTexture = relief ? relief->map.slot : NoTexture;
         record.reliefBlock = relief ? relief->Block() : 0;
         record.reliefPixels = DisplacementPixels();
@@ -4142,6 +4146,92 @@ namespace
     {
         const float x = a.x - b.x, y = a.y - b.y, z = a.z - b.z;
         return x * x + y * y + z * z;
+    }
+
+    // ---- The emissive lighting's lights (pt_emitters.hlsli): the glowing meshes the GPU cuts into emitters
+
+    struct EmitLogged
+    {
+        uint32_t meshes = 0, triangles = 0, left = 0;
+        std::chrono::steady_clock::time_point when{};
+        bool     any = false;
+    } emitLogged;
+
+    // A world position's Morton code on a 64-unit lattice: meshes near each other near each other in the table
+    uint64_t EmitMorton(const Float3& p)
+    {
+        const auto spread = [](float v)
+        {
+            uint64_t x = static_cast<uint64_t>(std::clamp(v / 64.0f + 1048576.0f, 0.0f, 2097151.0f)) & 0x1FFFFF;
+            x = (x | x << 32) & 0x1F00000000FFFFull;
+            x = (x | x << 16) & 0x1F0000FF0000FFull;
+            x = (x | x << 8) & 0x100F00F00F00F00Full;
+            x = (x | x << 4) & 0x10C30C30C30C30C3ull;
+            x = (x | x << 2) & 0x1249249249249249ull;
+            return x;
+        };
+        return spread(p.x) | spread(p.y) << 1 | spread(p.z) << 2;
+    }
+
+    // The glowing meshes among the frame's instances into the slot's table, those standing together together (the GPU's
+    // clusters run over them when there are too many to cluster each alone), each instance's first triangle for
+    // WriteInstance
+    void PlanEmitters(uint32_t count, SceneBindings& out)
+    {
+        emitFirstTriangle.assign(count, NoEmitter);
+        out.emitTable = 0;
+        out.emitMeshes = out.emitTriangles = 0;
+        if (!Lights::EmissiveLighting() || !emitTables[Slot()].mapped)
+            return;
+        struct Candidate
+        {
+            uint32_t record;
+            uint64_t morton;
+        };
+        std::vector<Candidate> candidates;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const Instance& inst = *submittedInstances[i];
+            if (inst.glow && !inst.sky && inst.geometry.blas && inst.geometry.indexCount >= 3)
+                candidates.push_back({ i, EmitMorton(inst.worldAnchor) });
+        }
+        std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b)
+            { return a.morton != b.morton ? a.morton < b.morton : a.record < b.record; });
+        std::vector<EmitMesh> meshes;
+        meshes.reserve(candidates.size());
+        uint32_t triangles = 0, left = 0;
+        for (const auto& c : candidates)
+        {
+            const Instance& inst = *submittedInstances[c.record];
+            const uint32_t n = inst.geometry.indexCount / 3;
+            if (meshes.size() == MaxEmitMeshes || triangles + n > MaxEmitTriangles)
+            {
+                ++left;
+                continue;
+            }
+            EmitMesh m{ c.record, triangles, n, 0, {} };
+            for (int r = 0; r < 3; ++r)
+                for (int col = 0; col < 4; ++col)
+                    m.rows[r][col] = inst.localToWorld.m[col][r];   // as WriteInstance's transform
+            meshes.push_back(m);
+            emitFirstTriangle[c.record] = triangles;
+            triangles += n;
+        }
+        if (meshes.empty())
+            return;
+        memcpy(emitTables[Slot()].mapped, meshes.data(), meshes.size() * sizeof(EmitMesh));
+        out.emitTable = emitTables[Slot()].Va();
+        out.emitMeshes = static_cast<uint32_t>(meshes.size());
+        out.emitTriangles = triangles;
+        const bool changed = out.emitMeshes != emitLogged.meshes || triangles != emitLogged.triangles || left != emitLogged.left;
+        const auto now = std::chrono::steady_clock::now();
+        if (!emitLogged.any || (changed && now - emitLogged.when >= std::chrono::seconds(5)))
+        {
+            spdlog::info("PathTracing: emissive lighting: {} glowing meshes, {} triangles{}", out.emitMeshes, triangles,
+                left ? fmt::format(" ({} more left out: past {} meshes or {} triangles)", left, MaxEmitMeshes, MaxEmitTriangles)
+                     : std::string());
+            emitLogged = { out.emitMeshes, triangles, left, now, true };
+        }
     }
 
     void AttachLightsToMovers(const Frame& frame)
@@ -4662,7 +4752,8 @@ bool pt::bk::SceneInit()
             !CreateBuffer(records[i], MaxInstances * sizeof(InstanceRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "instance records") ||
             !CreateBuffer(lightBuffers[i], MaxLights * sizeof(LightRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "lights") ||
             !CreateBuffer(lightGrids[i], (MaxGridWords + ReceiverWords + (vgOn ? VgTableWords : 0)) * sizeof(uint32_t), D3D12_HEAP_TYPE_UPLOAD,
-                D3D12_RESOURCE_FLAG_NONE, "spatial light index"))
+                D3D12_RESOURCE_FLAG_NONE, "spatial light index") ||
+            !CreateBuffer(emitTables[i], EmitTableBytes, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "glowing meshes"))
             return false;
     }
     if (relief)
@@ -4817,6 +4908,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
             if (ReliefFor(inst) && VgPlaceFor(inst))
                 vgSpots.try_emplace(VgSpotKey(inst), i);
         }
+    PlanEmitters(count, out);
     for (uint32_t i = 0; i < count; ++i)
     {
         const Instance& inst = *submittedInstances[i];

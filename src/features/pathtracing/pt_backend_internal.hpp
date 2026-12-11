@@ -154,8 +154,9 @@ namespace pt::bk
         // glowColour (linear) is the light it gives, over the light of its unlit surface (pt_emitters.hlsl)
         float    glowColour[3];
         uint32_t glowTexture;
+        uint32_t glowTriangle;      // ...its first triangle in the emitters' (pt_emitters.hlsli), NoEmitter without any
     };
-    static_assert(sizeof(InstanceRecord) == 468);
+    static_assert(sizeof(InstanceRecord) == 472);
     static_assert(MaxTextures + TextureBase < 0xFFFF, "a texture slot fits pbrTextures' 16 bits");
     constexpr uint32_t NoSlot16 = 0xFFFF;
     constexpr uint32_t InstLooseFlag = 8192;   // INST_FLAG_LOOSE in common.hlsli
@@ -171,6 +172,31 @@ namespace pt::bk
     constexpr uint32_t InstGlowFlag = 268435456;           // INST_FLAG_GLOW
     constexpr uint32_t InstGlowSideFadeFlag = 536870912;   // INST_FLAG_GLOW_SIDE_FADE
     constexpr uint32_t InstGlowSrgbFlag = 1073741824;      // INST_FLAG_GLOW_SRGB
+    constexpr uint32_t InstGlowParticleFlag = 2147483648u; // INST_FLAG_GLOW_PARTICLE
+
+    // The emissive lighting's lights (pt_emitters.hlsli: these match its MAX_* and EMIT_* values)
+    constexpr uint32_t MaxEmitMeshes = 4096;
+    constexpr uint32_t MaxEmitTriangles = 65536;
+    constexpr uint32_t MaxEmitters = 65536;
+    constexpr uint32_t MaxEmitClusters = 2048;
+    constexpr uint32_t EmitGridSide = 16;
+    constexpr uint32_t EmitGridCells = EmitGridSide * EmitGridSide * EmitGridSide;
+    constexpr uint32_t NoEmitter = 0xFFFFFFFF;
+    // The scene's table: per glowing mesh its record, first triangle, triangles, unused, its object-to-world rows
+    struct EmitMesh
+    {
+        uint32_t record, firstTriangle, triangles, unused;
+        float    rows[3][4];
+    };
+    static_assert(sizeof(EmitMesh) == 64);
+    constexpr uint32_t EmitTableBytes = MaxEmitMeshes * sizeof(EmitMesh);
+    // The GPU's: header, triangles, emitters, their running sums, their clusters, clusters, cells (EMIT_HEADER..EMIT_BYTES)
+    constexpr uint32_t EmitHeaderBytes = 64;
+    constexpr uint64_t EmitClustersOffset = EmitHeaderBytes + uint64_t(MaxEmitTriangles) * 16 + uint64_t(MaxEmitters) * 64 +
+        uint64_t(MaxEmitters) * 4 * 2;
+    constexpr uint64_t EmitBytes = EmitClustersOffset + uint64_t(MaxEmitClusters) * 48 + uint64_t(EmitGridCells) * MaxEmitClusters * 4;
+    // A cell of the grid around the camera (units): 16 of them span 4096 units
+    constexpr float EmitCellSize = 256.0f;
 
     struct LightRecord
     {
@@ -415,6 +441,10 @@ namespace pt::bk
         bool skyGlow = false;   // the sky zone has a moon glow painted on its own card (pt_capture.cpp SkyGlow)
         bool ownWater = false;  // the scene has the tracer's own water (INST_FLAG_OWN_WATER): its ripples run (pt_water.hlsl)
         bool boxRelief = false; // relief traced in its boxes (relief.hlsli), not as virtual geometry: ReliefCrossing meets it
+        // The emissive lighting (pt_emitters.hlsli): the table of glowing meshes (PlanEmitters), the meshes and their
+        // triangles; none without it
+        D3D12_GPU_VIRTUAL_ADDRESS emitTable = 0;
+        uint32_t emitMeshes = 0, emitTriangles = 0;
     };
     bool SceneInit();
     void SceneBeginSlot();
@@ -468,7 +498,7 @@ namespace pt::bk
     void RenderShutdown();
 
     // pt_backend_timing.cpp: GPU time per pass when PathTracingTiming is on (logged every few seconds, 2: shown on screen)
-    enum Stamp : uint32_t { Stamp_Begin, Stamp_Scene, Stamp_Water, Stamp_Primary, Stamp_Direct, Stamp_Caustics, Stamp_IndirectDiffuse,
+    enum Stamp : uint32_t { Stamp_Begin, Stamp_Scene, Stamp_Emitters, Stamp_Water, Stamp_Primary, Stamp_Direct, Stamp_Caustics, Stamp_IndirectDiffuse,
                             Stamp_IndirectSpecular, Stamp_Fog, Stamp_CompositeBegin, Stamp_CompositeEnd,
                             Stamp_VgBegin, Stamp_VgDiced, Stamp_VgBuilt, Stamp_Count };
     void TimeStamp(List* list, Stamp stamp);
