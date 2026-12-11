@@ -82,7 +82,7 @@ namespace
 
     bool Fresh()
     {
-        return haveTraced && PathTracing_Enabled() && GetTickCount64() - tracedAt < FreshMs;
+        return haveTraced && bPtLightLevel && PathTracing_Enabled() && GetTickCount64() - tracedAt < FreshMs;
     }
 
     float HalfToFloat(uint16_t h)
@@ -161,7 +161,8 @@ namespace
 
 bool pt::LightLevel::Enabled()
 {
-    return installed && PathTracing_Enabled();
+    // Off takes effect at once (the game's value is back a second later); on needs the hooks of the game's start
+    return installed && bPtLightLevel && PathTracing_Enabled();
 }
 
 void pt::LightLevel::Tick()
@@ -369,4 +370,25 @@ FEATURE(PreInit, PathTracingLightLevel)
     installed = true;
     spdlog::info("LightLevel: the player's light level comes from the traced lighting (scale {:.3f})",
         float(fPtLightLevelScale));
+}
+
+bool PathTracing_LightLevel()
+{
+    return bPtLightLevel != 0;
+}
+
+bool PathTracing_LightLevelRunning()
+{
+    return installed;
+}
+
+bool PathTracing_SetLightLevel(bool on)
+{
+    auto requested = bPtLightLevel;
+    requested.value = on ? 1.0f : 0.0f;
+    if (!Config::Write(requested))
+        return false;
+    bPtLightLevel.value = requested.value;
+    spdlog::info("PathTracing: traced light level {}, from the next start of the game", on ? "on" : "off");
+    return true;
 }

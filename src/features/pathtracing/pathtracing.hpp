@@ -49,6 +49,16 @@ bool PathTracing_SetRelief(bool on);
 bool PathTracing_Fog();
 bool PathTracing_SetFog(bool on);
 
+// HDR10 output (Graphics.PathTracingHdr, pt_hdr_output.cpp), live
+bool PathTracing_Hdr();
+bool PathTracing_SetHdr(bool on);
+
+// The player's light level from the traced lighting (Graphics.PathTracingLightLevel, pt_light_level.cpp): the saved
+// setting, and whether the running game has it (its hooks go in at the start of the game)
+bool PathTracing_LightLevel();
+bool PathTracing_LightLevelRunning();
+bool PathTracing_SetLightLevel(bool on);
+
 // After a level load, the tracer's own preparation of the level (its survey of the level, relief maps, loose materials,
 // the virtual geometry's bake and the sections in view) is not finished: its progress 0..1 and what it is doing. The
 // loading screen holds the game until it is (coop_loading_ready.cpp). False without path tracing.

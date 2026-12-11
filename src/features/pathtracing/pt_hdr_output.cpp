@@ -788,3 +788,19 @@ void PathTracing_HdrDeviceReset()
 {
     ReleaseD3D9();
 }
+
+bool PathTracing_Hdr()
+{
+    return bPtHdr != 0;
+}
+
+bool PathTracing_SetHdr(bool on)
+{
+    auto requested = bPtHdr;
+    requested.value = on ? 1.0f : 0.0f;
+    if (!Config::Write(requested))
+        return false;
+    bPtHdr.value = requested.value;
+    spdlog::info("PathTracing: HDR output {}", on ? "on" : "off");
+    return true;
+}

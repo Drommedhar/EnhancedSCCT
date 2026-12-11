@@ -7,9 +7,9 @@
 #include "smaa.hpp"
 #include "turn_off_distance.hpp"
 
-// The Enhanced tab's Graphics page: PATH TRACING and its options, SMAA and SHADOW DISTANCE. Its rows take effect on
-// SAVE, as the rest of the settings do. PATH TRACING and RELIEF are read when the game starts: their value shows
-// RESTART until then. With PATH TRACING checked, SMAA and SHADOW DISTANCE are greyed (the traced image has neither);
+// The Enhanced tab's Graphics page: PATH TRACING and its options (HDR and TRACED LIGHT LEVEL among them), SMAA and
+// SHADOW DISTANCE. Its rows take effect on SAVE, as the rest of the settings do. PATH TRACING, RELIEF and turning TRACED
+// LIGHT LEVEL on are read when the game starts: their value shows RESTART until then. With PATH TRACING checked, SMAA and SHADOW DISTANCE are greyed (the traced image has neither);
 // with it unchecked, the path tracing rows are. A dropdown opens its list over the page with the page's catch-all
 // behind it, and the catch-all closes it.
 // The first time PATH TRACING is checked, a YES / NO box says it is still a work in progress; NO unchecks it, YES
@@ -88,13 +88,16 @@ namespace
     constexpr Row SharpnessRow   = { Crc32("L_PTSharpness"), Crc32("B_PTSharpness"), Crc32("Lst_PTSharpness"), PtSection, L"Sharpness" };
     constexpr Row ReliefRow      = { Crc32("L_PTRelief"), Crc32("B_PTRelief"), Crc32("L_PTReliefValue"), PtSection, L"Relief" };
     constexpr Row FogRow         = { Crc32("L_PTFog"), Crc32("B_PTFog"), Crc32("L_PTFogValue"), PtSection, L"Fog" };
+    constexpr Row HdrRow         = { Crc32("L_PTHdr"), Crc32("B_PTHdr"), Crc32("L_PTHdrValue"), PtSection, L"Hdr" };
+    constexpr Row LightLevelRow  = { Crc32("L_PTLightLevel"), Crc32("B_PTLightLevel"), Crc32("L_PTLightLevelValue"), PtSection, L"LightLevel" };
     constexpr Row SmaaRow        = { Crc32("L_SMAA"), Crc32("B_SMAA"), Crc32("L_SMAAValue"), L"SMAA", L"Label" };
     constexpr Row DistanceRow    = { Crc32("L_ShadowDistance"), Crc32("B_ShadowDistance"), Crc32("Lst_ShadowDistance"), L"ShadowDistance", L"Label" };
 
     constexpr const Row* Rows[]       = { &PathTracingRow, &UpscalerRow, &QualityRow, &BouncesRow, &DenoiserRow, &SharpnessRow,
-                                          &ReliefRow, &FogRow, &SmaaRow, &DistanceRow };
+                                          &ReliefRow, &FogRow, &HdrRow, &LightLevelRow, &SmaaRow, &DistanceRow };
     constexpr const Row* Dropdowns[]  = { &UpscalerRow, &QualityRow, &BouncesRow, &SharpnessRow, &DistanceRow };
-    constexpr const Row* TracerRows[] = { &UpscalerRow, &QualityRow, &BouncesRow, &DenoiserRow, &SharpnessRow, &ReliefRow, &FogRow };
+    constexpr const Row* TracerRows[] = { &UpscalerRow, &QualityRow, &BouncesRow, &DenoiserRow, &SharpnessRow, &ReliefRow, &FogRow,
+                                          &HdrRow, &LightLevelRow };
     constexpr const Row* RasterRows[] = { &SmaaRow, &DistanceRow };
 
     using OnEvent_t      = bool(__thiscall*)(void* self, void* event);
@@ -167,6 +170,8 @@ namespace
         int      sharpness = 1;   // index into SharpnessValues
         bool     relief = false;
         bool     fog = true;
+        bool     hdr = false;
+        bool     lightLevel = false;
         bool     smaa = false;
         int      distance = 0;    // index into Distances
 
@@ -204,6 +209,8 @@ namespace
         v.sharpness   = Nearest(SharpnessValues, PathTracing_Sharpness());
         v.relief      = PathTracing_Relief();
         v.fog         = PathTracing_Fog();
+        v.hdr         = PathTracing_Hdr();
+        v.lightLevel  = PathTracing_LightLevel();
         v.smaa        = Smaa_Enabled();
         v.distance    = Nearest(Distances, TurnOffDistance_Scale());
         if (!pt::Device::Supported())
@@ -359,6 +366,10 @@ namespace
         ShowCheck(handler, DenoiserRow, g_shown.denoiser);
         ShowCheck(handler, ReliefRow, g_shown.relief, pt::Device::Active() && g_shown.relief != PathTracing_ReliefRunning());
         ShowCheck(handler, FogRow, g_shown.fog);
+        ShowCheck(handler, HdrRow, g_shown.hdr);
+        // Off takes effect at once, on at the next start of the game
+        ShowCheck(handler, LightLevelRow, g_shown.lightLevel,
+            pt::Device::Active() && g_shown.lightLevel && !PathTracing_LightLevelRunning());
         ShowCheck(handler, SmaaRow, g_shown.smaa);
         for (auto row : Dropdowns)
             ShowDropdown(handler, row);
@@ -556,6 +567,10 @@ namespace
             PathTracing_SetRelief(v.relief);
         if (v.fog != saved.fog)
             PathTracing_SetFog(v.fog);
+        if (v.hdr != saved.hdr)
+            PathTracing_SetHdr(v.hdr);
+        if (v.lightLevel != saved.lightLevel)
+            PathTracing_SetLightLevel(v.lightLevel);
         if (v.smaa != saved.smaa)
             Smaa_Set(v.smaa);
         if (v.distance != saved.distance)
@@ -630,6 +645,7 @@ namespace
 
         for (auto [row, value] : { std::pair{ &PathTracingRow, &g_shown.pathTracing }, std::pair{ &DenoiserRow, &g_shown.denoiser },
                                    std::pair{ &ReliefRow, &g_shown.relief }, std::pair{ &FogRow, &g_shown.fog },
+                                   std::pair{ &HdrRow, &g_shown.hdr }, std::pair{ &LightLevelRow, &g_shown.lightLevel },
                                    std::pair{ &SmaaRow, &g_shown.smaa } })
         {
             if (id != row->button)
