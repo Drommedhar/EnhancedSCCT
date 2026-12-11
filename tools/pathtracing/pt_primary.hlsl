@@ -433,6 +433,11 @@ Room InteriorRoom(InstanceRecord inst, bool normalAlpha, float2 uv, float3 dPdu,
 
 #define GLASS_LAYERS 3
 #define COPLANAR_GLASS 0.5   // Unreal units along the ray: glass this close to a surface lies on it
+// Unreal units: a mirror whose reflection is traced is met again from this far in front, which tells that meeting from
+// the first (within MIRROR_REMEET_TOLERANCE). Not a round figure: glass a round distance in front of a mirror (the ray
+// goes on 0.05 past glass) would be taken for it
+#define MIRROR_REMEET           0.037
+#define MIRROR_REMEET_TOLERANCE 0.005
 // Water darkens what is under it with depth (Beer-Lambert): at its reference depth it lets WATER_DEEP times its colour
 // through, and the ground it soaks is darker still (WET_GROUND: water fills its pores, it scatters less light)
 #define WATER_DEEP      0.6
@@ -1045,6 +1050,15 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     float3 diffuseAlbedo = albedo * (1.0 - metallic);
     const float NoV = saturate(dot(n, V));
     float3 specularAlbedo = sheen ? SheenColour(F0, NoV) : ApproximateBRDF(F0, roughness * roughness, NoV);
+    // A mirror under its reflection, traced in front of it (the main loop's mirrorFace; met again from MIRROR_REMEET in
+    // front): that is all its gloss. Matte here, so no reflection ray is spent on it (pt_indirect_specular.hlsl) and no
+    // lamp glints off it twice
+    if ((inst.flags & INST_FLAG_MIRROR) != 0u && inFront && abs(h.t - MIRROR_REMEET) <= MIRROR_REMEET_TOLERANCE)
+    {
+        specularAlbedo = 0.0;
+        F0 = 0.0;
+        roughness = 1.0;
+    }
     // Under own water: its volume. The light this surface sends loses to it on the camera's bent ray through it (h.t
     // from just under its plane, rayOrig) and on the way down to it (as deep as it lies, the light from above); the water
     // on the ray glows with the light that reaches it (single scattering: the zone's ambient and a quarter of the lights
@@ -1352,7 +1366,13 @@ void main(uint3 id : SV_DispatchThreadID)
                 traceMask = 0x01;
             continue;
         }
-        if ((inst.flags & INST_FLAG_TRANSLUCENT) == 0u || layer >= GLASS_LAYERS)
+        // A mirror (SCX_reflection_material): its reflection traced here, as glass's, sharp (through the denoiser it was a
+        // blur: the bank's washroom, whose mirror the ray meets behind glass); then the ray meets the mirror again from
+        // MIRROR_REMEET in front, behind its reflection, and shades it as the surface under it (ShadeSurface: no gloss of
+        // its own). That distance tells the two meetings apart: a flag carried through the loop, or the hit kept for it
+        // (behindGlass), spilled the pass to scratch on RDNA4
+        const bool mirrorFace = (inst.flags & INST_FLAG_MIRROR) != 0u && abs(h.t - MIRROR_REMEET) > MIRROR_REMEET_TOLERANCE;
+        if (((inst.flags & INST_FLAG_TRANSLUCENT) == 0u && !mirrorFace) || layer >= GLASS_LAYERS)
         {
             ShadeSurface(pixel, isCenterPixel, reliefPassed, h, crossingCarved, inst, rayOrig, rayDir, travelled, inFront, glassT, glassOverlay, refracted,
                 waterAbove, waterPuddle, waterWet, waterColour, puddleGround, ownWaterAbove, waterLight);
@@ -1391,7 +1411,18 @@ void main(uint3 id : SV_DispatchThreadID)
         float3 mirrorN = n;
         float3 waterPos = hitPos;   // own water: where the ray met its surface (pt_water.hlsli WaterMarch)
 
-        if (isWater)
+        if (mirrorFace)
+        {
+            // As strong as its silvering (its environment reflectivity: the game's nested view of it is not drawn under
+            // path tracing, pt_capture.cpp), whatever loose set lies on it (03_Bank_Tex.03_Base.Base_Glass01_BNK_D: a
+            // pale panel as PBR glass); flat, about its face
+            const float3 mirrorFaceN = dot(vertexNormal, V) < 0.0 ? -vertexNormal : vertexNormal;
+            const float3 F = FresnelSchlick(lerp(0.04, 0.92, saturate(inst.envReflectivity)).xxx, saturate(dot(mirrorFaceN, V)));
+            mirrorWeight = glassT * F;
+            mirrorN = mirrorFaceN;
+            glassT *= 1.0 - F.g;
+        }
+        else if (isWater)
         {
             // Water the game draws with its glass shaders (puddles, streams) is traced where the game shows it wet,
             // its environment pass's mask (GlassEnvMask), with a mirror ray and a refracted ray in place of that
@@ -1578,7 +1609,7 @@ void main(uint3 id : SV_DispatchThreadID)
             glassOverlay += mirrorWeight * LinearToGame(MirrorRadiance(waterPos, mirrorN, reflect(inDir, mirrorN)));
         inFront = true;
         travelled += h.t;
-        rayOrig = hitPos + rayDir * 0.05;
+        rayOrig = hitPos + rayDir * (mirrorFace ? -MIRROR_REMEET : 0.05);   // a mirror: met again, behind its reflection
         // Own water: on from its surface, past its flat plane (the bent ray would meet that plane again under a crest)
         if (ownWaterAbove && rayDir.z < -1e-3)
             rayOrig = waterPos + rayDir * max((waterPos.z - hitPos.z + 0.05) / -rayDir.z, 0.05);
