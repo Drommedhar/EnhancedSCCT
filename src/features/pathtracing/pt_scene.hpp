@@ -315,6 +315,11 @@ namespace pt
         void SetCamera(const Camera& camera);
         void AddDraw(const DrawPacket& draw);
         void ReplaceDraw(size_t index, const DrawPacket& draw);
+        // A draw kept for the next frame (glass, water, the sky zone as this frame drew them): its resources are held
+        // until ReleaseCarried, after that frame has added it (AddDraw holds them from there) or dropped it. The game
+        // may free a texture in between: the next frame's AddDraw took a reference on a freed cube map (03_bank)
+        void Carry(const DrawPacket& draw);
+        void ReleaseCarried();
         void SetLights(std::vector<Light>&& lights, Float3 ambient, const Environment& env = {});
         void SetActorPoses(std::vector<ActorPose>&& poses);
         // Records a projected spot light the game drew with, once per light and frame

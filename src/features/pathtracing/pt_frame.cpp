@@ -11,6 +11,8 @@ namespace
 {
     pt::Frame g_frame;
     std::unordered_set<IDirect3DResource9*> frameResources;
+    // What draws kept for the next frame use (Carry): held until that frame has added them again
+    std::unordered_set<IDirect3DResource9*> carriedResources;
     uint64_t  g_nextIndex = 0;
     bool      g_levelChanged = true;
     // Every spot light texture seen so far in this level, with its last projection: the game only sets it while a draw
@@ -124,6 +126,29 @@ void pt::Capture::AddDraw(const DrawPacket& draw)
     Retain(draw.emissiveMap);
     Retain(draw.heightMap);
     g_frame.draws.push_back(draw);
+}
+
+void pt::Capture::Carry(const DrawPacket& draw)
+{
+    auto hold = [](IDirect3DResource9* resource) {
+        if (resource && carriedResources.insert(resource).second)
+            resource->AddRef();
+    };
+    for (const auto& stream : draw.streams)
+        hold(stream.buffer);
+    hold(draw.indexBuffer);
+    hold(draw.albedo);
+    hold(draw.normalMap);
+    hold(draw.specularMap);
+    hold(draw.emissiveMap);
+    hold(draw.heightMap);
+}
+
+void pt::Capture::ReleaseCarried()
+{
+    for (auto* resource : carriedResources)
+        resource->Release();
+    carriedResources.clear();
 }
 
 void pt::Capture::ReplaceDraw(size_t index, const DrawPacket& draw)

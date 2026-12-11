@@ -1456,12 +1456,16 @@ namespace
         {
             p.layerOrder = it->second;
             pass.Apply(p);
+            pt::Capture::Carry(p);
             s.nextTranslucentDraws.push_back(p);
             if (p.dynamic)
                 pt::Backend::OnDynamicDraw(Device(rd), p, it->second, pt::Capture::Current().index + 1);
         }
         else
+        {
             pass.Apply(s.nextTranslucentDraws[it->second]);
+            pt::Capture::Carry(s.nextTranslucentDraws[it->second]);
+        }
     }
 
     // Repeats an opaque-pass draw of the main view into the raster layers (pt_raster.cpp)
@@ -2023,6 +2027,7 @@ namespace
         // The first pass of a surface is its base pass
         if (!s.skySeen.try_emplace(p.instanceKey, SeenDraw{ static_cast<uint32_t>(s.nextSkyDraws.size()), 0 }).second)
             return;
+        pt::Capture::Carry(p);
         s.nextSkyDraws.push_back(std::move(p));
     }
 
@@ -2258,6 +2263,7 @@ namespace
         s.nextTranslucentDraws.clear();
         s.tracedTranslucentKeys.clear();
         s.tracedTranslucentMats.clear();
+        pt::Capture::ReleaseCarried();
         pt::Capture::LevelChanged();
         pt::FogSurvey::LevelChanged();
         // The map: the level's package (its outer), whose name picks the level's path tracing values
@@ -2356,6 +2362,8 @@ namespace
         for (const auto& sd : s.nextSkyDraws)
             pt::Capture::AddDraw(sd);
         s.nextSkyDraws.clear();
+        // The frame holds what they use now
+        pt::Capture::ReleaseCarried();
         s.skySeen.clear();
         s.nestedViews = 0;
 
@@ -2860,6 +2868,7 @@ void pt::Capture::OnDeviceReset()
     s.seenTranslucentThisFrame.clear();
     s.nextSkyDraws.clear();
     s.skySeen.clear();
+    pt::Capture::ReleaseCarried();
     s.dirty = false;
     pt::Raster::Release();
 }
