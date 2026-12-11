@@ -53,6 +53,35 @@ bool PathTracing_SetFog(bool on);
 bool PathTracing_Hdr();
 bool PathTracing_SetHdr(bool on);
 
+// The HDR output's look (the Enhanced tab's HDR page, enhanced_hdr.cpp). Nits of 0: automatic (peak: what the display
+// reports; paper: Windows' SDR content brightness; ui: the paper white). highlights: how much of what the game's frame
+// clipped comes back (0..). calibrate draws the peak's calibration box at calRect (the menus' 640 x 480 page units: left,
+// top, right, bottom).
+struct PathTracingHdrLook
+{
+    bool  on = false;
+    float peak = 0.0f;
+    float paper = 0.0f;
+    float ui = 0.0f;
+    float highlights = 1.0f;
+    bool  calibrate = false;
+    float calRect[4] = {};
+};
+PathTracingHdrLook PathTracing_HdrSaved();
+bool PathTracing_SetHdrLook(const PathTracingHdrLook& look);
+// The page's values, shown in place of the saved ones for the next 0.3 s (the page calls it every tick it is on top)
+void PathTracing_HdrPreview(const PathTracingHdrLook& look);
+// Why HDR would not show now
+enum class PathTracingHdrState { Ready, NoPathTracing, FullScreen, DisplayNotHdr, Failed };
+PathTracingHdrState PathTracing_HdrState();
+// What the display reports, 0 until known
+float PathTracing_HdrDisplayPeak();
+float PathTracing_HdrDisplayWhite();
+// glow_resolution.cpp, at the game's final draw of a traced frame with its tone mapping: the exposure texture (null
+// without tone mapping) and the bloom it adds
+struct IDirect3DBaseTexture9;
+void PathTracing_HdrFinalInputs(IDirect3DBaseTexture9* exposure, IDirect3DBaseTexture9* bloom);
+
 // The player's light level from the traced lighting (Graphics.PathTracingLightLevel, pt_light_level.cpp): the saved
 // setting, and whether the running game has it (its hooks go in at the start of the game)
 bool PathTracing_LightLevel();

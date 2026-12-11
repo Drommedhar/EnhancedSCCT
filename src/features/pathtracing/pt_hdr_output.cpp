@@ -20,19 +20,28 @@
 // under it and paces the frames.
 //
 // The highlights come from the scene colour target as the main view ends (SceneDone): composite.hlsl wrote the traced
-// image there in its gamma-HDR encoding, which goes past 1. Pixels the HUD or a menu drew on keep the game's frame: the
-// back buffer is copied as the page stack starts (PathTracing_HdrBeforeUi), and what differs from it at Present was drawn
-// by them.
+// image there in its gamma-HDR encoding. The game's final pass (with its tone mapping, which path tracing turns on) makes
+// the frame as that scene times an exposure it adapts plus the bloom, and the back buffer clips it at 1; its exposure and
+// bloom are taken at that draw (PathTracing_HdrFinalInputs, glow_resolution.cpp) and the shader rebuilds what was
+// clipped. Pixels the HUD or a menu drew on keep the game's frame at their own brightness: the back buffer is copied as
+// the page stack starts (PathTracing_HdrBeforeUi), and what differs from it at Present was drawn by them.
 //
 // Only in a window or borderless (the child window cannot cover an exclusive full screen), and only while the display
 // the game is on is in HDR mode (Windows' setting; this never changes it). Elsewhere, and with the original renderer, the
 // game's frame shows as before.
+//
+// The Enhanced tab's HDR page (enhanced_hdr.cpp) shows its values here while it is on top (PathTracing_HdrPreview),
+// saved or not, with a calibration box for the peak.
 
 static Config::Value bPtHdr("Graphics", "PathTracingHdr", 0);
 // Nits of the brightest highlight; 0: what the display reports
 static Config::Value nPtHdrPeak("Graphics", "PathTracingHdrPeakNits", 0);
 // Nits of the game's white; 0: Windows' SDR content brightness for that display, so the game looks as it did in SDR
 static Config::Value nPtHdrPaperWhite("Graphics", "PathTracingHdrPaperWhite", 0);
+// Nits of the HUD's and the menus' white; 0: the scene's
+static Config::Value nPtHdrUiNits("Graphics", "PathTracingHdrUiNits", 0);
+// How much of what the game's frame clipped comes back as highlights: 0 none (the frame as in SDR), 1 all
+static Config::Float fPtHdrHighlights("Graphics", "PathTracingHdrHighlights", 1.0f);
 // 1: the game's frame decoded with gamma 2.2; 0: with the sRGB curve, as Windows shows SDR in HDR mode
 static Config::Value bPtHdrGamma22("Graphics", "PathTracingHdrGamma22", 0);
 // Test bits: 1 shows red where the HUD or a menu drew and green where a highlight was added; 2 writes pt_dump_hdr.bmp
@@ -95,6 +104,48 @@ namespace
     uint32_t  hdrFrames = 0;
     uint32_t  tracedFrames = 0;   // HDR frames with highlights from a traced view
     bool      skipLogged = false;
+    bool      lastWindowed = true;   // the game's swap chain at the last Present
+    bool      presentSeen = false;
+
+    // The game's final pass, this frame
+    IDirect3DBaseTexture9* exposureTex = nullptr;
+    IDirect3DBaseTexture9* bloomTex = nullptr;
+    bool                   inputsLogged = false;
+
+    // The HDR page's values while it is on top
+    PathTracingHdrLook previewLook{};
+    ULONGLONG          previewUntil = 0;
+
+    bool Previewing()
+    {
+        return GetTickCount64() < previewUntil;
+    }
+
+    PathTracingHdrLook SavedLook()
+    {
+        PathTracingHdrLook look;
+        look.on = bPtHdr != 0;
+        look.peak = static_cast<float>(std::max<int32_t>(nPtHdrPeak, 0));
+        look.paper = static_cast<float>(std::max<int32_t>(nPtHdrPaperWhite, 0));
+        look.ui = static_cast<float>(std::max<int32_t>(nPtHdrUiNits, 0));
+        look.highlights = std::clamp(static_cast<float>(fPtHdrHighlights), 0.0f, 4.0f);
+        look.calibrate = false;
+        return look;
+    }
+
+    PathTracingHdrLook Look()
+    {
+        return Previewing() ? previewLook : SavedLook();
+    }
+
+    void ReleaseInputs()
+    {
+        if (exposureTex)
+            exposureTex->Release();
+        if (bloomTex)
+            bloomTex->Release();
+        exposureTex = bloomTex = nullptr;
+    }
 
     template <typename T>
     void Drop(T*& object)
@@ -106,6 +157,7 @@ namespace
 
     void ReleaseD3D9()
     {
+        ReleaseInputs();
         Drop(shownTex);
         Drop(beforeUiTex);
         Drop(sceneTex);
@@ -485,7 +537,7 @@ namespace
         Drop(surface);
     }
 
-    void Draw(IDirect3DDevice9* device, float paper, float peak)
+    void Draw(IDirect3DDevice9* device, float paper, float peak, float ui, const PathTracingHdrLook& look)
     {
         IDirect3DSurface9* outSurface = nullptr;
         if (FAILED(outTex->GetSurfaceLevel(0, &outSurface)) || !outSurface)
@@ -517,12 +569,15 @@ namespace
         device->SetVertexShader(vs);
         device->SetPixelShader(ps);
 
-        IDirect3DTexture9* sources[3] = { shownTex, uiValid ? beforeUiTex : shownTex, sceneValid ? sceneTex : shownTex };
-        for (DWORD s = 0; s < 3; ++s)
+        const bool highlights = sceneValid && look.highlights > 0.0f;
+        IDirect3DBaseTexture9* sources[5] = { shownTex, uiValid ? beforeUiTex : shownTex, sceneValid ? sceneTex : shownTex,
+                                              highlights && bloomTex ? bloomTex : shownTex, highlights && exposureTex ? exposureTex : shownTex };
+        for (DWORD s = 0; s < 5; ++s)
         {
             device->SetTexture(s, sources[s]);
-            device->SetSamplerState(s, D3DSAMP_MINFILTER, D3DTEXF_POINT);
-            device->SetSamplerState(s, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+            const D3DTEXTUREFILTERTYPE filter = s == 3 ? D3DTEXF_LINEAR : D3DTEXF_POINT;   // the bloom is smaller than the frame
+            device->SetSamplerState(s, D3DSAMP_MINFILTER, filter);
+            device->SetSamplerState(s, D3DSAMP_MAGFILTER, filter);
             device->SetSamplerState(s, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
             device->SetSamplerState(s, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
             device->SetSamplerState(s, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -531,10 +586,19 @@ namespace
 
         // The roll-off starts at the higher of paper white and 60% of the peak, below the peak
         const float knee = std::min(std::max(paper, 0.6f * peak), 0.95f * peak);
-        const float nits[4] = { paper, peak, knee, sceneValid ? 1.0f : 0.0f };
-        const float options[4] = { uiValid ? 1.0f : 0.0f, bPtHdrGamma22 ? 1.0f : 0.0f, (bPtHdrDebug & 1) ? 1.0f : 0.0f, 0.0f };
+        const float nits[4] = { paper, peak, knee, highlights ? 1.0f : 0.0f };
+        const float options[4] = { uiValid ? 1.0f : 0.0f, bPtHdrGamma22 ? 1.0f : 0.0f, (bPtHdrDebug & 1) ? 1.0f : 0.0f, look.highlights };
+        const float inputs[4] = { ui, highlights && exposureTex ? 1.0f : 0.0f, highlights && bloomTex ? 1.0f : 0.0f, look.calibrate ? 1.0f : 0.0f };
+        const float calNits[4] = { peak, 10000.0f, float(width) / float(std::max(height, 1u)), 0.0f };
         device->SetPixelShaderConstantF(0, nits, 1);
         device->SetPixelShaderConstantF(1, options, 1);
+        device->SetPixelShaderConstantF(2, inputs, 1);
+        // The box from the menus' 640 x 480 page, which is the screen's height wide 4:3 in its middle, to uv
+        const float scale = float(height) / 480.0f, left = (float(width) - 640.0f * scale) * 0.5f;
+        const float calRect[4] = { (left + look.calRect[0] * scale) / float(width), look.calRect[1] / 480.0f,
+                                   (left + look.calRect[2] * scale) / float(width), look.calRect[3] / 480.0f };
+        device->SetPixelShaderConstantF(3, calRect, 1);
+        device->SetPixelShaderConstantF(4, calNits, 1);
 
         // Clip space with the D3D9 half-pixel offset; v = 0 at the top
         struct Vertex { float x, y, z, u, v; };
@@ -550,7 +614,7 @@ namespace
         device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex));
         device->EndScene();
 
-        for (DWORD s = 0; s < 3; ++s)
+        for (DWORD s = 0; s < 5; ++s)
             device->SetTexture(s, nullptr);
         device->SetRenderTarget(0, savedTarget ? savedTarget : outSurface);
         device->SetDepthStencilSurface(savedDepth);
@@ -567,10 +631,232 @@ namespace
         return 10000.0f * std::pow(std::max(p - c1, 0.0f) / (c2 - c3 * p), 1.0f / m1);
     }
 
+    float HalfToFloat(uint16_t h)
+    {
+        const uint32_t sign = uint32_t(h >> 15) << 31, exponent = (h >> 10) & 31, mantissa = h & 1023;
+        uint32_t bits;
+        if (exponent == 0)
+        {
+            if (mantissa == 0)
+                bits = sign;
+            else
+            {
+                float value = std::ldexp(static_cast<float>(mantissa), -24);
+                return sign ? -value : value;
+            }
+        }
+        else if (exponent == 31)
+            bits = sign | 0x7F800000u | (mantissa << 13);
+        else
+            bits = sign | ((exponent + 112) << 23) | (mantissa << 13);
+        float value;
+        std::memcpy(&value, &bits, 4);
+        return value;
+    }
+
+    float ScctHdrToLinear(float g)
+    {
+        g = std::max(g, 0.0f);
+        const float s = g <= 0.04045f ? g / 12.92f : std::pow((g + 0.055f) / 1.055f, 2.4f);
+        if (s <= 1.0f)
+            return s;
+        const float y = std::min(s - 1.0f, 2.8f);
+        return 1.0f + y / std::max(1.6f - 0.55f * y, 1e-3f);
+    }
+
+    // A render target texture's level 0 in system memory, locked; empty on failure
+    struct Readback
+    {
+        IDirect3DSurface9* copy = nullptr;
+        D3DLOCKED_RECT     locked{};
+        D3DSURFACE_DESC    desc{};
+        ~Readback() { if (copy) { copy->UnlockRect(); copy->Release(); } }
+    };
+
+    bool ReadBack(IDirect3DDevice9* device, IDirect3DBaseTexture9* texture, Readback& out)
+    {
+        if (!texture || texture->GetType() != D3DRTYPE_TEXTURE)
+            return false;
+        IDirect3DSurface9* surface = nullptr;
+        if (FAILED(static_cast<IDirect3DTexture9*>(texture)->GetSurfaceLevel(0, &surface)) || !surface)
+            return false;
+        surface->GetDesc(&out.desc);
+        const bool ok = SUCCEEDED(device->CreateOffscreenPlainSurface(out.desc.Width, out.desc.Height, out.desc.Format, D3DPOOL_SYSTEMMEM,
+                            &out.copy, nullptr)) &&
+            SUCCEEDED(device->GetRenderTargetData(surface, out.copy)) && SUCCEEDED(out.copy->LockRect(&out.locked, nullptr, D3DLOCK_READONLY));
+        surface->Release();
+        if (!ok && out.copy)
+        {
+            out.copy->Release();
+            out.copy = nullptr;
+        }
+        return ok;
+    }
+
+    float SrgbEncode(float c)
+    {
+        c = std::max(c, 0.0f);
+        return c <= 0.0031308f ? 12.92f * c : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
+    }
+
+    // With PathTracingHdrDebug & 4: the game's final pass rebuilt from the scene, the exposure and the bloom against the
+    // frame it drew (before the HUD), where that frame is not clipped: the mean error in 8-bit steps, the bloom read as
+    // the frame (v down) and flipped, and without the bloom
+    void ReportModel(IDirect3DDevice9* device)
+    {
+        Readback scene, frame, bloom, exposure;
+        if (!ReadBack(device, sceneTex, scene) || !ReadBack(device, uiValid ? beforeUiTex : shownTex, frame))
+            return;
+        const bool haveBloom = ReadBack(device, bloomTex, bloom) && bloom.desc.Format == D3DFMT_A8R8G8B8;
+        float e = 1.0f;
+        if (ReadBack(device, exposureTex, exposure) && exposure.desc.Format == D3DFMT_A16B16G16R16F)
+            e = HalfToFloat(*static_cast<const uint16_t*>(exposure.locked.pBits));
+        auto bloomAt = [&](float u, float v, int channel)
+        {
+            if (!haveBloom)
+                return 0.0f;
+            const float x = std::clamp(u * bloom.desc.Width - 0.5f, 0.0f, bloom.desc.Width - 1.0f);
+            const float y = std::clamp(v * bloom.desc.Height - 0.5f, 0.0f, bloom.desc.Height - 1.0f);
+            const UINT x0 = UINT(x), y0 = UINT(y), x1 = std::min(x0 + 1, bloom.desc.Width - 1), y1 = std::min(y0 + 1, bloom.desc.Height - 1);
+            auto texel = [&](UINT tx, UINT ty)
+            {
+                const auto row = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(bloom.locked.pBits) + size_t(ty) * bloom.locked.Pitch);
+                return ((row[tx] >> (16 - 8 * channel)) & 255) / 255.0f;
+            };
+            const float fx = x - x0, fy = y - y0;
+            return (texel(x0, y0) * (1 - fx) + texel(x1, y0) * fx) * (1 - fy) + (texel(x0, y1) * (1 - fx) + texel(x1, y1) * fx) * fy;
+        };
+        double error[3]{};
+        uint64_t n = 0;
+        for (UINT y = 0; y < height; y += 2)
+        {
+            const auto* s = reinterpret_cast<const uint16_t*>(static_cast<const uint8_t*>(scene.locked.pBits) + size_t(y) * scene.locked.Pitch);
+            const auto* f = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(frame.locked.pBits) + size_t(y) * frame.locked.Pitch);
+            const float v = (y + 0.5f) / height;
+            for (UINT x = 0; x < width; x += 2)
+            {
+                const float u = (x + 0.5f) / width;
+                float shown[3], game[3][3];
+                bool clipped = false;
+                for (int c = 0; c < 3; ++c)
+                {
+                    shown[c] = ((f[x] >> (16 - 8 * c)) & 255) / 255.0f;
+                    clipped = clipped || shown[c] > 0.9f;
+                    const float base = SrgbEncode(ScctHdrToLinear(HalfToFloat(s[x * 4 + c]))) * e;
+                    game[0][c] = std::min(base + bloomAt(u, v, c), 1.0f);
+                    game[1][c] = std::min(base + bloomAt(u, 1.0f - v, c), 1.0f);
+                    game[2][c] = std::min(base, 1.0f);
+                }
+                if (clipped)
+                    continue;
+                ++n;
+                for (int m = 0; m < 3; ++m)
+                    for (int c = 0; c < 3; ++c)
+                        error[m] += std::abs(game[m][c] - shown[c]) * 255.0 / 3.0;
+            }
+        }
+        if (n)
+            spdlog::info("PathTracing: HDR model: exposure {:.3f}, bloom {} {}x{}; mean error over {} pixels: {:.2f} (bloom as the frame), "
+                "{:.2f} (bloom flipped), {:.2f} (no bloom) 8-bit steps; frame {}", e, haveBloom, bloom.desc.Width, bloom.desc.Height, n,
+                error[0] / n, error[1] / n, error[2] / n, uiValid ? "before the HUD" : "at Present");
+    }
+
+    // With PathTracingHdrDebug & 4, once: how bright the traced scene is (linear, the game's white 1), over the frame and
+    // in a 4x4 grid, and how much of what lies past 1 the game's frame shows at its white
+    void ReportScene(IDirect3DDevice9* device)
+    {
+        if (!(bPtHdrDebug & 4) || !sceneTex || !shownTex)
+            return;
+        ReportModel(device);
+        IDirect3DSurface9* sceneSurface = nullptr;
+        IDirect3DSurface9* shownSurface = nullptr;
+        IDirect3DSurface9* sceneCopy = nullptr;
+        IDirect3DSurface9* shownCopy = nullptr;
+        D3DLOCKED_RECT sl{}, hl{};
+        if (SUCCEEDED(sceneTex->GetSurfaceLevel(0, &sceneSurface)) && SUCCEEDED(shownTex->GetSurfaceLevel(0, &shownSurface)) &&
+            SUCCEEDED(device->CreateOffscreenPlainSurface(width, height, D3DFMT_A16B16G16R16F, D3DPOOL_SYSTEMMEM, &sceneCopy, nullptr)) &&
+            SUCCEEDED(device->CreateOffscreenPlainSurface(width, height, shownFormat, D3DPOOL_SYSTEMMEM, &shownCopy, nullptr)) &&
+            SUCCEEDED(device->GetRenderTargetData(sceneSurface, sceneCopy)) && SUCCEEDED(device->GetRenderTargetData(shownSurface, shownCopy)) &&
+            SUCCEEDED(sceneCopy->LockRect(&sl, nullptr, D3DLOCK_READONLY)))
+        {
+            if (SUCCEEDED(shownCopy->LockRect(&hl, nullptr, D3DLOCK_READONLY)))
+            {
+                constexpr float Edges[] = { 0.25f, 0.5f, 0.75f, 0.9f, 1.0f, 1.1f, 1.25f, 1.5f, 2.0f, 3.0f, 4.0f, 8.0f };
+                constexpr int Buckets = static_cast<int>(std::size(Edges)) + 1;
+                uint64_t count[Buckets]{}, atWhite[Buckets]{};
+                double shownSum[Buckets]{};
+                float brightest = 0.0f;
+                UINT bx = 0, by = 0;
+                // Per cell of a 4x4 grid: mean and 99th-ish (max of cell after dropping nothing) linear, share past 1
+                double cellSum[16]{};
+                float cellMax[16]{};
+                uint64_t cellPast[16]{}, cellCount[16]{};
+                for (UINT y = 0; y < height; ++y)
+                {
+                    const auto* scene = reinterpret_cast<const uint16_t*>(static_cast<const uint8_t*>(sl.pBits) + size_t(y) * sl.Pitch);
+                    const auto* shown = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(hl.pBits) + size_t(y) * hl.Pitch);
+                    for (UINT x = 0; x < width; ++x)
+                    {
+                        const float r = ScctHdrToLinear(HalfToFloat(scene[x * 4 + 0]));
+                        const float g = ScctHdrToLinear(HalfToFloat(scene[x * 4 + 1]));
+                        const float b = ScctHdrToLinear(HalfToFloat(scene[x * 4 + 2]));
+                        const float m = std::max(r, std::max(g, b));
+                        const uint32_t s = shown[x];
+                        const uint32_t sm = std::max((s >> 16) & 255, std::max((s >> 8) & 255, s & 255));
+                        int bucket = 0;
+                        while (bucket < Buckets - 1 && m > Edges[bucket])
+                            ++bucket;
+                        ++count[bucket];
+                        atWhite[bucket] += sm >= 240;
+                        {
+                            const float c = sm / 255.0f;
+                            shownSum[bucket] += c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+                        }
+                        if (m > brightest)
+                        {
+                            brightest = m;
+                            bx = x;
+                            by = y;
+                        }
+                        const int cell = int(y * 4 / height) * 4 + int(x * 4 / width);
+                        cellSum[cell] += m;
+                        cellMax[cell] = std::max(cellMax[cell], m);
+                        cellPast[cell] += m > 1.0f;
+                        ++cellCount[cell];
+                    }
+                }
+                std::string buckets;
+                for (int i = 0; i < Buckets; ++i)
+                    buckets += std::format("{}{:.2f}: {:.3f}% ({:.0f}% at white, shown {:.3f}); ", i == Buckets - 1 ? ">" : "<=",
+                        i == Buckets - 1 ? Edges[Buckets - 2] : Edges[i], 100.0 * count[i] / (double(width) * height),
+                        count[i] ? 100.0 * atWhite[i] / count[i] : 0.0, count[i] ? shownSum[i] / count[i] : 0.0);
+                spdlog::info("PathTracing: HDR scene: {}brightest {:.2f} at {},{}", buckets, brightest, bx, by);
+                for (int row = 0; row < 4; ++row)
+                {
+                    std::string line;
+                    for (int col = 0; col < 4; ++col)
+                    {
+                        const int c = row * 4 + col;
+                        line += std::format("[mean {:.3f} max {:.2f} past1 {:.2f}%] ", cellCount[c] ? cellSum[c] / cellCount[c] : 0.0,
+                            cellMax[c], cellCount[c] ? 100.0 * cellPast[c] / cellCount[c] : 0.0);
+                    }
+                    spdlog::info("PathTracing: HDR scene row {}: {}", row, line);
+                }
+                shownCopy->UnlockRect();
+            }
+            sceneCopy->UnlockRect();
+        }
+        Drop(sceneSurface);
+        Drop(shownSurface);
+        Drop(sceneCopy);
+        Drop(shownCopy);
+    }
+
     // Once, at the 300th HDR frame of a traced view: how much of the image went past paper white, and with PathTracingHdrDebug & 2 the PQ
     // signal as a BMP
     void Report(IDirect3DDevice9* device, float paper, float peak)
     {
+        ReportScene(device);
         IDirect3DSurface9* surface = nullptr;
         IDirect3DSurface9* copy = nullptr;
         if (FAILED(outTex->GetSurfaceLevel(0, &surface)) ||
@@ -589,6 +875,8 @@ namespace
             std::vector<uint8_t> pixels(bmp ? size_t(rowBytes) * height : 0);
             size_t above = 0;
             float brightest = 0.0f;
+            double cellSum[16]{};
+            float cellMax[16]{};
             // A table from the 10-bit signal to nits
             std::vector<float> table(1024);
             for (int i = 0; i < 1024; ++i)
@@ -604,6 +892,9 @@ namespace
                     const float n = std::max(table[r], std::max(table[g], table[b]));
                     brightest = std::max(brightest, n);
                     above += n > paper * 1.05f;
+                    const int cell = int(y * 4 / height) * 4 + int(x * 4 / width);
+                    cellSum[cell] += n;
+                    cellMax[cell] = std::max(cellMax[cell], n);
                     if (out)
                     {
                         out[x * 3 + 0] = static_cast<uint8_t>(b >> 2);
@@ -616,6 +907,14 @@ namespace
             spdlog::info("PathTracing: HDR output: paper white {:.0f}, peak {:.0f} nits; {:.2f}% of the image above paper white, "
                 "the brightest {:.0f} nits; highlights from the scene this frame {}, HUD picture {}", paper, peak,
                 100.0 * above / (double(width) * height), brightest, sceneValid, uiValid);
+            for (int row = 0; row < 4; ++row)
+            {
+                std::string line;
+                for (int col = 0; col < 4; ++col)
+                    line += std::format("[mean {:.0f} max {:.0f}] ", cellSum[row * 4 + col] / (double(width) * height / 16.0),
+                        cellMax[row * 4 + col]);
+                spdlog::info("PathTracing: HDR output nits row {}: {}", row, line);
+            }
             if (bmp)
             {
                 const auto path = sAsiPath / "pt_dump_hdr.bmp";
@@ -642,7 +941,9 @@ namespace
 
     void Frame(IDirect3DDevice9* device, HWND window)
     {
-        if (!bPtHdr || failed || !PathTracing_Enabled())
+        const PathTracingHdrLook look = Look();
+        // The HDR page tells why HDR does not show even while it is unchecked
+        if ((!look.on && !Previewing()) || failed || !PathTracing_Enabled())
         {
             ShowChild(false);
             return;
@@ -657,17 +958,19 @@ namespace
         }
         Drop(chain);
         HWND target = window ? window : pp.hDeviceWindow;
+        lastWindowed = pp.Windowed != FALSE;
+        presentSeen = true;
         if (!pp.Windowed || !target)
         {
-            if (!skipLogged)
+            if (!skipLogged && look.on)
                 spdlog::info("PathTracing: HDR output: only in a window or borderless, the game is full screen");
-            skipLogged = true;
+            skipLogged = skipLogged || look.on;
             ShowChild(false);
             return;
         }
 
         CheckDisplay(target);
-        if (!displayHdr)
+        if (!displayHdr || !look.on)
         {
             ShowChild(false);
             return;
@@ -693,9 +996,15 @@ namespace
             return;
         }
 
-        const float paper = nPtHdrPaperWhite > 0 ? float(nPtHdrPaperWhite) : displayWhite > 0.0f ? displayWhite : 200.0f;
-        const float peak = std::max(nPtHdrPeak > 0 ? float(nPtHdrPeak) : displayPeak > 0.0f ? displayPeak : 1000.0f, paper);
-        Draw(device, paper, peak);
+        const float paper = look.paper > 0.0f ? look.paper : displayWhite > 0.0f ? displayWhite : 200.0f;
+        const float ui = look.ui > 0.0f ? look.ui : paper;
+        const float peak = std::max({ look.peak > 0.0f ? look.peak : displayPeak > 0.0f ? displayPeak : 1000.0f, paper, ui });
+        if (sceneValid && !inputsLogged)
+        {
+            inputsLogged = true;
+            spdlog::info("PathTracing: HDR output: the game's final pass: exposure {}, bloom {}", exposureTex != nullptr, bloomTex != nullptr);
+        }
+        Draw(device, paper, peak, ui, look);
 
         // Cover the game's client area
         RECT client{}, placed{};
@@ -718,8 +1027,9 @@ namespace
         failures = 0;
         ShowChild(true);
         if (++hdrFrames == 1)
-            spdlog::info("PathTracing: HDR output on: paper white {:.0f} nits, peak {:.0f} nits", paper, peak);
-        if (sceneValid && ++tracedFrames == 300)
+            spdlog::info("PathTracing: HDR output on: paper white {:.0f} nits, HUD and menus {:.0f}, peak {:.0f} nits, highlights {:.2f}",
+                paper, ui, peak, look.highlights);
+        if (sceneValid && (++tracedFrames == 300 || ((bPtHdrDebug & 4) && tracedFrames % 600 == 0)))
             Report(device, paper, peak);
     }
 
@@ -729,6 +1039,7 @@ namespace
         {
             Frame(device, window);
             sceneValid = uiValid = false;
+            ReleaseInputs();
         }
         return realPresent(device, source, dest, window, dirty);
     }
@@ -755,7 +1066,7 @@ void pt::Hdr::Install(IDirect3DDevice9* device)
 void pt::Hdr::SceneDone(IDirect3DDevice9* device, IDirect3DSurface9* sceneColor, bool traced)
 {
     sceneValid = false;
-    if (!bPtHdr || failed || !traced || device != gameDevice || !sceneColor || !displayHdr)
+    if (!Look().on || failed || !traced || device != gameDevice || !sceneColor || !displayHdr)
         return;
     D3DSURFACE_DESC desc{};
     sceneColor->GetDesc(&desc);
@@ -775,7 +1086,7 @@ void pt::Hdr::SceneDone(IDirect3DDevice9* device, IDirect3DSurface9* sceneColor,
 
 void PathTracing_HdrBeforeUi()
 {
-    if (uiValid || !bPtHdr || failed || !gameDevice || !beforeUiTex || !PathTracing_Enabled() || !displayHdr)
+    if (uiValid || !Look().on || failed || !gameDevice || !beforeUiTex || !PathTracing_Enabled() || !displayHdr)
         return;
     IDirect3DSurface9* backBuffer = nullptr;
     if (FAILED(gameDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)) || !backBuffer)
@@ -803,4 +1114,87 @@ bool PathTracing_SetHdr(bool on)
     bPtHdr.value = requested.value;
     spdlog::info("PathTracing: HDR output {}", on ? "on" : "off");
     return true;
+}
+
+PathTracingHdrLook PathTracing_HdrSaved()
+{
+    return SavedLook();
+}
+
+bool PathTracing_SetHdrLook(const PathTracingHdrLook& look)
+{
+    const PathTracingHdrLook saved = SavedLook();
+    bool ok = true;
+    auto write = [&ok](auto& setting, float value)
+    {
+        auto requested = setting;
+        requested.value = value;
+        if (Config::Write(requested))
+            setting.value = value;
+        else
+            ok = false;
+    };
+    if (look.on != saved.on)
+        write(bPtHdr, look.on ? 1.0f : 0.0f);
+    if (look.peak != saved.peak)
+        write(nPtHdrPeak, look.peak);
+    if (look.paper != saved.paper)
+        write(nPtHdrPaperWhite, look.paper);
+    if (look.ui != saved.ui)
+        write(nPtHdrUiNits, look.ui);
+    if (look.highlights != saved.highlights)
+        write(fPtHdrHighlights, look.highlights);
+    spdlog::info("PathTracing: HDR output {}, peak {:.0f}, paper white {:.0f}, HUD and menus {:.0f} nits (0: automatic), highlights {:.2f}",
+        bPtHdr ? "on" : "off", static_cast<float>(nPtHdrPeak), static_cast<float>(nPtHdrPaperWhite),
+        static_cast<float>(nPtHdrUiNits), static_cast<float>(fPtHdrHighlights));
+    return ok;
+}
+
+void PathTracing_HdrPreview(const PathTracingHdrLook& look)
+{
+    previewLook = look;
+    previewUntil = GetTickCount64() + 300;
+}
+
+PathTracingHdrState PathTracing_HdrState()
+{
+    if (failed)
+        return PathTracingHdrState::Failed;
+    if (!PathTracing_Enabled())
+        return PathTracingHdrState::NoPathTracing;
+    if (presentSeen && !lastWindowed)
+        return PathTracingHdrState::FullScreen;
+    if (displayKnown && !displayHdr)
+        return PathTracingHdrState::DisplayNotHdr;
+    return PathTracingHdrState::Ready;
+}
+
+float PathTracing_HdrDisplayPeak()
+{
+    return displayKnown ? displayPeak : 0.0f;
+}
+
+float PathTracing_HdrDisplayWhite()
+{
+    return displayKnown ? displayWhite : 0.0f;
+}
+
+void PathTracing_HdrFinalInputs(IDirect3DBaseTexture9* exposure, IDirect3DBaseTexture9* bloom)
+{
+    ReleaseInputs();
+    if (!Look().on || failed)
+        return;
+    static int orderLogged = 0;
+    if (orderLogged < 3)
+    {
+        ++orderLogged;
+        spdlog::info("PathTracing: HDR output: the final pass ({} exposure, {} bloom), the scene {} taken before it", exposure != nullptr,
+            bloom != nullptr, sceneValid ? "was" : "was not");
+    }
+    exposureTex = exposure;
+    bloomTex = bloom;
+    if (exposureTex)
+        exposureTex->AddRef();
+    if (bloomTex)
+        bloomTex->AddRef();
 }

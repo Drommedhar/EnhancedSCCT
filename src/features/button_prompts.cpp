@@ -5,6 +5,7 @@
 #include "button_prompts.hpp"
 #include "advanced_page.hpp"
 #include "enhanced_graphics.hpp"
+#include "enhanced_hdr.hpp"
 #include "virtual_keyboard.hpp"
 #include "menu_cursor.hpp"
 
@@ -213,6 +214,10 @@ namespace
                                                Crc32("stroke9"), Crc32("stroke13"), Crc32("stroke15"), Crc32("stroke16") };
     constexpr uint32_t JoystickMouseOnly[] = { B_Exit, B_Back, Crc32("B_Save"), Crc32("B_Reset"), Crc32("stroke7"), Crc32("stroke8"),
                                                Crc32("stroke9"), Crc32("stroke13"), Crc32("stroke12"), Crc32("stroke16") };
+    // The Enhanced Graphics and HDR pages' bar has two buttons, with a divider between them
+    constexpr uint32_t EnhancedPagesMouseOnly[] = { B_Exit, B_Back, Crc32("B_Save"), Crc32("B_Reset"), Crc32("stroke7"), Crc32("stroke8"),
+                                                    Crc32("stroke9"), Crc32("stroke11"), Crc32("stroke12"), Crc32("stroke13"),
+                                                    Crc32("stroke_bar") };
     constexpr uint32_t PadFills[]          = { Crc32("padfill_left"), Crc32("padfill_right") };
 
     struct MovedRow
@@ -273,6 +278,8 @@ namespace
         { Crc32("Lst_joysticks"), Crc32("B_CurrentJoystick") }, { Crc32("Lst_Microphone"), Crc32("B_Microphone") },
         { Crc32("Lst_PTUpscaler"), Crc32("B_PTUpscaler") },     { Crc32("Lst_PTQuality"), Crc32("B_PTQuality") },
         { Crc32("Lst_PTBounces"), Crc32("B_PTBounces") },       { Crc32("Lst_PTSharpness"), Crc32("B_PTSharpness") },
+        { Crc32("Lst_HdrPeak"), Crc32("B_HdrPeak") },           { Crc32("Lst_HdrPaper"), Crc32("B_HdrPaper") },
+        { Crc32("Lst_HdrUi"), Crc32("B_HdrUi") },               { Crc32("Lst_HdrHighlights"), Crc32("B_HdrHighlights") },
     };
 
     // A page's invisible fullscreen button, shown while one of its dropdowns is open; a click on it closes the dropdown
@@ -307,7 +314,8 @@ namespace
 
     constexpr size_t MaxMouseOnly = std::max({ std::size(MapMouseOnly), std::size(StatisticsMouseOnly), std::size(LobbyMouseOnly),
                                                std::size(SaveMouseOnly),
-                                               std::size(DisplayMouseOnly), std::size(KeyboardMouseOnly), std::size(JoystickMouseOnly) });
+                                               std::size(DisplayMouseOnly), std::size(KeyboardMouseOnly), std::size(JoystickMouseOnly),
+                                               std::size(EnhancedPagesMouseOnly) });
 
     // Online account pages: LB / RB go to the previous / next tab
     constexpr uint32_t B_LoginTab = Crc32("B_LoginTab"), B_CreateAccountTab = Crc32("B_CreateAccountTab"),
@@ -391,7 +399,8 @@ namespace
         { "P_ShaderAdvanced",    SelectBack, nullptr, AcceptMouseOnly, {}, "B_HDR_Rendering", AcceptPresses },
         { "P_VirtualKeyboard",   nullptr,    L"RT,VKeyboard_Space", {}, {}, "B_Accept" },
         { "P_VoiceOptions",      SelectBack, nullptr, AcceptMouseOnly, {}, "B_Microphone", AcceptPresses },
-        { "P_EnhancedGraphics",  SelectBack, nullptr, DisplayMouseOnly, PadFills, "B_PathTracing", EnhancedPresses },
+        { "P_EnhancedGraphics",  SelectBack, nullptr, EnhancedPagesMouseOnly, PadFills, "B_PathTracing", EnhancedPresses },
+        { "P_EnhancedHdr",       SelectBack, nullptr, EnhancedPagesMouseOnly, PadFills, "B_HdrOutput", EnhancedPresses },
         { "P_Login",             SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", LoginPresses },
         { "P_CreateAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", CreatePresses },
         { "P_ManageAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_UserNameEnter", ManagePresses },
@@ -1066,6 +1075,8 @@ namespace
             AdvancedPage_ShaderOptionsShown(top);
         if (topPageId == EnhancedGraphics_PageId())
             EnhancedGraphics_Shown(top);
+        if (topPageId == EnhancedHdr_PageId())
+            EnhancedHdr_Shown(top);
         if (topPageId == P_MsgBox_Training || topPageId == P_MsgBox_Training2)
             TrainingFooter(menus, SDLController_InUse());
 

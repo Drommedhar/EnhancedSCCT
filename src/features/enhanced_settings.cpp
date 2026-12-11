@@ -9,6 +9,7 @@
 #include "loading_video.hpp"
 #include "sdl_controller.hpp"
 #include "enhanced_graphics.hpp"
+#include "enhanced_hdr.hpp"
 
 // P_EnhancedSettings in options_PC.mgm follows the stock settings page lifecycle and uses the same shared controls.
 // Its rows take effect on SAVE, as the stock pages' do: the controller's refresh, save and modified checks are
@@ -16,7 +17,8 @@
 // With the pad in use, the Controls tab opens the Joystick page; the Joystick page's own Controls tab still leads to
 // the keyboard page.
 // The tab has a second page, P_EnhancedGraphics (enhanced_graphics.cpp), reached by the GRAPHICS button at the
-// bottom; its handler is made from the same class and goes through the same refresh, save and modified checks.
+// bottom, and a third, P_EnhancedHdr (enhanced_hdr.cpp), reached from the second; their handlers are made from the same
+// class and go through the same refresh, save and modified checks.
 constexpr bool bEnhancedSettings = true;
 
 namespace
@@ -127,6 +129,7 @@ namespace
         void*    menus;
         uint8_t* object;
         uint8_t* graphics;
+        uint8_t* hdr;
     };
 
     SafetyHookInline g_loadOptions{};
@@ -144,6 +147,8 @@ namespace
     uintptr_t g_vtable[SettingsSlots]{};
     uintptr_t g_graphicsVTable[SettingsSlots]{};
     bool      g_graphicsReady = false;
+    uintptr_t g_hdrVTable[SettingsSlots]{};
+    bool      g_hdrReady = false;
     std::map<void*, Handler> g_handlers;   // per options controller
     bool g_skipIntro = false;              // shown on the page
     bool g_widescreenBink = false;
@@ -396,7 +401,7 @@ namespace
 
         auto& handler = g_handlers[controller];
         if (handler.menus != menus || !handler.object)
-            handler = { menus, CreateHandler(menus, g_vtable), nullptr };
+            handler = { menus, CreateHandler(menus, g_vtable), nullptr, nullptr };
         if (!handler.object)
         {
             spdlog::error("EnhancedSettings: could not allocate the page handler");
@@ -427,6 +432,23 @@ namespace
             reinterpret_cast<Action_t>(g_graphicsVTable[Slot_Refresh])(handler.graphics);
         spdlog::info("EnhancedSettings: page handler {} for P_EnhancedGraphics {} {}", static_cast<void*>(handler.graphics),
             Field<void*>(handler.graphics, Handler_Page), graphicsOk ? "initialised" : "FAILED to initialise");
+
+        if (!g_hdrReady || !g_findArea(package, EnhancedHdr_PageId()))
+        {
+            spdlog::info("EnhancedSettings: no HDR page handler (functions {}, page in options_PC: {})", g_hdrReady,
+                g_hdrReady && g_findArea(package, EnhancedHdr_PageId()) != nullptr);
+            return;
+        }
+        if (!handler.hdr)
+            handler.hdr = CreateHandler(menus, g_hdrVTable);
+        if (!handler.hdr)
+            return;
+        const bool hdrOk = reinterpret_cast<Initialise_t>(g_hdrVTable[Slot_Initialise])(handler.hdr, package);
+        Field<bool>(handler.hdr, Handler_Initialised) = hdrOk;
+        if (hdrOk)
+            reinterpret_cast<Action_t>(g_hdrVTable[Slot_Refresh])(handler.hdr);
+        spdlog::info("EnhancedSettings: page handler {} for P_EnhancedHdr {} {}", static_cast<void*>(handler.hdr),
+            Field<void*>(handler.hdr, Handler_Page), hdrOk ? "initialised" : "FAILED to initialise");
     }
 
     uint8_t* ControlsPage(uint8_t* controller, ptrdiff_t handler)
@@ -500,7 +522,7 @@ namespace
             return;
 
         auto stock = FindChild(controls, B_Display);
-        for (auto page : { it->second.object, it->second.graphics })
+        for (auto page : { it->second.object, it->second.graphics, it->second.hdr })
         {
             auto ours = page ? FindChild(page, B_Display) : nullptr;
             if (stock && ours)
@@ -525,6 +547,14 @@ namespace
         return it->second.graphics;
     }
 
+    uint8_t* OurHdr(uint8_t* controller)
+    {
+        auto it = g_handlers.find(controller);
+        if (it == g_handlers.end() || !it->second.hdr || !Field<bool>(it->second.hdr, Handler_Initialised))
+            return nullptr;
+        return it->second.hdr;
+    }
+
     void __fastcall RefreshAll_Hook(uint8_t* controller, void*)
     {
         g_refreshAll.thiscall(controller);
@@ -532,6 +562,8 @@ namespace
             Refresh(ours, nullptr);
         if (auto graphics = OurGraphics(controller))
             reinterpret_cast<Action_t>(g_graphicsVTable[Slot_Refresh])(graphics);
+        if (auto hdr = OurHdr(controller))
+            reinterpret_cast<Action_t>(g_hdrVTable[Slot_Refresh])(hdr);
     }
 
     void __fastcall SaveAll_Hook(uint8_t* controller, void*)
@@ -543,6 +575,9 @@ namespace
         auto graphics = OurGraphics(controller);
         if (graphics && Field<bool>(graphics, Handler_Modified))
             reinterpret_cast<Action_t>(g_graphicsVTable[Slot_Apply])(graphics);
+        auto hdr = OurHdr(controller);
+        if (hdr && Field<bool>(hdr, Handler_Modified))
+            reinterpret_cast<Action_t>(g_hdrVTable[Slot_Apply])(hdr);
 
         // A new resolution or setting may change which file the looping menu movie should be playing
         if (ours)
@@ -555,7 +590,9 @@ namespace
             return true;
         auto ours = OurHandler(controller);
         auto graphics = OurGraphics(controller);
-        return (ours && Field<bool>(ours, Handler_Modified)) || (graphics && Field<bool>(graphics, Handler_Modified));
+        auto hdr = OurHdr(controller);
+        return (ours && Field<bool>(ours, Handler_Modified)) || (graphics && Field<bool>(graphics, Handler_Modified)) ||
+            (hdr && Field<bool>(hdr, Handler_Modified));
     }
 
     bool __fastcall UnloadOptions_Hook(uint8_t* controller, void*)
@@ -565,6 +602,8 @@ namespace
             Uninitialise(it->second.object, nullptr);
         if (it != g_handlers.end() && it->second.graphics && Field<bool>(it->second.graphics, Handler_Initialised))
             Uninitialise(it->second.graphics, nullptr);
+        if (it != g_handlers.end() && it->second.hdr && Field<bool>(it->second.hdr, Handler_Initialised))
+            Uninitialise(it->second.hdr, nullptr);
         g_joystickPages.erase(ControlsPage(controller, Controller_Controls));
 
         return g_unloadOptions.thiscall<bool>(controller);
@@ -631,6 +670,10 @@ FEATURE(PreInit, EnhancedSettings)
     std::copy_n(g_settingsVTbl, SettingsSlots, g_graphicsVTable);
     g_graphicsVTable[Slot_Uninitialise] = reinterpret_cast<uintptr_t>(&Uninitialise);
     g_graphicsReady = EnhancedGraphics_FillVTable(g_graphicsVTable);
+
+    std::copy_n(g_settingsVTbl, SettingsSlots, g_hdrVTable);
+    g_hdrVTable[Slot_Uninitialise] = reinterpret_cast<uintptr_t>(&Uninitialise);
+    g_hdrReady = EnhancedHdr_FillVTable(g_hdrVTable);
 
     auto load   = reinterpret_cast<uintptr_t>(loadOptions.get_first(0));
     auto unload = reinterpret_cast<uintptr_t>(unloadOptions.get_first(0));
