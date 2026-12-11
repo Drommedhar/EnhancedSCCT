@@ -347,6 +347,7 @@ namespace
             if (FAILED(device12->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocators[0], nullptr,
                 __uuidof(ID3D12GraphicsCommandList), reinterpret_cast<void**>(&list))))
                 return false;
+            list->SetName(L"EnhancedSCCT HDR output");   // for DRED (pt::Device::ReportRemoval)
             list->Close();
         }
 
@@ -485,6 +486,8 @@ namespace
         if (FAILED(hr))
         {
             spdlog::error("PathTracing: HDR output: Present failed ({:08X})", static_cast<uint32_t>(hr));
+            if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET || hr == DXGI_ERROR_DEVICE_HUNG)
+                pt::Device::ReportRemoval("the HDR output's Present");
             return false;
         }
         return true;

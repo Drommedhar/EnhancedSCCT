@@ -204,6 +204,7 @@ namespace
                 pt::bk::Drop(c.allocator);
                 return nullptr;
             }
+            c.list->SetName(L"EnhancedSCCT path tracer");   // for DRED (pt::Device::ReportRemoval)
             c.list->Close();
             commands.push_back(c);
             cmd = &commands.back();
@@ -619,6 +620,7 @@ bool pt::bk::Fail(HRESULT hr, const char* what)
         const HRESULT removed = device ? device->GetDeviceRemovedReason() : S_OK;
         spdlog::error("PathTracing: {} failed ({:08X}, device removed reason {:08X}); path tracing off for this session",
             what, static_cast<uint32_t>(hr), static_cast<uint32_t>(removed));
+        pt::Device::ReportRemoval(what);
     }
     disabled = true;
     return true;
@@ -654,6 +656,13 @@ bool pt::bk::CreateBuffer(Buffer& buffer, uint64_t size, D3D12_HEAP_TYPE heapTyp
         return false;
     }
 
+    // Its name for DRED's page fault report (pt::Device::ReportRemoval)
+    if (name)
+    {
+        wchar_t wide[96] = {};
+        MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, static_cast<int>(std::size(wide)) - 1);
+        buffer.resource->SetName(wide);
+    }
     buffer.size = desc.Width;
     buffer.state = state;
     buffer.mapped = nullptr;

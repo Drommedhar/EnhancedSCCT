@@ -64,6 +64,7 @@ Open **Settings → Display → Advanced → Path Tracing**, apply, then restart
 | `PathTracingLightLevelScale` | `0.65` | Scales the traced light level to the game's 0-255 range |
 | `PathTracingLightLevelLog` | `0` | Logs the game's light level next to the traced one once a second |
 | `PathTracingLightLog` | `0` | Logs the 16 lights nearest the camera (colour, type, radius, position) every 5 seconds |
+| `PathTracingDred` | `1` | D3D12's device removed extended data (DRED). When the GPU removes the device, the log gets the reason, the operation each unfinished command list stopped at, and the allocations at a page fault's address. Costs about 0.07 ms a frame (lighthouse start: the game's GPU work 0.1 ms longer, the tracer's unchanged). Read at start-up. Whether on or off, a lost device closes the game with a message instead of a crash |
 
 ## Virtual geometry
 

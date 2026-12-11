@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "common.hpp"
+#include "config.hpp"
 #include "pt_device.hpp"
 #include "pt_backend_internal.hpp"
 #include "pt_hdr_output.hpp"
@@ -151,6 +152,92 @@ namespace
             model.HighestShaderModel >= D3D_SHADER_MODEL_6_5;
     }
 
+    // DRED, the runtime's device removed extended data: it records the operations each command list completes on the
+    // GPU and the allocations a page fault touched, for ReportRemoval. Set before the device is created; D3D9On12's
+    // command lists run on this device, so it covers the game's work too.
+    Config::Value bPtDred("Graphics", "PathTracingDred", 1);
+
+    void EnableDred(HMODULE d3d12)
+    {
+        if (bPtDred == 0)
+        {
+            spdlog::info("PathTracing: device removed reporting (DRED) off");
+            return;
+        }
+        auto getDebug = reinterpret_cast<PFN_D3D12_GET_DEBUG_INTERFACE>(GetProcAddress(d3d12, "D3D12GetDebugInterface"));
+        ID3D12DeviceRemovedExtendedDataSettings* settings = nullptr;
+        if (!getDebug || FAILED(getDebug(__uuidof(ID3D12DeviceRemovedExtendedDataSettings), reinterpret_cast<void**>(&settings))) ||
+            !settings)
+        {
+            spdlog::warn("PathTracing: device removed reporting (DRED) unavailable");
+            return;
+        }
+        settings->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+        settings->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+        settings->Release();
+        spdlog::info("PathTracing: device removed reporting (DRED) on: breadcrumbs and page faults");
+    }
+
+    const char* BreadcrumbOp(D3D12_AUTO_BREADCRUMB_OP op)
+    {
+        static constexpr const char* names[] = { "SetMarker", "BeginEvent", "EndEvent", "DrawInstanced", "DrawIndexedInstanced",
+            "ExecuteIndirect", "Dispatch", "CopyBufferRegion", "CopyTextureRegion", "CopyResource", "CopyTiles",
+            "ResolveSubresource", "ClearRenderTargetView", "ClearUnorderedAccessView", "ClearDepthStencilView",
+            "ResourceBarrier", "ExecuteBundle", "Present", "ResolveQueryData", "BeginSubmission", "EndSubmission",
+            "DecodeFrame", "ProcessFrames", "AtomicCopyBufferUint", "AtomicCopyBufferUint64", "ResolveSubresourceRegion",
+            "WriteBufferImmediate", "DecodeFrame1", "SetProtectedResourceSession", "DecodeFrame2", "ProcessFrames1",
+            "BuildRaytracingAccelerationStructure", "EmitRaytracingAccelerationStructurePostbuildInfo",
+            "CopyRaytracingAccelerationStructure", "DispatchRays", "InitializeMetaCommand", "ExecuteMetaCommand",
+            "EstimateMotion", "ResolveMotionVectorHeap", "SetPipelineState1", "InitializeExtensionCommand",
+            "ExecuteExtensionCommand", "DispatchMesh", "EncodeFrame", "ResolveEncoderOutputMetadata" };
+        const auto i = static_cast<size_t>(op);
+        return i < std::size(names) ? names[i] : "?";
+    }
+
+    std::string DebugName(const char* narrow, const wchar_t* wide)
+    {
+        if (narrow && *narrow)
+            return narrow;
+        if (wide && *wide)
+        {
+            char name[128] = {};
+            WideCharToMultiByte(CP_UTF8, 0, wide, -1, name, sizeof(name) - 1, nullptr, nullptr);
+            return name;
+        }
+        return "unnamed";
+    }
+
+    // When the device is removed, every fence of it signals UINT64_MAX: a fence waited on for that value tells at once, on
+    // a thread pool thread, before the game trips over the dead device in a frame or two (its buffer locks fail and it
+    // writes through the null pointer). A crash while the device is removed goes the same way.
+    ID3D12Fence* removalFence = nullptr;
+    HANDLE       removalEvent = nullptr;
+    HANDLE       removalWait = nullptr;
+
+    void CALLBACK DeviceRemoved(void*, BOOLEAN)
+    {
+        pt::Device::CloseLostDevice("the device removed signal");
+    }
+
+    LONG CALLBACK CrashAfterRemoval(EXCEPTION_POINTERS* info)
+    {
+        if (info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && device12 &&
+            FAILED(device12->GetDeviceRemovedReason()))
+            pt::Device::CloseLostDevice("a crash after the device was removed");
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    void WatchRemoval()
+    {
+        removalEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!removalEvent || FAILED(device12->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof(ID3D12Fence),
+                reinterpret_cast<void**>(&removalFence))) ||
+            FAILED(removalFence->SetEventOnCompletion(UINT64_MAX, removalEvent)) ||
+            !RegisterWaitForSingleObject(&removalWait, removalEvent, &DeviceRemoved, nullptr, INFINITE, WT_EXECUTEONLYONCE))
+            spdlog::warn("PathTracing: no device removed signal; a lost device is noticed only when the game resets it");
+        AddVectoredExceptionHandler(1, &CrashAfterRemoval);
+    }
+
     bool CreateCompatibleDevice(ID3D12Device5*& device)
     {
         static const auto d3d12 = LoadLibraryW(L"d3d12.dll");
@@ -160,6 +247,7 @@ namespace
             spdlog::info("PathTracing: d3d12.dll or Direct3DCreate9On12 not available, native D3D9");
             return false;
         }
+        EnableDred(d3d12);
 
         IDXGIAdapter1* adapter = FindAdapter();
         DXGI_ADAPTER_DESC1 desc{};
@@ -212,6 +300,8 @@ namespace
             Drop(device12);
             return false;
         }
+        queue->SetName(L"EnhancedSCCT and D3D9On12");   // for DRED (pt::Device::ReportRemoval)
+        WatchRemoval();
         return true;
     }
 
@@ -469,4 +559,106 @@ ID3D12Device5* pt::Device::D3D12()
 ID3D12CommandQueue* pt::Device::Queue()
 {
     return active ? queue : nullptr;
+}
+
+bool pt::Device::ReportRemoval(const char* where)
+{
+    if (!device12)
+        return false;
+    const HRESULT reason = device12->GetDeviceRemovedReason();
+    if (SUCCEEDED(reason))
+        return false;
+    static bool reported = false;
+    if (reported)
+        return true;
+    reported = true;
+
+    const char* meaning = reason == DXGI_ERROR_DEVICE_HUNG ? "the GPU stopped responding" :
+        reason == DXGI_ERROR_DEVICE_RESET ? "the GPU was reset for a bad command" :
+        reason == DXGI_ERROR_DRIVER_INTERNAL_ERROR ? "a driver error" :
+        reason == DXGI_ERROR_DEVICE_REMOVED ? "the GPU faulted or its driver was reset" : "unknown";
+    spdlog::error("PathTracing: the D3D12 device was removed ({:08X}: {}), noticed by {}", static_cast<uint32_t>(reason), meaning,
+        where);
+
+    ID3D12DeviceRemovedExtendedData* dred = nullptr;
+    if (FAILED(device12->QueryInterface(__uuidof(ID3D12DeviceRemovedExtendedData), reinterpret_cast<void**>(&dred))) || !dred)
+    {
+        spdlog::error("PathTracing: DRED: no data (PathTracingDred = 0, or the runtime has none)");
+        spdlog::default_logger()->flush();
+        return true;
+    }
+
+    // Each command list the GPU had not finished: the operations around the one it stopped at (marked >...<)
+    D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT crumbs{};
+    if (SUCCEEDED(dred->GetAutoBreadcrumbsOutput(&crumbs)))
+    {
+        uint32_t lists = 0, started = 0, waiting = 0;
+        for (auto* node = crumbs.pHeadAutoBreadcrumbNode; node; node = node->pNext)
+        {
+            ++lists;
+            const uint32_t done = node->pLastBreadcrumbValue ? *node->pLastBreadcrumbValue : 0;
+            if (done >= node->BreadcrumbCount)
+                continue;
+            if (done == 0)
+            {
+                ++waiting;
+                continue;
+            }
+            if (++started > 8 || !node->pCommandHistory)
+                continue;
+            std::string ops;
+            const uint32_t from = done > 8 ? done - 8 : 0;
+            const uint32_t to = std::min(node->BreadcrumbCount, done + 3);
+            for (uint32_t i = from; i < to; ++i)
+                ops += i == done ? fmt::format(" >{}<", BreadcrumbOp(node->pCommandHistory[i]))
+                                 : fmt::format(" {}", BreadcrumbOp(node->pCommandHistory[i]));
+            spdlog::error("PathTracing: DRED: command list '{}' on queue '{}' finished {} of {} operations:{}",
+                DebugName(node->pCommandListDebugNameA, node->pCommandListDebugNameW),
+                DebugName(node->pCommandQueueDebugNameA, node->pCommandQueueDebugNameW), done, node->BreadcrumbCount, ops);
+        }
+        spdlog::error("PathTracing: DRED: {} command lists recorded, {} stopped part way, {} not started", lists, started, waiting);
+    }
+    else
+        spdlog::error("PathTracing: DRED: no breadcrumbs");
+
+    // A page fault: the GPU address and the allocations at it, live and recently freed (a freed one: used after its release)
+    D3D12_DRED_PAGE_FAULT_OUTPUT fault{};
+    if (SUCCEEDED(dred->GetPageFaultAllocationOutput(&fault)) && fault.PageFaultVA != 0)
+    {
+        spdlog::error("PathTracing: DRED: page fault at GPU address {:#x}", fault.PageFaultVA);
+        auto list = [](const D3D12_DRED_ALLOCATION_NODE* node, const char* kind)
+        {
+            for (int n = 0; node && n < 16; node = node->pNext, ++n)
+                spdlog::error("PathTracing: DRED:   {} allocation there: '{}' (type {})", kind,
+                    DebugName(node->ObjectNameA, node->ObjectNameW), static_cast<int>(node->AllocationType));
+        };
+        list(fault.pHeadExistingAllocationNode, "live");
+        list(fault.pHeadRecentFreedAllocationNode, "recently freed");
+    }
+    else
+        spdlog::error("PathTracing: DRED: no page fault recorded (a hang, a timeout or a driver reset)");
+    dred->Release();
+    spdlog::default_logger()->flush();
+    return true;
+}
+
+void pt::Device::CloseLostDevice(const char* where)
+{
+    static std::atomic<bool> closing = false;
+    if (closing.exchange(true))
+    {
+        for (;;)
+            Sleep(INFINITE);
+    }
+    ReportRemoval(where);
+    spdlog::error("PathTracing: the graphics device is lost ({}); the game closes", where);
+    spdlog::default_logger()->flush();
+    ClipCursor(nullptr);   // the game confines the cursor to its window
+    MessageBoxW(nullptr,
+        L"The graphics device was lost (the GPU stopped or was reset) and cannot be recovered.\n\n"
+        L"Splinter Cell: Chaos Theory closes now. Details are in System\\plugins\\EnhancedSCCT.log.",
+        L"EnhancedSCCT", MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND | MB_SYSTEMMODAL);
+    TerminateProcess(GetCurrentProcess(), 1);
+    for (;;)
+        Sleep(INFINITE);
 }
