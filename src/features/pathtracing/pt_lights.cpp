@@ -27,6 +27,8 @@ namespace
 
     Config::Float lightScale("Graphics", "PathTracingLightScale", 1.0f);
     Config::Float lightDistance("Graphics", "PathTracingLightDistance", 8000.0f);
+    // Test: logs the nearest lights (name, set, effect, colour, radius, place) every five seconds
+    Config::Value lightLog("Graphics", "PathTracingLightLog", 0);
     constexpr auto RefreshInterval = std::chrono::milliseconds(500);
     constexpr size_t MaxLights = 512;
 
@@ -523,6 +525,27 @@ namespace
         lights.reserve(count);
         for (size_t i = 0; i < count; ++i)
             lights.push_back(candidates[i].light);
+
+        // PathTracingLightLog: the nearest lights to the camera, every few seconds
+        static ULONGLONG nextLog = 0;
+        if (lightLog && GetTickCount64() >= nextLog)
+        {
+            nextLog = GetTickCount64() + 5000;
+            std::string line;
+            for (size_t i = 0; i < std::min<size_t>(count, 16); ++i)
+            {
+                const auto& c = candidates[i].light;
+                const auto view = ue::Reference(c.actor).Open();
+                const char* name = scct::NameAnsi(ue::Reference(c.actor).name);
+                const auto byte = [&](Property p) { return int(Read<uint8_t>(view, p).value_or(255)); };
+                line += std::format(" [{} d{:.0f} set{} fx{} type{} hsb {}/{}/{} r{:.0f} rgb {:.2f} {:.2f} {:.2f} spec {:.2f} {:.2f} {:.2f} at {:.0f} {:.0f} {:.0f} mask{} shadows{}]",
+                    name ? name : "?", std::sqrt(candidates[i].distanceSquared), byte(f.lightSet), byte(f.effect), byte(f.type),
+                    byte(f.color.hue), byte(f.color.saturation), byte(f.color.brightness), c.radius, c.color.x, c.color.y,
+                    c.color.z, c.specularColor.x, c.specularColor.y, c.specularColor.z, c.position.x, c.position.y, c.position.z,
+                    c.receiverMask, c.castShadows ? 1 : 0);
+            }
+            spdlog::info("PathTracing: nearest lights:{}", line);
+        }
         return lights;
     }
 

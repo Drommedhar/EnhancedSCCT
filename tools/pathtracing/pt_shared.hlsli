@@ -1105,6 +1105,13 @@ struct PbrLightTerms
     float3 toLight;
 };
 
+// A light's colour in the game's gamma units to linear: the sRGB curve, continued past 1 as it is
+float3 GameLightToLinear(float3 g)
+{
+    g = max(g, 0.0);
+    return select(g <= 0.04045, g / 12.92, pow((g + 0.055) / 1.055, 2.4));
+}
+
 PbrLightTerms PbrLightWith(LightRecord light, GameLightConstants k, float range, float3 pos, float3 N, float3 Ng, float3 V,
     float3 F0, float roughness, bool gameResponse)
 {
@@ -1125,7 +1132,10 @@ PbrLightTerms PbrLightWith(LightRecord light, GameLightConstants k, float range,
         const float falloff = SpotFalloff(dot(k.ramp, float4(pos, 1.0)));
         shape = falloff > 0.0 ? k.diffuse.rgb * falloff * GameCookie(light, pos, r.toLight) : 0.0;
     }
-    const float3 arriving = GameToLinear(shape);
+    // A light's own colour goes well past 1 in the game's units (a bright lamp near its source): GameToLinear, the inverse
+    // of the composite's shoulder, runs into that shoulder's pole from about 1.8 up and blew one channel up fifty-fold
+    // (04_Penthouse's teal spots lit Sam, the guards and the brick bright green). The plain sRGB curve instead.
+    const float3 arriving = GameLightToLinear(shape);
     const PbrTerms p = PbrBrdf(N, V, r.toLight, F0, roughness);
     r.specular = arriving * p.specular;
     if (gameResponse)
