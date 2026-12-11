@@ -989,6 +989,8 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
     const uint64_t submitted = Submit();
     compUnwrapper.Return(submitted);
     EndSlot(submitted ? submitted : traceSubmitted);
+    if (ok && submitted != 0)
+        Timing::FrameTraced();
     if (container)
         container->Release();
     bk::Drop(depthContainer);
@@ -1065,7 +1067,7 @@ bool pt::Backend::VirtualGeometryHolding(float& progress, std::string& status)
 
 void pt::Backend::CompositeGlassOverSky(IDirect3DDevice9* d3d9, const Frame& frame, IDirect3DSurface9* target)
 {
-    const Timing::Span span(Timing::Cpu_Render);
+    const Timing::Span span(Timing::Cpu_GlassOverSky);
     // Traced glass, or the volumetric fog over the sky zone; the game's own glass needs nothing over the sky
     if (!d3d9 || !target || !Ready() || (Capture::GameDrawsTranslucency() && !bk::FogActive()))
         return;

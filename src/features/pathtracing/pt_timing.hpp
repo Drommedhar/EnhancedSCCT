@@ -19,11 +19,16 @@ namespace pt::Timing
         Cpu_Scene,         // the scene's geometry, acceleration structures and lights
         Cpu_VirtualGeometry,   // ...of it, virtual geometry's: its level of detail, jobs and sections (pt_vg.hpp)
         Cpu_Reconstruct,   // the reconstruction helper's handoff
+        Cpu_GlassOverSky,  // traced glass and fog laid over the sky zone (a pass of its own, not a frame)
         Cpu_Count
     };
 
     bool On();
     bool OverlayOn();
+
+    // The traced frame was submitted: the Cpu_Render span ending next counts as a frame. A frame is one the game
+    // rendered and the tracer traced, once (a render that gave up before tracing is not one)
+    void FrameTraced();
 
     // The reconstruction helper's steps' GPU time (pt_reconstruct_ipc.hpp ReconstructStep), for a frame it has finished
     void AddReconstruct(const float stepMs[4]);

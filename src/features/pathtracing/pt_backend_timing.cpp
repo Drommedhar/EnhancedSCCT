@@ -61,13 +61,15 @@ namespace
     double   outsideSum = 0.0;
     uint32_t outsideFrames = 0;
 
-    constexpr const char* CpuNames[pt::Timing::Cpu_Count] = { "raster", "capture", "dynamic", "unwrap", "copy", "cookies", "render", "slot wait", "scene", "vg", "reconstruct" };
+    constexpr const char* CpuNames[pt::Timing::Cpu_Count] = { "raster", "capture", "dynamic", "unwrap", "copy", "cookies", "render", "slot wait", "scene", "vg", "reconstruct", "glass over sky" };
     int64_t cpuTicks[pt::Timing::Cpu_Count] = {};
     uint32_t cpuFrames = 0;   // traced frames rendered since the last log
     double stepSums[4] = {};
     uint32_t stepFrames = 0;
     // Depth in the overlay: a span that is part of the one above it
-    constexpr uint32_t CpuDepth[pt::Timing::Cpu_Count] = { 0, 0, 1, 2, 2, 0, 0, 1, 1, 2, 1 };
+    constexpr uint32_t CpuDepth[pt::Timing::Cpu_Count] = { 0, 0, 1, 2, 2, 0, 0, 1, 1, 2, 1, 0 };
+    // Set by FrameTraced: the render span ending next counts a frame
+    bool frameTraced = false;
 
     // The overlay's half second: sums, then what it shows
     constexpr double ShowSeconds = 0.5;
@@ -285,6 +287,11 @@ bool pt::Timing::OverlayOn()
     return bPtTiming == 2;
 }
 
+void pt::Timing::FrameTraced()
+{
+    frameTraced = true;
+}
+
 void pt::Timing::AddReconstruct(const float stepMs[4])
 {
     for (size_t i = 0; i < std::size(StepNames); ++i)
@@ -416,12 +423,17 @@ pt::Timing::Span::~Span()
     LARGE_INTEGER now{};
     QueryPerformanceCounter(&now);
     cpuTicks[which] += now.QuadPart - start;
-    cpuFrames += which == Cpu_Render;
+    // Only a traced frame counts: the glass over the sky has a span of its own, and a render that gave up before
+    // tracing is no frame (both used to count, the sky pass doubling the frame rate where the sky zone was drawn)
+    const bool frame = which == Cpu_Render && frameTraced;
+    if (frame)
+        frameTraced = false;
+    cpuFrames += frame;
     if (!OverlayOn())
         return;
     window.cpu[which] += now.QuadPart - start;
     frameCpu[which] += now.QuadPart - start;
-    if (which == Cpu_Render)
+    if (frame)
     {
         ++window.frames;
         if (lastRenderEnd != 0 && now.QuadPart - lastRenderEnd > window.worst)
