@@ -2541,7 +2541,7 @@ event EndMission(bool bMissionComplete, int iFailureType)
 	if (iGameOverMsg != -1 && iGameOverMsg != iFailureType)
 		return;
 
-	if (MISSION.m_eMissionStatus == eMissionStatus_failed) // dont bother setting  again if already failed
+	if (MISSION.m_eMissionStatus == eMissionStatus_failed) // dont bother setting again if already failed
 		return;
 
 	// Sound Fade Out

@@ -296,6 +296,14 @@ event EndMissionCoop(bool bMissionComplete, int iFailureType)
 	{
 		EPlayerController(Level.Game.pPlayerList[i]).EndMission(bMissionSuccess, iFailureType);
 	}
+
+	// Joshua - The host's end screen starts the success music, but the client's cuts it off.
+	// Restart it once every player has ended, since switching to s_Success does nothing if it's already playing.
+	if (EchelonLevelInfo(Level).MusicObj != None && EchelonLevelInfo(Level).MusicObj.IsInState('s_Success'))
+	{
+		EchelonLevelInfo(Level).MusicObj.GotoState('s_Empty');
+		EchelonLevelInfo(Level).MusicObj.GotoState('s_Success');
+	}
 }
 
 //this function will only check if the interaction is possible, and if so

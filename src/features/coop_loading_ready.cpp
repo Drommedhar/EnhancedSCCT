@@ -55,8 +55,8 @@ namespace
     constexpr size_t    RenDev_Present   = 60;
     constexpr ptrdiff_t RenDev_Direct3D  = 0x4D3C;
     constexpr size_t    Device_Present   = 17;      // IDirect3DDevice9 vtable slot
-    constexpr ptrdiff_t Viewport_SizeX   = 0x8C;
-    constexpr ptrdiff_t Viewport_SizeY   = 0x90;
+    constexpr ptrdiff_t RenDev_SizeX     = 0x46C0;
+    constexpr ptrdiff_t RenDev_SizeY     = 0x46C4;
 
     // The load bar as the load draws it, full, in 640x480 page units
     constexpr float     BarLeft = 56.0f, BarTop = 355.0f, BarWidth = 259.0f, BarHeight = 4.0f;
@@ -309,10 +309,13 @@ namespace
 
     // The load draws its bar straight into the frame, and solo's held screen keeps it because the world is not
     // drawn under the page. The world is drawn during this hold, so the bar is redrawn full at every present.
-    void DrawBar(IDirect3DDevice9* device, const uint8_t* viewport, float fraction = 1.0f)
+    
+    // The device's size is used rather than the viewport's, since in co-op these values switch to the partner's 
+    // screen while their player is being processed.
+    void DrawBar(IDirect3DDevice9* device, const uint8_t* renDev, float fraction = 1.0f)
     {
-        auto viewW = static_cast<float>(Field<int32_t>(viewport, Viewport_SizeX));
-        auto viewH = static_cast<float>(Field<int32_t>(viewport, Viewport_SizeY));
+        auto viewW = static_cast<float>(Field<int32_t>(renDev, RenDev_SizeX));
+        auto viewH = static_cast<float>(Field<int32_t>(renDev, RenDev_SizeY));
         IDirect3DSurface9* backBuffer = nullptr;
         if (viewW <= 0 || viewH <= 0 || device->TestCooperativeLevel() != D3D_OK ||
             FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)))
@@ -404,17 +407,17 @@ namespace
     // last point before the frame is shown (the render device's Present still writes the frame after it starts)
     using DevicePresent_t = HRESULT(__stdcall*)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*);
     DevicePresent_t g_devicePresent = nullptr;
-    const uint8_t*  g_holdViewport  = nullptr;
+    const uint8_t*  g_holdRenDev    = nullptr;
     IDirect3DDevice9* g_holdDevice  = nullptr;
     float           g_holdFraction  = 0.0f;
     HRESULT __stdcall DevicePresent_Hook(IDirect3DDevice9* device, const RECT* source, const RECT* dest, HWND window, const RGNDATA* dirty)
     {
-        if (g_state == State::Holding && g_solo && g_holdViewport)
+        if (g_state == State::Holding && g_solo && g_holdRenDev)
         {
             if (std::exchange(g_takePicture, false))
                 PagePicture(device, true);
             PagePicture(device, false);
-            DrawBar(device, g_holdViewport, g_holdFraction);
+            DrawBar(device, g_holdRenDev, g_holdFraction);
         }
         return g_devicePresent(device, source, dest, window, dirty);
     }
@@ -462,13 +465,13 @@ namespace
                     g_devicePresent = reinterpret_cast<DevicePresent_t>(*slot);
                     injector::WriteMemory<uintptr_t>(slot, reinterpret_cast<uintptr_t>(&DevicePresent_Hook), true);
                 }
-                g_holdViewport = visible ? viewport : nullptr;
+                g_holdRenDev   = visible ? renDev : nullptr;
                 g_holdDevice   = device;
                 g_holdFraction = fraction;
                 StopRenderWorld(false);   // the next frame draws the level for the tracer
             }
             else if (visible)
-                DrawBar(device, viewport, fraction);
+                DrawBar(device, renDev, fraction);
         }
         g_present(renDev, viewport, force);
         if (release && g_state == State::Holding)
@@ -539,7 +542,7 @@ namespace
             controller = nullptr;
         }
         PathTracing_SetLoadingHold(false);
-        g_holdViewport = nullptr;
+        g_holdRenDev   = nullptr;
         g_holdDevice   = nullptr;
         ReleasePagePicture();
         spdlog::info("CoopLoadingReady: key pressed, the level starts");
@@ -817,7 +820,7 @@ FEATURE(PreInit, CoopLoadingReady)
 // show_hud.cpp, after the page stack drew its pages: solo's held loading page is kept as drawn, for the frame's present
 void CoopLoadingReady_DrawPage()
 {
-    if (g_state == State::Holding && g_solo && g_screen && g_holdViewport && g_holdDevice)
+    if (g_state == State::Holding && g_solo && g_screen && g_holdRenDev && g_holdDevice)
         PagePicture(g_holdDevice, true);
 }
 

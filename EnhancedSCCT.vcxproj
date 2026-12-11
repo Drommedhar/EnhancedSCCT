@@ -100,6 +100,7 @@
     <ClCompile Include="src\features\coop_netsync.cpp" />
     <ClCompile Include="src\features\coop_disconnect_reason.cpp" />
     <ClCompile Include="src\features\coop_missing_map.cpp" />
+    <ClCompile Include="src\features\coop_mission_order.cpp" />
     <ClCompile Include="src\features\coop_flicker_intensity.cpp" />
     <ClCompile Include="src\features\coop_loading_ready.cpp" />
     <ClCompile Include="src\features\coop_pause_ready.cpp" />

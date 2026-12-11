@@ -171,7 +171,8 @@ bool CustomMaps_AddMissions(uint8_t* profile)
 
 bool CustomMaps_IsCustom(int32_t identity)
 {
-    return std::find(g_custom.begin(), g_custom.end(), identity) != g_custom.end();
+    return std::find(g_custom.begin(), g_custom.end(), identity) != g_custom.end()
+        || std::find(g_customCoop.begin(), g_customCoop.end(), identity) != g_customCoop.end();
 }
 
 FEATURE(PreInit, CustomMaps)

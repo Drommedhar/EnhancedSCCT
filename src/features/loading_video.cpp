@@ -29,8 +29,8 @@ namespace
     constexpr ptrdiff_t RenDev_Present = 60;
 
     constexpr ptrdiff_t RenDev_Direct3D = 0x4D3C;
-    constexpr ptrdiff_t Viewport_SizeX  = 0x8C;
-    constexpr ptrdiff_t Viewport_SizeY  = 0x90;
+    constexpr ptrdiff_t RenDev_SizeX    = 0x46C0;
+    constexpr ptrdiff_t RenDev_SizeY    = 0x46C4;
 
     constexpr uint32_t BinkSoundTrack = 0x00004000;
     constexpr uint32_t BinkPreloadAll = 0x00002000;   // streaming competes with the map load for the disk
@@ -272,11 +272,14 @@ namespace
         return g_decoded;
     }
 
-    // The page is kept 4:3 and centered on a wider screen, and stretched to fill a narrower one
-    bool BoxRect(uint8_t* viewport, float& x0, float& y0, float& x1, float& y1)
+    // The page is kept 4:3 and centered on a wider screen, and stretched to fill a narrower one.
+
+    // The size corresponds to the device's screen, as in co-op, the viewport's SizeX/SizeY switch to the 
+    // partner's screen while their player is being processed.
+    bool BoxRect(uint8_t* renDev, float& x0, float& y0, float& x1, float& y1)
     {
-        auto viewW = static_cast<float>(*reinterpret_cast<int32_t*>(viewport + Viewport_SizeX));
-        auto viewH = static_cast<float>(*reinterpret_cast<int32_t*>(viewport + Viewport_SizeY));
+        auto viewW = static_cast<float>(*reinterpret_cast<int32_t*>(renDev + RenDev_SizeX));
+        auto viewH = static_cast<float>(*reinterpret_cast<int32_t*>(renDev + RenDev_SizeY));
         if (viewW <= 0 || viewH <= 0)
             return false;
 
@@ -295,11 +298,11 @@ namespace
     }
 
     // Until the video has a frame, as the Xbox box stays empty until its video draws: its page has no picture there
-    void DrawBlack(IDirect3DDevice9* device, uint8_t* viewport)
+    void DrawBlack(IDirect3DDevice9* device, uint8_t* renDev)
     {
         float x0, y0, x1, y1;
         IDirect3DSurface9* backBuffer = nullptr;
-        if (!BoxRect(viewport, x0, y0, x1, y1) || device->TestCooperativeLevel() != D3D_OK ||
+        if (!BoxRect(renDev, x0, y0, x1, y1) || device->TestCooperativeLevel() != D3D_OK ||
             FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)))
             return;
 
@@ -319,14 +322,14 @@ namespace
         backBuffer->Release();
     }
 
-    void Draw(IDirect3DDevice9* device, uint8_t* viewport)
+    void Draw(IDirect3DDevice9* device, uint8_t* renDev)
     {
         float x0, y0, x1, y1;
-        if (!BoxRect(viewport, x0, y0, x1, y1) || device->TestCooperativeLevel() != D3D_OK)
+        if (!BoxRect(renDev, x0, y0, x1, y1) || device->TestCooperativeLevel() != D3D_OK)
             return;
         if (!Decode(device))
         {
-            DrawBlack(device, viewport);
+            DrawBlack(device, renDev);
             return;
         }
 
@@ -406,7 +409,7 @@ namespace
                 if (g_bink || Open())
                 {
                     if (auto device = *reinterpret_cast<IDirect3DDevice9**>(renDev + RenDev_Direct3D))
-                        Draw(device, viewport);
+                        Draw(device, renDev);
                     g_shown = true;
                 }
             }
