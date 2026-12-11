@@ -303,8 +303,11 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
     {
         const uint glassTransfer = transferMode & 0xFFu;
         // With the fog: where the trace's silhouette reaches past the game's, the sky zone drew over the surface (its
-        // depth test passes there, nowhere else): the surface again, as the pass before the sky zone composited it
-        const bool redraw = !overSky && fogOn != 0u && glassTransfer == 1 && !glassInFront && traced.a >= 0.999;
+        // depth test passes there, nowhere else): the surface again, as the pass before the sky zone composited it.
+        // Glass or water in front of a surface, with or without the fog: the sky zone draws wherever none of the game's
+        // own solid surfaces lies, which a ray the water bent still reaches (past the end of the lighthouse's ground, the
+        // sand under its beach water: a band of the sky zone's sea over the traced water and sea). Again too.
+        const bool redraw = !overSky && ((fogOn != 0u && glassTransfer == 1 && !glassInFront && traced.a >= 0.999) || glassInFront);
         if (!overSky && !redraw)
         {
             // A silhouette against the sky the trace covers in part: the sky zone drew over it; the surface again, over
