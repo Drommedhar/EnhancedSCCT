@@ -224,6 +224,14 @@ Measured on the lighthouse demo frame 400 with `PathTracingParity = 1` (direct l
 - `UObjectName` checked readability once per character with `VirtualQuery`: names are now cached by FName index, which made material capture about three times faster for every draw.
 - Open: the leaf shadows the game's shadow-mapped spot throws on the wall in Kokubo Sosho are still missing in the trace, though the plants are now in the scene.
 
+### 2026-12-11 — The denoiser gets the direct light in the game's units
+- **Symptom** (03_bank's monitor room, lamp colours about 3.4 in the game's units): bright blown patches on the walls that grew over a second or two and changed with the view, with or without HDR. The game's scene there reads 0.60 at the brightest place; the tracer gave 1.60. The game's exposure, pinned at its floor by the blown patches, darkened the rest.
+- **Cause**: the direct pass demodulated linear radiance, `GameToLinear(albedo · light) / albedo`. That curve runs into a pole near 1.8 in the game's units, so the "light" of a bright texel came out many times that of a darker texel next to it under the same lamp, and the denoiser averaging them carried the bright texels' light onto the dark ones. Undenoised, the same frames match the game (0.66 against 0.60).
+- **Fix**: the direct diffuse signal is the light itself in the game's units (ambient + the lights' sum, without the albedo, `pt_direct.hlsl`); `reconstruct_compose.hlsl` lays the albedo on after the denoiser and turns the sum linear, as the game sums it. The moon (linear) joins it as light; the PBR variant's linear sum goes in as `LinearToGame(sum)`. Own water's caustic factor now scales that light (its powers changed with it), and the reflected caustic reads `before` from it. The light-level probe turns it back linear (`pt_light_level.cpp`).
+- **Result**: direct light only, denoised, bank: 0.595 0.343 0.535 0.563 0.219 against the game's 0.601 0.358 0.517 0.577 0.235. Lighthouse and the Penthouse start are unchanged to 0.001 (their light is far below the pole). With the bounce the bank's walls are about 1.4 times the game's: the traced bounce comes on top of the game's ambient.
+- **Checked and ruled out on the way**: the Selective lights (they are the room's real lights), the bounce's light curve, loose assets, and an unnormalised cube vector. The cube read in game holds unit vectors, so L′ stays normalised.
+- **Crash**: a mirror view the tracer skips (`SkippedNestedView`) left the scene node's render state (`+0x234`) null, and the nested-view callback (`0x10af8f20`) read through it (03_bank, access violation at RVA `0x1f90f6`). A skipped node now gets a zeroed stand-in state.
+
 ## 6. Recommended Implementation Sequence for the Next Agent
 
 1. **Fix automated timedemo testing first** (`01_lighthouse -playtimedemo=01_lighthouse.dem` with `FPSLimit = 60`, investigate why `menu.scl` blocked map launch) + add the `F11` diagnostic dump hotkey.

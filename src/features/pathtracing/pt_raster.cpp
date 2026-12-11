@@ -833,6 +833,51 @@ namespace
         it->second = Last{ specular, std::move(text) };
     }
 
+    // Diagnostics (PT_DIAG_LIGHT=x,y,z): once per object, a pass of the game's that lights it with an omni standing within
+    // 60 units of that point (world), with the pass's omnis: their place (world) and colour pairs c6 + 2 slot, c7 + 2 slot
+    // (w: the range bias), 200 objects at most (LIGHTDIAG)
+    void DiagLightAt(IDirect3DDevice9* device, const pt::Raster::Draw& draw, const BOOL (&bools)[16])
+    {
+        static const std::optional<pt::Float3> at = []() -> std::optional<pt::Float3> {
+            char b[96]{};
+            const DWORD n = GetEnvironmentVariableA("PT_DIAG_LIGHT", b, sizeof(b));
+            pt::Float3 p{};
+            if (n == 0 || n >= sizeof(b) || std::sscanf(b, "%f,%f,%f", &p.x, &p.y, &p.z) != 3)
+                return std::nullopt;
+            return p;
+        }();
+        static std::unordered_set<uint64_t> logged;
+        if (!at || logged.size() >= 200 || logged.count(draw.geometryKey))
+            return;
+        const auto& m = draw.localToWorld;
+        bool close = false;
+        std::string omnis;
+        for (UINT k = 0; k < OmniLights; ++k)
+        {
+            if (!bools[k])
+                continue;
+            float p[4]{}, a[4]{}, b[4]{};
+            device->GetVertexShaderConstantF(VsOmniPosition + k, p, 1);
+            device->GetPixelShaderConstantF(6 + 2 * k, a, 1);
+            device->GetPixelShaderConstantF(7 + 2 * k, b, 1);
+            const float w[3]{ p[0] * m[0][0] + p[1] * m[1][0] + p[2] * m[2][0] + m[3][0], p[0] * m[0][1] + p[1] * m[1][1] + p[2] * m[2][1] + m[3][1],
+                              p[0] * m[0][2] + p[1] * m[1][2] + p[2] * m[2][2] + m[3][2] };
+            const float dx = w[0] - at->x, dy = w[1] - at->y, dz = w[2] - at->z;
+            close = close || dx * dx + dy * dy + dz * dz < 60.0f * 60.0f;
+            omnis += fmt::format(" omni{} @{:.0f},{:.0f},{:.0f} c{} {:.3f} {:.3f} {:.3f} w {:.3f} c{} {:.3f} {:.3f} {:.3f} w {:.3f};", k, w[0], w[1], w[2],
+                6 + 2 * k, a[0], a[1], a[2], a[3], 7 + 2 * k, b[0], b[1], b[2], b[3]);
+        }
+        if (!close)
+            return;
+        logged.insert(draw.geometryKey);
+        float vc[4][4]{};
+        for (int i = 0; i < 4; ++i)
+            device->GetVertexShaderConstantF(std::array{ 1, 3, 5, 7 }[i], vc[i], 1);
+        spdlog::info("LIGHTDIAG geometry {:016X} at {:.0f},{:.0f},{:.0f}, {} primitives, VS c1 {:.3f} {:.3f} {:.3f} {:.3f} c3 {:.3f} {:.3f} {:.3f} {:.3f} "
+            "c5 {:.3f} {:.3f} {:.3f} {:.3f} c7.w {:.4f}:{}", draw.geometryKey, m[3][0], m[3][1], m[3][2], draw.count, vc[0][0], vc[0][1], vc[0][2],
+            vc[0][3], vc[1][0], vc[1][1], vc[1][2], vc[1][3], vc[2][0], vc[2][1], vc[2][2], vc[2][3], vc[3][3], omnis);
+    }
+
     // The shading normal and specular terms of a surface (raster_surface.hlsl). The vertex shader's spot lights b4..b6
     // are put far out along the world axes, given in object space by the rows of the inverse object transform.
     void RedrawSurface(IDirect3DDevice9* device, const pt::Raster::Draw& draw)
@@ -852,6 +897,7 @@ namespace
 
         StateScope state(device);
         DiagSurfaceSpecular(device, draw, state.bools);
+        DiagLightAt(device, draw, state.bools);
         // The material's specular mask in every frame, whether or not the game computes its specular in this one
         // (bPtMaterialSpecular); the scope puts the game's bools back
         if (bPtMaterialSpecular != 0 && !state.bools[PsSpecular])

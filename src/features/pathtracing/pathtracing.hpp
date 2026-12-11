@@ -80,7 +80,7 @@ float PathTracing_HdrDisplayWhite();
 // glow_resolution.cpp, at the game's final draw of a traced frame with its tone mapping: the exposure texture (null
 // without tone mapping) and the bloom it adds
 struct IDirect3DBaseTexture9;
-void PathTracing_HdrFinalInputs(IDirect3DBaseTexture9* exposure, IDirect3DBaseTexture9* bloom);
+void PathTracing_HdrFinalInputs(IDirect3DBaseTexture9* exposure, IDirect3DBaseTexture9* bloom, IDirect3DBaseTexture9* scene = nullptr);
 
 // The player's light level from the traced lighting (Graphics.PathTracingLightLevel, pt_light_level.cpp): the saved
 // setting, and whether the running game has it (its hooks go in at the start of the game)

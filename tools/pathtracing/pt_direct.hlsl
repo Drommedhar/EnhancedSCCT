@@ -1,7 +1,9 @@
 // Pass 2: direct lighting as SCCT's world shaders compute it (pt_shared.hlsli GameLight), with ray-traced shadows.
 // The game lights in gamma space: colour = albedo * (ambient + sum of diffuse) + mask * sum of specular. This pass forms
-// that sum with each light's visibility, then turns it into linear radiance (GameToLinear), so an unshadowed pixel gets
-// exactly the game's value. The dominant light is shadowed deterministically, the rest by one RIS-chosen light.
+// that sum with each light's visibility and hands the denoiser the diffuse light (ambient + sum) in those units; the
+// compose pass lays the albedo on and turns it into linear radiance (GameToLinear), so an unshadowed pixel gets exactly
+// the game's value. The specular goes as the linear radiance it adds. The dominant light is shadowed
+// deterministically, the rest by one RIS-chosen light.
 // Ambient: the game's own ambient term on its surfaces (raster ambient layer: vertex colour, lightmap or constant),
 // else the zone's. A character's blended vertex lights are part of it, and their specular is added as the game adds it.
 // Lights: on the game's surfaces the ones the game lit that object with, with the colours it gave them for it (SCCT
@@ -264,10 +266,17 @@ void main(uint3 id : SV_DispatchThreadID)
     const float3 albedoGame = LinearToGame(diffAlb.rgb);
     const float3 specAlb = screen[S_SPECULAR_ALBEDO][pixel].rgb;
 
-    // The game's sum, then linear radiance split into the demodulated diffuse and specular signals. The PBR variant's
-    // specular sum is linear already, its diffuse too without the game's response.
+    // The game's sum: the diffuse light without the surface's colour, the specular as linear radiance (demodulated). The
+    // PBR variant's specular sum is linear already, its diffuse too without the game's response.
     // lightSum: the light the diffuse sum is of, in its units (the game's, or linear): the strongest light's share of it
-    float3 diffuseLinear, specularLinear, lightSum;
+    // lightGame: what the denoiser gets, the diffuse light in the game's units (the compose pass lays the surface's colour
+    // on as the game does, then turns it linear: reconstruct_compose.hlsl). The moon (linear) joins it as light; a linear
+    // sum (the PBR variant without the game's response) is put in the game's units as light, its colour laid on there.
+    // Demodulating the linear radiance instead, whose curve (GameToLinear) runs into a pole near 1.8, gave every texel a
+    // light of its own, a bright texel's many times a dark one's next to it, and the denoiser averaging them lit the
+    // dark ones far past the game (03_bank's monitor room: 1.6 where the game has 0.6, rising over a second or two and
+    // changing with the view).
+    float3 specularLinear, lightSum, lightGame;
     if (pbr)
     {
         // The ambient in gamma units: the zone's, or the game's ambient layer at the pixel
@@ -277,25 +286,24 @@ void main(uint3 id : SV_DispatchThreadID)
             pbrAmbient = max(rasterAmbient.Load(RasterTexel(rasterPixel)).rgb, 0.0);
         if (pbrGameResponse)
         {
-            diffuseLinear = GameToLinear(albedoGame * (pbrAmbient + sumDiff)) + diffAlb.rgb * moonDiffuse;
             lightSum = pbrAmbient + sumDiff;
+            lightGame = LinearToGame(GameLightToLinear(lightSum) + moonDiffuse);
         }
         else
         {
             lightSum = GameToLinear(pbrAmbient) + sumDiff + moonDiffuse;
-            diffuseLinear = diffAlb.rgb * lightSum;
+            lightGame = LinearToGame(lightSum);
         }
         specularLinear = sumSpec;
     }
     else
     {
         const float3 diffuseGame = albedoGame * (ambientTerm + sumDiff);
-        const float3 gameDiffuseLinear = GameToLinear(diffuseGame);
-        specularLinear = max(GameToLinear(diffuseGame + sumSpec + gameSpecular) - gameDiffuseLinear, 0.0);
-        diffuseLinear = gameDiffuseLinear + diffAlb.rgb * moonDiffuse;
+        specularLinear = max(GameToLinear(diffuseGame + sumSpec + gameSpecular) - GameToLinear(diffuseGame), 0.0);
         lightSum = ambientTerm + sumDiff;
+        lightGame = LinearToGame(GameLightToLinear(lightSum) + moonDiffuse);
     }
-    const float3 dirDiff = min(diffuseLinear / max(diffAlb.rgb, 0.004), 64.0);
+    const float3 dirDiff = min(lightGame, 64.0);
     const float3 dirSpec = min(specularLinear / max(specAlb, 0.004), 64.0);
 
     // Under own water (pt_primary.hlsl S_F0.a), for CausticCS: diffuse a = 2 + the strongest light's share of the
@@ -332,13 +340,6 @@ void main(uint3 id : SV_DispatchThreadID)
 #define REFLECT_MARK      0.25    // emissive.a: < 0.5, no glass in front (reconstruct_compose.hlsl)
 #define REFLECT_HEIGHT    1200.0  // units over the water a surface takes its light up to
 #define REFLECT_F0        0.02    // water's reflectance head on (IOR 1.333)
-
-// The exact inverse of GameToLinear, overbright values included (reconstruct_compose.hlsl GameFromLinear)
-float3 GameFromLinear(float3 c)
-{
-    c = max(c, 0.0);
-    return LinearToGame(select(c <= 1.0, c, 1.0 + 1.6 * (c - 1.0) / (1.0 + 0.55 * (c - 1.0))));
-}
 
 // One light's reflected light at pos (game units, unshadowed); water: where it reflects
 float3 MirroredLight(LightRecord light, float3 pos, float3 N, float3 Ng, float plane, out float3 water)
@@ -469,9 +470,9 @@ void ReflectedCaustic(uint2 pixel, float3 albedo)
     // what that sum gains (the PBR variant's linear sum: its albedo times it)
     const float4 hitPos = screen[S_HIT_POS][pixel];
     const bool linearSum = hitPos.w < 0.0 && (uint(-hitPos.w - 0.5) & PBR_CODE_GAME_RESPONSE) == 0u;
-    const float3 before = max(screen[S_NOISY_DIRECT_DIFFUSE][pixel].rgb * albedo, 0.0);
+    const float3 beforeGame = LinearToGame(albedo) * max(screen[S_NOISY_DIRECT_DIFFUSE][pixel].rgb, 0.0);
     const float3 radiance = linearSum ? albedo * GameToLinear(light)
-                                      : GameToLinear(GameFromLinear(before) + LinearToGame(albedo) * light) - before;
+                                      : GameToLinear(beforeGame + LinearToGame(albedo) * light) - GameToLinear(beforeGame);
     if (all(radiance <= 0.0) || any(!isfinite(radiance)))
         return;
     screen[S_EMISSIVE][pixel] = float4(emissive.rgb + max(radiance, 0.0), REFLECT_MARK);
@@ -510,10 +511,11 @@ void CausticCS(uint3 id : SV_DispatchThreadID)
         {
             const bool ripples = RipplesOn() && abs(pos.z + depth - WaterGridPlane()) < WATER_PLANE_BAND;
             const float caustic = WaterCaustic(pos.xy + dir.xy * (depth / dir.z), depth, ripples);
-            // A share of a sum in the game's units scales as its light's power 1 / 2.4 (LinearToGame), the sum's
-            // light as that sum's power 2.4
-            factor = direct.a > 0.0 ? pow(max(1.0 + share * (pow(max(caustic, 0.0), 1.0 / 2.4) - 1.0), 0.0), 2.4)
-                                    : max(1.0 + share * (caustic - 1.0), 0.0);
+            // The factor is of the light the direct pass stores, in the game's units: a share of a sum in those units
+            // scales as its light's power 1 / 2.4 (LinearToGame); a linear sum scales as a whole, its light in the
+            // game's units as that factor's power 1 / 2.4
+            factor = direct.a > 0.0 ? max(1.0 + share * (pow(max(caustic, 0.0), 1.0 / 2.4) - 1.0), 0.0)
+                                    : pow(max(1.0 + share * (caustic - 1.0), 0.0), 1.0 / 2.4);
         }
     }
     screen[S_NOISY_DIRECT_DIFFUSE][pixel] = float4(direct.rgb, min(factor, 32.0));

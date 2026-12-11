@@ -20,7 +20,7 @@ namespace pt::ipc
         Tex_DiffuseAlbedo,           // R16G16B16A16_FLOAT (renderSize): RGB = linear diffuse albedo, A = hit mask (0/1)
         Tex_SpecularAlbedo,          // R16G16B16A16_FLOAT (renderSize): RGB = ApproximateBRDF(F0, alpha, NoV), A = metallic
         Tex_Emissive,                // R16G16B16A16_FLOAT (renderSize): RGB = emissive + fog/sky, A = reserved
-        Tex_NoisyDirectDiffuse,      // R16G16B16A16_FLOAT (renderSize): RGB = demodulated direct diffuse
+        Tex_NoisyDirectDiffuse,      // R16G16B16A16_FLOAT (renderSize): RGB = direct diffuse light in the game's units, without the albedo
         Tex_NoisyDirectSpecular,     // R16G16B16A16_FLOAT (renderSize): RGB = demodulated direct specular
         Tex_NoisyIndirectDiffuse,    // R16G16B16A16_FLOAT (renderSize): RGB = demodulated indirect diffuse, A = hit dist
         Tex_NoisyIndirectSpecular,   // R16G16B16A16_FLOAT (renderSize): RGB = demodulated indirect specular, A = hit dist

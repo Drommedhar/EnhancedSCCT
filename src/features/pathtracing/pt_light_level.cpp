@@ -112,11 +112,22 @@ namespace
         return f;
     }
 
-    float Luminance(const uint8_t* rgba16f)
+    // The sRGB curve, continued past 1 (pt_shared.hlsli GameLightToLinear)
+    float GameLightToLinear(float g)
+    {
+        g = std::max(g, 0.0f);
+        return g <= 0.04045f ? g / 12.92f : std::pow((g + 0.055f) / 1.055f, 2.4f);
+    }
+
+    // gameUnits: the direct light, which the tracer keeps in the game's units (pt_direct.hlsl)
+    float Luminance(const uint8_t* rgba16f, bool gameUnits = false)
     {
         uint16_t c[3];
         std::memcpy(c, rgba16f, sizeof(c));
-        return 0.2126f * HalfToFloat(c[0]) + 0.7152f * HalfToFloat(c[1]) + 0.0722f * HalfToFloat(c[2]);
+        float v[3];
+        for (int i = 0; i < 3; ++i)
+            v[i] = gameUnits ? GameLightToLinear(HalfToFloat(c[i])) : HalfToFloat(c[i]);
+        return 0.2126f * v[0] + 0.7152f * v[1] + 0.0722f * v[2];
     }
 
     float LinearToGame(float c)
@@ -313,7 +324,7 @@ void pt::LightLevel::Measured(const Probe& probe, const uint8_t* readback)
             const bool onFloor = d2 > ringIn2 && d2 <= ringOut2 && wz >= bottom - 24.0f && wz <= top;
             if (!onSam && !onFloor)
                 continue;
-            const float lum = Luminance(directRow + x * 8) + Luminance(indirectRow + x * 8);
+            const float lum = Luminance(directRow + x * 8, true) + Luminance(indirectRow + x * 8);
             if (!std::isfinite(lum) || lum < 0.0f)
                 continue;
             // One firefly must not light Sam up

@@ -841,7 +841,8 @@ namespace
             return;
         IDirect3DBaseTexture9* exposure = Field<uint8_t>(renderDevice, ToneMapping)
             ? Field<IDirect3DBaseTexture9*>(renderDevice, TextureBindings + 4 * 5) : nullptr;
-        PathTracing_HdrFinalInputs(exposure, Field<IDirect3DBaseTexture9*>(renderDevice, TextureBindings + 4));
+        PathTracing_HdrFinalInputs(exposure, Field<IDirect3DBaseTexture9*>(renderDevice, TextureBindings + 4),
+            Field<IDirect3DBaseTexture9*>(renderDevice, TextureBindings));
     }
 
     uint8_t* BranchTarget(uint8_t* call)

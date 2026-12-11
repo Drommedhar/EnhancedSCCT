@@ -121,7 +121,7 @@ float3 ComposeAt(int3 p)
     }
     else if (debugView == 3)
     {
-        color = (dirDiff * diffAlb.rgb + dirSpec * specAlb.rgb) * exposure;
+        color = (GameToLinear(LinearToGame(diffAlb.rgb) * dirDiff) + dirSpec * specAlb.rgb) * exposure;
     }
     else if (debugView == 4)
     {
@@ -135,9 +135,9 @@ float3 ComposeAt(int3 p)
     }
     else
     {
-        // The direct light is the game's sum in its gamma units (pt_direct.hlsl): the bounce light is added to that sum
-        // as one more of its lights
-        const float3 diffuse  = GameToLinear(GameFromLinear(dirDiff * diffAlb.rgb) + BounceGame(indDiff, diffAlb.rgb));
+        // The direct light is the game's sum of light in its gamma units (pt_direct.hlsl), the texture's colour laid on
+        // as the game does; the bounce light is added to that sum as one more of its lights
+        const float3 diffuse  = GameToLinear(LinearToGame(diffAlb.rgb) * dirDiff + BounceGame(indDiff, diffAlb.rgb));
         const float3 specular = (dirSpec + indSpec) * specAlb.rgb;
         color = (diffuse + specular + emissive) * exposure;
         if (glass)

@@ -76,6 +76,20 @@ namespace
         constexpr ptrdiff_t ViewOrigin     = 0x1CC;
         constexpr ptrdiff_t Model          = 0x220;   // the level's UModel
         constexpr ptrdiff_t ViewZone       = 0x228;   // 0: RenderLevel walks every zone instead of the portals from the camera's
+        constexpr ptrdiff_t RenderState    = 0x234;   // what RenderLevel saw (0xA34 bytes), set as it starts; null before
+    }
+
+    // The render state a skipped nested view is left with. The game's routine that nests a view (a mirror's, a warp
+    // zone's) reads the state RenderLevel made for it once the view is drawn: a flag per zone the view saw (+0x8BC, one per
+    // zone of the level), and two lists (+0x840, +0x8DC). Left null, it crashed there (the bank, walking about). All zero
+    // here: no zone seen, both lists empty, so the routine adds nothing to the view that nests it.
+    namespace skipped
+    {
+        constexpr ptrdiff_t ZoneSeen = 0x8BC;
+        alignas(16) uint8_t state[0xA34]{};
+        // Indexed up to a count of the level's the routine reads (not known exactly): far more than any level has. Only
+        // read, so it stays zero.
+        uint32_t zoneSeen[1 << 18]{};
     }
 
     constexpr ptrdiff_t ModelNumZones = 0x118;
@@ -2492,12 +2506,21 @@ namespace
     // path tracing the game does not draw it; the rays trace what a mirror shows. Drawn, it was taken for the sky zone:
     // it composited the trace before the world was captured (the bank's washroom lost most of its walls) and its meshes
     // became sky draws.
-    bool SkippedNestedView(const uint8_t* sceneNode)
+    bool SkippedNestedView(uint8_t* sceneNode)
     {
         pt::Float3 origin{};
         std::memcpy(&origin, sceneNode + node::ViewOrigin, sizeof(origin));
         if (SkyZoneAt(origin, LevelSkyZones()))
             return false;
+        // What RenderLevel would have set first: the routine that nested the view reads it next (skipped::state)
+        if (Read<uint8_t*>(sceneNode, node::RenderState) == nullptr)
+        {
+            std::memset(skipped::state, 0, sizeof(skipped::state));
+            uint32_t* zoneSeen = skipped::zoneSeen;
+            std::memcpy(skipped::state + skipped::ZoneSeen, &zoneSeen, sizeof(zoneSeen));
+            uint8_t* state = skipped::state;
+            std::memcpy(sceneNode + node::RenderState, &state, sizeof(state));
+        }
         if (!s.survey)
             s.mirrorSetup = false;   // the mirror's passes after its view stay silent (MirrorPass)
         if (DiagMirrorFrame())

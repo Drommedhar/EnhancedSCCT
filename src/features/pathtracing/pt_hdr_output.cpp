@@ -1179,9 +1179,61 @@ float PathTracing_HdrDisplayWhite()
     return displayKnown ? displayWhite : 0.0f;
 }
 
-void PathTracing_HdrFinalInputs(IDirect3DBaseTexture9* exposure, IDirect3DBaseTexture9* bloom)
+void PathTracing_HdrFinalInputs(IDirect3DBaseTexture9* exposure, IDirect3DBaseTexture9* bloom, IDirect3DBaseTexture9* scene)
 {
     ReleaseInputs();
+    // PathTracingHdrDebug & 8: the game's exposure every 120 final passes, HDR or not, traced or not, and its scene (the
+    // game's units, before exposure and bloom) at a few places of the screen, a 9x9 block's mean luminance
+    static uint32_t exposureFrames = 0;
+    if ((bPtHdrDebug & 8) && exposure && ++exposureFrames % 120 == 0)
+    {
+        IDirect3DDevice9* device = nullptr;
+        if (SUCCEEDED(exposure->GetDevice(&device)) && device)
+        {
+            Readback read, sceneRead;
+            std::string places;
+            if (scene && ReadBack(device, scene, sceneRead))
+            {
+                if (sceneRead.desc.Format == D3DFMT_A16B16G16R16F)
+                {
+                    // Seven places (the bank's monitor room: lamp spot, its edge, the wall below, the right wall's lamp and
+                    // below it, the floor, a desk), 9x9 blocks; then a 4x4 grid of the whole screen, every 4th pixel
+                    struct Area { float u, v; int half, step; };
+                    std::vector<Area> areas{ { 0.500f, 0.153f, 4, 1 }, { 0.414f, 0.292f, 4, 1 }, { 0.535f, 0.361f, 4, 1 }, { 0.828f, 0.194f, 4, 1 },
+                                             { 0.773f, 0.639f, 4, 1 }, { 0.688f, 0.833f, 4, 1 }, { 0.281f, 0.597f, 4, 1 } };
+                    const int w = static_cast<int>(sceneRead.desc.Width), h = static_cast<int>(sceneRead.desc.Height);
+                    for (int gy = 0; gy < 4; ++gy)
+                        for (int gx = 0; gx < 4; ++gx)
+                            areas.push_back({ (gx + 0.5f) / 4.0f, (gy + 0.5f) / 4.0f, -1, 4 });
+                    for (size_t i = 0; i < areas.size(); ++i)
+                    {
+                        const auto& a = areas[i];
+                        const int cx = static_cast<int>(a.u * w), cy = static_cast<int>(a.v * h);
+                        const int hx = a.half >= 0 ? a.half : w / 8, hy = a.half >= 0 ? a.half : h / 8;
+                        if (i == 7)
+                            places += " | grid";
+                        double sum = 0.0;
+                        int n = 0;
+                        for (int y = std::max(cy - hy, 0); y <= std::min(cy + hy, h - 1); y += a.step)
+                            for (int x = std::max(cx - hx, 0); x <= std::min(cx + hx, w - 1); x += a.step)
+                            {
+                                const auto* px = reinterpret_cast<const uint16_t*>(static_cast<const uint8_t*>(sceneRead.locked.pBits) +
+                                    y * sceneRead.locked.Pitch) + 4 * x;
+                                sum += 0.2126 * HalfToFloat(px[0]) + 0.7152 * HalfToFloat(px[1]) + 0.0722 * HalfToFloat(px[2]);
+                                ++n;
+                            }
+                        places += std::format(" {:.3f}", n ? sum / n : 0.0);
+                    }
+                }
+                else
+                    places = std::format(" (format {})", static_cast<int>(sceneRead.desc.Format));
+            }
+            if (ReadBack(device, exposure, read) && read.desc.Format == D3DFMT_A16B16G16R16F)
+                spdlog::info("PathTracing: the game's exposure {:.3f}{}; scene at the places:{}", HalfToFloat(*static_cast<const uint16_t*>(read.locked.pBits)),
+                    PathTracing_Enabled() ? "" : " (path tracing off)", places);
+            device->Release();
+        }
+    }
     if (!Look().on || failed)
         return;
     static int orderLogged = 0;

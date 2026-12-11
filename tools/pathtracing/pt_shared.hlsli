@@ -865,7 +865,8 @@ void SoftShadowRay(LightRecord light, float3 origin, inout uint rng, out float3 
 //                specular = max(specColour * a * (1/x - 0.25/x^2) + 8 * bias, 0) * pow(sat(R.L') + 1e-4, exponent)
 //   x = max((lightPos - P).Ng / 100, 0.5)  (vertex shader, c1.x = 0.01, c0.y = 0.5, c3 = (1, -0.25))
 //   L' = the light direction with its component along the normal halved: the game's light cube (s3) holds that
-//   direction, not the true one, and the lights' N.L use it
+//   direction, not the true one, and the lights' N.L use it. Normalised: read from the cube in game (64x64 A8R8G8B8),
+//   the +Z face's texels are unit length, (1, 0, 1)/sqrt(2) holding (0.89, 0, 0.46)
 //   a = the cube's alpha in the light's direction, a function of L'.Ng (OmniCubeAlpha)
 //   bias = -(1/xR + 0.25/xR^2) with xR = radius / 100 (PS c6.w; the specular bias c7.w is 8 times it)
 // Projected spot k: diffuse = colour * sat(N.L') * falloff(u) * cookie, specular = specColour * falloff(u) * cookie * pow
