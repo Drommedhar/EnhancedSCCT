@@ -445,6 +445,9 @@ namespace pt::bk
         // triangles; none without it
         D3D12_GPU_VIRTUAL_ADDRESS emitTable = 0;
         uint32_t emitMeshes = 0, emitTriangles = 0;
+        // The emissive lighting is on this frame (Lights::EmissiveLighting): the glowing surfaces are the only lights, no
+        // placed light is traced (lightCount 0), the game's ambient is left out, the light is linear (EMIT_LIGHTING)
+        bool emitLighting = false;
     };
     bool SceneInit();
     void SceneBeginSlot();
@@ -551,6 +554,7 @@ namespace pt::bk
         bool     resetHistory = false;
         uint32_t debugView = 0;
         bool     fogBaked = false;   // the fog's screen (S_FogScreen) is this frame's: the reconstructor lays it over the image
+        bool     linearLight = false;   // the emissive lighting: the traced light is linear, the albedo laid on in linear
         Float4x4 worldToView{};
         Float4x4 viewToClip{};
         Float4x4 prevWorldToView{};

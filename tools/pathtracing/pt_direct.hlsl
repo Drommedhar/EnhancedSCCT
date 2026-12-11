@@ -13,6 +13,8 @@
 // the zone's ambient, or the game's ambient layer at the pixel (PBR_CODE_GAME_AMBIENT). Its diffuse either as the game's
 // lights deliver it (PBR_CODE_GAME_RESPONSE: the game's N.L' terms and ambient summed in gamma, then linear times the
 // albedo, as the game sums them) or Lambert in linear light; its specular GGX in linear light.
+// The emissive lighting (common.hlsli EMIT_LIGHTING): no placed lights, no ambient; the light is linear (Lambert, GGX), and
+// so is what the denoiser gets.
 
 // Own water's caustics on the strongest light: kept out of the light, the denoiser's input, and laid on the diffuse
 // albedo as the share they change the diffuse light by (pt_shared.hlsli GlassThrough). The tail light's stay in its
@@ -51,7 +53,7 @@ void main(uint3 id : SV_DispatchThreadID)
     const float3 N        = normalize(normalRough.xyz);
     const bool   pbr      = hitPos.w < 0.0;
     const uint   pbrCode  = pbr ? uint(-hitPos.w - 0.5) : 0u;
-    const bool   pbrGameResponse = (pbrCode & PBR_CODE_GAME_RESPONSE) != 0u;
+    const bool   pbrGameResponse = !EmitLighting() && (pbrCode & PBR_CODE_GAME_RESPONSE) != 0u;
     const float3 F0       = pbr ? screen[S_F0][pixel].rgb : 0.0;
     const float4 faceMask = screen[S_FACE_NORM][pixel];
     const float3 face     = normalize(faceMask.xyz);
@@ -277,7 +279,16 @@ void main(uint3 id : SV_DispatchThreadID)
     // dark ones far past the game (03_bank's monitor room: 1.6 where the game has 0.6, rising over a second or two and
     // changing with the view).
     float3 specularLinear, lightSum, lightGame;
-    if (pbr)
+    if (EmitLighting())
+    {
+        // The emissive lighting (common.hlsli EMIT_LIGHTING): physical, no ambient. What the denoiser gets is linear, the
+        // light per unit of diffuse albedo (Lambert: the albedo times it is the radiance), the compose pass lays the albedo
+        // on in linear; the specular linear radiance as everywhere
+        lightSum = sumDiff + moonDiffuse;
+        lightGame = lightSum;
+        specularLinear = sumSpec;
+    }
+    else if (pbr)
     {
         // The ambient in gamma units: the zone's, or the game's ambient layer at the pixel
         float3 pbrAmbient = (lightGridSide & FLAG_NO_AMBIENT) != 0u ? 0.0 : LinearToGame(ambient);

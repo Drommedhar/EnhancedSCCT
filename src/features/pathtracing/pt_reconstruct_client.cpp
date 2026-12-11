@@ -325,7 +325,7 @@ bool pt::bk::ReconstructDispatch(ID3D12CommandQueue* queue, const ReconstructFra
     blk->frameIndex = p.frameIndex;
     blk->resetHistory = p.resetHistory ? 1u : 0u;
     blk->debugView = p.debugView;
-    blk->fogBaked = p.fogBaked ? 1u : 0u;
+    blk->composeFlags = (p.fogBaked ? 1u : 0u) | (p.linearLight ? 2u : 0u);   // reconstruct_compose.hlsl COMPOSE_*
     std::memcpy(blk->view, p.worldToView.m, sizeof(blk->view));
     std::memcpy(blk->projection, p.viewToClip.m, sizeof(blk->projection));
     std::memcpy(blk->prevView, p.prevWorldToView.m, sizeof(blk->prevView));

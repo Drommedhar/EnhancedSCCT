@@ -261,9 +261,22 @@ cbuffer FrameConstants : register(b0)
                               // onto what stands over it, times (pt_direct.hlsl ReflectedCaustic); w unused
     // The emissive lighting (pt_emitters.hlsli, Graphics.PathTracingEmissiveLighting with the traced light level)
     float4 emitGrid;          // the emitters' grid: xyz its first corner (world), w a cell's side (units)
-    uint4  emitInfo;          // x the glowing meshes, y their triangles, z unused, w EMIT_ON bits
+    uint4  emitInfo;          // x the glowing meshes, y their triangles, z unused, w EMIT_* bits
     float4 emitLight;         // x the level's EmissiveScale, yzw unused
 };
+
+// emitInfo.w
+#define EMIT_ON             1u      // the emitters light the scene (the scene has some)
+// The emissive lighting is on (Lights::EmissiveLighting): the glowing surfaces are the only lights. None of the level's
+// placed lights are traced (lightCount 0), the game's ambient is left out (ambient 0, FLAG_NO_AMBIENT: its zone ambient,
+// lightmaps, vertex colours), and the light is physical: linear, Lambert diffuse and GGX specular, the albedo laid on in
+// linear (reconstruct_compose.hlsl COMPOSE_LINEAR_LIGHT), not the game's gamma-space sums
+#define EMIT_LIGHTING       2u
+
+bool EmitLighting()
+{
+    return (emitInfo.w & EMIT_LIGHTING) != 0u;
+}
 
 RWTexture2D<float4> screen[S_COUNT] : register(u0, space1);
 

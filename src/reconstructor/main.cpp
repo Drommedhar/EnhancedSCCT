@@ -785,7 +785,7 @@ namespace
         }
 
         void RunCompose(uint32_t baseSlot, ID3D12Resource* dirDiff, ID3D12Resource* dirSpec,
-            ID3D12Resource* indDiff, ID3D12Resource* indSpec, uint32_t debugView, float exposure, bool fogBaked)
+            ID3D12Resource* indDiff, ID3D12Resource* indSpec, uint32_t debugView, float exposure, uint32_t composeFlags)
         {
             CreateSrv(baseSlot + 0, dirDiff);
             CreateSrv(baseSlot + 1, dirSpec);
@@ -804,8 +804,9 @@ namespace
             cmdList->SetDescriptorHeaps(1, heaps);
             cmdList->SetComputeRootSignature(composeRS.Get());
             cmdList->SetPipelineState(composePSO.Get());
-            struct { uint32_t rw, rh, dw, dh, dbg; float exp; uint32_t copyRgb, fogBaked; } rc{
-                renderW, renderH, displayW, displayH, debugView, exposure, 0, fogBaked ? 1u : 0u
+            // composeFlags: reconstruct_compose.hlsl COMPOSE_* (the fog, linear light), as the shared block gives them
+            struct { uint32_t rw, rh, dw, dh, dbg; float exp; uint32_t copyRgb, composeFlags; } rc{
+                renderW, renderH, displayW, displayH, debugView, exposure, 0, composeFlags
             };
             cmdList->SetComputeRoot32BitConstants(0, 8, &rc, 0);
             cmdList->SetComputeRootDescriptorTable(1, GpuHandle(baseSlot + 0));
@@ -834,7 +835,7 @@ namespace
             cmdList->SetDescriptorHeaps(1, heaps);
             cmdList->SetComputeRootSignature(composeRS.Get());
             cmdList->SetPipelineState(finalizeAlphaPSO.Get());
-            struct { uint32_t rw, rh, dw, dh, dbg; float exp; uint32_t copyRgb, fogBaked; } rc{
+            struct { uint32_t rw, rh, dw, dh, dbg; float exp; uint32_t copyRgb, composeFlags; } rc{
                 renderW, renderH, displayW, displayH, 0, 1.0f, copyRgb ? 1u : 0u, 0u
             };
             cmdList->SetComputeRoot32BitConstants(0, 8, &rc, 0);
@@ -885,7 +886,7 @@ namespace
                 RunCompose(baseDesc,
                     sharedTex[Tex_NoisyDirectDiffuse].Get(), sharedTex[Tex_NoisyDirectSpecular].Get(),
                     sharedTex[Tex_NoisyIndirectDiffuse].Get(), sharedTex[Tex_NoisyIndirectSpecular].Get(),
-                    blk.debugView, blk.exposure, blk.fogBaked != 0);
+                    blk.debugView, blk.exposure, blk.composeFlags);
                 Stamp(Mark_Composed);
 
                 if (isFinalUpscaleView)
@@ -1066,7 +1067,7 @@ namespace
 
                 // Remodulate denoised signals with albedo + emissive -> composedHdr
                 Transition(cmdList.Get(), composedHdr.Get(), internalState[4], D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                RunCompose(baseDesc, dirDiffOut, dirSpecOut, indDiffOut, indSpecOut, blk.debugView, blk.exposure, blk.fogBaked != 0);
+                RunCompose(baseDesc, dirDiffOut, dirSpecOut, indDiffOut, indSpecOut, blk.debugView, blk.exposure, blk.composeFlags);
                 Stamp(Mark_Composed);
 
                 // Upscale with AMD FSR 4 / 3.1

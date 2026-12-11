@@ -16,8 +16,7 @@
 #define EMIT_NONE           0xFFu   // a triangle's level when it sends no light (or did not fit)
 #define NO_EMITTER          0xFFFFFFFFu
 
-// emitInfo.w
-#define EMIT_ON             1u      // the emitters light the scene (the scene has some)
+// emitInfo.w: EMIT_ON, EMIT_LIGHTING (common.hlsli)
 
 // The table the scene writes (pt_backend_scene.cpp PlanEmitters): per glowing mesh (EMIT_MESH_BYTES) its instance record,
 // first triangle, triangles, then its object-to-world rows

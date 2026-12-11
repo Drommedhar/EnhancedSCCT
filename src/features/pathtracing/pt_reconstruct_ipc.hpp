@@ -107,7 +107,9 @@ namespace pt::ipc
         uint32_t frameIndex;
         uint32_t resetHistory;
         uint32_t debugView;          // 0 final, 1 albedo, 2 normals, 3 direct, 4 indirect, 5 split, 6 specular/roughness
-        uint32_t fogBaked;           // 1: Tex_Fog holds this frame's fog, laid over the image before upscaling
+        // reconstruct_compose.hlsl COMPOSE_*: 1 Tex_Fog holds this frame's fog, laid over the image before upscaling;
+        // 2 the light is linear (the emissive lighting), the albedo laid on in linear
+        uint32_t composeFlags;
 
         float view[16];              // row-major worldToView (v' = v * M)
         float projection[16];        // row-major unjittered viewToClip

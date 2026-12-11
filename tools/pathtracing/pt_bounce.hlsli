@@ -110,7 +110,8 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
     bh.receiverMask = inst.receiverMask;
     bh.unlit = unlit;
     bh.pbr = pbr && !unlit;
-    bh.gameResponse = (inst.flags & INST_FLAG_PBR_GAME_RESPONSE) != 0u;
+    // The emissive lighting is physical (common.hlsli EMIT_LIGHTING): no surface takes the game's light response
+    bh.gameResponse = !EmitLighting() && (inst.flags & INST_FLAG_PBR_GAME_RESPONSE) != 0u;
     return bh;
 }
 
@@ -307,9 +308,10 @@ float3 GlassVertexLights(InstanceRecord li, float3 pos, float3 n)
 
 // The lights on a glass layer at a hit: the game's own when its base pass told them, else the traced ones (GameLights,
 // looked up once a hit: traced, haveTraced)
+// The emissive lighting has no game lights (common.hlsli EMIT_LIGHTING): never the base pass's four
 float3 GlassLayerLights(InstanceRecord li, float3 pos, float3 n, uint receiverMask, inout float3 traced, inout bool haveTraced)
 {
-    if ((li.flags & INST_FLAG_GAME_AMBIENT) != 0u)
+    if ((li.flags & INST_FLAG_GAME_AMBIENT) != 0u && !EmitLighting())
         return GlassVertexLights(li, pos, n);
     if (!haveTraced)
     {
@@ -339,13 +341,15 @@ float GlassEnvMask(InstanceRecord li, float2 uv, float lod, float4 vertexColour)
 }
 
 // What the layer adds where it is opaque (gamma units). texel: SampleTexel; lights: GlassLayerLights at the hit. The
-// vertex shader's colour saturates, as its output does.
+// vertex shader's colour saturates, as its output does. The emissive lighting leaves the game's ambient out, the vertex
+// colour's baked light with it (common.hlsli EMIT_LIGHTING).
 float3 GlassLayerColour(InstanceRecord li, float4 texel, float4 vertexColour, float3 lights, float shade)
 {
     const bool noAmbient = (lightGridSide & FLAG_NO_AMBIENT) != 0u;
     const bool gameLighting = (li.flags & INST_FLAG_GAME_AMBIENT) != 0u;
     const float3 ambientTerm = noAmbient ? 0.0 : (gameLighting ? li.glassAmbient : saturate(li.tint.rgb) * LinearToGame(ambient));
-    return 4.0 * LinearToGame(saturate(texel.rgb)) * shade * saturate(saturate(li.tint.rgb) * (vertexColour.rgb + lights) + ambientTerm);
+    const float3 baked = EmitLighting() ? 0.0 : vertexColour.rgb;
+    return 4.0 * LinearToGame(saturate(texel.rgb)) * shade * saturate(saturate(li.tint.rgb) * (baked + lights) + ambientTerm);
 }
 
 // Glass and water as a secondary ray meets them: what the glass layers there add over what is behind (gamma units) and

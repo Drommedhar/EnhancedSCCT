@@ -4992,6 +4992,11 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     out.instances = records[Slot()].Va();
     out.lights = lightBuffers[Slot()].Va();
     AttachLightsToMovers(frame);
+    // The emissive lighting: the glowing surfaces are the only lights, none of the level's placed lights is traced (nor
+    // given to the game's receivers: SceneWriteReceivers finds none)
+    out.emitLighting = Lights::EmissiveLighting();
+    if (out.emitLighting)
+        frameLights.clear();
     out.lightCount = WriteLights(frame);
     WriteLightGrid(frame, out);
     // The VG table (pt_shared.hlsli VgSection, VgResolve): the sections' first TLAS entry, then per section its vertices

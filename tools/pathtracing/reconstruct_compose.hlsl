@@ -15,8 +15,13 @@ cbuffer Params : register(b0)
     uint  debugView;      // 0 final, 1 albedo, 2 normals, 3 direct, 4 indirect, 5 split, 6 spec/rough
     float exposure;
     uint  copyRgb;        // 1 = copy nearest/bilinear RGB from t0 into u0 (when upscaler bypassed)
-    uint  fogBaked;       // 1 = lay t8 (the volumetric fog in front of each pixel) over the final image
+    uint  composeFlags;   // COMPOSE_* bits
 };
+
+#define COMPOSE_FOG          1u   // lay t8 (the volumetric fog in front of each pixel) over the final image
+// The light is linear (the emissive lighting, pt_direct.hlsl): the direct and the bounce diffuse light per unit of albedo,
+// the albedo laid on in linear, not as the game sums its lights in gamma
+#define COMPOSE_LINEAR_LIGHT 2u
 
 // ComposeCS bindings:
 // t0 = directDiffuse, t1 = directSpecular, t2 = indirectDiffuse, t3 = indirectSpecular
@@ -110,6 +115,7 @@ float3 ComposeAt(int3 p)
     const bool glass = emissiveRaw.a >= 0.5;
     const float3 emissive = glass ? 0.0 : SafeRadiance(emissiveRaw.rgb);
 
+    const bool linearLight = (composeFlags & COMPOSE_LINEAR_LIGHT) != 0u;
     float3 color = 0.0;
     if (debugView == 1 || debugView == 8)   // 8: the relief depth (pt_primary.hlsl), unlit in the albedo
     {
@@ -121,11 +127,13 @@ float3 ComposeAt(int3 p)
     }
     else if (debugView == 3)
     {
-        color = (GameToLinear(LinearToGame(diffAlb.rgb) * dirDiff) + dirSpec * specAlb.rgb) * exposure;
+        const float3 diffuse = linearLight ? diffAlb.rgb * dirDiff : GameToLinear(LinearToGame(diffAlb.rgb) * dirDiff);
+        color = (diffuse + dirSpec * specAlb.rgb) * exposure;
     }
     else if (debugView == 4)
     {
-        color = (GameToLinear(BounceGame(indDiff, diffAlb.rgb)) + indSpec * specAlb.rgb) * exposure;
+        const float3 diffuse = linearLight ? diffAlb.rgb * indDiff : GameToLinear(BounceGame(indDiff, diffAlb.rgb));
+        color = (diffuse + indSpec * specAlb.rgb) * exposure;
     }
     else if (debugView == 6)
     {
@@ -136,14 +144,16 @@ float3 ComposeAt(int3 p)
     else
     {
         // The direct light is the game's sum of light in its gamma units (pt_direct.hlsl), the texture's colour laid on
-        // as the game does; the bounce light is added to that sum as one more of its lights
-        const float3 diffuse  = GameToLinear(LinearToGame(diffAlb.rgb) * dirDiff + BounceGame(indDiff, diffAlb.rgb));
+        // as the game does; the bounce light is added to that sum as one more of its lights. Linear light (the emissive
+        // lighting): the albedo times both.
+        const float3 diffuse  = linearLight ? diffAlb.rgb * (dirDiff + indDiff)
+                                            : GameToLinear(LinearToGame(diffAlb.rgb) * dirDiff + BounceGame(indDiff, diffAlb.rgb));
         const float3 specular = (dirSpec + indSpec) * specAlb.rgb;
         color = (diffuse + specular + emissive) * exposure;
         if (glass)
             color = GameToLinear(LinearToGame(SafeRadiance(color)) * GlassShare(emissiveRaw.a) + SafeRadiance(emissiveRaw.rgb));
         // The volumetric fog in front, at this pixel's own depth, before the upscaler smooths its edges
-        if (fogBaked != 0u)
+        if ((composeFlags & COMPOSE_FOG) != 0u)
         {
             const float4 fog = t8.Load(p);
             color = SafeRadiance(color) * saturate(fog.a) + SafeRadiance(fog.rgb);

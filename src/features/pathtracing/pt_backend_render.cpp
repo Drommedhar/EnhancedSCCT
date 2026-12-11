@@ -787,8 +787,9 @@ namespace
         c.historyValid = historyValid ? 1u : 0u;
         c.pixelSpread = 2.0f / (std::fabs(c.proj[1]) * static_cast<float>(renderHeight));
 
-        const Float3 amb = (frame.env.ambient.x > 0 || frame.env.ambient.y > 0 || frame.env.ambient.z > 0)
-            ? frame.env.ambient : frame.ambient;
+        // The emissive lighting has none of the game's ambient (EMIT_LIGHTING)
+        const Float3 amb = scene.emitLighting ? Float3{}
+            : (frame.env.ambient.x > 0 || frame.env.ambient.y > 0 || frame.env.ambient.z > 0) ? frame.env.ambient : frame.ambient;
         c.ambient[0] = amb.x;
         c.ambient[1] = amb.y;
         c.ambient[2] = amb.z;
@@ -911,7 +912,8 @@ namespace
         c.emitInfo[0] = scene.emitMeshes;
         c.emitInfo[1] = scene.emitTriangles;
         c.emitInfo[2] = 0;
-        c.emitInfo[3] = scene.emitTriangles > 0 && emitGpu.resource ? 1u : 0u;   // EMIT_ON
+        c.emitInfo[3] = (scene.emitTriangles > 0 && emitGpu.resource ? 1u : 0u) |   // EMIT_ON
+                        (scene.emitLighting ? 2u : 0u);                             // EMIT_LIGHTING
         c.emitLight[0] = scene.emitTriangles > 0 ? LevelSettings::EmissiveScale() : 0.0f;
 
         const uint64_t offset = Slot() * ConstantsStride;
@@ -1077,15 +1079,16 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         if (BindRasterView(raster.ambient, S_RasterAmbient) && BindRasterView(raster.gameSpecular, S_RasterGameSpecular))
             rasterFlags |= FlagRasterAmbient;
         // The game's per-object light lists, only when asked for (PathTracingGameLightLists): the tracer decides which
-        // lights reach a surface
-        if (GameLightLists() && BindRasterView(raster.receiver, S_RasterReceiver) &&
+        // lights reach a surface. None in the emissive lighting: it has no placed lights.
+        if (!scene.emitLighting && GameLightLists() && BindRasterView(raster.receiver, S_RasterReceiver) &&
             BindRasterView(raster.omniFalloff, S_RasterOmniFalloff))
             rasterFlags |= FlagRasterReceiver;
     }
     if (bPtParity != 0)
         rasterFlags |= FlagParity;
-    // Night vision amplifies what little light there is; without the ambient it has nothing to amplify
-    if (MaterialOverrides::AmbientOff() && frame.camera.vision != VisionMode::Night)
+    // Night vision amplifies what little light there is; without the ambient it has nothing to amplify. The emissive
+    // lighting leaves the game's ambient out in every view: the bounces are its light.
+    if (scene.emitLighting || (MaterialOverrides::AmbientOff() && frame.camera.vision != VisionMode::Night))
         rasterFlags |= FlagNoAmbient;
     const D3D12_GPU_VIRTUAL_ADDRESS cb = WriteConstants(frame, scene, settings, viewToWorld, { jx, jy }, rasterFlags);
 
@@ -1496,6 +1499,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     pendingReconstruct.resetHistory = reset;
     pendingReconstruct.debugView = settings.debugView;
     pendingReconstruct.fogBaked = fogActive;
+    pendingReconstruct.linearLight = scene.emitLighting;
     pendingReconstruct.worldToView = frame.camera.worldToView;
     pendingReconstruct.viewToClip = frame.camera.viewToClip;
     pendingReconstruct.prevWorldToView = historyValid ? prevWorldToView : frame.camera.worldToView;
