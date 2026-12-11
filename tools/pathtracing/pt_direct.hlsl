@@ -23,7 +23,6 @@
 #include "pt_shared.hlsli"
 #include "pt_emitters.hlsli"
 
-#define RIS_CANDIDATES 16
 // Thin cloth, leaves, paper (INST_FLAG_TWO_SIDED): the share of the diffuse light from behind that comes through, tinted
 // by the surface as its own diffuse is. No specular comes through. A thick or closed two-sided mesh lets none through:
 // the shadow ray from its back side meets its other side.
@@ -156,13 +155,12 @@ void main(uint3 id : SV_DispatchThreadID)
     // The listed omnis' range terms as the game interpolates them (raster omni falloff layer, bound with the receivers)
     const float4 omniFalloff = listed ? rasterOmniFalloff.Load(RasterTexel(rasterPixel)) : float4(-1.0, -1.0, -1.0, -1.0);
     const uint2 cell = listed ? uint2(listFirst, listCount) : lightCount > 0 ? LightGridCell(pos) : uint2(0, 0);
-    const uint scanCount = min(cell.y, (uint)RIS_CANDIDATES);
-    const bool exhaustive = cell.y <= (uint)RIS_CANDIDATES;
-    const float cellScale = exhaustive ? 1.0 : float(cell.y) / float(max(scanCount, 1u));
-    for (uint k = 0; k < scanCount; ++k)
+    // Every light of the list or the cell is weighed. A random 16 of a fuller cell, scaled up, made the light grainy and
+    // dimmer, and which cells were fuller than that moved with the grid's edges: far lights switching on and off made a
+    // whole wall jump (the lighthouse's tunnel lamp)
+    for (uint k = 0; k < cell.y; ++k)
     {
-        const uint pick = exhaustive ? k : min(uint(Random(rng) * float(cell.y)), cell.y - 1u);
-        const uint entry = listed ? cell.x + pick * RECEIVER_ENTRY_WORDS : cell.x + pick;
+        const uint entry = listed ? cell.x + k * RECEIVER_ENTRY_WORDS : cell.x + k;
         const uint lightIdx = listed ? ReceiverLightIndex(entry) : lightGrid.Load(entry * 4u);
         const LightRecord light = lights[lightIdx];
         if (!listed && (light.receiverMask & recMask) == 0u)
@@ -283,7 +281,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 continue;
             const uint lIdx = tail ? tailIdx : topIdx;
             through = (lIdx & THROUGH_BIT) != 0u;
-            scale = (tail ? tailWeightSum / tailChosenW : 1.0) * cellScale;
+            scale = tail ? tailWeightSum / tailChosenW : 1.0;
             bool shadowed = true;
             if (EmitLighting())
             {
@@ -498,16 +496,12 @@ void ReflectedCaustic(uint2 pixel, float3 albedo)
     // This cell's lights as the direct pass scans them: the strongest kept, the rest one weighted pick
     uint rng = Hash(pixel.x * 1973u + pixel.y * 9277u + frameIndex * 26699u + 29u);
     const uint2 cell = LightGridCell(pos);
-    const uint scanCount = min(cell.y, (uint)RIS_CANDIDATES);
-    const bool exhaustive = cell.y <= (uint)RIS_CANDIDATES;
-    const float cellScale = exhaustive ? 1.0 : float(cell.y) / float(max(scanCount, 1u));
     uint topIdx = 0u, tailIdx = 0u;
     float topW = 0.0, tailSum = 0.0, tailW = 0.0;
     float3 topLight = 0.0, tailLight = 0.0, topWater = 0.0, tailWater = 0.0;
-    for (uint k = 0; k < scanCount; ++k)
+    for (uint k = 0; k < cell.y; ++k)
     {
-        const uint pick = exhaustive ? k : min(uint(Random(rng) * float(cell.y)), cell.y - 1u);
-        const uint lightIdx = lightGrid.Load((cell.x + pick) * 4u);
+        const uint lightIdx = lightGrid.Load((cell.x + k) * 4u);
         const LightRecord light = lights[lightIdx];
         if ((light.receiverMask & recMask) == 0u)
             continue;
@@ -560,7 +554,7 @@ void ReflectedCaustic(uint2 pixel, float3 albedo)
         const float sourceDist = length(up);
         if (toLight && l.castShadows == 0)
         {
-            light += (tail ? tailLight * (tailSum / tailW) : topLight) * (cellScale * WaterReflectCaustic(water.xy, reach, sourceDist, ripples));
+            light += (tail ? tailLight * (tailSum / tailW) : topLight) * WaterReflectCaustic(water.xy, reach, sourceDist, ripples);
             continue;
         }
         const float3 down = (water - pos) / max(reach, 1e-3);
@@ -572,7 +566,7 @@ void ReflectedCaustic(uint2 pixel, float3 albedo)
         if (!toLight)
             reaches = h.hit && (instances[h.instance].flags & INST_FLAG_OWN_WATER) != 0u && h.t >= reach - slack;
         else if (!h.hit)
-            light += (tail ? tailLight * (tailSum / tailW) : topLight) * (cellScale * WaterReflectCaustic(water.xy, reach, sourceDist, ripples));
+            light += (tail ? tailLight * (tailSum / tailW) : topLight) * WaterReflectCaustic(water.xy, reach, sourceDist, ripples);
     }
     light *= waterPrev.z;
     if (all(light <= 0.0))

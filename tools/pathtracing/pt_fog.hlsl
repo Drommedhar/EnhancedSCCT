@@ -22,7 +22,6 @@ RWTexture3D<float4> fogIntegrated : register(u0, space5);
 RWTexture3D<float4> fogCellsA     : register(u1, space5);
 RWTexture3D<float4> fogCellsB     : register(u2, space5);
 
-#define FOG_CANDIDATES  8      // lights weighed for each cell
 #define FOG_KEEP        0.9    // share of the reprojected history kept each frame
 #define FOG_SAMPLE_MAX  4.0    // one cell's light from one light at most (linear): a light glimpsed through a grating is a firefly
 #define FOG_TILE        8.0    // render pixels across a cell (pt_backend_render.cpp FogTile)
@@ -156,17 +155,15 @@ void InjectCS(uint3 id : SV_DispatchThreadID)
     {
         // The light from everywhere: the fog's own colour, which the game blends distant surfaces towards
         light = volumeLight.rgb;
-        // One of the cell's lights, picked by what it would give here unshadowed (RIS)
+        // One of the cell's lights, picked by what it would give here unshadowed (RIS): every light of the cell weighed, as
+        // the direct pass weighs them (a random subset of a full cell changed with the grid's edges)
         const uint2 cell = LightGridCell(p);
-        const uint scan = min(cell.y, (uint)FOG_CANDIDATES);
-        const bool exhaustive = cell.y <= (uint)FOG_CANDIDATES;
         float sumW = 0.0, chosenW = 0.0;
         uint chosen = 0u;
         float3 chosenL = 0.0;
-        for (uint k = 0u; k < scan; ++k)
+        for (uint k = 0u; k < cell.y; ++k)
         {
-            const uint pick = exhaustive ? k : min(uint(Random(rng) * float(cell.y)), cell.y - 1u);
-            const uint index = lightGrid.Load((cell.x + pick) * 4u);
+            const uint index = lightGrid.Load((cell.x + k) * 4u);
             const LightRecord candidate = lights[index];
             // Lights the game gives only to characters (rim lights on Sam and the like) light no air
             if ((candidate.receiverMask & 1u) == 0u)
@@ -206,7 +203,7 @@ void InjectCS(uint3 id : SV_DispatchThreadID)
             }
             if (lit && any(trans > 0.0))
             {
-                const float share = (exhaustive ? 1.0 : float(cell.y) / float(max(scan, 1u))) * sumW / chosenW;
+                const float share = sumW / chosenW;
                 // A white surface's radiance is irradiance / pi: the light's irradiance is pi times its value
                 const float3 L = PI * chosenL * share * volumeLight.w * trans;
                 light += L * min(1.0, FOG_SAMPLE_MAX / max(Luminance(L), 1e-6));
