@@ -13,6 +13,9 @@
 static Config::Value bShowHUD("HUD", "ShowHUD", true);
 static Config::Value bShowGoggleBorder("HUD", "ShowGoggleBorder", true);
 
+// coop_loading_ready.cpp: solo's loading hold keeps the loading page as the stack drew it
+void CoopLoadingReady_DrawPage();
+
 namespace
 {
     constexpr ptrdiff_t Stack_Begin     = 0x04;   // { page*, ? } pairs
@@ -182,6 +185,7 @@ namespace
         if (showHUD && bShowGoggleBorder)
         {
             g_drawStack.fastcall<void>(stack);
+            CoopLoadingReady_DrawPage();
             return;
         }
 
@@ -217,6 +221,7 @@ namespace
         }
 
         g_drawStack.fastcall<void>(stack);
+        CoopLoadingReady_DrawPage();
 
         for (auto child : hidden)
             At<uint8_t>(child, Element_Visible) |= 1;
