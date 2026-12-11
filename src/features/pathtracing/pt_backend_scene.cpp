@@ -99,6 +99,13 @@ namespace
         float                  emissiveMaskScale = 0;
         bool                   unlit = false;    // drawn with the game's unlit shader: texture * unlitColour is its light
         Float3                 unlitColour{};
+        // A light of the emissive lighting (DrawPacket::glow): glowTexture * glowColour; glowOnly, no ray meets it
+        bool                   glow = false;
+        bool                   glowOnly = false;
+        bool                   glowParticle = false;
+        bool                   glowSideFade = false;
+        Float3                 glowColour{};
+        IDirect3DBaseTexture9* glowTexture = nullptr;
         // The actor that places it (DrawPacket::actor), its pose and this mesh's transform when the game last drew it:
         // while the game does not draw it, it moves with the actor (FollowActors)
         const void*            actor = nullptr;
@@ -3610,7 +3617,7 @@ namespace
                 const uint64_t graceFrames = isEmissive || goneGlass ? 2u : 8u;
                 const bool inSurvey = inst.surveyFrame != 0 && inst.surveyFrame == lastSurveyFrame && !isEmissive && !goneGlass;
                 // A lamp's glowing mesh the game skips (behind a wall, too far) is still there: it goes with its actor
-                const bool lamp = inst.unlit && !inst.translucent;
+                const bool lamp = (inst.unlit || inst.glow) && !inst.translucent;
                 if (!evict && !inSurvey && !lamp && frame.index > inst.lastSeenFrame + graceFrames &&
                     AnchorInViewFrustum(frame.camera, inst.worldAnchor))
                     evict = true;
@@ -3672,6 +3679,12 @@ namespace
         inst.emissiveMaskScale = draw.emissiveMaskScale;
         inst.unlit = draw.unlit;
         inst.unlitColour = draw.unlitColour;
+        inst.glow = draw.glow;
+        inst.glowOnly = draw.glowOnly;
+        inst.glowParticle = draw.glowParticle;
+        inst.glowSideFade = draw.glowSideFade;
+        inst.glowColour = draw.glowColour;
+        inst.glowTexture = draw.glowTexture;
         inst.actor = draw.actor;
         inst.actorPose = draw.actorPose;
         inst.placedLocalToWorld = draw.localToWorld;
@@ -3814,6 +3827,10 @@ namespace
             desc.InstanceMask = 0x01;   // visible to camera, GI and reflections; never casts shadows
         else
             desc.InstanceMask = isEmissiveMesh ? 0x01 : 0x03;
+        // A glow alone (a glow card, a light beam, a particle, Sam's goggles' lights) only lights (emissive lighting): no
+        // ray meets it
+        if (inst.glowOnly)
+            desc.InstanceMask = 0;
         // Glass and water from the latest survey that the game has drawn before stay visible to the camera: the game's own
         // capture of them lags a frame, so a pane coming back into view would be missing for one (EvictGoneInstances drops
         // the ones it stops drawing). Never drawn, they stay hidden like the walls they are on: the game culls those
@@ -4047,6 +4064,15 @@ namespace
             (inst.twoSided && !translucent && !decal && !inst.mirror && !inst.sky ? InstTwoSidedFlag : 0u) |
             (isWater && inst.deepWater ? InstDeepWaterFlag : 0u) | (isWater && inst.deepWater && Water::On() ? InstOwnWaterFlag : 0u);
         record.pbrTextures = pbrTextures;
+        record.glowColour[0] = inst.glow ? inst.glowColour.x : 0.0f;
+        record.glowColour[1] = inst.glow ? inst.glowColour.y : 0.0f;
+        record.glowColour[2] = inst.glow ? inst.glowColour.z : 0.0f;
+        const MaterialTextureSlots glowSlots = inst.glow ? TextureSlots(inst.glowTexture ? inst.glowTexture : inst.albedo)
+                                                        : MaterialTextureSlots{};
+        record.glowTexture = glowSlots.color;
+        if (inst.glow)
+            record.flags |= InstGlowFlag | (inst.glowSideFade ? InstGlowSideFadeFlag : 0u) |
+                (glowSlots.decodeSrgb ? InstGlowSrgbFlag : 0u);
         record.reliefTexture = relief ? relief->map.slot : NoTexture;
         record.reliefBlock = relief ? relief->Block() : 0;
         record.reliefPixels = DisplacementPixels();
@@ -4728,6 +4754,8 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
             EnsureTexture(list, unwrapper, draw.normalMap, budget, true, draw.normalMapRendered);
             EnsureTexture(list, unwrapper, draw.emissiveMap, budget, true);
             EnsureTexture(list, unwrapper, draw.heightMap, budget, true);
+            if (draw.glow && draw.glowTexture != draw.albedo)
+                EnsureTexture(list, unwrapper, draw.glowTexture, budget);
             if (IsFacade(draw))
             {
                 const bool normalAlpha = draw.specularChannel == 3 && draw.normalMap;
@@ -5220,6 +5248,8 @@ void pt::bk::ForgetTexture(void* texture)
             instance.emissiveMap = nullptr;
         if (instance.heightMap == texture)
             instance.heightMap = nullptr;
+        if (instance.glowTexture == texture)
+            instance.glowTexture = nullptr;
         return false;
     });
     // The level's sky the same way: a mesh whose colour is gone is dropped until the game draws it again
@@ -5236,6 +5266,8 @@ void pt::bk::ForgetTexture(void* texture)
             instance.emissiveMap = nullptr;
         if (instance.heightMap == texture)
             instance.heightMap = nullptr;
+        if (instance.glowTexture == texture)
+            instance.glowTexture = nullptr;
         return false;
     });
 }

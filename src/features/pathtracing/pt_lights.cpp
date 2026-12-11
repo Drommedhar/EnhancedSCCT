@@ -140,6 +140,15 @@ namespace
         std::unordered_map<const void*, Float4x4> placers;   // with its pose this frame
         std::unordered_map<uint64_t, Clock::time_point> searchedAt;
         uint32_t searchesThisFrame = 0;
+        // The level's moving actors: what turns, swings, slides or is thrown, and what hangs on those (ScanMovers); their
+        // poses and the placers', read once a frame and kept by where they stand (PoseCell), for ActorOf to match every
+        // static mesh drawn against
+        std::vector<const void*> movers;
+        Clock::time_point nextMoverScan;
+        uint32_t moverScans = 0;
+        uint32_t moverPlacersLogged = 0;
+        std::vector<std::pair<const void*, Float4x4>> moverPoses;
+        std::unordered_multimap<uint64_t, uint32_t> moverCells;
 
         void Scan(const Fields& f, ue::ObjectRef active, Clock::time_point now)
         {
@@ -149,6 +158,12 @@ namespace
                 mounts.clear();
                 placers.clear();
                 searchedAt.clear();
+                movers.clear();
+                moverPoses.clear();
+                moverCells.clear();
+                nextMoverScan = {};
+                moverScans = 0;
+                moverPlacersLogged = 0;
             }
             level = active;
             nextScan = now + RefreshInterval;
@@ -654,11 +669,83 @@ namespace
         return pose;
     }
 
-    // Where the game has the actors that place remembered meshes, for the frame
+    // EPhysics values that move an actor by itself: Rotating 4 (fans, the lighthouse's lamp), MovingBrush 5 (lifts, doors),
+    // Trailer 6, Linear 8, Havok 10 (swinging, knocked, thrown). A ragdoll (11) is skinned: traced as the game draws it.
+    bool MovingPhysics(uint8_t physics)
+    {
+        return physics == 4 || physics == 5 || physics == 6 || physics == 8 || physics == 10;
+    }
+
+    // ActorOf matches a mesh to an actor standing within a unit of its origin: each pose is kept in every cell that unit
+    // reaches, so one cell holds all a mesh's candidates
+    constexpr float PoseCellSize = 32.0f;
+
+    uint64_t PoseCell(int64_t x, int64_t y, int64_t z)
+    {
+        return (static_cast<uint64_t>(x) & 0x1FFFFF) << 42 | (static_cast<uint64_t>(y) & 0x1FFFFF) << 21 |
+            (static_cast<uint64_t>(z) & 0x1FFFFF);
+    }
+
+    uint64_t PoseCellOf(Float3 at)
+    {
+        return PoseCell(static_cast<int64_t>(std::floor(at.x / PoseCellSize)), static_cast<int64_t>(std::floor(at.y / PoseCellSize)),
+            static_cast<int64_t>(std::floor(at.z / PoseCellSize)));
+    }
+
+    // The level's moving actors and the actors that hang on them (Base, and on those), at its start and once MoverRescan
+    // later (what its scripts spawn as it begins). A scan reads every actor: 24 ms at the lighthouse.
+    constexpr auto MoverRescan = std::chrono::seconds(15);
+
+    void ScanMovers(const Fields& f, Clock::time_point now)
+    {
+        if (now < scene.nextMoverScan || !scene.level.address || scene.moverScans >= 2)
+            return;
+        scene.nextMoverScan = now + MoverRescan;
+        ++scene.moverScans;
+        static const Property physics = FindProperty(f.actor, "Physics", "ByteProperty");
+        if (physics.offset < 0 || f.base.offset < 0)
+            return;
+        const auto start = Clock::now();
+        std::unordered_set<const void*> moving;
+        std::vector<std::pair<const void*, const void*>> hanging;   // an actor and what it hangs on
+        ue::ForEachObjectOfClass(f.actor, [&](ue::ObjectRef ref) {
+            const auto view = ref.Open();
+            if (!f.InLevel(view, scene.level.address))
+                return;
+            if (MovingPhysics(Read<uint8_t>(view, physics).value_or(0)))
+                moving.insert(ref.address);
+            else if (const void* base = Read<const void*>(view, f.base).value_or(nullptr))
+                hanging.emplace_back(ref.address, base);
+        });
+        const size_t own = moving.size();
+        for (bool grew = true; grew; )
+        {
+            grew = false;
+            for (auto& [actor, base] : hanging)
+                if (actor && moving.contains(base))
+                {
+                    moving.insert(actor);
+                    actor = nullptr;
+                    grew = true;
+                }
+        }
+        const bool changed = moving.size() != scene.movers.size();
+        scene.movers.assign(moving.begin(), moving.end());
+        if (changed)
+            spdlog::info("PathTracing: {} moving actors in the level ({} moving by themselves, {} hanging on them), found in {:.1f} ms: "
+                "the meshes they place move with them out of view", moving.size(), own, moving.size() - own,
+                std::chrono::duration<float, std::milli>(Clock::now() - start).count());
+    }
+
+    // Where the game has the actors that place remembered meshes, for the frame; and those and the movers by place, for
+    // ActorOf
     void ReportPlacers()
     {
         std::vector<ActorPose> poses;
+        scene.moverPoses.clear();
+        scene.moverCells.clear();
         if (fields)
+        {
             for (auto it = scene.placers.begin(); it != scene.placers.end(); )
             {
                 const auto view = ue::Reference(it->first).Open();
@@ -670,8 +757,32 @@ namespace
                 }
                 it->second = *pose;
                 poses.push_back({ it->first, *pose });
+                scene.moverPoses.emplace_back(it->first, *pose);
                 ++it;
             }
+            for (const void* actor : scene.movers)
+            {
+                if (scene.placers.contains(actor))
+                    continue;
+                const auto view = ue::Reference(actor).Open();
+                if (const auto pose = fields->InLevel(view, scene.level.address) ? PoseOf(view, *fields) : std::nullopt)
+                    scene.moverPoses.emplace_back(actor, *pose);
+            }
+            for (uint32_t i = 0; i < scene.moverPoses.size(); ++i)
+            {
+                const auto& m = scene.moverPoses[i].second.m;
+                int64_t lo[3], hi[3];
+                for (int a = 0; a < 3; ++a)
+                {
+                    lo[a] = static_cast<int64_t>(std::floor((m[3][a] - 1.0f) / PoseCellSize));
+                    hi[a] = static_cast<int64_t>(std::floor((m[3][a] + 1.0f) / PoseCellSize));
+                }
+                for (int64_t x = lo[0]; x <= hi[0]; ++x)
+                    for (int64_t y = lo[1]; y <= hi[1]; ++y)
+                        for (int64_t z = lo[2]; z <= hi[2]; ++z)
+                            scene.moverCells.emplace(PoseCell(x, y, z), i);
+            }
+        }
         Capture::SetActorPoses(std::move(poses));
     }
 }
@@ -723,13 +834,22 @@ const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
                 return false;
         return true;
     };
-    // The actors already found, where they stood as the frame began (ReportPlacers)
-    for (const auto& [actor, actorPose] : scene.placers)
-        if (same(actorPose))
+    // The actors already found and the level's moving actors, where they stood as the frame began (ReportPlacers)
+    const auto [first, last] = scene.moverCells.equal_range(PoseCellOf(at));
+    for (auto it = first; it != last; ++it)
+    {
+        const auto& [actor, actorPose] = scene.moverPoses[it->second];
+        if (!same(actorPose))
+            continue;
+        pose = actorPose;
+        if (scene.placers.try_emplace(actor, actorPose).second && scene.moverPlacersLogged++ < 24)
         {
-            pose = actorPose;
-            return actor;
+            const char* name = scct::NameAnsi(ue::Reference(actor).name);
+            spdlog::info("PathTracing: {} moves and places a mesh at {:.0f} {:.0f} {:.0f}: it moves with it while the game does not draw it",
+                name && scct::IsReadable(name, 1) ? name : "an actor", at.x, at.y, at.z);
         }
+        return actor;
+    }
     const auto places = [&](const void* actor) -> bool
     {
         const auto view = ue::Reference(actor).Open();
@@ -777,6 +897,26 @@ const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
     return found;
 }
 
+namespace
+{
+    // Emissive lighting: glowing surfaces light the scene in place of the game's placed lights and ambient, only with the
+    // traced light level (the game's own light level goes by its placed lights)
+    Config::Value bPtEmissiveLighting("Graphics", "PathTracingEmissiveLighting", 1);
+}
+
+bool pt::Lights::EmissiveLighting()
+{
+    // The traced light level's hooks are in from the start (PreInit) or never
+    const bool on = bPtEmissiveLighting != 0 && PathTracing_LightLevelRunning();
+    static const bool logged = [on] {
+        spdlog::info("PathTracing: emissive lighting {} (Graphics.PathTracingEmissiveLighting {}, traced light level {})",
+            on ? "on: glowing surfaces light the scene, the game's placed lights and ambient are left out" : "off",
+            static_cast<int>(bPtEmissiveLighting), PathTracing_LightLevelRunning() ? "on" : "off");
+        return true;
+    }();
+    return on;
+}
+
 void pt::Lights::Collect(const Camera& camera)
 {
     static Clock::time_point nextBind;
@@ -800,6 +940,7 @@ void pt::Lights::Collect(const Camera& camera)
     const bool newLevel = active != scene.level || Capture::Current().levelChanged;
     if (newLevel || now >= scene.nextScan)
         scene.Scan(*fields, active, now);
+    ScanMovers(*fields, now);
     if (newLevel || !scene.meshZones)
         scene.meshZones = MapMeshZones(scene, *fields);
     auto lights = Nearest(scene, *fields, camera.position, distanceLimit, scale);

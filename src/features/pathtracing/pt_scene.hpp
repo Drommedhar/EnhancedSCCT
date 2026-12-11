@@ -177,6 +177,17 @@ namespace pt
         // units) whatever lights it, which is the light it gives
         bool     unlit = false;
         Float3   unlitColour{ 0, 0, 0 };
+        // A glowing surface, a light of the emissive lighting (Lights::EmissiveLighting): drawn through an
+        // SCX_glow_material, or an SCX_particle_material that adds light (ONE/ONE, or the lighten blend ONE/INVSRCCOLOR).
+        // It gives glowTexture * glowColour (linear) as light, as the material's bytes give them (pt_material.cpp).
+        // glowOnly: that pass is all there is of it, no surface of its own under it (a glow card, a light beam, a particle,
+        // Sam's goggles' lights): no ray meets it, it only lights.
+        bool     glow = false;
+        bool     glowOnly = false;
+        bool     glowParticle = false;
+        bool     glowSideFade = false;   // SCX_glow_material.bSideFade: it fades where it is seen edge-on
+        Float3   glowColour{ 0, 0, 0 };
+        IDirect3DBaseTexture9* glowTexture = nullptr;
         // The game actor that places it (a swinging lamp: pt_lights.cpp ActorOf) and that actor's pose at the draw (rows:
         // its axes, then its Location): while the game does not draw it, it moves on with the actor (ActorPose)
         const void* actor = nullptr;
@@ -348,6 +359,10 @@ namespace pt
         // its Rotation the transform's axes. search: look through the level's actors (once a while per mesh); otherwise
         // only the actors already found. Its pose then is in pose; from then on Collect reports where it stands each frame.
         const void* ActorOf(const Float4x4& localToWorld, bool search, Float4x4& pose);
+        // Emissive lighting (Graphics.PathTracingEmissiveLighting, on by default, with the traced light level): glowing
+        // surfaces light the scene in place of the game's placed lights and its ambient (pt_emitters.hlsl). Fixed for the
+        // session, as the traced light level is.
+        bool EmissiveLighting();
         // The level's sky zones: each SkyZoneInfo's zone (as MeshZones gives it for the meshes in it) and where it stands,
         // which is where the game draws that sky zone from
         struct SkyZone

@@ -16,8 +16,9 @@
 // mist sprites and the like among them, by material, material class, render interface slot, pass and blend. What the
 // volumetric fog stands in for is picked from this list.
 // The material a draw is for: the render interface draws a material through one virtual per material class (glass 35,
-// water 24, reflection 30, basic 41 among them), which takes the material as its first argument. A mid hook at each of
-// those slots' entry keeps the last material it was given; the draws inside it are counted under that material.
+// water 24, reflection 30, particle 32, glow 34, basic 41 among them), which takes the material as its first argument. A
+// mid hook at each of those slots' entry keeps the last material it was given; the draws inside it are counted under
+// that material.
 
 namespace
 {
@@ -113,7 +114,7 @@ void pt::FogSurvey::Install(const uintptr_t* vtable)
     if (!Enabled())
         return;
     // Slots the material capture hooks already (pt_material.cpp): their material is read from it
-    constexpr int Hooked[] = { 24, 30, 35, 41 };
+    constexpr int Hooked[] = { 24, 30, 32, 34, 35, 41 };
     std::set<uintptr_t> done;
     for (int slot = FirstSlot; slot <= LastSlot; ++slot)
     {

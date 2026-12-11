@@ -58,6 +58,10 @@ struct InstanceRecord
     // A loose PBR set (pt_loose_assets.cpp), with INST_FLAG_LOOSE: the slot of its roughness map in the low 16 bits, of its
     // metalness map in the high 16; NO_SLOT16 where it has none (pt_shared.hlsli LooseSpecular)
     uint   pbrTextures;
+    // A light of the emissive lighting, with INST_FLAG_GLOW: glowTexture's texel (decoded as a colour) times glowColour
+    // (linear) is the light it gives, over the light of its unlit surface (pt_emitters.hlsl)
+    float3 glowColour;
+    uint   glowTexture;
 };
 
 #define NO_LAYER 0xFFFFFFFFu
@@ -110,6 +114,13 @@ struct InstanceRecord
 // Water traced as the tracer's own (Graphics.PathTracingWater, pt_water.hlsli): deep water, its surface from the waves and
 // ripples, not the game's normal map and layers
 #define INST_FLAG_OWN_WATER          134217728u
+// A light of the emissive lighting (Graphics.PathTracingEmissiveLighting, with the traced light level): a glow material's
+// surface, a light beam, a particle that adds light, Sam's goggles' lights (pt_capture.cpp, pt_emitters.hlsl)
+#define INST_FLAG_GLOW               268435456u
+// ...that fades where it is seen edge-on (SCX_glow_material.bSideFade)
+#define INST_FLAG_GLOW_SIDE_FADE     536870912u
+// ...whose glowTexture holds sRGB colour, decoded as it is read (as SampleTexel decodes with decodeSrgb)
+#define INST_FLAG_GLOW_SRGB          1073741824u
 #define NO_SLOT16                    0xFFFFu
 struct LightRecord
 {

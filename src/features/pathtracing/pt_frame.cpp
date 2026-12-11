@@ -125,6 +125,7 @@ void pt::Capture::AddDraw(const DrawPacket& draw)
     Retain(draw.specularMap);
     Retain(draw.emissiveMap);
     Retain(draw.heightMap);
+    Retain(draw.glowTexture);
     g_frame.draws.push_back(draw);
 }
 
@@ -142,6 +143,7 @@ void pt::Capture::Carry(const DrawPacket& draw)
     hold(draw.specularMap);
     hold(draw.emissiveMap);
     hold(draw.heightMap);
+    hold(draw.glowTexture);
 }
 
 void pt::Capture::ReleaseCarried()
@@ -163,6 +165,7 @@ void pt::Capture::ReplaceDraw(size_t index, const DrawPacket& draw)
     Retain(draw.specularMap);
     Retain(draw.emissiveMap);
     Retain(draw.heightMap);
+    Retain(draw.glowTexture);
     g_frame.draws[index] = draw;
 }
 

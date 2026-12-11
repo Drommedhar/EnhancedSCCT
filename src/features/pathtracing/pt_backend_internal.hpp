@@ -150,8 +150,12 @@ namespace pt::bk
         // A loose PBR set (pt_loose_assets.cpp), with flag 8192 (INST_FLAG_LOOSE): its roughness map's slot in the low 16
         // bits, its metalness map's in the high 16, NoSlot16 where it has none (pt_shared.hlsli LooseSpecular)
         uint32_t pbrTextures;
+        // A light of the emissive lighting, with flag INST_FLAG_GLOW: glowTexture's texel (decoded as a colour) times
+        // glowColour (linear) is the light it gives, over the light of its unlit surface (pt_emitters.hlsl)
+        float    glowColour[3];
+        uint32_t glowTexture;
     };
-    static_assert(sizeof(InstanceRecord) == 452);
+    static_assert(sizeof(InstanceRecord) == 468);
     static_assert(MaxTextures + TextureBase < 0xFFFF, "a texture slot fits pbrTextures' 16 bits");
     constexpr uint32_t NoSlot16 = 0xFFFF;
     constexpr uint32_t InstLooseFlag = 8192;   // INST_FLAG_LOOSE in common.hlsli
@@ -164,6 +168,9 @@ namespace pt::bk
     constexpr uint32_t InstTwoSidedFlag = 33554432;        // INST_FLAG_TWO_SIDED
     constexpr uint32_t InstDeepWaterFlag = 67108864;       // INST_FLAG_DEEP_WATER
     constexpr uint32_t InstOwnWaterFlag = 134217728;       // INST_FLAG_OWN_WATER
+    constexpr uint32_t InstGlowFlag = 268435456;           // INST_FLAG_GLOW
+    constexpr uint32_t InstGlowSideFadeFlag = 536870912;   // INST_FLAG_GLOW_SIDE_FADE
+    constexpr uint32_t InstGlowSrgbFlag = 1073741824;      // INST_FLAG_GLOW_SRGB
 
     struct LightRecord
     {

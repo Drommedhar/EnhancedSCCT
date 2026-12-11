@@ -184,7 +184,7 @@ namespace
     // Engine.Material ESurfaceType values
     constexpr uint8_t SurfaceWaterPuddle = 11, SurfaceMediumWater = 16;
 
-    SafetyHookInline basicPass{}, sm3Pass{}, glassPass{}, waterPass{}, reflPass{};
+    SafetyHookInline basicPass{}, sm3Pass{}, glassPass{}, waterPass{}, reflPass{}, glowPass{}, particlePass{};
     const BasicMaterial* currentMaterial = nullptr;
     const BasicParameters* currentParameters = nullptr;
     const void* currentSpecialMaterial = nullptr;
@@ -202,6 +202,10 @@ namespace
         ue::Property glassSurface;
         ue::Property waterRefr, waterBri, waterHue, waterSat, waterEnvBri, waterFresnel;
         ue::Property reflBase, reflVal, reflDiffBri, reflDiffHue, reflDiffSat;
+        const ue::UClass* glowClass = nullptr;
+        const ue::UClass* particleClass = nullptr;
+        ue::Property glowBase, glowVolume, glowBri, glowHue, glowSat, glowRenderBase, glowSideFade, glowDistanceAmplify;
+        ue::Property particleBase, particleStyle, particleBrightness;
 
         void Resolve()
         {
@@ -239,6 +243,25 @@ namespace
                 reflDiffBri = ue::FindProperty(cls, "DiffuseBrightness", "ByteProperty");
                 reflDiffHue = ue::FindProperty(cls, "DiffuseHue", "ByteProperty");
                 reflDiffSat = ue::FindProperty(cls, "DiffuseSaturation", "ByteProperty");
+            }
+            if (auto cls = ue::FindClass("Engine.SCX_glow_material"))
+            {
+                glowClass           = cls;
+                glowBase            = ue::FindProperty(cls, "Base", "ObjectProperty");
+                glowVolume          = ue::FindProperty(cls, "Volume", "ObjectProperty");
+                glowBri             = ue::FindProperty(cls, "Brightness", "ByteProperty");
+                glowHue             = ue::FindProperty(cls, "Hue", "ByteProperty");
+                glowSat             = ue::FindProperty(cls, "Saturation", "ByteProperty");
+                glowRenderBase      = ue::FindProperty(cls, "bRenderBase", "BoolProperty");
+                glowSideFade        = ue::FindProperty(cls, "bSideFade", "BoolProperty");
+                glowDistanceAmplify = ue::FindProperty(cls, "bDistanceAmplify", "BoolProperty");
+            }
+            if (auto cls = ue::FindClass("Engine.SCX_particle_material"))
+            {
+                particleClass      = cls;
+                particleBase       = ue::FindProperty(cls, "Base", "ObjectProperty");
+                particleStyle      = ue::FindProperty(cls, "DrawStyle", "ByteProperty");
+                particleBrightness = ue::FindProperty(cls, "BrightnessFactor", "FloatProperty");
             }
         }
     } specialProps{};
@@ -285,6 +308,33 @@ namespace
         currentSpecialKind = prevKind;
         currentSpecialMaterial = prevMat;
         return result;
+    }
+
+    // The glow and particle materials' passes, only for an object of that class
+    uint32_t DrawGlowing(SafetyHookInline& pass, pt::Material::Kind kind, uint8_t* ri, const void* material, void* geometry)
+    {
+        specialProps.Resolve();
+        const ue::UClass* cls = kind == pt::Material::Kind::Glow ? specialProps.glowClass : specialProps.particleClass;
+        if (!cls || !material || !ue::IsA(material, cls))
+            return pass.thiscall<uint32_t>(ri, material, geometry);
+        const auto prevMat = std::exchange(currentSpecialMaterial, material);
+        const auto prevKind = std::exchange(currentSpecialKind, kind);
+        const auto prevRi = std::exchange(currentInterface, ri);
+        const auto result = pass.thiscall<uint32_t>(ri, material, geometry);
+        currentInterface = prevRi;
+        currentSpecialKind = prevKind;
+        currentSpecialMaterial = prevMat;
+        return result;
+    }
+
+    uint32_t __fastcall DrawGlow(uint8_t* ri, void*, const void* material, void* geometry)
+    {
+        return DrawGlowing(glowPass, pt::Material::Kind::Glow, ri, material, geometry);
+    }
+
+    uint32_t __fastcall DrawParticle(uint8_t* ri, void*, const void* material, void* geometry)
+    {
+        return DrawGlowing(particlePass, pt::Material::Kind::Particle, ri, material, geometry);
     }
 
     void __cdecl DrawBasicSM3(uint8_t* ri, void* geometry, const BasicParameters* parameters)
@@ -360,6 +410,44 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
 
     uint32_t tag = 0;
     std::memcpy(&tag, ri + 0x49c, sizeof(tag));
+
+    // A glow or particle material: the light it gives (emissive lighting; without it, nothing is taken from it)
+    if ((currentSpecialKind == Kind::Glow || currentSpecialKind == Kind::Particle) && currentSpecialMaterial)
+    {
+        if (!Lights::EmissiveLighting())
+            return;
+        specialProps.Resolve();
+        auto view = ue::Reference(currentSpecialMaterial).Open();
+        std::string matName = UObjectName(currentSpecialMaterial);
+        if (!matName.empty())
+        {
+            draw.materialName = std::move(matName);
+            draw.materialHash = HashName(draw.materialName);
+        }
+        draw.glow = true;
+        if (currentSpecialKind == Kind::Glow)
+        {
+            const auto basePtr = ue::Read<const Texture*>(view, specialProps.glowBase).value_or(nullptr);
+            if (auto* t = CachedTexture(basePtr, tag); t && !IsFallbackColour(t))
+                draw.glowTexture = t;
+            const uint8_t bri = ue::Read<uint8_t>(view, specialProps.glowBri).value_or(255);
+            const uint8_t hue = ue::Read<uint8_t>(view, specialProps.glowHue).value_or(0);
+            const uint8_t sat = ue::Read<uint8_t>(view, specialProps.glowSat).value_or(255);
+            draw.glowColour = AuthoredColor(hue, sat, bri);
+            draw.glowSideFade = ue::ReadBool(view, specialProps.glowSideFade).value_or(false);
+        }
+        else
+        {
+            draw.glowParticle = true;
+            const auto basePtr = ue::Read<const Texture*>(view, specialProps.particleBase).value_or(nullptr);
+            if (auto* t = CachedTexture(basePtr, tag); t && !IsFallbackColour(t))
+                draw.glowTexture = t;
+            const float brightness = ue::Read<float>(view, specialProps.particleBrightness).value_or(1.0f);
+            const float b = std::isfinite(brightness) ? std::clamp(brightness, 0.0f, 16.0f) : 1.0f;
+            draw.glowColour = { b, b, b };
+        }
+        return;
+    }
 
     // Handle SCX_glass_material (bottles, windows), SCX_water_material (pools, ocean), SCX_reflection_material (mirrors)
     if (currentSpecialKind != Kind::None && currentSpecialMaterial)
@@ -580,7 +668,9 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
     // The HDR glow mask (s11) only sets the alpha the game's bloom reads (retail ps_3_0 0x1112a950: oC0.w = mask * c3.x
     // + c3.y); it adds nothing to the colour, so it is no light. What glows is drawn unlit (pt_capture.cpp CaptureDraw).
     if (p.hdrMask != nullptr && ((hasMat && currentMaterial->hdrMaskFactor > 0) || p.hdrMask != p.mask))
+    {
         ++diagHdr;
+    }
 
     if (!diagLogged && diagSm3Calls >= 200)
     {
@@ -588,6 +678,25 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
         spdlog::info("PathTracing: SM3 material capture ({} calls: {} normal, {} height, {} spec-masked, {} env-reflective, {} HDR-masked, {} punch-through, {} albedo-corrected)",
             diagSm3Calls, diagNormals, diagHeights, diagSpecs, diagEnvs, diagHdr, diagMasked, diagAlbedoFixed);
     }
+}
+
+std::string pt::Material::GlowDetails(const uint8_t* ri)
+{
+    if (ri != currentInterface || !currentSpecialMaterial ||
+        (currentSpecialKind != Kind::Glow && currentSpecialKind != Kind::Particle))
+        return {};
+    auto view = ue::Reference(currentSpecialMaterial).Open();
+    if (currentSpecialKind == Kind::Glow)
+    {
+        const auto* volume = ue::Read<const void*>(view, specialProps.glowVolume).value_or(nullptr);
+        return fmt::format("brightness {} hue {} saturation {}, render base {}, side fade {}, distance amplify {}, volume {}",
+            ue::Read<uint8_t>(view, specialProps.glowBri).value_or(0), ue::Read<uint8_t>(view, specialProps.glowHue).value_or(0),
+            ue::Read<uint8_t>(view, specialProps.glowSat).value_or(0),
+            ue::ReadBool(view, specialProps.glowRenderBase).value_or(false), ue::ReadBool(view, specialProps.glowSideFade).value_or(false),
+            ue::ReadBool(view, specialProps.glowDistanceAmplify).value_or(false), volume ? UObjectName(volume) : std::string("none"));
+    }
+    return fmt::format("draw style {}, brightness factor {:.3f}", ue::Read<uint8_t>(view, specialProps.particleStyle).value_or(0),
+        ue::Read<float>(view, specialProps.particleBrightness).value_or(-1.0f));
 }
 
 void pt::Material::Install(const uintptr_t* vtable)
@@ -602,6 +711,11 @@ void pt::Material::Install(const uintptr_t* vtable)
         waterPass = safetyhook::create_inline(reinterpret_cast<void*>(vtable[24]), DrawWater);
     if (vtable[30])
         reflPass = safetyhook::create_inline(reinterpret_cast<void*>(vtable[30]), DrawReflection);
+    // The glow (34) and particle (32) materials' passes: what they add is light (emissive lighting)
+    if (vtable[34] && scct::IsExeCode(vtable[34]))
+        glowPass = safetyhook::create_inline(reinterpret_cast<void*>(vtable[34]), DrawGlow);
+    if (vtable[32] && scct::IsExeCode(vtable[32]) && vtable[32] != vtable[34])
+        particlePass = safetyhook::create_inline(reinterpret_cast<void*>(vtable[32]), DrawParticle);
     if (sm3.size() == 1)
         sm3Pass = safetyhook::create_inline(sm3.get_first(), DrawBasicSM3);
     if (!sm3Pass)
@@ -609,6 +723,6 @@ void pt::Material::Install(const uintptr_t* vtable)
         basicPass = {};
         spdlog::warn("PtCapture: SM3 basic material parameters unavailable");
     }
-    spdlog::info("PathTracing: material hooks installed (basic={}, glass={}, water={}, reflection={})",
-        !!basicPass, !!glassPass, !!waterPass, !!reflPass);
+    spdlog::info("PathTracing: material hooks installed (basic={}, glass={}, water={}, reflection={}, glow={}, particle={})",
+        !!basicPass, !!glassPass, !!waterPass, !!reflPass, !!glowPass, !!particlePass);
 }

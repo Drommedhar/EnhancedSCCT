@@ -172,6 +172,8 @@ namespace
         std::unordered_set<uint64_t> tracedTranslucentMats;
         std::unordered_map<uint64_t, uint32_t> seenTranslucentThisFrame;   // into nextTranslucentDraws
         std::unordered_set<uint64_t> loggedGlass;   // glass materials whose passes were logged this level
+        std::unordered_set<uint64_t> loggedGlow;    // glow and particle materials whose passes were logged (LogGlowPass)
+        bool composited = false;   // the main view's composite has run in this frame: what it draws now is the next frame's
         bool glassOverSkyPending = false;           // the sky zone is drawing over this frame's composite
         bool tracedView = false;                    // the main view was traced (pt_hdr_output.cpp takes its highlights)
         // The survey's translucent surfaces, added to the frame when it ends
@@ -740,10 +742,14 @@ namespace
         return hr;
     }
 
-    bool BindSkin(pt::DrawPacket& draw, const Attributes& attributes, const uint8_t* renderInterface, const uint8_t* rd)
+    // glow: a glow material's pass (Sam's goggles' lights), whose vertex shader is none of the retail skinned ones the
+    // check knows; the palette the engine set for it is taken as it is
+    bool BindSkin(pt::DrawPacket& draw, const Attributes& attributes, const uint8_t* renderInterface, const uint8_t* rd,
+                  bool glow = false)
     {
         if (s.paletteOwner != renderInterface || !s.palette || attributes.blendIndices.type == D3DDECLTYPE_UNUSED ||
-            attributes.blendWeights.type == D3DDECLTYPE_UNUSED || !RetailSkinShader(Read<IDirect3DVertexShader9*>(rd, dev::VertexShader)))
+            attributes.blendWeights.type == D3DDECLTYPE_UNUSED ||
+            (!glow && !RetailSkinShader(Read<IDirect3DVertexShader9*>(rd, dev::VertexShader))))
             return false;
         draw.palette = s.palette;
         draw.blendIndices = attributes.blendIndices;
@@ -879,6 +885,59 @@ namespace
         return s.mirrorSetup;
     }
 
+    // A glow or particle material's pass, once per material a level: what the game's shader is given for it (its pixel
+    // shader's first constants, its textures), against the material's bytes the capture takes its light from
+    void LogGlowPass(const pt::DrawPacket& p, const uint8_t* renderInterface, const uint8_t* rd, bool lightenBlend)
+    {
+        if (s.loggedGlow.size() >= 160 || !s.loggedGlow.insert(p.materialHash ^ (p.glowOnly ? 1u : 0u)).second)
+            return;
+        auto device = Device(rd);
+        bool unlit = false;
+        float c[16]{};
+        IDirect3DPixelShader9* ps = nullptr;
+        if (SUCCEEDED(device->GetPixelShader(&ps)) && ps)
+        {
+            unlit = pt::Raster::UnlitShader(ps);
+            device->GetPixelShaderConstantF(0, c, 4);
+            ps->Release();
+        }
+        std::string stages;
+        for (DWORD stage = 0; stage < 3; ++stage)
+        {
+            IDirect3DBaseTexture9* t = nullptr;
+            if (FAILED(device->GetTexture(stage, &t)) || !t)
+            {
+                stages += fmt::format(" s{} none", stage);
+                continue;
+            }
+            D3DSURFACE_DESC desc{};
+            if (t->GetType() == D3DRTYPE_TEXTURE)
+                static_cast<IDirect3DTexture9*>(t)->GetLevelDesc(0, &desc);
+            stages += fmt::format(" s{} {}x{} type {}{}", stage, desc.Width, desc.Height, static_cast<int>(t->GetType()),
+                t == p.glowTexture ? " (its base)" : "");
+            t->Release();
+        }
+        spdlog::info("PtCapture: glow {} ({}{}{}): {}; colour {:.3f} {:.3f} {:.3f}; unlit shader {}, PS c0 {:.3f} {:.3f} {:.3f} {:.3f} "
+            "c1 {:.3f} {:.3f} {:.3f} {:.3f} c2 {:.3f} {:.3f} {:.3f} {:.3f} c3 {:.3f} {:.3f} {:.3f} {:.3f};{}; vertex colour {}",
+            p.materialName, p.glowParticle ? "particle" : "glow", lightenBlend ? ", lighten" : "", p.glowOnly ? ", alone" : ", on a surface",
+            pt::Material::GlowDetails(renderInterface), p.glowColour.x, p.glowColour.y, p.glowColour.z, unlit,
+            c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15], stages,
+            p.color.type != D3DDECLTYPE_UNUSED);
+    }
+
+    // Two passes of one mesh: a surface pass makes it a surface (glowOnly off), a glow pass gives it its light
+    void MergeGlow(pt::DrawPacket& into, const pt::DrawPacket& other)
+    {
+        into.glowOnly = into.glowOnly && other.glowOnly;
+        if (into.glow || !other.glow)
+            return;
+        into.glow = true;
+        into.glowParticle = other.glowParticle;
+        into.glowSideFade = other.glowSideFade;
+        into.glowColour = other.glowColour;
+        into.glowTexture = other.glowTexture;
+    }
+
     void CaptureDraw(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives,
                      uint32_t minIndex, uint32_t numVertices)
     {
@@ -896,7 +955,18 @@ namespace
         // mirror passes (stencil, depth, then the material over the mirror's view), whatever their states. Traced, it is a
         // mirror (pt::Material::Capture) and the game's passes write nothing (MirrorPass).
         const bool mirrorSurface = MirrorSurfaceDraw(renderInterface);
-        if (!s.opaque && !maskPass && !mirrorSurface)
+        // A glow or particle material's pass (pt::Material::Capture): what it adds is light (emissive lighting). Particles
+        // also add with the lighten blend (fire, smoke, flares): dest + src * (1 - dest). The game draws a glow's base in
+        // the opaque list, its glow passes outside the lists (before the composite) and again in the translucent list (left
+        // to the game), its particles outside the lists after the composite (taken for the next frame).
+        const auto activeKind = sensor || !pt::Lights::EmissiveLighting() ? pt::Material::Kind::None
+                                                                          : pt::Material::ActiveKind(renderInterface);
+        const bool glowMaterial = activeKind == pt::Material::Kind::Glow || activeKind == pt::Material::Kind::Particle;
+        const bool lightenBlend = glowMaterial && state(AlphaBlend) && state(SrcBlend) == D3DBLEND_ONE &&
+            state(DestBlend) == D3DBLEND_INVSRCCOLOR;
+        const bool additiveGlow = glowMaterial && state(AlphaBlend) && state(SrcBlend) == D3DBLEND_ONE &&
+            (state(DestBlend) == D3DBLEND_ONE || lightenBlend);
+        if (!s.opaque && !maskPass && !mirrorSurface && !additiveGlow)
             return;
         if (!sensor && !maskPass && !mirrorSurface && (state(ColorWrite) & 7) != 7)
             return;
@@ -905,8 +975,8 @@ namespace
         // image replaces everything DrawOpaque wrote, so they have to be traced or they vanish.
         const bool isDecalBlend = !sensor && !maskPass && !mirrorSurface && state(AlphaBlend) &&
             state(SrcBlend) == D3DBLEND_SRCALPHA && state(DestBlend) == D3DBLEND_INVSRCALPHA;
-        if (!sensor && !maskPass && !isDecalBlend && !mirrorSurface && state(AlphaBlend) && (state(SrcBlend) != D3DBLEND_ONE ||
-            (state(DestBlend) != D3DBLEND_ZERO && state(DestBlend) != D3DBLEND_ONE)))
+        if (!sensor && !maskPass && !isDecalBlend && !mirrorSurface && !lightenBlend && state(AlphaBlend) &&
+            (state(SrcBlend) != D3DBLEND_ONE || (state(DestBlend) != D3DBLEND_ZERO && state(DestBlend) != D3DBLEND_ONE)))
         {
             ++s.rejectBlend;
             return;
@@ -935,7 +1005,7 @@ namespace
             ++s.rejectNoUv;
             return;
         }
-        if (attributes.skinned && !BindSkin(p, attributes, renderInterface, rd))
+        if (attributes.skinned && !BindSkin(p, attributes, renderInterface, rd, glowMaterial))
             return;
         p.position = attributes.position;
         p.normal = attributes.normal;
@@ -995,7 +1065,7 @@ namespace
             const auto special = pt::Material::ActiveKind(renderInterface);
             const bool isSpecial = (special == pt::Material::Kind::Glass || special == pt::Material::Kind::Water || special == pt::Material::Kind::Reflection);
             const bool hasCube = HasEnvironmentCubemap(rd);
-            if (!p.albedo && !hasCube && !isSpecial)
+            if (!p.albedo && !hasCube && !isSpecial && !p.glow)
                 return;
             // Only fixed-function / SM2 reflective shaders bind an environment cube outside stage 3; the SM3 path
             // reports its real EnvBrightness through pt::Material::Capture.
@@ -1029,6 +1099,25 @@ namespace
             }
             if (p.heightMap)
                 CaptureParallax(p, Device(rd));
+            if (p.glow)
+            {
+                // An alpha-blended particle covers what is behind it: no light
+                const bool blended = state(AlphaBlend) && !(state(SrcBlend) == D3DBLEND_ONE && state(DestBlend) == D3DBLEND_ZERO);
+                if (blended && !isAdditivePass && !lightenBlend)
+                    p.glow = false;
+                else
+                {
+                    p.glowOnly = blended;
+                    if (!p.glowTexture)
+                        p.glowTexture = BaseTexture(rd);
+                    // A particle's colour and fade are its vertices' (gathered with it: gather.hlsl NRM_WITH_COLOUR)
+                    if (p.glowParticle && !p.palette && attributes.color.type != D3DDECLTYPE_UNUSED)
+                        p.color = attributes.color;
+                    LogGlowPass(p, renderInterface, rd, lightenBlend);
+                }
+                if (!p.glow)
+                    p.glowParticle = p.glowSideFade = false;
+            }
         }
 
         if (alphaTestCuts)
@@ -1059,10 +1148,11 @@ namespace
         DiagDrawPacket(p, uvRegs.baseReg, gotUvMatrix);
 
         IdentifyGeometry(p, rd, attributes.layoutHash);
-        // A mesh an actor places (a swinging lamp, its bulb): it moves on with the actor while the game does not draw it.
-        // A glowing one's actor is looked for; any other mesh follows only an actor already found.
+        // A mesh an actor places (a swinging lamp, its bulb, a fan): it moves on with the actor while the game does not draw
+        // it. A glowing one's actor is looked for; any other mesh follows an actor already found, or one of the level's
+        // moving actors (pt_lights.cpp Movers).
         if (!sensor && !p.dynamic && !p.palette)
-            p.actor = pt::Lights::ActorOf(p.localToWorld, p.unlit, p.actorPose);
+            p.actor = pt::Lights::ActorOf(p.localToWorld, p.unlit || p.glow, p.actorPose);
         // Geometry rebuilt every frame (particles, skinned characters) is only traced as the game draws it
         if (s.survey && (p.dynamic || p.palette))
             return;
@@ -1081,7 +1171,19 @@ namespace
                 if (isDecalBlend)
                     return;
                 const auto& prev = pt::Capture::Current().draws[it->second.index];
-                if (score > it->second.score)
+                // A glow pass over what is there gives it its light, nothing else (emissive lighting)
+                if (p.glowOnly)
+                {
+                    if (p.glow && !prev.glow)
+                    {
+                        auto upgraded = prev;
+                        MergeGlow(upgraded, p);
+                        pt::Capture::ReplaceDraw(it->second.index, upgraded);
+                    }
+                    return;
+                }
+                // A surface pass after a glow alone is the surface, with that light
+                if (prev.glowOnly || score > it->second.score)
                 {
                     // A two-sided material's second draw (the other winding) is culled: the surface stays two-sided
                     p.twoSided = p.twoSided || prev.twoSided;
@@ -1090,16 +1192,21 @@ namespace
                         p.blend = pt::Blend::Masked;
                         p.alphaRef = prev.alphaRef;
                     }
+                    MergeGlow(p, prev);
                     pt::Capture::ReplaceDraw(it->second.index, p);
                     it->second.score = score;
                     if (p.dynamic)
                         pt::Backend::OnDynamicDraw(Device(rd), p, it->second.index);
                 }
-                else if (p.blend == pt::Blend::Masked && prev.blend != pt::Blend::Masked)
+                else if ((p.blend == pt::Blend::Masked && prev.blend != pt::Blend::Masked) || (p.glow && !prev.glow))
                 {
                     auto upgraded = prev;
-                    upgraded.blend = pt::Blend::Masked;
-                    upgraded.alphaRef = p.alphaRef;
+                    if (p.blend == pt::Blend::Masked && prev.blend != pt::Blend::Masked)
+                    {
+                        upgraded.blend = pt::Blend::Masked;
+                        upgraded.alphaRef = p.alphaRef;
+                    }
+                    MergeGlow(upgraded, p);
                     pt::Capture::ReplaceDraw(it->second.index, upgraded);
                 }
                 return;
@@ -1108,13 +1215,25 @@ namespace
         // Every lit object gets a base pass before its additive light passes. A draw whose first appearance is
         // additive has no base: light cones, glow cards, fog sheets. Tracing those as solid surfaces turns them into
         // lit blobs, and the game still draws them itself.
-        if (isAdditivePass && !p.palette)
+        // A glow or particle material's pass is light (emissive lighting): taken, as a light no ray meets (glowOnly)
+        if (isAdditivePass && !p.palette && !p.glow)
         {
             ++s.rejectAdditive;
             return;
         }
         if (isDecalBlend)
             ++s.decalDraws;
+
+        // A glow drawn after the composite (particles): the next frame's, as glass is (CaptureTranslucentDraw)
+        if (p.glow && s.composited && !s.survey)
+        {
+            const auto index = static_cast<uint32_t>(s.nextTranslucentDraws.size());
+            pt::Capture::Carry(p);
+            s.nextTranslucentDraws.push_back(p);
+            if (p.dynamic)
+                pt::Backend::OnDynamicDraw(Device(rd), p, index, pt::Capture::Current().index + 1);
+            return;
+        }
 
         pt::Capture::AddDraw(p);
         const uint32_t drawIndex = static_cast<uint32_t>(pt::Capture::Current().draws.size() - 1);
@@ -2362,6 +2481,7 @@ namespace
         s.surveys = 0;
         s.framesToSurvey = SurveyFirstFrames;
         s.loggedGlass.clear();
+        s.loggedGlow.clear();
         s.nextSkyDraws.clear();
         s.skySeen.clear();
         s.nextSkyCamera = {};
@@ -2460,6 +2580,8 @@ namespace
             {
                 const uint32_t idx = static_cast<uint32_t>(pt::Capture::Current().draws.size());
                 pt::Capture::AddDraw(td);
+                if (td.glow)   // a glow the previous frame drew after its composite (CaptureDraw)
+                    continue;
                 if (!td.dynamic || td.palette)
                     s.seenDraws.emplace(td.instanceKey, SeenDraw{ idx, 1000 });
                 s.tracedTranslucentKeys.insert(td.instanceKey);
@@ -2523,6 +2645,7 @@ namespace
         if (!s.main || !s.dirty)
             return;
         s.dirty = false;
+        s.composited = true;
 
         auto rd = RenderDevice(s.renderInterface);
         auto device = Device(rd);
@@ -2839,6 +2962,7 @@ namespace
 
         if (++s.depth == 1)
         {
+            s.composited = false;
             s.renderInterface = renderInterface;
             s.tracedView = false;
             s.mainViewport = false;

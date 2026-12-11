@@ -3,6 +3,7 @@
 #include "pt_scene.hpp"
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace pt
 {
@@ -54,12 +55,15 @@ namespace pt
 
     namespace Material
     {
-        enum class Kind : uint8_t { None, Basic, Glass, Water, Reflection };
+        // Glow: SCX_glow_material (render interface slot 34); Particle: SCX_particle_material (slot 32)
+        enum class Kind : uint8_t { None, Basic, Glass, Water, Reflection, Glow, Particle };
 
         void Install(const uintptr_t* renderInterfaceVtable);
         Kind ActiveKind(const uint8_t* renderInterface);
         // The material object being drawn through one of the hooked material passes, null outside them
         const void* ActiveObject(const uint8_t* renderInterface);
         void Capture(DrawPacket& draw, const uint8_t* renderInterface);
+        // The glow or particle material being drawn, its bytes as text for the capture's log; empty outside one
+        std::string GlowDetails(const uint8_t* renderInterface);
     }
 }
