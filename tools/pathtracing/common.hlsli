@@ -182,6 +182,7 @@ struct LightRecord
 #define DEBUG_INDIRECT 4
 #define DEBUG_SPLIT    5
 #define DEBUG_MATERIAL 6
+#define DEBUG_CAUSTICS 9   // own water's caustics, how far each pixel gets (pt_direct.hlsl CausticCS)
 
 cbuffer FrameConstants : register(b0)
 {

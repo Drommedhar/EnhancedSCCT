@@ -37,7 +37,7 @@ Open **Settings → Display → Advanced → Path Tracing**, apply, then restart
 | `PathTracingSharpness` | `0.25` | Post-upscale sharpening strength (`0.0`–`1.0`) |
 | `PathTracingExposure` | `1.0` | Exposure multiplier |
 | `PathTracingLightScale` | `1.0` | Level light intensity multiplier |
-| `PathTracingDebugView` | `0` | `0` final, `1` albedo, `2` normals, `3` direct, `4` indirect GI/reflections, `5` split screen, `6` roughness/specular/metallic |
+| `PathTracingDebugView` | `0` | `0` final, `1` albedo, `2` normals, `3` direct, `4` indirect GI/reflections, `5` split screen, `6` roughness/specular/metallic, `9` own water's caustics (dark grey: no water above; red: under water but no strongest light; orange: its share 0; magenta: light below the water or out of reach; green: the caustic factor, 0.5 none; blue: the light's share) |
 | `PathTracingDisplacement` | `0` | Trace surfaces with a height map as real relief |
 | `PathTracingVirtualGeometry` | `0` | With displacement: trace the relief as diced triangles (below) instead of boxes |
 | `PathTracingVirtualGeometryPixels` | `2.0` | Screen pixels a diced triangle spans (at most one triangle a texel) |

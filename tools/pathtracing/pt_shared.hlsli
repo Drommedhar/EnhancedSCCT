@@ -705,7 +705,8 @@ float EnvSharpness(float envRefl)
 // Cloth sheen: a game surface whose environment pass is strongly coloured (the bank's velvet curtains: its cubemap
 // times pure red) reflects in that colour, rising toward grazing angles, without the white Fresnel coat of a dielectric
 // (that coat made the velvet a white-ish rubber). pt_primary.hlsl stores its F0 (the pass's colour) negated in S_F0
-// to mark it; pt_indirect_specular.hlsl weights its rays by SheenColour instead of Fresnel.
+// to mark it; pt_indirect_specular.hlsl weights its rays by SheenColour instead of Fresnel, and on a PBR surface (a loose
+// set) the direct pass's lights reflect so too (PbrBrdf).
 #define SHEEN_MIN_CHROMA  0.5    // the tint's smallest channel below this share of its largest
 #define SHEEN_ROUGHNESS   0.25   // sharp enough that the normal map's folds show as the game's streaks
 #define SHEEN_NORMAL      1.4    // the share of the pass's colour reflected head on
@@ -1111,8 +1112,11 @@ PbrTerms PbrBrdf(float3 N, float3 V, float3 L, float3 F0, float roughness)
     const float NoV = max(dot(N, V), 1e-3);
     const float3 H = normalize(V + L);
     const float alpha = max(roughness * roughness, 0.002);
-    const float3 F = FresnelSchlick(F0, saturate(dot(V, H)));
-    r.diffuse = NoL * (1.0 - F);
+    // A cloth sheen (its colour stored negated, SheenPass): reflects in that colour without a Fresnel coat, and takes
+    // nothing from the diffuse, as on the game's surfaces
+    const bool sheen = F0.r + F0.g + F0.b < 0.0;
+    const float3 F = sheen ? SheenColour(-F0, NoV) : FresnelSchlick(F0, saturate(dot(V, H)));
+    r.diffuse = sheen ? NoL : NoL * (1.0 - F);
     r.specular = (PI * NoL * GgxD(saturate(dot(N, H)), alpha) * SmithGgxVisibility(NoV, NoL, alpha)) * F;
     return r;
 }
@@ -1169,7 +1173,8 @@ PbrLightTerms PbrLightWith(LightRecord light, GameLightConstants k, float range,
     r.specular = arriving * p.specular;
     if (gameResponse)
     {
-        const float3 F = FresnelSchlick(F0, saturate(dot(V, normalize(V + r.toLight))));
+        // A cloth sheen (F0 negated) takes nothing from the diffuse (PbrBrdf)
+        const float3 F = F0.r + F0.g + F0.b < 0.0 ? 0.0 : FresnelSchlick(F0, saturate(dot(V, normalize(V + r.toLight))));
         r.diffuse = shape * saturate(dot(N, cubeL)) * pow(saturate(1.0 - F), 1.0 / 2.2);
     }
     else

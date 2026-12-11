@@ -288,7 +288,7 @@ namespace
         s.bounces        = static_cast<uint32_t>(std::clamp<int32_t>(bPtBounces, 1, 4));
         s.samples        = static_cast<uint32_t>(std::clamp<int32_t>(bPtSamples, 1, 8));
         s.denoise        = bPtDenoiser != 0;
-        s.debugView      = static_cast<uint32_t>(std::clamp<int32_t>(bPtDebugView, 0, pt::bk::Debug_ReliefDepth));
+        s.debugView      = static_cast<uint32_t>(std::clamp<int32_t>(bPtDebugView, 0, pt::bk::Debug_Caustics));
         if (pt::MaterialOverrides::SplitViewActive() && s.debugView == pt::bk::Debug_Final)
             s.debugView = pt::bk::Debug_Split;
         s.exposure       = std::clamp(static_cast<float>(fPtExposure), 0.0f, 64.0f);

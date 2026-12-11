@@ -94,6 +94,7 @@ namespace pt::bk
         Debug_Wireframe = 7,   // the triangles the camera meets, their edges over the albedo (diced relief green)
         Debug_ReliefDepth = 8, // diced relief: how far below its triangle the camera meets it (green none, red to yellow
                                // down to its floor, blue above)
+        Debug_Caustics = 9,    // own water's caustics, how far each pixel gets (pt_direct.hlsl CausticCS), unlit
     };
 
     struct InstanceRecord

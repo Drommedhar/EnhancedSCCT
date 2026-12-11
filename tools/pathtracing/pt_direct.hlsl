@@ -594,16 +594,31 @@ void CausticCS(uint3 id : SV_DispatchThreadID)
     const float4 albedo = screen[S_DIFFUSE_ALBEDO][pixel];
     if (albedo.a <= 0.5)
         return;
+    // Debug view 9 (DEBUG_CAUSTICS): how far each pixel gets, in the albedo the compose pass shows unlit: dark grey no own
+    // water above it (pt_primary.hlsl S_F0.a); red under it, but the direct pass left no strongest light's share (none
+    // lit it, or the caustics are off); orange a share of 0; magenta the light below the water's plane or out of reach;
+    // else green the factor laid on (0.5 none, brighter more light, darker less), blue the share
+    const bool debug = debugView == DEBUG_CAUSTICS;
     const float waterMark = abs(screen[S_F0][pixel].a);
     if (waterMark < OWN_WATER_DEPTH_BASE)
     {
+        if (debug)
+        {
+            screen[S_DIFFUSE_ALBEDO][pixel] = float4(Luminance(albedo.rgb) * 0.35, Luminance(albedo.rgb) * 0.35, Luminance(albedo.rgb) * 0.35, 1.0);
+            return;
+        }
         ReflectedCaustic(pixel, albedo.rgb);
         return;
     }
     const float4 direct = screen[S_NOISY_DIRECT_DIFFUSE][pixel];
     if (abs(direct.a) < 1.5)
+    {
+        if (debug)
+            screen[S_DIFFUSE_ALBEDO][pixel] = float4(0.8, 0.05, 0.05, 1.0);
         return;
+    }
     float factor = 1.0;
+    bool laid = false;
     const float share = saturate(abs(direct.a) - 2.0);
     if (share > 0.0)
     {
@@ -622,9 +637,14 @@ void CausticCS(uint3 id : SV_DispatchThreadID)
             // game's units as that factor's power 1 / 2.4
             factor = direct.a > 0.0 ? max(1.0 + share * (pow(max(caustic, 0.0), 1.0 / 2.4) - 1.0), 0.0)
                                     : pow(max(1.0 + share * (caustic - 1.0), 0.0), 1.0 / 2.4);
+            laid = true;
         }
     }
     screen[S_NOISY_DIRECT_DIFFUSE][pixel] = float4(direct.rgb, min(factor, 32.0));
+    if (debug)
+        screen[S_DIFFUSE_ALBEDO][pixel] = float4(share <= 0.0 ? float3(1.0, 0.5, 0.0)
+                                                 : laid ? float3(0.0, saturate(0.5 * factor), share)
+                                                        : float3(0.8, 0.1, 0.8), 1.0);
 }
 
 // The emissive lighting's point on the glowing surfaces per pixel, before main (EMIT_CANDIDATES, RIS). A pass of its own,

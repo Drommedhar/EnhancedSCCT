@@ -1007,8 +1007,12 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     // metalness map says otherwise)
     if (rasterHit && (!looseSurface || (inst.pbrTextures >> 16) == NO_SLOT16))
         metallic = 0.0;
-    // A strongly coloured environment pass: a cloth sheen in its colour (pt_shared.hlsli SheenPass)
-    const bool sheen = rasterHit && !looseSurface && rasterRefl >= 0.0 && SheenPass(rasterRefl, rasterReflTint);
+    // A strongly coloured environment pass: a cloth sheen in its colour (pt_shared.hlsli SheenPass). A loose set on the
+    // surface keeps it: the game still draws its pass there (the bank's curtains, 03_Bank_Tex.furniture.Lobby_Rideaux_BNK_D,
+    // lost their velvet to their set's roughness and the PBR variant's white Fresnel); the set's normal map gives the folds.
+    // The PBR variant where the game's layers show the surface at all (rasterSeen; a vertex normal check on relief, as
+    // rasterHit's, spilled registers on RDNA4)
+    const bool sheen = (pbrSurface ? rasterSeen : rasterHit) && rasterRefl >= 0.0 && SheenPass(rasterRefl, rasterReflTint);
     if (sheen)
     {
         F0 = rasterRefl * rasterReflTint;

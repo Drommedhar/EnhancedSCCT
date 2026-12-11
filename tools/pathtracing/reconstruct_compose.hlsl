@@ -5,7 +5,7 @@
 //    and optionally copies render-res color directly when upscaling is bypassed or debug view is active.
 
 #define RS "RootConstants(num32BitConstants=8, b0), " \
-    "DescriptorTable(SRV(t0, numDescriptors=9, flags=DESCRIPTORS_VOLATILE)), " \
+    "DescriptorTable(SRV(t0, numDescriptors=10, flags=DESCRIPTORS_VOLATILE)), " \
     "DescriptorTable(UAV(u0, numDescriptors=2, flags=DESCRIPTORS_VOLATILE))"
 
 cbuffer Params : register(b0)
@@ -27,6 +27,7 @@ cbuffer Params : register(b0)
 // t0 = directDiffuse, t1 = directSpecular, t2 = indirectDiffuse, t3 = indirectSpecular
 // t4 = diffuseAlbedo (a = hit mask), t5 = specularAlbedo, t6 = emissive, t7 = worldNormalsRough
 // t8 = fog (rgb its light, linear; a the share of the surface that shows through it: pt_fog.hlsl ScreenCS)
+// t9 = the direct diffuse light as the tracer wrote it, before denoising: its a is own water's caustic factor
 // u0 = composedColor (renderSize), u1 = the upscaler's reactive mask (renderSize, R8): own water in front
 Texture2D<float4> t0 : register(t0);
 Texture2D<float4> t1 : register(t1);
@@ -37,6 +38,7 @@ Texture2D<float4> t5 : register(t5);
 Texture2D<float4> t6 : register(t6);
 Texture2D<float4> t7 : register(t7);
 Texture2D<float4> t8 : register(t8);
+Texture2D<float4> t9 : register(t9);
 RWTexture2D<float4> u0 : register(u0);
 RWTexture2D<float>  u1 : register(u1);
 
@@ -100,10 +102,12 @@ float3 ComposeAt(int3 p)
     const float4 diffAlb = t4.Load(p);
 
     const float4 specAlb = t5.Load(p);
-    // a: own water's caustics on the direct light (pt_direct.hlsl CausticCS), a factor kept out of the denoiser's input
-    // (it passes the alpha through)
+    // Own water's caustics on the direct light (pt_direct.hlsl CausticCS): a factor kept out of the denoiser's input, in
+    // the alpha of the direct light the tracer wrote (t9). Not t0's: FSR Ray Regeneration's output does not keep it, and
+    // the caustics were lost under the denoiser
     const float4 dirDiffRaw = t0.Load(p);
-    const float caustics = dirDiffRaw.a > 0.0 && dirDiffRaw.a <= 32.0 ? dirDiffRaw.a : 1.0;
+    const float causticA = t9.Load(p).a;
+    const float caustics = causticA > 0.0 && causticA <= 32.0 ? causticA : 1.0;
     const float3 dirDiff = SafeRadiance(dirDiffRaw.rgb) * caustics;
     const float3 dirSpec = SafeRadiance(t1.Load(p).rgb);
     const float3 indDiff = SafeRadiance(t2.Load(p).rgb);
@@ -117,7 +121,8 @@ float3 ComposeAt(int3 p)
 
     const bool linearLight = (composeFlags & COMPOSE_LINEAR_LIGHT) != 0u;
     float3 color = 0.0;
-    if (debugView == 1 || debugView == 8)   // 8: the relief depth (pt_primary.hlsl), unlit in the albedo
+    // 8: the relief depth (pt_primary.hlsl), 9: own water's caustics (pt_direct.hlsl CausticCS), unlit in the albedo
+    if (debugView == 1 || debugView == 8 || debugView == 9)
     {
         color = diffAlb.rgb;
     }

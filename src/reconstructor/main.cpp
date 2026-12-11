@@ -796,8 +796,11 @@ namespace
             CreateSrv(baseSlot + 6, sharedTex[Tex_Emissive].Get());
             CreateSrv(baseSlot + 7, sharedTex[Tex_WorldNormalsRough].Get());
             CreateSrv(baseSlot + 8, sharedTex[Tex_Fog].Get());
-            CreateUav(baseSlot + 9, composedHdr.Get());
-            CreateUav(baseSlot + 10, reactiveMask.Get());
+            // t9: the direct diffuse light the tracer wrote, whose alpha (own water's caustic factor) the denoiser's
+            // output does not keep
+            CreateSrv(baseSlot + 9, sharedTex[Tex_NoisyDirectDiffuse].Get());
+            CreateUav(baseSlot + 10, composedHdr.Get());
+            CreateUav(baseSlot + 11, reactiveMask.Get());
             Transition(cmdList.Get(), reactiveMask.Get(), internalState[5], D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
             ID3D12DescriptorHeap* heaps[] = { descHeap.Get() };
@@ -810,7 +813,7 @@ namespace
             };
             cmdList->SetComputeRoot32BitConstants(0, 8, &rc, 0);
             cmdList->SetComputeRootDescriptorTable(1, GpuHandle(baseSlot + 0));
-            cmdList->SetComputeRootDescriptorTable(2, GpuHandle(baseSlot + 9));
+            cmdList->SetComputeRootDescriptorTable(2, GpuHandle(baseSlot + 10));
             cmdList->Dispatch((renderW + 7) / 8, (renderH + 7) / 8, 1);
             UavBarrier(cmdList.Get(), composedHdr.Get());
             UavBarrier(cmdList.Get(), reactiveMask.Get());
@@ -828,8 +831,9 @@ namespace
             CreateSrv(baseSlot + 22, sharedTex[Tex_Emissive].Get());
             CreateSrv(baseSlot + 23, sharedTex[Tex_WorldNormalsRough].Get());
             CreateSrv(baseSlot + 24, sharedTex[Tex_Fog].Get());
-            CreateUav(baseSlot + 25, sharedTex[Tex_OutputHdr].Get());
-            CreateUav(baseSlot + 26, sharedTex[Tex_OutputHdr].Get());   // u1, unused here (the table holds two)
+            CreateSrv(baseSlot + 25, composedHdr.Get());                // t9, unused here (the table holds ten)
+            CreateUav(baseSlot + 26, sharedTex[Tex_OutputHdr].Get());
+            CreateUav(baseSlot + 27, sharedTex[Tex_OutputHdr].Get());   // u1, unused here (the table holds two)
 
             ID3D12DescriptorHeap* heaps[] = { descHeap.Get() };
             cmdList->SetDescriptorHeaps(1, heaps);
@@ -840,7 +844,7 @@ namespace
             };
             cmdList->SetComputeRoot32BitConstants(0, 8, &rc, 0);
             cmdList->SetComputeRootDescriptorTable(1, GpuHandle(baseSlot + 16));
-            cmdList->SetComputeRootDescriptorTable(2, GpuHandle(baseSlot + 25));
+            cmdList->SetComputeRootDescriptorTable(2, GpuHandle(baseSlot + 26));
             cmdList->Dispatch((displayW + 7) / 8, (displayH + 7) / 8, 1);
             UavBarrier(cmdList.Get(), sharedTex[Tex_OutputHdr].Get());
         }
