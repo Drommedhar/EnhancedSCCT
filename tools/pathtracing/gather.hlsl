@@ -236,10 +236,20 @@ uint PackNormal(float3 n)
     return (uint(q.x) & 0xFFFFu) | (uint(q.y) << 16);
 }
 
+// posType bit: the game's ocean grid (pt_scene.hpp DrawPacket::grid). The position is a grid point (u, v), which rows 0
+// and 1 of boneRows place and row 2 clamps, as the game's vertex shader does (pt_capture.cpp OceanGrid)
+#define POS_GRID 0x100u
+
 void GatherVertex(uint v)
 {
     const uint vertex = firstVertex + v;
-    float4 position = Decode(posBuffer, posOffset + vertex * posStride, posLimit, posType);
+    float4 position = Decode(posBuffer, posOffset + vertex * posStride, posLimit, posType & 0xFFu);
+    if ((posType & POS_GRID) != 0u)
+    {
+        const float3 g = float3(position.xy, 1.0);
+        const float2 xy = min(max(float2(dot(g, boneRows[0].xyz), dot(g, boneRows[1].xyz)), boneRows[2].xy), boneRows[2].zw);
+        position = float4(xy, 0.0, 1.0);
+    }
     if ((nrmType & NRM_VERTEX_COLOUR) != 0u)
     {
         const uint type = nrmType & 0xFFu;

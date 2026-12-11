@@ -131,6 +131,13 @@ namespace
         int packedNormalReg = -1;   // `dp4 o0.z, r*, cN`: the environment passes' normal map UV, in o0.zw
     };
 
+    // The constants of the game's ocean grid vertex shader (OceanGrid); -1: not that shader
+    struct GridRegs
+    {
+        int x = -1, y = -1, clamp = -1;
+        bool Valid() const { return x >= 0 && y >= 0 && clamp >= 0; }
+    };
+
     struct
     {
         int depth = 0;
@@ -153,6 +160,7 @@ namespace
         std::unordered_map<IDirect3DVertexShader9*, bool> skinShaders;
         std::unordered_map<IDirect3DVertexShader9*, UvRegs> uvConstRegs;
         std::unordered_map<IDirect3DVertexShader9*, bool> colourShaders;   // ReadsVertexColour
+        std::unordered_map<IDirect3DVertexShader9*, GridRegs> gridShaders;   // OceanGrid
         std::shared_ptr<pt::SkinPalette> palette;
         const uint8_t* paletteOwner = nullptr;
         std::unordered_map<uint64_t, SeenDraw> seenDraws;
@@ -611,6 +619,84 @@ namespace
                 }
             }
             i += 1 + instLen;
+        }
+        return it->second;
+    }
+
+    // The game's ocean (the lighthouse's Ocean_LGH, vs_1_1): its position stream holds grid points (u, v) as SHORT2, and
+    // the shader places them in the object's space:
+    //     dp3 rT.x, (u, v, 1), cX     dp3 rT.y, (u, v, 1), cY     max rT.xy, rT, cC.xyyy     min rT.xy, rT, cC.zwww
+    //     ... rT.z = its waves ...    m4x4 oPos, rT, c8
+    // Found by that shape: the register oPos is made from, set in x and y by dp3 with constants, clamped by one.
+    GridRegs OceanGrid(IDirect3DVertexShader9* shader)
+    {
+        if (!shader)
+            return {};
+        auto [it, added] = s.gridShaders.try_emplace(shader);
+        if (!added)
+            return it->second;
+        UINT bytes = 0;
+        if (FAILED(shader->GetFunction(nullptr, &bytes)) || bytes % sizeof(DWORD) || bytes > 65536 || bytes < 8)
+            return {};
+        std::vector<DWORD> words(bytes / sizeof(DWORD));
+        if (FAILED(shader->GetFunction(words.data(), &bytes)) || D3DSHADER_VERSION_MAJOR(words[0]) >= 2)
+            return {};
+
+        auto regType = [](DWORD r) { return ((r & D3DSP_REGTYPE_MASK) >> D3DSP_REGTYPE_SHIFT) | ((r & D3DSP_REGTYPE_MASK2) >> D3DSP_REGTYPE_SHIFT2); };
+        auto regNum = [](DWORD r) { return static_cast<int>(r & D3DSP_REGNUM_MASK); };
+        struct Op { DWORD op; DWORD dst, src0, src1; };
+        std::vector<Op> ops;
+        for (size_t i = 1; i < words.size(); )
+        {
+            const DWORD tok = words[i];
+            const DWORD op = tok & D3DSI_OPCODE_MASK;
+            if (op == D3DSIO_END)
+                break;
+            if (op == D3DSIO_COMMENT)
+            {
+                i += 1 + ((tok & D3DSI_COMMENTSIZE_MASK) >> D3DSI_COMMENTSIZE_SHIFT);
+                continue;
+            }
+            // vs_1_x: an instruction's parameters are the tokens after it with bit 31 set
+            DWORD len = 0;
+            while (i + 1 + len < words.size() && (words[i + 1 + len] & 0x80000000u))
+                ++len;
+            if (len >= 3)
+                ops.push_back({ op, words[i + 1], words[i + 2], words[i + 3] });
+            i += 1 + len;
+        }
+
+        int position = -1;
+        for (const auto& o : ops)
+            if (o.op == D3DSIO_M4x4 && regType(o.dst) == D3DSPR_RASTOUT && regNum(o.dst) == 0 && regType(o.src0) == D3DSPR_TEMP)
+                position = regNum(o.src0);
+        if (position < 0)
+            return {};
+        GridRegs regs;
+        int clampLow = -1, clampHigh = -1;
+        for (const auto& o : ops)
+        {
+            if (regType(o.dst) != D3DSPR_TEMP || regNum(o.dst) != position || regType(o.src1) != D3DSPR_CONST)
+                continue;
+            const DWORD mask = (o.dst & D3DSP_WRITEMASK_ALL) >> 16;
+            if (o.op == D3DSIO_DP3 && mask == 1)
+                regs.x = regNum(o.src1);
+            else if (o.op == D3DSIO_DP3 && mask == 2)
+                regs.y = regNum(o.src1);
+            else if (o.op == D3DSIO_MAX && mask == 3)
+                clampLow = regNum(o.src1);
+            else if (o.op == D3DSIO_MIN && mask == 3)
+                clampHigh = regNum(o.src1);
+        }
+        if (clampLow >= 0 && clampLow == clampHigh)
+            regs.clamp = clampLow;
+        static std::unordered_set<IDirect3DVertexShader9*> logged;   // the cache is cleared every frame
+        if (regs.Valid())
+        {
+            it->second = regs;
+            if (logged.insert(shader).second)
+                spdlog::info("PtCapture: vertex shader {} draws the ocean grid (c{} c{}, clamped by c{})", static_cast<void*>(shader),
+                    regs.x, regs.y, regs.clamp);
         }
         return it->second;
     }
@@ -1367,6 +1453,24 @@ namespace
         p.startIndex = start;
         p.primitiveCount = primitives;
         std::memcpy(&p.localToWorld, renderInterface + ri::LocalToWorld, sizeof(p.localToWorld));
+        // The ocean grid: placed by its vertex shader's constants, which differ piece by piece and move with the camera, so
+        // it is gathered as they are at each draw (dynamic) and its keys carry them
+        if (p.position.type == D3DDECLTYPE_SHORT2)
+        {
+            auto vs = Read<IDirect3DVertexShader9*>(rd, dev::VertexShader);
+            const GridRegs regs = OceanGrid(vs);
+            if (regs.Valid())
+            {
+                const UINT at[3]{ static_cast<UINT>(regs.x), static_cast<UINT>(regs.y), static_cast<UINT>(regs.clamp) };
+                bool read = true;
+                for (int r = 0; r < 3; ++r)
+                    read = read && SUCCEEDED(Device(rd)->GetVertexShaderConstantF(at[r], &p.gridRows[r].x, 1));
+                if (!read)
+                    return;
+                p.grid = true;
+                p.dynamic = true;
+            }
+        }
 
         // Do NOT read BaseTexture(rd) here: stage 0 often holds a stale texture from the previous
         // camera-sorted draw, causing water/glass to flicker between random textures as the camera moves.
@@ -1389,6 +1493,11 @@ namespace
         }
         p.twoSided = state(Cull) != D3DCULL_CW;
         IdentifyGeometry(p, rd, attributes.layoutHash);
+        if (p.grid)
+        {
+            p.geometryKey = Hash(p.gridRows, sizeof(p.gridRows), p.geometryKey);
+            p.instanceKey = Hash(p.gridRows, sizeof(p.gridRows), p.instanceKey);
+        }
 
         // Each glass material the game layers over one surface is a surface of its own (the lighthouse beach: two wave
         // textures over one mesh, two foam ones over another), composited in the game's drawing order (pt_backend_scene.cpp)
@@ -2336,6 +2445,7 @@ namespace
         s.skinShaders.clear();
         s.uvConstRegs.clear();
         s.colourShaders.clear();
+        s.gridShaders.clear();
         s.seenDraws.clear();
         s.depthMasks.clear();
         s.seenTranslucentThisFrame.clear();
@@ -2858,6 +2968,7 @@ void pt::Capture::OnDeviceReset()
     s.skinShaders.clear();
     s.uvConstRegs.clear();
     s.colourShaders.clear();
+    s.gridShaders.clear();
     s.palette.reset();
     s.paletteOwner = nullptr;
     s.seenDraws.clear();

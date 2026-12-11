@@ -137,6 +137,11 @@ namespace pt
         Float4    texcoordV{ 0, 1, 0, 0 };
         Float4    normalUvU{ 1, 0, 0, 0 };
         Float4    normalUvV{ 0, 1, 0, 0 };
+        // The game's ocean grid (pt_capture.cpp OceanGrid): the position stream holds grid points (u, v), which its vertex
+        // shader places at (gridRows[0] . (u, v, 1), gridRows[1] . (u, v, 1)), clamped to gridRows[2] (min x, min y, max x,
+        // max y), in the object's space. Its waves are left out: they average to nothing, and own water has its own.
+        bool      grid = false;
+        Float4    gridRows[3]{};
 
         IDirect3DIndexBuffer9* indexBuffer = nullptr;
         D3DFORMAT indexFormat = D3DFMT_INDEX16;

@@ -543,6 +543,14 @@ namespace
             c.boneIndexOffset = bones.offset; c.boneIndexStride = bones.stride; c.boneIndexType = bones.type; c.boneIndexLimit = bones.limit;
             c.weightOffset = weights.offset; c.weightStride = weights.stride; c.weightType = weights.type; c.weightLimit = weights.limit;
         }
+        // The ocean grid's rows go where a palette would (gather.hlsl POS_GRID)
+        else if (draw.grid)
+        {
+            const SkinPalette rows(std::begin(draw.gridRows), std::end(draw.gridRows));
+            palette = UploadPalette(rows);
+            if (!palette)
+                return false;
+        }
         D3D12_GPU_VIRTUAL_ADDRESS indexVa = pos.va;
         uint32_t startIndex = draw.startIndex;
         if (draw.indexBuffer)
@@ -557,7 +565,7 @@ namespace
             startIndex -= ib.base / c.indexMode;   // a partial copy starts at ib.base
         }
 
-        c.posOffset = pos.offset; c.posStride = pos.stride; c.posType = pos.type; c.posLimit = pos.limit;
+        c.posOffset = pos.offset; c.posStride = pos.stride; c.posType = pos.type | (draw.grid ? 0x100u : 0u); c.posLimit = pos.limit;
         c.nrmOffset = nrm.offset; c.nrmStride = nrm.stride; c.nrmType = nrm.type; c.nrmLimit = nrm.limit;
         // The sky zone's draws carry their vertex colour in the normal slot (pt_capture.cpp CaptureSkyDraw)
         if (draw.sky)
