@@ -205,6 +205,7 @@ namespace
         // go into the next frame, for the rays that leave the world (pt_shared.hlsli SkyRay)
         bool     sky = false;           // inside it
         uint32_t nestedViews = 0;       // in the main view this frame
+        uint32_t sceneGrabs = 0;        // copies the engine took of its scene target in the main view this frame
         // The level's SkyZoneInfos, read once a level: a nested view drawn from none of them is a mirror's or a warp
         // zone's, which the game does not draw while tracing (the rays trace the reflection)
         std::vector<pt::Lights::SkyZone> levelSkyZones;
@@ -2845,6 +2846,7 @@ namespace
         pt::Capture::ReleaseCarried();
         s.skySeen.clear();
         s.nestedViews = 0;
+        s.sceneGrabs = 0;
 
         pt::Camera camera;
         std::memcpy(&camera.worldToView, sceneNode + node::WorldToCamera, sizeof(camera.worldToView));
@@ -2885,6 +2887,18 @@ namespace
         const bool litView = vision == pt::VisionMode::Normal || vision == pt::VisionMode::Night;
         pt::Raster::BeginFrame(Device(rd), litView ? Read<IDirect3DSurface9*>(rd, dev::SceneColor) : nullptr);
         return true;
+    }
+
+    // The game's soft shadows draw the world once before the frame's own pass, into the scene target, and nest the sky
+    // zone's view there too. The engine copies that target into its grab buffer before that view and again after it (render
+    // interface slot 75, PathTracing_SceneGrabbed): the second copy holds the shadows in its alpha, and its colour, black, is
+    // what the bloom's bright copy is laid over (the same buffer). Nothing of the traced frame belongs between the two. A
+    // draw that pass captured (the bathhouse's lobby: an unlit draw of two triangles) made a frame to composite there: a
+    // scene of nothing but that, all sky to the fog's pass over the sky zone, which fogged the whole screen; the engine
+    // copied it, and the bloom spread a veil of the fog's colour over the frame, traced twice besides.
+    bool InShadowPass()
+    {
+        return (s.sceneGrabs & 1u) != 0u;
     }
 
     void Composite()
@@ -3210,6 +3224,7 @@ namespace
         if (++s.depth == 1)
         {
             s.composited = false;
+            s.sceneGrabs = 0;
             s.renderInterface = renderInterface;
             s.tracedView = false;
             s.mainViewport = false;
@@ -3222,7 +3237,10 @@ namespace
         }
         else
         {
-            Composite();   // a nested view (the sky zone) starts after the opaque world
+            // A nested view (the sky zone) starts after the opaque world. Not the one the soft shadows' pass nests: the
+            // frame's own comes later
+            if (!InShadowPass())
+                Composite();
             const auto vision = pt::Capture::Current().camera.vision;
             // The sky zone, drawn from its own camera in two nested views (the first draws nothing)
             if (s.main && s.depth == 2 && (vision == pt::VisionMode::Normal || vision == pt::VisionMode::Night))
@@ -3429,6 +3447,12 @@ FEATURE(PreInit, PtCapture)
     if (!pt::FogSurvey::Enabled())
         pt::VolumeFog::InstallHide(vtable);
     spdlog::info("PtCapture: installed");
+}
+
+void PathTracing_SceneGrabbed()
+{
+    if (s.depth >= 1 && !s.survey)   // the frame's own passes, not the survey's render of the level
+        ++s.sceneGrabs;
 }
 
 bool PathTracing_LevelPreparing(float& progress, std::string& status)

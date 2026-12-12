@@ -1227,9 +1227,48 @@ void PathTracing_HdrFinalInputs(IDirect3DBaseTexture9* exposure, IDirect3DBaseTe
                             }
                         places += std::format(" {:.3f}", n ? sum / n : 0.0);
                     }
+                    // The scene's alpha (each pixel's glow strength for the bloom): a 4x4 grid's means, and the most
+                    places += " | alpha";
+                    float most = 0.0f;
+                    for (int gy = 0; gy < 4; ++gy)
+                        for (int gx = 0; gx < 4; ++gx)
+                        {
+                            double sum = 0.0;
+                            int n = 0;
+                            for (int y = gy * h / 4; y < (gy + 1) * h / 4; y += 4)
+                                for (int x = gx * w / 4; x < (gx + 1) * w / 4; x += 4, ++n)
+                                {
+                                    const float a = HalfToFloat((reinterpret_cast<const uint16_t*>(static_cast<const uint8_t*>(sceneRead.locked.pBits) +
+                                        y * sceneRead.locked.Pitch) + 4 * x)[3]);
+                                    sum += a;
+                                    most = std::max(most, a);
+                                }
+                            places += std::format(" {:.2f}", n ? sum / n : 0.0);
+                        }
+                    places += std::format(" (most {:.2f})", most);
                 }
                 else
                     places = std::format(" (format {})", static_cast<int>(sceneRead.desc.Format));
+            }
+            // The bloom the final pass adds: its mean, 8-bit steps
+            {
+                Readback bloomRead;
+                if (bloom && ReadBack(device, bloom, bloomRead) && bloomRead.desc.Format == D3DFMT_A8R8G8B8)
+                {
+                    double sum[3]{};
+                    uint64_t n = 0;
+                    for (UINT y = 0; y < bloomRead.desc.Height; y += 2)
+                    {
+                        const auto* row = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(bloomRead.locked.pBits) + size_t(y) * bloomRead.locked.Pitch);
+                        for (UINT x = 0; x < bloomRead.desc.Width; x += 2, ++n)
+                            for (int ch = 0; ch < 3; ++ch)
+                                sum[ch] += (row[x] >> (16 - 8 * ch)) & 255;
+                    }
+                    if (n)
+                        places += std::format(" | bloom {}x{} mean {:.1f} {:.1f} {:.1f}", bloomRead.desc.Width, bloomRead.desc.Height, sum[0] / n, sum[1] / n, sum[2] / n);
+                }
+                else
+                    places += bloom ? std::format(" | bloom format {}", static_cast<int>(bloomRead.desc.Format)) : std::string(" | no bloom");
             }
             if (ReadBack(device, exposure, read) && read.desc.Format == D3DFMT_A16B16G16R16F)
                 spdlog::info("PathTracing: the game's exposure {:.3f}{}; scene at the places:{}", HalfToFloat(*static_cast<const uint16_t*>(read.locked.pBits)),

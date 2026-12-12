@@ -531,6 +531,7 @@ namespace
     void __fastcall GrabScene(uint8_t* renderInterface, void*, int width, int height)
     {
         RunSingleSample(renderInterface, "GrabScene", false, [&] { shGrab.thiscall<void>(renderInterface, width, height); });
+        PathTracing_SceneGrabbed();
     }
 
     void __fastcall CopyBack(uint8_t* renderInterface, void*, int width, int height)

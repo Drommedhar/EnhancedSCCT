@@ -82,6 +82,11 @@ float PathTracing_HdrDisplayWhite();
 struct IDirect3DBaseTexture9;
 void PathTracing_HdrFinalInputs(IDirect3DBaseTexture9* exposure, IDirect3DBaseTexture9* bloom, IDirect3DBaseTexture9* scene = nullptr);
 
+// hdr_msaa.cpp: the engine copied its scene target into its grab buffer (render interface slot 75). Its soft shadows'
+// pass takes two such copies around the sky zone's view it nests, where the tracer composites nothing (pt_capture.cpp
+// InShadowPass)
+void PathTracing_SceneGrabbed();
+
 // The player's light level from the traced lighting (Graphics.PathTracingLightLevel, pt_light_level.cpp): the saved
 // setting, and whether the running game has it (its hooks go in at the start of the game)
 bool PathTracing_LightLevel();
