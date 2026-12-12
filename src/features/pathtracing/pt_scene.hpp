@@ -188,6 +188,17 @@ namespace pt
         bool     glowSideFade = false;   // SCX_glow_material.bSideFade: it fades where it is seen edge-on
         Float3   glowColour{ 0, 0, 0 };
         IDirect3DBaseTexture9* glowTexture = nullptr;
+        // Its material's glow texture is the engine's flat stand-in (a few texels of one colour): its light is its glow
+        // colour alone, whatever texture the pass has bound
+        bool     glowFlat = false;
+        // Its material has an entry that may make its meshes lamps (pt_emit_settings.hpp Names: a material that does not
+        // glow named a lamp, or one with "inside"): the middle of this mesh in its own space and how far its vertices
+        // reach from it, for the light that stands there (pt_backend_scene.cpp SurfaceLights). lampMiddle false: its
+        // vertices could not be read, the light stands at its origin
+        bool     lampNamed = false;
+        bool     lampMiddle = false;
+        Float3   lampCentre{};
+        float    lampRadius = 0.0f;
         // The game actor that places it (a swinging lamp: pt_lights.cpp ActorOf) and that actor's pose at the draw (rows:
         // its axes, then its Location): while the game does not draw it, it moves on with the actor (ActorPose)
         const void* actor = nullptr;
@@ -218,7 +229,8 @@ namespace pt
         GlassVertexLights glassLights{};   // glass: the four lights its base pass adds, with glassAmbient
     };
 
-    enum class LightKind : uint8_t { Point, Spot, Directional };
+    // Surface: a glowing surface's light, the emissive lighting's (pt_backend_scene.cpp SurfaceLights; LightRecord kind 3)
+    enum class LightKind : uint8_t { Point, Spot, Directional, Surface };
 
     enum LightReceiver : uint32_t { WorldReceiver = 1, CharacterReceiver = 2, AllReceivers = 3 };
 
@@ -240,6 +252,13 @@ namespace pt
         Float4x4 toPlaced{};             // with followsActor: from where the light is to where the game has it
         uint32_t receiverMask = AllReceivers;
         const void* actor = nullptr;     // the Light actor: the same light from frame to frame (the light visibility cache)
+        // Surface: how much the surface faces one way (0 a bulb .. 1 a flat panel, about direction); with beam its
+        // light is a cone about direction instead (cosInner, cosOuter)
+        float    facing = 0.0f;
+        bool     beam = false;
+        // Surface: the square of the distance within which its light stops growing as the square of the distance has it
+        // (a white surface beside the lamp shows no more than EmitNearLimit); 0: no limit
+        float    nearSquared = 0.0f;
     };
 
     // The zone each static mesh of the level stands in, by its StaticMeshActor's Location (an instance's world anchor)
@@ -369,6 +388,60 @@ namespace pt
         // Glows with no surface of their own (bRenderBase off: light beams, halo cards) light with it too
         // (Graphics.PathTracingEmissiveGlowCards, off by default): otherwise drawn as without the emissive lighting
         bool EmissiveGlowCards();
+        // A sheet the game draws with its glass shaders but no environment pass (a paper note, a label) is a lit surface
+        // with it (Graphics.PathTracingEmissiveSheets, on by default; pt_backend_scene.cpp WriteInstance): as a glass
+        // layer only the lamps' direct light reaches it
+        bool EmissiveSheets();
+        // The glowing surfaces are lights of the light list, as the level's placed lights are in the game's lighting
+        // (Graphics.PathTracingEmissiveLights, on by default): lit, shadowed and bounced by the same code. 0: each
+        // pixel picks points on them instead (pt_direct.hlsl EmitPickCS), the lighting as it was before
+        bool EmissiveSurfaceLights();
+        // Test (Graphics.PathTracingEmissiveLog): the lamps nearest the camera go to the log
+        bool EmissiveLog();
+        // How much of its light a lamp's glowing mesh sends now, by the actor that places it (ActorOf), read from the
+        // game each frame, in view or not: 0 while it is hidden, switched off or shot out (EGameplayObjectLight), its
+        // flicker while it malfunctions, 1 otherwise
+        float FixtureLevel(const void* actor);
+        // An actor's name (EGameplayObjectLight11), empty when it has none to read
+        std::string ActorName(const void* actor);
+        // The level's particle systems that run now, read from the game each frame, in view or not (the game draws a
+        // system only while it is in view): each Engine.Emitter actor's systems that the game has not disabled, of
+        // emitters it has neither deleted nor hidden and whose spawner (their Owner: a candle) is not put out. The
+        // emissive lighting keeps a system's light by them while the game does not draw it
+        struct ParticleSystem
+        {
+            const void* emitter = nullptr;   // the actor
+            std::string material;            // what its particles are drawn with, by name; empty when not read
+            Float3      at{};                // where the actor stands
+            float       level = 1.0f;        // its spawner's (FixtureLevel)
+            bool        steady = true;       // it makes a new particle for each dead one (a flame; not a burst of sparks)
+        };
+        const std::vector<ParticleSystem>& ParticleSystems();
+        // The level's flashlights (Echelon.EFlashLight: the one a guard holds, or one lying where it was dropped), read
+        // from the game each frame, in view or not: where its lens is and points, and whether it shines. The emissive
+        // lighting's light of it comes from the lens (pt_backend_scene.cpp SurfaceLights), not from the light actor the
+        // game hangs on it.
+        struct Flashlight
+        {
+            const void* actor = nullptr;
+            Float3      lens{}, direction{};
+            bool        on = false;
+            // A thrown flare (EFlare): its burning end, lit all round while the game has it burning
+            bool        flare = false;
+        };
+        const std::vector<Flashlight>& Flashlights();
+        // Takes Sam to a place in the level (target, seen from the camera at eye: he stops short of it), flying: the game's ghost cheat (through walls, no falling; the movement keys
+        // and the mouse fly him, the camera stays behind him as ever) and the engine's SetLocation. FlyBack puts him
+        // back where he stood and on his feet (walk). The game's FreeCam cheat (EPlayerCam.m_freeCam) does nothing in
+        // the game as shipped. False where the game's player was not found or the game refused.
+        bool FlyTo(const Float3& target, const Float3& eye);
+        bool FlyBack();
+        bool FlyingOn();
+        // The game's PlayersOnly cheat, switched: everything but the player stands still
+        bool FreezeLevel();
+        // A test's hand on a lamp (PathTracingEmitEditorTest 5): calls a script function without arguments on the actor of
+        // that name that places a glowing mesh (TurnOff); false where the actor or the function is not found
+        bool TestCallFixture(const std::string& name, const wchar_t* function);
         // The level's sky zones: each SkyZoneInfo's zone (as MeshZones gives it for the meshes in it) and where it stands,
         // which is where the game draws that sky zone from
         struct SkyZone
@@ -397,6 +470,31 @@ namespace pt
         void OnDeviceRelease();
         // The level's first virtual geometry bake (pt_vg.hpp) is running: the game waits behind a progress screen
         bool VirtualGeometryHolding(float& progress, std::string& status);
+        // The emissive lighting's lamps of the last frame built (the glowing meshes that send light, or would with
+        // another value: pt_backend_scene.cpp SurfaceLights), for the editor (pt_emit_editor.cpp) and the log
+        struct EmitLamp
+        {
+            std::string material;
+            std::string lamp;          // the name its own entry goes by (Emit.<Material>@<Lamp>)
+            Float3      position{};    // where its light comes from (its strongest part)
+            float       strength = 0;  // what it sends: its entry's, or what it gets without one
+            float       fallback = 0;  // what it gets without an entry
+            float       level = 1;     // its lamp's state now: 0 switched off or shot out .. 1 lit
+            float       size = 0;      // its glowing surface's light (luminance times area), the most of its parts
+            float       beam = 0;      // degrees across, 0: none
+            Float3      colour{};      // its light's colour (luminance 1): its entry's, or its surface's made paler
+            Float3      surface{};     // its surface's colour (luminance 1)
+            bool        own = false;       // it has an entry of its own (material@lamp)
+            bool        given = false;     // its material has an entry
+            bool        silenced = false;  // its entry says off
+            bool        particle = false;
+            bool        unlit = false;     // an unlit surface without a glow material
+            bool        passing = false;   // rebuilt every frame (a particle system, a skinned mesh): no lamp of its own
+            bool        named = false;     // a lamp by its entry: one light in the middle of its mesh
+            bool        inside = false;    // ...which its mesh shadows (the entry's "inside")
+            uint32_t    lights = 0;        // the lights it makes
+        };
+        const std::vector<EmitLamp>& EmitLamps();
         // Work the level still needs after a load (relief maps, loose sets, the virtual geometry's bake and the sections
         // in view): true while some is outstanding, with its progress 0..1 and what it is
         bool Preparing(float& progress, std::string& status);

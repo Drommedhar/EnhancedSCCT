@@ -140,6 +140,21 @@ float4 SampleAlbedo(InstanceRecord inst, float2 uv, float lod)
     return SampleTexel(inst, uv, lod) * inst.tint;
 }
 
+// A loose set's emissive map (glowBase 2, pt_backend_scene.cpp LooseGlow): the light the surface gives off, linear. No
+// pass of the game's draws it, so the tracer shows it wherever the surface is met.
+bool LooseGlows(InstanceRecord inst)
+{
+    return inst.glowBase == 2u && inst.glowTexture != NO_TEXTURE;
+}
+
+float3 LooseGlowLight(InstanceRecord inst, float2 uv, float lod)
+{
+    float3 t = textures[NonUniformResourceIndex(inst.glowTexture)].SampleLevel(linearWrap, uv, lod).rgb;
+    if ((inst.flags & INST_FLAG_GLOW_SRGB) != 0u)
+        t = select(t <= 0.04045, t / 12.92, pow((t + 0.055) / 1.055, 2.4));
+    return t * inst.glowColour;
+}
+
 bool AlphaPasses(uint instance, uint primitive, float2 bary)
 {
     const InstanceRecord inst = instances[instance];
@@ -462,11 +477,15 @@ float3 FresnelSchlick(float3 F0, float cosTheta)
 // their own meets every pane, in any order (GlassThrough at each). A glass layer lets through what the camera sees
 // through it, 1 - its alpha (texture alpha * vertex alpha * the material's opacity: the wires of wired glass stop the
 // light, the clear glass between dims it), coloured as far as the layer lies there (its alpha) by its colour's hue (the
-// base texture times the material's colour, brought to its brightest channel); every layer the game lays over the pane
+// base texture times the material's colour, brought to its brightest channel), and what the layer itself scatters on
+// (GLASS_SCATTER: frosted glass, paper); every layer the game lays over the pane
 // (nextLayer) as the camera sees them; water takes off what its surface reflects (Fresnel, IOR 1.333), and a puddle drawn
 // with the glass shaders its base layer as glass does. A layer lying on the surface lit (OnLayerPlane: a puddle on its
 // ground, grime on glass) leaves its light alone. receiverN zero: none is skipped.
 #define GLASS_RAY_MASK 0x14u
+// Of the light a glass layer's own surface takes (its alpha) and does not absorb (its colour), the share that goes on
+// through it, scattered; the rest goes back
+#define GLASS_SCATTER 0.6
 #define GLASS_SHADOW_STACK 4u
 #define GLASS_RAY_FLAGS (RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES)
 
@@ -527,8 +546,15 @@ bool GlassThrough(inout float3 through, uint id, uint primitive, float3x4 toWorl
             const float alpha = saturate(texel.a * li.tint.a * VertexColour(li, primitive, bary).a);
             const float3 colour = saturate(texel.rgb * li.tint.rgb);
             const float peak = max(colour.r, max(colour.g, colour.b));
-            // Where the layer lies (alpha), its colour's hue; where it is open, nothing
-            through *= (1.0 - alpha) * lerp(1.0, peak > 0.02 ? colour / peak : 1.0, alpha);
+            // Where the layer lies (alpha), its colour's hue; where it is open, nothing. And of the light that falls
+            // on the layer itself, what it scatters on to the far side (GLASS_SCATTER of what its colour does not
+            // absorb): a frosted pane or a paper sheet hides what is behind it and still lets the lamp's light out
+            // (the layer's colour is 4 * its texture's, as its pass shows it: glass textures are painted a quarter as
+            // bright)
+            // ((1 - alpha) * lerp(1, hue, alpha) + alpha * GLASS_SCATTER * colour, as one scalar and one scalar
+            // times the hue: fewer values held through the traversal, RDNA4's registers are full here)
+            through *= (1.0 - alpha) * (1.0 - alpha) +
+                (peak > 0.02 ? colour / peak : 1.0) * (alpha * (1.0 - alpha + GLASS_SCATTER * min(4.0 * peak, 1.0)));
             record = li.nextLayer;
         }
     }
@@ -877,7 +903,15 @@ void SoftShadowRay(LightRecord light, float3 origin, inout uint rng, out float3 
     // Keep area-light disk tight so swinging metal lamp shades cast crisp moving shadows
     const float diskR = min(max(light.sourceRadius, 1.2), centerDist * 0.25);
     float3 t, b;
-    BuildBasis(centerDir, t, b);
+    // A glowing surface's light (kind 3): the disk lies in the surface as far as it faces one way (pad), so a flat lamp
+    // set in a ceiling is not half hidden in it from the side; a bulb's faces the point as a placed light's does
+    float3 diskAxis = centerDir;
+    if (light.kind == 3u)
+    {
+        const float3 facing = dot(light.direction, centerDir) > 0.0 ? light.direction : -light.direction;
+        diskAxis = normalize(lerp(centerDir, facing, saturate(light.pad)));
+    }
+    BuildBasis(diskAxis, t, b);
     const float r = sqrt(Random(rng)) * diskR;
     const float phi = 2.0 * PI * Random(rng);
     const float3 samplePos = light.position + (t * cos(phi) + b * sin(phi)) * r;
@@ -975,6 +1009,31 @@ float3 GameSpecularVector(float3 v, float3 Ng)
     return normalize(v - 0.5 * dot(v, Ng) * Ng);
 }
 
+// A glowing surface's light (LightRecord kind 3, the emissive lighting: pt_backend_scene.cpp SurfaceLights) as it arrives
+// at a point, linear: what a white surface facing it shows there. d: from the point to the light. Its colour is that
+// light at one unit; it falls off with the square of the distance (no nearer than its own size) and ends at its reach
+// (radius) under a smooth window. Its shape: a beam about its direction (cosOuter > -1: a flashlight's lens), or by how
+// much its surface faces one way (pad: 0 a bulb, even all around; 0.5 a dome; 1 a flat panel, the cosine to its facing
+// and nothing behind it). Near it the light stops growing (cookieU.x, the level's EmitNearLimit: the square of the
+// distance at which it would show that much): a lamp's glass is no point, and the wall beside it no brighter than it.
+float3 SurfaceLightArriving(LightRecord light, float3 d)
+{
+    const float dist2 = dot(d, d);
+    const float x = dist2 / max(light.radius * light.radius, 1e-4);
+    if (x >= 1.0)
+        return 0.0;
+    const float facing = dot(d, light.direction) * -rsqrt(max(dist2, 1e-8));
+    const float lobe = light.cosOuter > -1.0 ? smoothstep(light.cosOuter, light.cosInner, facing)
+                                             : saturate(lerp(1.0, facing, saturate(light.pad)));
+    const float window = 1.0 - x * x;
+    float spread = max(dist2, light.sourceRadius * light.sourceRadius);
+    spread *= spread;
+    const float least = light.cookieU.x * light.cookieU.x;
+    return light.color * (lobe * window * window * rsqrt(sqrt(spread * spread + least * least)));
+}
+
+float3 LinearToGame(float3 c);
+
 struct GameLightTerms
 {
     float3 diffuse;    // times albedo
@@ -1007,7 +1066,14 @@ GameLightTerms GameLightWith(LightRecord light, GameLightConstants k, float3 pos
     const float3 cubeL = GameSpecularVector(t.toLight, Ng);
     const float NoL = saturate(dot(N, cubeL));
     const float phong = pow(saturate(dot(R, cubeL)) + 1e-4, max(exponent, 0.0));
-    if (light.kind == 0)
+    if (light.kind == 3u)
+    {
+        // A glowing surface's light, put in the game's units: on glass and whatever else is lit as the game lights it
+        const float3 arriving = LinearToGame(SurfaceLightArriving(light, d));
+        t.diffuse = arriving * saturate(dot(N, t.toLight));
+        t.specular = arriving * phong;
+    }
+    else if (light.kind == 0)
     {
         const float x = max(dot(d, Ng) * 0.01, 0.5);
         const float raw = OmniAlpha(dot(cubeL, Ng)) * (range >= 0.0 ? range : 1.0 / x - 0.25 / (x * x));
@@ -1152,6 +1218,15 @@ PbrLightTerms PbrLightWith(LightRecord light, GameLightConstants k, float range,
     const float3 d = light.position - pos;
     const float dist = length(d);
     r.toLight = light.kind == 2u ? -light.direction : d / max(dist, 1e-4);
+    if (light.kind == 3u)
+    {
+        // A glowing surface's light: linear as it arrives, physical in every response
+        const float3 light3 = SurfaceLightArriving(light, d);
+        const PbrTerms p3 = PbrBrdf(N, V, r.toLight, F0, roughness);
+        r.specular = light3 * p3.specular;
+        r.diffuse = light3 * p3.diffuse;
+        return r;
+    }
     const float3 cubeL = GameSpecularVector(r.toLight, Ng);
     float3 shape;
     if (light.kind == 0u)
@@ -1301,8 +1376,57 @@ float SkyFog(float3 p)
     return saturate(saturate(u) * skyFogShape.z + skyFogShape.w);
 }
 
+// The four point lights of the game's glass vertex shader at a point (pt_scene.hpp GlassVertexLights): each its colour
+// times max(c4.x r + c4.y r^2 + c4.z r + bias, floor) * max(N.L, back * N.L), r = min(1 / scaled distance, c4.w).
+// Unshadowed, as the game lights them.
+float3 GlassVertexLights(InstanceRecord li, float3 pos, float3 n)
+{
+    float3 sum = 0.0;
+    [unroll]
+    for (uint k = 0; k < 4u; ++k)
+    {
+        const float3 colour = li.glassLightColour[k].rgb;
+        if (all(colour <= 0.0))
+            continue;
+        const float4 light = li.glassLightPosition[k];
+        const float3 d = (light.xyz - pos) * li.glassLightShape.x;
+        const float inverse = rsqrt(max(dot(d, d), 1e-12));
+        const float r = min(inverse, li.glassLightFalloff.w);
+        const float falloff = max(dot(li.glassLightFalloff.xyz, float3(r, r * r, r)) + light.w, li.glassLightShape.w);
+        const float nl = dot(d * inverse, n) * li.glassLightShape.y;
+        sum += falloff * max(nl, nl * li.glassLightShape.z) * colour;
+    }
+    return sum;
+}
+
+// The omnis the game lights a sky surface with (pt_capture.cpp SkyOmnis: a dome that has its colour from a light of the
+// sky zone, Hokkaido's and the cargo ship's), as its world shaders add them (GameLightWith's omni, about the face's own
+// normal: the sky has no normal map), gamma units. They are kept where a glass layer keeps its vertex lights: position
+// and bias, colour, glassLightShape.x the range term's scale per world unit. n: the face's normal, on the viewer's side.
+// The light is picked by selects, not glassLightColour[k] in a loop: an array indexed by a varying value is scratch
+// memory on RDNA4 (OmniAlpha), and unrolled the table's compares would stand four times in every pass that sees the sky.
+float3 SkyOmniLights(InstanceRecord inst, float3 pos, float3 n)
+{
+    float3 sum = 0.0;
+    for (uint k = 0; k < 4u; ++k)
+    {
+        const float3 colour = k == 0u ? inst.glassLightColour[0].rgb : k == 1u ? inst.glassLightColour[1].rgb :
+                              k == 2u ? inst.glassLightColour[2].rgb : inst.glassLightColour[3].rgb;
+        if (all(colour <= 0.0))
+            continue;
+        const float4 light = k == 0u ? inst.glassLightPosition[0] : k == 1u ? inst.glassLightPosition[1] :
+                             k == 2u ? inst.glassLightPosition[2] : inst.glassLightPosition[3];
+        const float3 d = light.xyz - pos;
+        const float3 cubeL = GameSpecularVector(normalize(d), n);
+        const float x = max(dot(d, n) * inst.glassLightShape.x, 0.5);
+        const float raw = OmniAlpha(dot(cubeL, n)) * (1.0 / x - 0.25 / (x * x));
+        sum += colour * (saturate(dot(n, cubeL)) * saturate(raw + light.w));
+    }
+    return sum;
+}
+
 // The sky zone's layers in a direction, front to back, as the game's sky shaders colour them (pt_capture.cpp
-// CaptureSkyDraw: texture * (vertex colour * tint + emissive), in gamma units, nothing lights them), seen from the camera
+// CaptureSkyDraw: texture * (vertex colour * tint + emissive) with the lights of the game's sky view, in gamma units), seen from the camera
 // the game draws the sky zone with: an opaque one ends the ray, alpha-blended ones (clouds, horizon, sea) are laid over
 // what is behind them in that gamma space. share: of what lies behind the layers; domeCover: the share of it the dome's
 // own blended layers (its clouds) cover. physical: the physical sky replaces the dome and all behind it (a backdrop the
@@ -1347,7 +1471,26 @@ float3 SkyLayersFull(float3 dir, bool physical, uint skip, bool fog, out float s
                 texel.rgb = LinearToGame(texel.rgb);
         }
         const float4 vc = SkyVertexColour(inst, h.primitive, h.bary);
-        float3 c = max(texel.rgb * (vc.rgb * inst.tint.rgb + inst.emissive), 0.0);
+        // How the game's sky view lights it (pt_capture.cpp CaptureSkyDraw, in glassAmbient): x 1 its world shader's
+        // omnis, 2 its glass shader's four lights; y 1: its shader does not read the vertex colour; z 1: the glass
+        // shader, whose sum saturates before its 4 and whose pixel shader gives no more than 1
+        const float3 baked = inst.glassAmbient.y > 0.5 ? 0.0 : vc.rgb;
+        float3 lights = 0.0;
+        if (inst.glassAmbient.x > 0.5)
+        {
+            const float3 face = normalize(mul((float3x3)h.objectToWorld, cross(t.p1 - t.p0, t.p2 - t.p0)));
+            const float3 n = dot(face, d) > 0.0 ? -face : face;
+            const float3 pos = origin + d * h.t;
+            if (inst.glassAmbient.x > 1.5)
+                lights = GlassVertexLights(inst, pos, n);
+            else
+                lights = SkyOmniLights(inst, pos, n);
+        }
+        float3 c;
+        if (inst.glassAmbient.z > 0.5)
+            c = min(texel.rgb * clamp((baked + lights) * inst.tint.rgb + inst.emissive, 0.0, 4.0), 1.0);
+        else
+            c = max(texel.rgb * (baked * inst.tint.rgb + inst.emissive + lights), 0.0);
         if (fog && (inst.flags & INST_FLAG_SKY_FOG) != 0u)
             c = lerp(c, skyFogColour.rgb, SkyFog(origin + d * h.t));
         if ((inst.flags & INST_FLAG_TRANSLUCENT) == 0u)

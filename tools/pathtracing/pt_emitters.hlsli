@@ -1,9 +1,11 @@
 // The emissive lighting's lights (Graphics.PathTracingEmissiveLighting, with the traced light level on): every glowing
-// surface (a glow material's, a light beam's, a particle that adds light, Sam's goggles') cut into small triangles to its
-// texels, each with the light it sends. pt_emitters.hlsl builds them each frame on the GPU from the glowing meshes the
-// scene lists (pt_backend_scene.cpp PlanEmitters), groups them in clusters (a mesh's emitters in runs of 32, or more
-// while there would be more than MAX_EMIT_CLUSTERS), and gives each cell of a grid around the camera how likely each
-// cluster is picked from there. Include after pt_shared.hlsli. Layouts match pt_backend_internal.hpp (Emit*).
+// surface (a glow material's, an unlit bulb's or tube's, a particle that adds light, Sam's goggles') cut into small
+// triangles to its texels, each with the light it sends. pt_emitters.hlsl builds them each frame on the GPU from the
+// glowing meshes the scene lists (pt_backend_scene.cpp PlanEmitters), and sums each mesh's up in a few parts
+// (EMIT_SUMMARY), which the scene reads back and makes lights of its light list of (LightRecord kind 3). For the
+// picked-point lighting (EMIT_ON, Graphics.PathTracingEmissiveLights 0) it groups them in clusters (a mesh's emitters
+// in runs of 32, or more while there would be more than MAX_EMIT_CLUSTERS), and gives each cell of a grid around the
+// camera how likely each cluster is picked from there. Include after pt_shared.hlsli. Layouts match pt_backend_internal.hpp (Emit*).
 
 #define MAX_EMIT_MESHES     4096
 #define MAX_EMIT_TRIANGLES  65536
@@ -43,7 +45,15 @@
 #define EMIT_CLUSTER_BYTES  48
 // Per cell, per cluster: the sum of the cell's weights of the clusters up to it, itself included
 #define EMIT_CELLS          (EMIT_CLUSTERS + MAX_EMIT_CLUSTERS * EMIT_CLUSTER_BYTES)
-#define EMIT_BYTES          (EMIT_CELLS + EMIT_GRID_CELLS * MAX_EMIT_CLUSTERS * 4)
+// Per glowing mesh, EMIT_MESH_BINS parts of it (EMIT_BIN_BYTES each, pt_emitters.hlsl SummaryCS): what the scene makes
+// its lights of (pt_backend_scene.cpp SurfaceLights). A part: where its light comes from (the mean of its emitters'
+// centres by their light) and its light (luminance times area); its emitters' mean facing by their light (its length:
+// how much they face one way) and how far they lie from its centre (rms); its light's colour (luminance 1) and its
+// area; the mesh's parts that are lamps of their own (1 a mesh no longer than a part's cell), its emitters, unused.
+#define EMIT_SUMMARY        (EMIT_CELLS + EMIT_GRID_CELLS * MAX_EMIT_CLUSTERS * 4)
+#define EMIT_MESH_BINS      16
+#define EMIT_BIN_BYTES      64
+#define EMIT_BYTES          (EMIT_SUMMARY + MAX_EMIT_MESHES * EMIT_MESH_BINS * EMIT_BIN_BYTES)
 
 RWByteAddressBuffer emitData : register(u1, space3);
 
@@ -114,6 +124,11 @@ float3 GlowRadiance(InstanceRecord inst, float2 uv, float lod, float3 vertexColo
     }
     if ((inst.flags & INST_FLAG_UNLIT) != 0u)
         light += GameToLinear(saturate(SampleAlbedo(inst, uv, lod).rgb * max(inst.emissive, 0.0)));
+    // A glow over a lit surface: the game adds the glow (its colour is a strong one, made to be added) onto the lamp's
+    // glass, which its own light lights fully; the lamp shows the two together, as bright as the screen gets. A glow
+    // colour alone would light the room far redder than the lamp looks.
+    else if (inst.glowBase == 1u)
+        light = GameToLinear(saturate(LinearToGame(light) + SampleAlbedo(inst, uv, lod).rgb));
     if ((inst.flags & INST_FLAG_GLOW_PARTICLE) != 0u)
         light *= vertexColour;
     return light;

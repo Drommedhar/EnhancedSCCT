@@ -1060,6 +1060,13 @@ bool pt::Raster::LitWorldShader(IDirect3DPixelShader9* ps)
     return kind == Kind::VertexAmbient || kind == Kind::Character || kind == Kind::Lightmap;
 }
 
+// The lightmap variant of the world shaders: its ambient term is 2 * s9 (lightmap) + c15 in the pixel shader, not the
+// vertex shader's
+bool pt::Raster::LightmapShader(IDirect3DPixelShader9* ps)
+{
+    return ps && Classify(ps) == Kind::Lightmap;
+}
+
 // The shader SCCT draws its unlit surfaces with (light tubes, bulbs, the goggles' lamps): ps_1_1 "tex t0; mul r0, t0, c0"
 bool pt::Raster::UnlitShader(IDirect3DPixelShader9* ps)
 {

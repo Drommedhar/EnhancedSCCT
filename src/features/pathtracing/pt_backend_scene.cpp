@@ -2,6 +2,7 @@
 #include "pt_backend_internal.hpp"
 #include "pt_timing.hpp"
 #include "pt_level_settings.hpp"
+#include "pt_emit_settings.hpp"
 #include "pt_water.hpp"
 #include "pt_vg.hpp"
 
@@ -106,6 +107,12 @@ namespace
         bool                   glowSideFade = false;
         Float3                 glowColour{};
         IDirect3DBaseTexture9* glowTexture = nullptr;
+        bool                   glowFlat = false;   // DrawPacket::glowFlat: its light is its glow colour alone
+        // Its material has an Emit. entry that may make it a lamp (DrawPacket::lampNamed): the middle of its mesh in its
+        // own space and its reach from there (NamedLamp, SurfaceLights)
+        bool                   lampNamed = false;
+        Float3                 lampCentre{};
+        float                  lampRadius = 0.0f;
         // The actor that places it (DrawPacket::actor), its pose and this mesh's transform when the game last drew it:
         // while the game does not draw it, it moves with the actor (FollowActors)
         const void*            actor = nullptr;
@@ -992,6 +999,7 @@ namespace
     float reliefDepth = -1.0f;                           // the level's ReliefDepth, read at its first relief: one for all its meshes
     uint32_t reliefMeshesBuilt = 0;
     std::unordered_set<std::string> reliefStatusLogged;  // LooseLog: material|status, once each (WriteInstance)
+    std::unordered_set<uint64_t> sheetsLogged;           // the emissive lighting's lit sheets, once each (WriteInstance)
     uint64_t reliefTrianglesBuilt = 0;
     uint32_t reliefInstancesLogged = 0;
     uint64_t reliefLogFrame = 0;
@@ -1035,13 +1043,27 @@ namespace
         return reliefBlasChunks[chunk].Va() + static_cast<uint64_t>(first) * ReliefBlasUnit;
     }
 
-    // A lamp's glowing surface, which casts no shadow (WriteInstance). A dim unlit one (a far building the game draws
-    // unlit) is no lamp.
+    // An unlit surface bright enough to be a lamp's (a tube, a bulb); a dim one (a far building the game draws unlit) is
+    // none
+    bool UnlitLamp(const Instance& inst)
+    {
+        return inst.unlit && std::max({ inst.unlitColour.x, inst.unlitColour.y, inst.unlitColour.z }) >= 0.5f;
+    }
+
+    const LooseMaterial* LooseGlow(const Instance& inst);
+
+    // A lamp's glowing surface, which casts no shadow (WriteInstance): its light sits in or on it. A glow material's
+    // surface too in the emissive lighting, where it is the light (glow is set only there), and one a loose set's
+    // emissive map makes a lamp.
     bool Glowing(const Instance& inst)
     {
         return (inst.emissive.x + inst.emissive.y + inst.emissive.z) > 0.05f || inst.emissiveMaskScale > 0.01f ||
-            (inst.unlit && std::max({ inst.unlitColour.x, inst.unlitColour.y, inst.unlitColour.z }) >= 0.5f);
+            UnlitLamp(inst) || inst.glow || (Lights::EmissiveLighting() && LooseGlow(inst));
     }
+
+    // A lamp by its material's Emit. entry (defined with the emissive lighting's lights, below)
+    enum class LampKind { None, Plain, Inside };
+    LampKind NamedLamp(const Instance& inst, EmitSettings::Value* entry = nullptr);
 
     // ---- Loose assets (pt_loose_assets.cpp, docs/LooseAssetLoader.md)
 
@@ -1055,6 +1077,16 @@ namespace
         if (!LooseTexturesOn() || inst.translucent || inst.facade || inst.sky || (inst.mirror && !LooseShading().pbr))
             return nullptr;
         return LooseByTexture(inst.albedo);
+    }
+
+    // The loose set whose emissive map (its _emissive file) is an instance's glow: shown on the surface, and its light in
+    // the emissive lighting, in place of the game's glow material's
+    const LooseMaterial* LooseGlow(const Instance& inst)
+    {
+        if (inst.glowOnly || inst.glowParticle)
+            return nullptr;
+        const LooseMaterial* loose = LooseFor(inst);
+        return loose && loose->emissive != NoTexture ? loose : nullptr;
     }
 
     // The maps an instance's relief comes from and how its uvs place them: the game's normal and height map, or a loose
@@ -3688,6 +3720,10 @@ namespace
         inst.glowSideFade = draw.glowSideFade;
         inst.glowColour = draw.glowColour;
         inst.glowTexture = draw.glowTexture;
+        inst.glowFlat = draw.glowFlat;
+        inst.lampNamed = draw.lampNamed;
+        inst.lampCentre = draw.lampMiddle ? draw.lampCentre : Float3{};
+        inst.lampRadius = draw.lampRadius;
         inst.actor = draw.actor;
         inst.actorPose = draw.actorPose;
         inst.placedLocalToWorld = draw.localToWorld;
@@ -3800,12 +3836,29 @@ namespace
             if (ov->alphaMode == 1) { masked = true; translucent = false; }
             else if (ov->alphaMode == 2) { masked = false; translucent = false; }
         }
+        // The emissive lighting: a sheet the game draws with its glass shaders but no environment pass over it (a paper
+        // note on a door, a label) is a surface like the wall it hangs on, lit by the lamps and by the bounce light, its
+        // texture's alpha its coverage as a decal's. As a glass layer only the lamps' direct light reaches it
+        // (pt_bounce.hlsli GlassLayerLights), and the game's ambient and baked vertex light that show it otherwise are
+        // not there: the bank washroom's notes (BathRoomBroken_BNK) were black on their bounce-lit doors. Only one the
+        // game's own view drew (its passes are known then), alone on its mesh, and no water. The raster layers hold the
+        // surface behind it, not it: INST_FLAG_LOOSE_MESH keeps the tracer on its own texture there.
+        const bool sheet = translucent && Lights::EmissiveSheets() && inst.layerGroup != 0 && inst.environmentPasses == 0 &&
+            inst.glassLighting != GlassLighting::Unknown && inst.wetness < 0.95f && !inst.deepWater && !layer.under &&
+            layer.next == ~0u && inst.albedo;
+        if (sheet)
+        {
+            translucent = false;
+            if (sheetsLogged.insert(inst.materialHash).second)
+                spdlog::info("PathTracing: {} is a lit sheet in the emissive lighting (glass shaders, no environment pass)",
+                    inst.materialName);
+        }
 
         auto color = TextureSlots(inst.albedo);
         // A loose PBR set (pt_loose_assets.cpp): its base colour in place of the game's, unless the game's alpha cuts or
         // blends it and the set's has none
         const LooseMaterial* loose = translucent ? nullptr : LooseFor(inst);
-        const bool decalLike = masked || (inst.decal && !translucent);
+        const bool decalLike = masked || ((inst.decal || sheet) && !translucent);
         if (loose && loose->albedo != NoTexture && (loose->fromMesh || !decalLike || loose->albedoAlpha))
         {
             color.color = loose->albedo;
@@ -3820,8 +3873,10 @@ namespace
         //   Bits 3, 4 (0x08, 0x10) = bits 0 and 2 of geometry the game did not draw this frame (not hit by primary rays)
         // A glowing surface casts no shadow: a lamp's light sits inside its bulb or tube. A dim unlit one (a far building
         // the game draws unlit) is no lamp.
-        const bool isEmissiveMesh = Glowing(inst);
-        const bool decal = inst.decal && !translucent;
+        // A lamp by its entry alone (NamedLamp: a material that does not glow) neither: its light stands in its middle.
+        // With "inside" it does, and so shapes its light (a star lamp's cut-out shell)
+        const bool isEmissiveMesh = Glowing(inst) || NamedLamp(inst) == LampKind::Plain;
+        const bool decal = (inst.decal || sheet) && !translucent;
         if (!translucent && (inst.albedo || masked || decal) && color.color == NoTexture)
             desc.InstanceMask = 0;
         else if (translucent)
@@ -3918,6 +3973,14 @@ namespace
         float heightScale = inst.heightScale;
         float emissiveAdd = 0.0f;
         uint32_t matType = inst.materialType;
+        // A lit sheet: a plain surface, with none of the gloss its capture as glass set (pt_capture.cpp)
+        float specularStrength = inst.specularStrength;
+        if (sheet)
+        {
+            envRefl = 0.0f;
+            matType = 0;
+            specularStrength = DrawPacket{}.specularStrength;
+        }
         if (ov)
         {
             if (ov->reflectMode == 1) { envRefl = std::max(envRefl, 0.72f); roughOv = 0.08f; matType = 2; }
@@ -3940,7 +4003,7 @@ namespace
         Float4 normalRowU = inst.normalUvRowU, normalRowV = inst.normalUvRowV;
         Float4 uvRowU = inst.uvRowU, uvRowV = inst.uvRowV;
         bool normalFromPosition = inst.normalUvFromPosition;
-        float specularMaskScale = inst.specularMaskScale, specularExponent = inst.specularExponent;
+        float specularMaskScale = inst.specularMaskScale, specularExponent = sheet ? DrawPacket{}.specularExponent : inst.specularExponent;
         float specularExponentScale = inst.specularExponentScale;
         uint32_t specularTexture = TextureSlots(inst.specularMap).data;
         uint32_t pbrTextures = 0xFFFFFFFFu;
@@ -4034,7 +4097,7 @@ namespace
         record.emissive[1] = inst.unlit ? inst.unlitColour.y : inst.emissive.y + emissiveAdd;
         record.emissive[2] = inst.unlit ? inst.unlitColour.z : inst.emissive.z + emissiveAdd;
         record.alphaRef = inst.alphaRef;
-        record.specularStrength = std::clamp(inst.specularStrength, 0.f, 1.f);
+        record.specularStrength = std::clamp(specularStrength, 0.f, 1.f);
         record.specularExponent = specularExponent;
         record.normalTexture = normalSlots.data;
         record.specularTexture = specularTexture;
@@ -4060,26 +4123,43 @@ namespace
         record.flags = (normalSlots.signedNormal ? 1u : 0u) | (normalSlots.twoChannelNormal ? 2u : 0u) |
             (translucent ? 4u : 0u) | (isWater ? 8u : 0u) | (decal ? 16u : 0u) | (inst.mirror ? 32u : 0u) | (inst.sky ? 64u : 0u) |
             (inst.vertexColour ? 128u : 0u) | (gameGlassLights ? 256u : 0u) |
-            (inst.glassLighting == GlassLighting::GameUnlit ? 512u : 0u) | (inst.translucent && inst.layerGroup != 0 ? 1024u : 0u) |
+            (inst.glassLighting == GlassLighting::GameUnlit ? 512u : 0u) | (inst.translucent && !sheet && inst.layerGroup != 0 ? 1024u : 0u) |
             (inst.facade && !translucent ? 2048u : 0u) | (inst.unlit && !translucent ? 4096u : 0u) | (inst.skyDome ? 16384u : 0u) |
             (inst.skyGlow ? 32768u : 0u) | (inst.skyFog ? 65536u : 0u) | (relief ? 131072u : 0u) |
             (normalFromPosition ? 524288u : 0u) | (looseApplied ? InstLooseFlag : 0u) | (looseHeight ? InstLooseHeightFlag : 0u) |
-            (geometry.looseMesh ? InstLooseMeshFlag : 0u) | (pbr ? InstPbrFlag : 0u) |
+            (geometry.looseMesh || sheet ? InstLooseMeshFlag : 0u) | (pbr ? InstPbrFlag : 0u) |
             (pbr && shading.gameAmbient ? InstPbrGameAmbientFlag : 0u) |
             (pbr && shading.lightLists ? InstPbrLightListsFlag : 0u) | (pbr && shading.gameResponse ? InstPbrGameResponseFlag : 0u) |
             (inst.twoSided && !translucent && !decal && !inst.mirror && !inst.sky ? InstTwoSidedFlag : 0u) |
             (isWater && inst.deepWater ? InstDeepWaterFlag : 0u) | (isWater && inst.deepWater && Water::On() ? InstOwnWaterFlag : 0u);
         record.pbrTextures = pbrTextures;
-        record.glowColour[0] = inst.glow ? inst.glowColour.x : 0.0f;
-        record.glowColour[1] = inst.glow ? inst.glowColour.y : 0.0f;
-        record.glowColour[2] = inst.glow ? inst.glowColour.z : 0.0f;
-        const MaterialTextureSlots glowSlots = inst.glow ? TextureSlots(inst.glowTexture ? inst.glowTexture : inst.albedo)
-                                                        : MaterialTextureSlots{};
+        // A loose set's emissive map is the surface's glow, over the game's: shown by the tracer (glowBase 2), which
+        // nothing of the game's draws, and a light in the emissive lighting
+        const LooseMaterial* looseGlow = translucent ? nullptr : LooseGlow(inst);
+        const bool glowLight = inst.glow || (looseGlow && Lights::EmissiveLighting());
+        record.glowColour[0] = looseGlow ? 1.0f : inst.glow ? inst.glowColour.x : 0.0f;
+        record.glowColour[1] = looseGlow ? 1.0f : inst.glow ? inst.glowColour.y : 0.0f;
+        record.glowColour[2] = looseGlow ? 1.0f : inst.glow ? inst.glowColour.z : 0.0f;
+        MaterialTextureSlots glowSlots = !inst.glow ? MaterialTextureSlots{}
+            : TextureSlots(inst.glowTexture ? inst.glowTexture : inst.glowFlat ? nullptr : inst.albedo);
+        if (looseGlow)
+        {
+            glowSlots = {};
+            glowSlots.color = looseGlow->emissive;
+            glowSlots.decodeSrgb = looseGlow->emissiveDecodeSrgb;
+        }
         record.glowTexture = glowSlots.color;
         record.glowTriangle = index < emitFirstTriangle.size() ? emitFirstTriangle[index] : NoEmitter;
-        if (inst.glow)
-            record.flags |= InstGlowFlag | (inst.glowSideFade ? InstGlowSideFadeFlag : 0u) |
-                (glowSlots.decodeSrgb ? InstGlowSrgbFlag : 0u) | (inst.glowParticle && inst.vertexColour ? InstGlowParticleFlag : 0u);
+        // As a light of the light list a lamp's glass under its glow material sends what the lamp shows (the picked
+        // points' sampler keeps the glow alone, as it was). Not a flat glow (no Base of its own: the bank's wall lamps and
+        // spots): the game draws its glass in the glow's colour alone, and the texture left in stage 0 is another draw's
+        record.glowBase = looseGlow ? 2u : inst.glow && !inst.glowOnly && !inst.glowParticle && !inst.unlit && !translucent &&
+            !inst.glowFlat && inst.albedo && Lights::EmissiveSurfaceLights() ? 1u : 0u;
+        if (glowLight)
+            record.flags |= InstGlowFlag | (inst.glowSideFade && !looseGlow ? InstGlowSideFadeFlag : 0u) |
+                (inst.glowParticle && inst.vertexColour && !looseGlow ? InstGlowParticleFlag : 0u);
+        if (glowSlots.decodeSrgb && (glowLight || looseGlow))
+            record.flags |= InstGlowSrgbFlag;
         record.reliefTexture = relief ? relief->map.slot : NoTexture;
         record.reliefBlock = relief ? relief->Block() : 0;
         record.reliefPixels = DisplacementPixels();
@@ -4176,6 +4256,669 @@ namespace
         return spread(p.x) | spread(p.y) << 1 | spread(p.z) << 2;
     }
 
+    // ---- The glowing surfaces as lights of the light list (Lights::EmissiveSurfaceLights): each glowing mesh's parts, as
+    // the GPU summed its emitters up (pt_emitters.hlsl SummaryCS) and SceneEmitSummary read them back, are lights where
+    // the mesh stands now, while it glows and its lamp is lit.
+
+    // A glowing mesh's part (EmitBin): in the mesh's own space for a mesh that lasts, in the world's for one that does not
+    struct EmitPart
+    {
+        Float3 centre{}, facing{}, colour{};
+        float  power = 0, extent = 0, area = 0, lamps = 1;
+        float  lamp = 0;   // of its light, what is a lamp's: what its mesh's strength goes by
+    };
+    // The parts of a mesh by its shape (its geometry and material): every mesh of that shape sends its light the same
+    // way, from wherever it stands now (a lamp that swings, a muzzle flash shown for three frames lights at once)
+    struct EmitShape
+    {
+        std::vector<EmitPart> parts;
+        float    most = 0;     // the most lamp's light of one part
+        uint64_t frame = 0;    // the frame it was listed in
+    };
+    std::unordered_map<uint64_t, EmitShape> emitShapes;
+    // What makes a mesh's light, as its lights need it
+    struct EmitSource
+    {
+        std::string material;
+        const void* actor = nullptr;
+        Float3      anchor{};
+        bool        particle = false;
+        bool        unlitOnly = false;   // an unlit surface without a glow material
+        // A flashlight's lens: what it sends without an entry, in a beam this many degrees across
+        float       fixed = 0.0f, beam = 0.0f;
+    };
+    // What each slot's frame listed (PlanEmitters), mesh by mesh. A mesh rebuilt every frame (a particle system, a
+    // skinned mesh: Sam's goggles) has no shape that lasts: its parts are lights where they were read back, until the
+    // next read back
+    struct EmitPlanMesh
+    {
+        uint64_t   shape = 0;
+        Float4x4   toLocal{};
+        bool       lasting = false;
+        EmitSource source;
+    };
+    std::vector<EmitPlanMesh> emitPlans[FramesInFlight];
+    uint64_t emitPlanFrame[FramesInFlight]{};
+    // The slot's plan of a ring of frames ago: the one its read back was recorded with. The frame's own plan is written
+    // (PlanEmitters) before that read back is taken in (SceneEmitSummary), and read with it, every mesh after one that
+    // came or went had another mesh's parts for a ring of frames (lamps lit as each other while the camera turned)
+    std::vector<EmitPlanMesh> emitPlansRead[FramesInFlight];
+    uint64_t emitPlanFrameRead[FramesInFlight]{};
+    struct EmitPassing
+    {
+        EmitSource source;
+        EmitShape  shape;
+    };
+    std::vector<EmitPassing> emitPassing;
+    uint64_t emitPassingFrame = 0;   // the frame emitPassing was read back in
+    // A particle system's light as it last was read back, kept by the system's actor (Lights::ParticleSystems) and
+    // its material, where the material's entry says "steady": the game draws a system only while it is in view, and
+    // its light would go out with it (a candle's flame behind the camera). While the game still runs the system the
+    // light stays, moved as the system has moved
+    struct EmitKept
+    {
+        EmitSource source;
+        EmitShape  shape;
+        Float3     emitterAt{};   // where the system stood when the parts were read back
+        uint64_t   seen = 0;      // the last frame its particles were listed
+    };
+    std::map<std::pair<const void*, std::string>, EmitKept> emitKept;
+    // What a system of each material last sent, about where its actor stood: the light of a system of that material
+    // the game has not drawn yet (a save loaded with the candle behind the camera). Kept through the session
+    std::unordered_map<std::string, EmitShape> emitSystemShapes;
+    uint64_t emitBuildFrame = 0;     // the frame being built
+    uint32_t emitDynamics = 0;       // of submittedInstances, the first ones: the frame's own (not remembered)
+
+    // A mesh that sends light in the emissive lighting: a glow material's, and as a light of the light list an unlit
+    // lamp's too (a tube, a bulb)
+    bool EmitsLight(const Instance& inst)
+    {
+        if (inst.sky || !inst.geometry.blas || inst.geometry.indexCount < 3)
+            return false;
+        return inst.glow || (Lights::EmissiveLighting() && LooseGlow(inst)) ||
+            (Lights::EmissiveSurfaceLights() && UnlitLamp(inst) && !inst.translucent);
+    }
+
+    uint64_t EmitShapeKey(const Instance& inst)
+    {
+        uint64_t key = 14695981039346656037ull;
+        for (const uint64_t v : { uint64_t(inst.geometry.blas), uint64_t(inst.materialHash), uint64_t(inst.geometry.indexCount),
+                 uint64_t(LooseGlow(inst) ? 2 : inst.glow ? 1 : 0) })
+            key = (key ^ v) * 1099511628211ull;
+        return key;
+    }
+
+    EmitSource EmitSourceOf(const Instance& inst)
+    {
+        return { inst.materialName, inst.actor, inst.worldAnchor, inst.glowParticle, !inst.glow && !LooseGlow(inst) };
+    }
+
+    // The name a lamp's own entry goes by (Emit.<Material>@<Lamp>): its actor's, or where it stands
+    std::string EmitLampName(const EmitSource& source)
+    {
+        std::string name = Lights::ActorName(source.actor);
+        if (name.empty())
+            name = fmt::format("{:.0f},{:.0f},{:.0f}", source.anchor.x, source.anchor.y, source.anchor.z);
+        return name;
+    }
+
+    // A mesh whose material's entry makes it a lamp with one light in its middle (pt_emit_settings.hpp): Plain, a
+    // material that does not glow, named with a strength or "on": its mesh does not shadow that light; Inside, any
+    // material with "inside": its mesh does (and a glowing one's parts send none of their own). None: no such entry (a
+    // glowing mesh lights by its parts, as ever).
+    LampKind NamedLamp(const Instance& inst, EmitSettings::Value* entry)
+    {
+        if (!inst.lampNamed || inst.sky || !Lights::EmissiveSurfaceLights())
+            return LampKind::None;
+        const EmitSettings::Value value = EmitSettings::Find(inst.materialName, EmitLampName(EmitSourceOf(inst)));
+        if (entry)
+            *entry = value;
+        if (!value.Lights())
+            return LampKind::None;
+        if (value.inside)
+            return LampKind::Inside;
+        return EmitsLight(inst) ? LampKind::None : LampKind::Plain;
+    }
+
+    struct EmitCensus
+    {
+        uint32_t meshes = 0, lights = 0, waiting = 0, off = 0, silenced = 0, unplaced = 0, painted = 0, dropped = 0, spots = 0, named = 0, covered = 0,
+            kept = 0, unseen = 0;
+        bool operator==(const EmitCensus&) const = default;
+    };
+    EmitCensus emitCensusLogged;
+    std::chrono::steady_clock::time_point emitCensusWhen{};
+    // The frame's lamps (Backend::EmitLamps)
+    std::vector<pt::Backend::EmitLamp> emitLamps;
+
+    // A mesh's parts as lights, standing as toWorld places them. level: how much of its light its lamp sends now
+    void AddSurfaceLights(const EmitShape& shape, const EmitSource& source, const Float4x4& toWorld, float level, bool passing,
+        const Float3& eye, EmitCensus& census)
+    {
+        const auto& defaults = EmitSettings::Default();
+        const std::string lampName = EmitLampName(source);
+        const EmitSettings::Value value = EmitSettings::Find(source.material, lampName);
+        const float kind = source.particle ? defaults.particle : source.unlitOnly ? defaults.unlit : defaults.lamp;
+        pt::Backend::EmitLamp lamp;
+        lamp.material = source.material;
+        lamp.lamp = lampName;
+        lamp.position = source.anchor;
+        // Without an entry: the default of its kind, less for a smaller light (EmitSmallLight, EmitSmallCurve)
+        lamp.fallback = source.fixed > 0.0f ? source.fixed
+            : kind * std::pow(shape.most / (shape.most + defaults.smallLight), defaults.smallCurve);
+        lamp.strength = value.strength ? *value.strength : lamp.fallback;
+        lamp.level = level;
+        lamp.size = shape.most;
+        lamp.beam = value.beam > 0.0f ? value.beam : source.beam;
+        lamp.own = !passing && EmitSettings::Own(source.material, lampName).Given();
+        lamp.given = EmitSettings::Own(source.material).Given();
+        lamp.silenced = (value.emits && !*value.emits) || (value.strength && *value.strength <= 0.0f);
+        lamp.particle = source.particle;
+        lamp.unlit = source.unlitOnly;
+        lamp.passing = passing;
+        const size_t lampIndex = emitLamps.size();
+        emitLamps.push_back(std::move(lamp));
+        if (emitLamps[lampIndex].silenced)
+        {
+            ++census.silenced;
+            return;
+        }
+        if (level <= 0.0f)
+            return;
+        float strongest = 0.0f;
+        const float givenBeam = emitLamps[lampIndex].beam;
+        // A spot's face (EmitSpotBeam): it looks one way, and is no larger than this (units; a panel or a tube is)
+        constexpr float SpotFacing = 0.9f, SpotSize = 16.0f;
+        // Its light's colour, luminance 1: its entry's, or each part's surface's as pale as EmitSaturation makes it
+        const auto luminance = [](const Float3& c) { return 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z; };
+        Float3 given{};
+        if (value.colour)
+        {
+            given = { (*value.colour)[0], (*value.colour)[1], (*value.colour)[2] };
+            const float l = std::max(luminance(given), 1e-4f);
+            given = { given.x / l, given.y / l, given.z / l };
+        }
+        const float keep = std::clamp(defaults.saturation, 0.0f, 1.0f);
+        // The transform's scale, for the parts' sizes
+        const auto& m = toWorld.m;
+        const float scale = std::sqrt(std::max(m[0][0] * m[0][0] + m[0][1] * m[0][1] + m[0][2] * m[0][2], 1e-12f));
+        for (const EmitPart& part : shape.parts)
+        {
+            // The mesh's light is its lamps' (lamps: 1 for a mesh no longer than a part), each part its share of it by
+            // the light it sends. Without a strength of its own a small surface (an LED, a button) gets less of the
+            // default than a lamp does
+            const float share = part.lamp / std::max(shape.most, 1e-12f);
+            const float strength = emitLamps[lampIndex].strength * part.lamps * share * level;
+            if (!(strength > 1e-4f))
+                continue;
+            Light light;
+            light.kind = LightKind::Surface;
+            light.position = TransformPoint(part.centre, toWorld);
+            const Float3 colour = value.colour ? given : source.fixed > 0.0f ? part.colour : Float3{ 1.0f + (part.colour.x - 1.0f) * keep,
+                1.0f + (part.colour.y - 1.0f) * keep, 1.0f + (part.colour.z - 1.0f) * keep };
+            if (part.lamp > strongest)
+            {
+                strongest = part.lamp;
+                emitLamps[lampIndex].position = light.position;
+                emitLamps[lampIndex].colour = colour;
+                emitLamps[lampIndex].surface = part.colour;
+            }
+            const float facing = std::sqrt(part.facing.x * part.facing.x + part.facing.y * part.facing.y + part.facing.z * part.facing.z);
+            light.direction = facing > 1e-4f ? TransformDir(part.facing, toWorld) : Float3{ 0, 0, -1 };
+            light.facing = std::clamp(facing, 0.0f, 1.0f);
+            // What a white surface 100 units from it, facing it, shows: the light at one unit is 100^2 times that
+            const float atOne = strength * 10000.0f;
+            light.color = { colour.x * atOne, colour.y * atOne, colour.z * atOne };
+            // It reaches as far as it still gives a white surface this much
+            constexpr float Least = 0.004f;
+            light.radius = std::clamp(100.0f * std::sqrt(strength / Least), 150.0f, 3000.0f);
+            light.specularRadius = light.radius;
+            light.specularColor = light.color;
+            const float size = std::max(part.extent, 0.5f * std::sqrt(std::max(part.area, 0.0f))) * scale;
+            light.sourceRadius = std::clamp(size, 1.0f, 64.0f);
+            // Beside it a white surface shows no more than EmitNearLimit (SurfaceLightArriving): the distance at which
+            // its light, growing as the square of the distance has it, would reach that
+            if (defaults.nearLimit > 0.0f)
+                light.nearSquared = atOne / defaults.nearLimit;
+            // Its beam: its entry's, a flashlight's; else a lamp's small flat face that looks one way is a spot's
+            // (EmitSpotBeam). 180: all around
+            float beam = givenBeam;
+            const bool spot = beam <= 0.0f && defaults.spotBeam > 0.0f && !source.particle && !source.unlitOnly &&
+                light.facing >= SpotFacing && size <= SpotSize && part.lamp >= defaults.smallLight;
+            if (spot)
+            {
+                beam = defaults.spotBeam;
+                ++census.spots;
+            }
+            if (part.lamp >= strongest)
+                emitLamps[lampIndex].beam = beam < 179.5f ? beam : 0.0f;
+            if (beam > 0.0f && beam < 179.5f)
+            {
+                const float half = beam * 0.5f * 3.14159265f / 180.0f;
+                light.beam = true;
+                light.cosOuter = std::cos(half);
+                light.cosInner = std::cos(half * 0.6f);
+            }
+            const float dx = light.position.x - eye.x, dy = light.position.y - eye.y, dz = light.position.z - eye.z;
+            if (std::sqrt(dx * dx + dy * dy + dz * dz) - light.radius > 8000.0f)
+                continue;
+            frameLights.push_back(light);
+            ++census.lights;
+            ++emitLamps[lampIndex].lights;
+        }
+    }
+
+    // A named lamp's one light (NamedLamp), in the middle of its mesh: all round, of its entry's strength (EmitStrength
+    // without one) and colour (without one a glowing mesh's own, as its parts have it, else white). Small, so that the
+    // shell of an Inside lamp throws its shapes sharply.
+    void AddLampLight(const Instance& inst, const EmitSettings::Value& value, LampKind kind, const EmitShape* shape, float level,
+        const Float3& eye, EmitCensus& census)
+    {
+        const auto& defaults = EmitSettings::Default();
+        const EmitSource source = EmitSourceOf(inst);
+        pt::Backend::EmitLamp lamp;
+        lamp.material = source.material;
+        lamp.lamp = EmitLampName(source);
+        lamp.position = TransformPoint(inst.lampCentre, inst.localToWorld);
+        lamp.fallback = defaults.lamp;
+        lamp.strength = value.strength ? *value.strength : defaults.lamp;
+        lamp.level = level;
+        lamp.own = EmitSettings::Own(source.material, lamp.lamp).Given();
+        lamp.given = EmitSettings::Own(source.material).Given();
+        lamp.inside = kind == LampKind::Inside;
+        lamp.named = true;
+        Float3 colour{ 1.0f, 1.0f, 1.0f };
+        if (value.colour)
+        {
+            colour = { (*value.colour)[0], (*value.colour)[1], (*value.colour)[2] };
+            const float l = std::max(0.2126f * colour.x + 0.7152f * colour.y + 0.0722f * colour.z, 1e-4f);
+            colour = { colour.x / l, colour.y / l, colour.z / l };
+        }
+        else if (shape && shape->most > 0.0f)
+        {
+            // Its glowing parts' colour by their light, as pale as EmitSaturation makes it
+            Float3 sum{};
+            float weight = 0.0f;
+            for (const EmitPart& part : shape->parts)
+            {
+                sum = { sum.x + part.colour.x * part.lamp, sum.y + part.colour.y * part.lamp, sum.z + part.colour.z * part.lamp };
+                weight += part.lamp;
+            }
+            if (weight > 0.0f)
+            {
+                const float keep = std::clamp(defaults.saturation, 0.0f, 1.0f);
+                lamp.surface = { sum.x / weight, sum.y / weight, sum.z / weight };
+                colour = { 1.0f + (lamp.surface.x - 1.0f) * keep, 1.0f + (lamp.surface.y - 1.0f) * keep, 1.0f + (lamp.surface.z - 1.0f) * keep };
+            }
+        }
+        lamp.colour = colour;
+        const float strength = lamp.strength * level;
+        const Float3 position = lamp.position;
+        emitLamps.push_back(std::move(lamp));
+        if (!(strength > 1e-4f))
+            return;
+        Light light;
+        light.kind = LightKind::Surface;
+        light.position = position;
+        light.direction = { 0, 0, -1 };
+        light.facing = 0.0f;
+        const float atOne = strength * 10000.0f;
+        light.color = { colour.x * atOne, colour.y * atOne, colour.z * atOne };
+        constexpr float Least = 0.004f;
+        light.radius = std::clamp(100.0f * std::sqrt(strength / Least), 150.0f, 3000.0f);
+        light.specularRadius = light.radius;
+        light.specularColor = light.color;
+        light.sourceRadius = 1.5f;
+        if (defaults.nearLimit > 0.0f)
+            light.nearSquared = atOne / defaults.nearLimit;
+        const float dx = position.x - eye.x, dy = position.y - eye.y, dz = position.z - eye.z;
+        if (std::sqrt(dx * dx + dy * dy + dz * dz) - light.radius > 8000.0f)
+            return;
+        frameLights.push_back(light);
+        ++census.lights;
+        ++emitLamps.back().lights;
+    }
+
+    // The game's lights met so far in the level that no glowing surface stands near: the emissive lighting has nothing
+    // to send their light from, they stay dark (a log line, as they are met)
+    std::unordered_set<const void*> emitBareLights;
+    std::unordered_set<const void*> emitCoveredLights;
+    size_t emitBareLogged = 0;
+    std::chrono::steady_clock::time_point emitBareWhen{};
+
+    void CensusBareLights(const Frame& frame)
+    {
+        // A lamp's glass is within a few steps of the light the level placed for it; a spot high over a yard has none
+        constexpr float Near = 250.0f;
+        std::string fresh;
+        size_t named = 0;
+        for (const Light& placed : frame.lights)
+        {
+            if (!placed.actor || placed.kind == LightKind::Directional || placed.kind == LightKind::Surface)
+                continue;
+            if (emitCoveredLights.contains(placed.actor))
+                continue;
+            bool covered = false;
+            for (const auto& lamp : emitLamps)
+            {
+                if (lamp.silenced || lamp.particle || DistSq(lamp.position, placed.position) > Near * Near)
+                    continue;
+                covered = true;
+                break;
+            }
+            if (covered)
+            {
+                // Seen with a lamp once, it has one (the lamp may be off or out of the list right now)
+                emitCoveredLights.insert(placed.actor);
+                emitBareLights.erase(placed.actor);
+            }
+            else if (emitBareLights.insert(placed.actor).second && named < 12)
+            {
+                ++named;
+                fresh += fmt::format("\n    {} at {:.0f} {:.0f} {:.0f}, reach {:.0f}", Lights::ActorName(placed.actor), placed.position.x,
+                    placed.position.y, placed.position.z, placed.radius);
+            }
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (emitBareLights.size() > emitBareLogged && now - emitBareWhen >= std::chrono::seconds(10))
+        {
+            emitBareWhen = now;
+            emitBareLogged = emitBareLights.size();
+            spdlog::info("PathTracing: emissive lighting: {} of the level's lights met so far have no glowing surface within {:.0f} "
+                "units and stay dark ({} have one){}", emitBareLights.size(), Near, emitCoveredLights.size(),
+                fresh.empty() ? std::string() : ", new:" + fresh);
+        }
+    }
+
+    // The frame's lights: the glowing meshes' parts, each mesh's where it stands now
+    void SurfaceLights(const Frame& frame, uint32_t count)
+    {
+        frameLights.clear();
+        emitLamps.clear();
+        EmitCensus census;
+        std::unordered_map<const void*, float> levels;
+        const Float3 eye = frame.camera.position;
+        // The flashlights: each one's lens is its light while the game has it lit, in a beam along it (its mesh's own
+        // glow, where it has one, stands back for it)
+        const auto& flashlights = Lights::Flashlights();
+        std::unordered_set<const void*> flashlightActors;
+        for (const auto& f : flashlights)
+            flashlightActors.insert(f.actor);
+        // The fixtures whose glow has an entry (its material's or the lamp's own): the entry is the fixture's light, and
+        // the unlit skin the same actor places under the glow sends none of its own beside it, unless it has an entry
+        // too (Hokkaido's blue strips: Emit.BaseBlue = off left their skins, TEX_MATERIAL, lighting in their place)
+        // glowFixtures: the fixtures with a glow at all. A lamp by its material's entry alone (NamedLamp, Plain) whose
+        // actor places a glow too lights by that glow, not twice (a lamp material shared by fixtures with and without
+        // a glowing part: the cargo ship's CeilingLight-03_CAR)
+        std::unordered_set<const void*> entryFixtures, glowFixtures;
+        for (uint32_t i = emitDynamics; i < count; ++i)
+        {
+            const Instance& inst = *submittedInstances[i];
+            if (!inst.actor || !(inst.glow || LooseGlow(inst)) || !EmitsLight(inst))
+                continue;
+            glowFixtures.insert(inst.actor);
+            if (entryFixtures.contains(inst.actor))
+                continue;
+            if (EmitSettings::Find(inst.materialName, Lights::ActorName(inst.actor)).Given())
+                entryFixtures.insert(inst.actor);
+        }
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const Instance& inst = *submittedInstances[i];
+            // A lamp by its entry (NamedLamp): one light in its middle. The frame's own meshes (the first ones: rebuilt
+            // every frame) light otherwise by their parts where those were read back (emitPassing, below)
+            EmitSettings::Value named;
+            const LampKind lampKind = inst.geometry.blas ? NamedLamp(inst, &named) : LampKind::None;
+            if (lampKind == LampKind::None && (i < emitDynamics || !EmitsLight(inst)))
+                continue;
+            if (inst.actor && flashlightActors.contains(inst.actor))
+                continue;
+            ++census.meshes;
+            // Its actor, where the search for it came after its draw (Lights::ActorOf, a few a frame)
+            if (!inst.actor && !inst.inWorldSpace && !inst.glowParticle)
+                if (const auto known = worldByKey.find(inst.instanceKey); known != worldByKey.end())
+                {
+                    Float4x4 pose{};
+                    if (const void* actor = Lights::ActorOf(inst.localToWorld, false, pose))
+                    {
+                        known->second->actor = actor;
+                        known->second->actorPose = pose;
+                    }
+                }
+            // A loose set's emissive map on a mesh with no fixture (a crate's painted light) has no state to follow
+            if (!inst.actor)
+                ++(LooseGlow(inst) && !inst.glow && !UnlitLamp(inst) ? census.painted : census.unplaced);
+            const auto shape = emitShapes.find(EmitShapeKey(inst));
+            if (shape == emitShapes.end() && lampKind == LampKind::None)
+            {
+                ++census.waiting;
+                continue;
+            }
+            // Its lamp's state, read from the game (in view or not): switched off, shot out or hidden it sends none
+            float level = 1.0f;
+            if (inst.actor)
+            {
+                const auto [it, added] = levels.try_emplace(inst.actor, 1.0f);
+                if (added)
+                    it->second = Lights::FixtureLevel(inst.actor);
+                level = it->second;
+            }
+            census.off += level <= 0.0f;
+            if (lampKind == LampKind::None && inst.actor && !inst.glow && !LooseGlow(inst) && entryFixtures.contains(inst.actor) &&
+                !EmitSettings::Find(inst.materialName, Lights::ActorName(inst.actor)).Given())
+            {
+                ++census.covered;
+                continue;
+            }
+            if (lampKind != LampKind::None)
+            {
+                if ((named.emits && !*named.emits) || (named.strength && *named.strength <= 0.0f))
+                    continue;
+                if (lampKind == LampKind::Plain && inst.actor && glowFixtures.contains(inst.actor) &&
+                    !EmitSettings::Own(inst.materialName, Lights::ActorName(inst.actor)).Given())
+                {
+                    ++census.covered;
+                    continue;
+                }
+                ++census.named;
+                AddLampLight(inst, named, lampKind, shape != emitShapes.end() ? &shape->second : nullptr, level, eye, census);
+                continue;
+            }
+            AddSurfaceLights(shape->second, EmitSourceOf(inst), inst.localToWorld, level, false, eye, census);
+        }
+        // The meshes that do not last, where their parts were read back; gone when no frame has listed them since
+        if (emitBuildFrame > emitPassingFrame + 2 * FramesInFlight)
+            emitPassing.clear();
+        Float4x4 identity{};
+        identity.m[0][0] = identity.m[1][1] = identity.m[2][2] = identity.m[3][3] = 1.0f;
+        // The level's particle systems that run now, in view or not
+        const auto& systems = Lights::ParticleSystems();
+        std::unordered_set<const void*> seenSystems;
+        for (const auto& passing : emitPassing)
+        {
+            ++census.meshes;
+            AddSurfaceLights(passing.shape, passing.source, identity, 1.0f, true, eye, census);
+            if (!passing.source.particle || systems.empty() || emitLamps.back().silenced || emitLamps.back().lights == 0 ||
+                !EmitSettings::Find(passing.source.material, {}).steady)
+                continue;
+            // Its system, for when the game stops drawing it: the nearest one to its strongest part that draws with
+            // its material, else the nearest one close by
+            const Float3 at = emitLamps.back().position;
+            constexpr float Reach = 300.0f, ReachUnnamed = 100.0f;
+            const Lights::ParticleSystem* own = nullptr;
+            float nearest = Reach * Reach;
+            bool byName = false;
+            for (const auto& system : systems)
+            {
+                const bool named = system.material == passing.source.material;
+                const float d = DistSq(system.at, at);
+                if ((byName && !named) || d >= (named ? Reach * Reach : ReachUnnamed * ReachUnnamed) || (named == byName && d >= nearest))
+                    continue;
+                own = &system;
+                nearest = d;
+                byName = named;
+            }
+            static std::unordered_set<std::string> logged;
+            if (logged.size() < 64 && logged.insert(passing.source.material + (own ? own->steady ? "+" : "~" : "-")).second)
+                spdlog::info("PathTracing: emissive lighting: particle light {} at {:.0f} {:.0f} {:.0f}: {}", passing.source.material,
+                    at.x, at.y, at.z, !own ? std::string("no particle system found near it, lit only while the game draws it")
+                    : fmt::format("its system is {} ({}), {}", Lights::ActorName(own->emitter),
+                        byName ? "by its material" : "the nearest one",
+                        own->steady ? "lit while the game runs it, in view or not"
+                        : "one that makes no new particles (a burst): lit only while the game draws it"));
+            if (!own || !own->steady)
+                continue;
+            seenSystems.insert(own->emitter);
+            emitKept.insert_or_assign({ own->emitter, passing.source.material },
+                EmitKept{ passing.source, passing.shape, own->at, emitBuildFrame });
+            // The same about its actor, for the systems of this material not drawn yet
+            if (byName)
+            {
+                EmitShape about = passing.shape;
+                for (EmitPart& part : about.parts)
+                    part.centre = { part.centre.x - own->at.x, part.centre.y - own->at.y, part.centre.z - own->at.z };
+                emitSystemShapes.insert_or_assign(passing.source.material, std::move(about));
+            }
+        }
+        // The systems the game is not drawing now (out of view): their light as it last was, while the game runs them
+        std::unordered_map<const void*, const Lights::ParticleSystem*> running;
+        for (const auto& system : systems)
+            running.try_emplace(system.emitter, &system);
+        for (auto it = emitKept.begin(); it != emitKept.end();)
+        {
+            EmitKept& kept = it->second;
+            const auto system = running.find(it->first.first);
+            if (system == running.end() || !EmitSettings::Find(it->first.second, {}).steady)
+            {
+                it = emitKept.erase(it);
+                continue;
+            }
+            seenSystems.insert(it->first.first);
+            if (kept.seen != emitBuildFrame)
+            {
+                Float4x4 moved = identity;
+                moved.m[3][0] = system->second->at.x - kept.emitterAt.x;
+                moved.m[3][1] = system->second->at.y - kept.emitterAt.y;
+                moved.m[3][2] = system->second->at.z - kept.emitterAt.z;
+                ++census.meshes;
+                ++census.kept;
+                AddSurfaceLights(kept.shape, kept.source, moved, system->second->level, true, eye, census);
+            }
+            ++it;
+        }
+        // The systems the game has not drawn yet, of the materials the level names as steady lights: what a system of that
+        // material last sent; before the first of them is met, a small all-round white light where the system stands
+        // (its entry's strength and colour, where it has them)
+        for (const auto& system : systems)
+        {
+            if (!system.steady || system.material.empty() || seenSystems.contains(system.emitter))
+                continue;
+            if (const auto entry = EmitSettings::Find(system.material, {}); !entry.steady || !entry.Lights())
+                continue;
+            seenSystems.insert(system.emitter);
+            EmitSource source;
+            source.material = system.material;
+            source.anchor = system.at;
+            source.particle = true;
+            Float4x4 placed = identity;
+            placed.m[3][0] = system.at.x;
+            placed.m[3][1] = system.at.y;
+            placed.m[3][2] = system.at.z;
+            ++census.meshes;
+            ++census.unseen;
+            if (const auto known = emitSystemShapes.find(system.material); known != emitSystemShapes.end())
+            {
+                AddSurfaceLights(known->second, source, placed, system.level, true, eye, census);
+                continue;
+            }
+            EmitShape nominal;
+            EmitPart part;
+            part.colour = { 1.0f, 1.0f, 1.0f };
+            part.power = part.lamp = EmitSettings::Default().smallLight;
+            part.extent = 2.0f;
+            part.area = 12.0f;
+            nominal.most = part.lamp;
+            nominal.parts.push_back(part);
+            AddSurfaceLights(nominal, source, placed, system.level, true, eye, census);
+        }
+        {
+            const auto& defaults = EmitSettings::Default();
+            for (const auto& f : flashlights)
+            {
+                ++census.meshes;
+                census.off += !f.on;
+                EmitShape lens;
+                EmitPart part;
+                part.centre = f.lens;
+                // A flare burns all round, red (its own entry's colour over that: Emit.Flare)
+                part.facing = f.flare ? Float3{} : f.direction;
+                part.colour = f.flare ? Float3{ 2.6f, 0.6f, 0.25f } : Float3{ 1.0f, 1.0f, 1.0f };
+                part.power = part.lamp = 1.0f;
+                part.extent = 1.5f;
+                part.area = 7.0f;
+                lens.most = 1.0f;
+                lens.parts.push_back(part);
+                EmitSource source;
+                source.material = f.flare ? "Flare" : "Flashlight";
+                source.actor = f.actor;
+                source.anchor = f.lens;
+                source.fixed = std::max(f.flare ? defaults.flare : defaults.flashlight, 1e-3f);
+                source.beam = f.flare ? 0.0f : defaults.flashlightBeam;
+                AddSurfaceLights(lens, source, identity, f.on ? 1.0f : 0.0f, false, eye, census);
+            }
+        }
+        // Once the lamps in view are known (their parts read back): before, every light would count as bare
+        if (census.waiting == 0 && !emitShapes.empty())
+            CensusBareLights(frame);
+        if (frameLights.size() > MaxLights)
+        {
+            // The nearest ones stay
+            const auto nearness = [&](const Light& l)
+            {
+                const float dx = l.position.x - eye.x, dy = l.position.y - eye.y, dz = l.position.z - eye.z;
+                return std::sqrt(dx * dx + dy * dy + dz * dz) - l.radius;
+            };
+            std::sort(frameLights.begin(), frameLights.end(), [&](const Light& a, const Light& b) { return nearness(a) < nearness(b); });
+            census.dropped = static_cast<uint32_t>(frameLights.size() - MaxLights);
+            frameLights.resize(MaxLights);
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (census != emitCensusLogged && now - emitCensusWhen >= std::chrono::seconds(5))
+        {
+            emitCensusLogged = census;
+            emitCensusWhen = now;
+            spdlog::info("PathTracing: emissive lighting: {} lights from {} glowing meshes, {} of them spots' cones, {} lamps by their "
+                "entries alone ({} lamps off, "
+                "{} silenced by the level's values, {} not read back yet, {} placed by no actor: lit while they are remembered, "
+                "{} lit by a loose set's map alone, {} unlit skins under a glow with an entry, {} particle systems out of view kept "
+                "lit and {} not drawn yet lit{})",
+                census.lights, census.meshes, census.spots, census.named, census.off, census.silenced, census.waiting, census.unplaced, census.painted,
+                census.covered, census.kept, census.unseen,
+                census.dropped ? fmt::format("; {} lights past the nearest {} left out", census.dropped, MaxLights) : std::string());
+            // PathTracingEmissiveLog: the lamps nearest the camera, with what each sends
+            if (Lights::EmissiveLog())
+            {
+                std::vector<const pt::Backend::EmitLamp*> nearest;
+                for (const auto& lamp : emitLamps)
+                    nearest.push_back(&lamp);
+                std::sort(nearest.begin(), nearest.end(), [&](const auto* a, const auto* b)
+                    { return DistSq(a->position, eye) < DistSq(b->position, eye); });
+                std::string line;
+                for (size_t i = 0; i < std::min<size_t>(nearest.size(), 40); ++i)
+                {
+                    const auto& l = *nearest[i];
+                    line += fmt::format("\n    {}@{} {} d{:.0f} at {:.0f} {:.0f} {:.0f}: strength {:.3f}{} (size {:.1f}), level {:.2f}, {} lights{}"
+                        ", surface {:.2f} {:.2f} {:.2f}, beam {:.0f}",
+                        l.material, l.lamp, l.inside ? "inside" : l.named ? "named" : l.particle ? "particle" : l.unlit ? "unlit" : "glow", std::sqrt(DistSq(l.position, eye)),
+                        l.position.x, l.position.y, l.position.z, l.strength, l.own ? " (its own)" : l.given ? " (its material's)" : "",
+                        l.size, l.level, l.lights, l.silenced ? ", off by the level's values" : l.passing ? ", passing" : "",
+                        l.surface.x, l.surface.y, l.surface.z, l.beam);
+                }
+                spdlog::info("PathTracing: emissive lighting's nearest lamps:{}", line);
+            }
+        }
+    }
+
     // The glowing meshes among the frame's instances into the slot's table, those standing together together (the GPU's
     // clusters run over them when there are too many to cluster each alone), each instance's first triangle for
     // WriteInstance
@@ -4184,6 +4927,10 @@ namespace
         emitFirstTriangle.assign(count, NoEmitter);
         out.emitTable = 0;
         out.emitMeshes = out.emitTriangles = 0;
+        emitPlansRead[Slot()].swap(emitPlans[Slot()]);
+        emitPlanFrameRead[Slot()] = emitPlanFrame[Slot()];
+        emitPlans[Slot()].clear();
+        emitPlanFrame[Slot()] = emitBuildFrame;
         if (!Lights::EmissiveLighting() || !emitTables[Slot()].mapped)
             return;
         struct Candidate
@@ -4195,7 +4942,7 @@ namespace
         for (uint32_t i = 0; i < count; ++i)
         {
             const Instance& inst = *submittedInstances[i];
-            if (inst.glow && !inst.sky && inst.geometry.blas && inst.geometry.indexCount >= 3)
+            if (EmitsLight(inst))
                 candidates.push_back({ i, EmitMorton(inst.worldAnchor) });
         }
         std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b)
@@ -4219,6 +4966,11 @@ namespace
             meshes.push_back(m);
             emitFirstTriangle[c.record] = triangles;
             triangles += n;
+            EmitPlanMesh plan;
+            plan.shape = EmitShapeKey(inst);
+            plan.lasting = c.record >= emitDynamics && InverseAffine(inst.localToWorld, plan.toLocal);
+            plan.source = EmitSourceOf(inst);
+            emitPlans[Slot()].push_back(std::move(plan));
         }
         if (meshes.empty())
             return;
@@ -4369,7 +5121,8 @@ namespace
     void WriteCookie(LightRecord& r, const Frame& frame, const Light& light)
     {
         r.cookieTexture = NoTexture;
-        const SpotCookie* cookie = FindCookie(frame, light);
+        // A glowing surface's light is no light of the game's: none of its projected textures is its own
+        const SpotCookie* cookie = light.kind == LightKind::Surface ? nullptr : FindCookie(frame, light);
         const auto slots = cookie ? TextureSlots(cookie->texture) : MaterialTextureSlots{};
         if (slots.data == NoTexture)
             return;
@@ -4419,7 +5172,17 @@ namespace
             r.receiverMask = light.receiverMask;
             r.enableSpecular = light.enableSpecular ? 1 : 0;
             r.sourceRadius = light.sourceRadius > 0.f ? light.sourceRadius : 12.f;
+            if (light.kind == LightKind::Surface)
+            {
+                // pt_shared.hlsli SurfaceLightArriving: a beam only with cosOuter > -1
+                r.pad = light.facing;
+                if (!light.beam)
+                    r.cosOuter = -2.0f;
+            }
             WriteCookie(r, frame, light);
+            // A glowing surface's light has no projected texture: its near limit in that slot (SurfaceLightArriving)
+            if (light.kind == LightKind::Surface)
+                r.cookieU[0] = light.nearSquared;
             cookies += r.cookieTexture != NoTexture;
             memcpy(lightBuffers[Slot()].mapped + static_cast<size_t>(i) * sizeof(r), &r, sizeof(r));
         }
@@ -4651,6 +5414,12 @@ namespace
                 }
                 else if (!fresh)
                     instance.surveyFrame = known->second->surveyFrame;
+                // The actor found for it stays (a pass of it drawn alone has none looked for)
+                if (!fresh && !instance.actor && known->second->actor)
+                {
+                    instance.actor = known->second->actor;
+                    instance.actorPose = known->second->actorPose;
+                }
                 if (!instance.inWorldSpace)
                 {
                     if (fresh)
@@ -4889,6 +5658,8 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     }
     const auto layers = LinkGlassLayers();
     const auto count = static_cast<uint32_t>(submittedInstances.size());
+    emitBuildFrame = frame.index;
+    emitDynamics = static_cast<uint32_t>(std::min<size_t>(frameInstances.size(), submittedInstances.size()));
     UpdateVirtualGeometry(list, frame);
     vgDraws.clear();
 
@@ -4998,7 +5769,11 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     // The emissive lighting: the glowing surfaces are the only lights, none of the level's placed lights is traced (nor
     // given to the game's receivers: SceneWriteReceivers finds none)
     out.emitLighting = Lights::EmissiveLighting();
-    if (out.emitLighting)
+    out.emitSurfaceLights = out.emitLighting && Lights::EmissiveSurfaceLights();
+    // ...as lights of the light list (SurfaceLights), or picked point by point on the GPU (no light in the list)
+    if (out.emitSurfaceLights)
+        SurfaceLights(frame, count);
+    else if (out.emitLighting)
         frameLights.clear();
     out.lightCount = WriteLights(frame);
     WriteLightGrid(frame, out);
@@ -5225,6 +6000,17 @@ void pt::bk::SceneClear()
     prevFramePoses.clear();
     curFramePoses.clear();
     lightAttachments.clear();
+    emitShapes.clear();
+    emitPassing.clear();
+    emitKept.clear();
+    emitBareLights.clear();
+    emitCoveredLights.clear();
+    emitBareLogged = 0;
+    for (auto& plan : emitPlans)
+        plan.clear();
+    for (auto& plan : emitPlansRead)
+        plan.clear();
+    emitCensusLogged = {};
     frameLights.clear();
     dynamics.clear();
     pending.clear();
@@ -5242,6 +6028,7 @@ void pt::bk::SceneClear()
     reliefDepth = -1.0f;
     reliefLinksClear = true;
     reliefStatusLogged.clear();
+    sheetsLogged.clear();
     reliefRanges.Reset(DisplacementEnabled() ? ReliefUnits : 0);
     reliefMeshesBuilt = 0;
     reliefTrianglesBuilt = 0;
@@ -5394,4 +6181,69 @@ bool pt::bk::SceneDescribeInstance(uint32_t instanceIndex, PickedSurface& out)
     }
     out.valid = true;
     return true;
+}
+
+// The glowing meshes' parts of the frame this slot recorded, read back: a lasting mesh's go to its shape in the mesh's own
+// space, the others' stand as lights where they are until the next read back
+void pt::bk::SceneEmitSummary(uint32_t slot, uint64_t recorded, const EmitBin* bins, uint32_t meshes)
+{
+    // Only with the plan of the frame it was recorded in
+    if (slot >= FramesInFlight || emitPlanFrameRead[slot] != recorded)
+        return;
+    const auto& plan = emitPlansRead[slot];
+    emitPassing.clear();
+    emitPassingFrame = emitBuildFrame;
+    const uint32_t count = std::min<uint32_t>(meshes, static_cast<uint32_t>(plan.size()));
+    for (uint32_t m = 0; m < count; ++m)
+    {
+        const EmitPlanMesh& mesh = plan[m];
+        EmitShape shape;
+        shape.frame = emitPlanFrameRead[slot];
+        const auto& t = mesh.toLocal.m;
+        const float scale = mesh.lasting ? std::sqrt(std::max(t[0][0] * t[0][0] + t[0][1] * t[0][1] + t[0][2] * t[0][2], 1e-12f)) : 1.0f;
+        for (uint32_t b = 0; b < EmitMeshBins; ++b)
+        {
+            const EmitBin& bin = bins[m * EmitMeshBins + b];
+            const float sum = bin.power + bin.extent + bin.area + bin.lamps + bin.centre[0] + bin.centre[1] + bin.centre[2] +
+                bin.facing[0] + bin.facing[1] + bin.facing[2] + bin.colour[0] + bin.colour[1] + bin.colour[2];
+            if (!(bin.power > 0.0f) || !std::isfinite(sum))
+                continue;
+            EmitPart part;
+            part.centre = { bin.centre[0], bin.centre[1], bin.centre[2] };
+            part.facing = { bin.facing[0], bin.facing[1], bin.facing[2] };
+            part.colour = { std::max(bin.colour[0], 0.0f), std::max(bin.colour[1], 0.0f), std::max(bin.colour[2], 0.0f) };
+            part.power = bin.power;
+            part.lamp = std::isfinite(bin.lamp) ? std::clamp(bin.lamp, 0.0f, bin.power) : 0.0f;
+            part.extent = bin.extent;
+            part.area = bin.area;
+            part.lamps = std::clamp(bin.lamps, 0.0f, 1.0f);
+            if (mesh.lasting)
+            {
+                const float facing = std::sqrt(part.facing.x * part.facing.x + part.facing.y * part.facing.y + part.facing.z * part.facing.z);
+                part.centre = TransformPoint(part.centre, mesh.toLocal);
+                if (facing > 1e-4f)
+                {
+                    // Its length is how much the part faces one way: kept through the turn
+                    const Float3 turned = TransformDir(part.facing, mesh.toLocal);
+                    part.facing = { turned.x * facing, turned.y * facing, turned.z * facing };
+                }
+                part.extent *= scale;
+                part.area *= scale * scale;
+            }
+            shape.most = std::max(shape.most, part.lamp);
+            shape.parts.push_back(part);
+        }
+        if (mesh.lasting)
+            emitShapes.insert_or_assign(mesh.shape, std::move(shape));
+        else if (!shape.parts.empty())
+            emitPassing.push_back({ mesh.source, std::move(shape) });
+    }
+    // Shapes no frame has listed for a while (a level's worth of lamps stays: they are listed while remembered)
+    if (emitShapes.size() > 4 * MaxEmitMeshes)
+        std::erase_if(emitShapes, [](const auto& entry) { return entry.second.frame + 600 < emitBuildFrame; });
+}
+
+const std::vector<pt::Backend::EmitLamp>& pt::Backend::EmitLamps()
+{
+    return emitLamps;
 }

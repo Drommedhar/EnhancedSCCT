@@ -64,6 +64,9 @@ struct InstanceRecord
     uint   glowTexture;
     // ...its first triangle in the emitters' triangles (pt_emitters.hlsli EMIT_TRIANGLES), NO_EMITTER without any
     uint   glowTriangle;
+    // ...1 for a glow over a lit surface (a wall lamp's glass under its glow material): its light is what the lamp shows
+    // there, its surface lit by its own light with the glow over it (pt_emitters.hlsli GlowRadiance)
+    uint   glowBase;          // 1: a glow over a lit surface; 2: a loose set's emissive map, shown by the tracer
 };
 
 #define NO_LAYER 0xFFFFFFFFu
@@ -134,7 +137,9 @@ struct LightRecord
     float  cosInner;
     float3 color;
     float  cosOuter;
-    uint   kind;          // 0 point, 1 spot, 2 directional
+    uint   kind;          // 0 point, 1 spot, 2 directional, 3 a glowing surface's (the emissive lighting, linear:
+                          // pt_shared.hlsli SurfaceLightArriving; color its light at one unit, radius its reach,
+                          // direction its facing or beam axis, cosOuter > -1 a beam, sourceRadius its size)
     uint   castShadows;
     uint   receiverMask;
     uint   enableSpecular;
@@ -143,8 +148,9 @@ struct LightRecord
     float  sourceRadius;
     uint   cookieTexture; // NO_TEXTURE: the spot cone shapes the light
     uint   reserved;
-    float  pad;
-    float4 cookieU;       // world position -> projective cookie coordinates (u/w, v/w)
+    float  pad;           // kind 3: how much its surface faces one way (0 a bulb .. 1 a flat panel)
+    float4 cookieU;       // world position -> projective cookie coordinates (u/w, v/w); kind 3: x its near limit
+                          // (pt_shared.hlsli SurfaceLightArriving), it has no cookie
     float4 cookieV;
     float4 cookieW;
 };
@@ -226,7 +232,7 @@ cbuffer FrameConstants : register(b0)
     float  fogBias;
     uint   fogMode;           // bit 0: fog, bit 1: pt_fog.hlsl's history is from the last frame
     uint   fogPad;
-    uint   skyMode;           // 1: the physical sky (pt_sky.hlsli) in place of the game's sky dome; | 2: the zone has a
+    uint   skyMode;           // 4: diagnostics, the traced game sky shown (pt_sky.hlsl ViewCS); 1: the physical sky (pt_sky.hlsli) in place of the game's sky dome; | 2: the zone has a
                               //    moon glow painted on its own card (pt_capture.cpp SkyGlow)
     float  skyTime;           // seconds: the clouds' drift
     float  skyLight;          // how much of the sky's light a diffuse bounce gathers (the level's SkyLight, 0..1)
@@ -267,9 +273,12 @@ cbuffer FrameConstants : register(b0)
 };
 
 // emitInfo.w
-#define EMIT_ON             1u      // the emitters light the scene (the scene has some)
+// The emitters light the scene themselves, each pixel picking points on them (pt_direct.hlsl EmitPickCS: the scene has
+// some, and Graphics.PathTracingEmissiveLights is 0). Without it the glowing surfaces are lights of the light list
+// (LightRecord kind 3), as the level's placed lights are in the game's lighting
+#define EMIT_ON             1u
 // The emissive lighting is on (Lights::EmissiveLighting): the glowing surfaces are the only lights. None of the level's
-// placed lights are traced (lightCount 0), the game's ambient is left out (ambient 0, FLAG_NO_AMBIENT: its zone ambient,
+// placed lights are traced (the light list holds the glowing surfaces' lights, or none), the game's ambient is left out (ambient 0, FLAG_NO_AMBIENT: its zone ambient,
 // lightmaps, vertex colours), and the light is physical: linear, Lambert diffuse and GGX specular, the albedo laid on in
 // linear (reconstruct_compose.hlsl COMPOSE_LINEAR_LIGHT), not the game's gamma-space sums
 #define EMIT_LIGHTING       2u
@@ -277,8 +286,10 @@ cbuffer FrameConstants : register(b0)
 // PT_EMIT_LIGHTING: a pass's variant for the emissive lighting alone (pt_direct.hlsl's: the placed lights' code left out)
 bool EmitLighting()
 {
-#ifdef PT_EMIT_LIGHTING
+#if defined(PT_EMIT_LIGHTING) || defined(PT_EMIT_SURFACE_LIGHTS)
     return true;
+#elif defined(PT_PLACED_LIGHTING)
+    return false;
 #else
     return (emitInfo.w & EMIT_LIGHTING) != 0u;
 #endif

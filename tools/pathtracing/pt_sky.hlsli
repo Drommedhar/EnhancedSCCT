@@ -68,7 +68,7 @@ SkyState LoadSky()
 
 bool PhysicalSkyOn()
 {
-    return skyMode != 0u && skyValid != 0u && asfloat(pickOut.Load(SKY_STATS + 12u)) > 0.9;
+    return (skyMode & 1u) != 0u && skyValid != 0u && asfloat(pickOut.Load(SKY_STATS + 12u)) > 0.9;
 }
 
 // The game's sky by height above the horizon (sin of the elevation), between the bands

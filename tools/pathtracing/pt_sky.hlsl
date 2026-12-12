@@ -286,7 +286,9 @@ void ViewCS(uint3 id : SV_DispatchThreadID)
         open = open || screen[S_LINEAR_DEPTH][pixel].x <= 0.0 || screen[S_EMISSIVE][pixel].a > 2.5;
     }
     const SkyState s = LoadSky();
-    if (!open || !s.valid)
+    // Diagnostics (skyMode 4, PT_DIAG_SKYVIEW=1): the game's sky as a ray that leaves the world reads it
+    const bool traced = (skyMode & 4u) != 0u;
+    if (!open || (!s.valid && !traced))
     {
         skyView[texel] = 0.0;
         return;
@@ -294,6 +296,11 @@ void ViewCS(uint3 id : SV_DispatchThreadID)
     const float3 rayView = normalize(ViewRay(float2(texel) * 2.0 + 0.5));
     const float3 dir = normalize(mul(float4(rayView, 0.0), viewToWorld).xyz);
     float share, cover, domeFog;
+    if (traced)
+    {
+        skyView[texel] = float4(SkyLayersFull(dir, false, 0u, true, share, cover, domeFog), 1.0);
+        return;
+    }
     float3 colour = SkyLayersFull(dir, true, 0u, true, share, cover, domeFog);
     if (share > 0.0)
     {

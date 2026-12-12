@@ -1101,6 +1101,8 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
         const float mask = max(emTex.b, emTex.r);
         emissive += mask * inst.emissiveMaskScale * max(baseColor, float3(0.25, 0.25, 0.25));
     }
+    if (LooseGlows(inst))
+        emissive += LooseGlowLight(inst, uv, TextureLod(inst.glowTexture, footprint));
     // Behind glass the slot carries the glass instead, this surface's light folded into it as seen through it
     // A window pane in a building's wall: the room behind it, through the glass (what its reflection leaves), the
     // game's painted pane a thin layer over it

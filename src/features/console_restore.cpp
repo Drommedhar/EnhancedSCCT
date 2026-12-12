@@ -3,6 +3,7 @@
 #include "elite_difficulty.hpp"
 #include "feature.hpp"
 #include "scct_globals.hpp"
+#include "script_call.hpp"
 
 // Page Up switches between the cheats ghost (fly through walls) and walk, as if typed in the console.
 // SCCT removed the Console object but kept the class, so it is created on the first tilde and toggled
@@ -73,6 +74,27 @@ namespace
 
         auto vtable = *static_cast<ProcessEvent_t**>(object);
         vtable[UObject_ProcessEvent](object, function, nullptr, nullptr);
+        return true;
+    }
+
+    // The two engine functions a script call needs, found on first use where the console itself is not restored
+    bool ScriptCallReady()
+    {
+        if (g_fnameCtor && g_findFunction)
+            return true;
+        static bool looked = false;
+        if (looked)
+            return false;
+        looked = true;
+        auto fnameCtor    = hook::pattern("83 EC 44 A1 ? ? ? ? 55 8B 6C 24 4C 85 ED 56");
+        auto findFunction = hook::pattern("8B 41 0C 56 8B 74 24 08 8B D6 83 E2 7F");
+        if (fnameCtor.size() != 1 || findFunction.size() != 1)
+        {
+            spdlog::error("GameScript: FName or FindFunction not found, no script calls");
+            return false;
+        }
+        g_fnameCtor    = reinterpret_cast<FNameCtor_t>(fnameCtor.get_first(0));
+        g_findFunction = reinterpret_cast<FindFunction_t>(findFunction.get_first(0));
         return true;
     }
 
@@ -193,6 +215,28 @@ namespace
 
         return g_masterProcessKeyEvent.unsafe_fastcall<int>(self, nullptr, key, action, delta, viewport);
     }
+}
+
+bool GameScript::Call(void* object, const wchar_t* function, void* parms)
+{
+    if (!object || !ScriptCallReady())
+        return false;
+    int32_t fname = 0;
+    g_fnameCtor(&fname, function, 0);
+    auto found = fname ? g_findFunction(object, fname, 0) : nullptr;
+    if (!found)
+        return false;
+    auto vtable = *static_cast<ProcessEvent_t**>(object);
+    vtable[UObject_ProcessEvent](object, found, parms, nullptr);
+    return true;
+}
+
+bool GameScript::ConsoleCommand(void* actor, const wchar_t* command)
+{
+    if (!actor || !ScriptCallReady())
+        return false;
+    ::ConsoleCommand(actor, command);
+    return true;
 }
 
 FEATURE(PostInit, ConsoleRestore)

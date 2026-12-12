@@ -114,6 +114,8 @@ namespace pt::Raster
     bool Enabled();
     // One of SCCT's lit SM3 world shaders, which also project spot light textures (b4..b6, s5..s7)
     bool LitWorldShader(IDirect3DPixelShader9* ps);
+    // Its lightmap variant (ambient term 2 * s9 + PS c15)
+    bool LightmapShader(IDirect3DPixelShader9* ps);
     // Its unlit shader: colour = texture (s0) * PS c0, nothing lights it
     bool UnlitShader(IDirect3DPixelShader9* ps);
     // One of its environment cubemap passes (see pt_raster.cpp), which glass is drawn with too

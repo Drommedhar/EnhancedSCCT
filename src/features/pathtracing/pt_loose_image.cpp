@@ -254,6 +254,7 @@ namespace
         switch (o.kind)
         {
         case MapKind::Albedo:
+        case MapKind::Emissive:   // a colour, as the albedo is
         {
             const auto& lut = SrgbTable();
             top.channels = 4;
@@ -360,6 +361,7 @@ namespace
         switch (o.kind)
         {
         case MapKind::Albedo:
+        case MapKind::Emissive:
         case MapKind::Normal:
             return Want::Rgba;
         case MapKind::Height:
@@ -785,6 +787,7 @@ namespace
         switch (o.kind)
         {
         case MapKind::Albedo:
+        case MapKind::Emissive:
             if (HasSrgb(out.format))
                 out.format = Srgb(out.format);
             else
@@ -1139,6 +1142,7 @@ const char* pt::loose::KindName(MapKind kind)
     case MapKind::Height: return "height";
     case MapKind::Roughness: return "roughness";
     case MapKind::Metalness: return "metalness";
+    case MapKind::Emissive: return "emissive";
     default: return "?";
     }
 }

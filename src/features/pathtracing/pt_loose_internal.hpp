@@ -17,8 +17,8 @@ namespace pt::loose
 {
     // ---- Images
 
-    enum class MapKind : uint8_t { Albedo, Normal, Height, Roughness, Metalness, Count };
-    constexpr const char* MapSuffix[] = { "_albedo", "_normal", "_height", "_roughness", "_metalness" };   // by MapKind
+    enum class MapKind : uint8_t { Albedo, Normal, Height, Roughness, Metalness, Emissive, Count };
+    constexpr const char* MapSuffix[] = { "_albedo", "_normal", "_height", "_roughness", "_metalness", "_emissive" };   // by MapKind
     const char* KindName(MapKind kind);   // "albedo", "normal", ...
 
     // A texture ready to upload: its mips one after another, each row (of blocks) tightly packed

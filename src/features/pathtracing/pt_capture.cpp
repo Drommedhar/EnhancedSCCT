@@ -14,10 +14,13 @@
 #include "pt_volume_fog.hpp"
 #include "pt_material.hpp"
 #include "pt_material_overrides.hpp"
+#include "pt_emit_editor.hpp"
+#include "pt_emit_settings.hpp"
 #include "pt_scene.hpp"
 #include "pt_timing.hpp"
 
 #include <d3d9.h>
+#include <cfloat>
 #include <chrono>
 #include <cstring>
 #include <optional>
@@ -172,6 +175,9 @@ namespace
         std::unordered_set<uint64_t> tracedTranslucentMats;
         std::unordered_map<uint64_t, uint32_t> seenTranslucentThisFrame;   // into nextTranslucentDraws
         std::unordered_set<uint64_t> loggedGlass;   // glass materials whose passes were logged this level
+        // The sky's materials' lights as the game's own sky view set them (CaptureSkyDraw), with how they light (1 the
+        // world shader's omnis, 2 the glass shader's)
+        std::unordered_map<std::string, std::pair<pt::GlassVertexLights, float>> skyLights;
         std::unordered_set<uint64_t> loggedGlow;    // glow and particle materials whose passes were logged (LogGlowPass)
         bool composited = false;   // the main view's composite has run in this frame: what it draws now is the next frame's
         bool glassOverSkyPending = false;           // the sky zone is drawing over this frame's composite
@@ -431,6 +437,75 @@ namespace
         }
 
         p.instanceKey = InstanceKey(range, indices, posBufId, p.localToWorld);
+    }
+
+    // A draw whose material an Emit. entry may make a lamp (pt_emit_settings.hpp Names; asked once a material and a
+    // change of the values): the middle of its vertices' box in the mesh's own space and their reach from it, read from
+    // its vertex buffer once a mesh (float positions; of others its origin stands in, with a line in the log)
+    void LampMiddle(pt::DrawPacket& p)
+    {
+        static std::unordered_map<uint64_t, bool> named;
+        static uint32_t namedGeneration = 0;
+        struct Middle
+        {
+            bool      known = false;
+            pt::Float3 centre{};
+            float     radius = 0.0f;
+        };
+        static std::unordered_map<uint64_t, Middle> middles;
+        if (const uint32_t generation = pt::EmitSettings::Generation(); generation != namedGeneration)
+        {
+            namedGeneration = generation;
+            named.clear();
+        }
+        if (p.materialName.empty())
+            return;
+        const auto [entry, added] = named.try_emplace(p.materialHash, false);
+        if (added)
+            entry->second = pt::EmitSettings::Names(p.materialName);
+        if (!entry->second)
+            return;
+        p.lampNamed = true;
+        if (middles.size() > 8192)
+            middles.clear();
+        const auto [it, fresh] = middles.try_emplace(p.geometryKey);
+        if (fresh)
+        {
+            const auto& stream = p.streams[p.position.stream];
+            const bool floats = p.position.type == D3DDECLTYPE_FLOAT3 || p.position.type == D3DDECLTYPE_FLOAT4;
+            const int64_t first = static_cast<int64_t>(p.baseVertex) + p.minIndex;
+            void* data = nullptr;
+            if (floats && stream.buffer && p.numVertices > 0 && first >= 0 && stream.stride >= p.position.offset + 12u &&
+                SUCCEEDED(stream.buffer->Lock(stream.offset + static_cast<UINT>(first) * stream.stride, p.numVertices * stream.stride, &data,
+                    D3DLOCK_READONLY)) && data)
+            {
+                float low[3]{ FLT_MAX, FLT_MAX, FLT_MAX }, high[3]{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
+                for (uint32_t v = 0; v < p.numVertices; ++v)
+                {
+                    float q[3];
+                    std::memcpy(q, static_cast<const uint8_t*>(data) + v * stream.stride + p.position.offset, sizeof(q));
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        low[k] = std::min(low[k], q[k]);
+                        high[k] = std::max(high[k], q[k]);
+                    }
+                }
+                stream.buffer->Unlock();
+                if (std::isfinite(low[0] + low[1] + low[2] + high[0] + high[1] + high[2]))
+                {
+                    it->second.known = true;
+                    it->second.centre = { 0.5f * (low[0] + high[0]), 0.5f * (low[1] + high[1]), 0.5f * (low[2] + high[2]) };
+                    const float dx = high[0] - low[0], dy = high[1] - low[1], dz = high[2] - low[2];
+                    it->second.radius = 0.5f * std::sqrt(dx * dx + dy * dy + dz * dz);
+                }
+            }
+            if (!it->second.known)
+                spdlog::warn("PtCapture: lamp {} (an Emit. entry names it): its mesh's vertices are not read (position type {}): "
+                    "its light stands at the mesh's origin", p.materialName, static_cast<int>(p.position.type));
+        }
+        p.lampMiddle = it->second.known;
+        p.lampCentre = it->second.centre;
+        p.lampRadius = it->second.radius;
     }
 
     // The draw's instance key (IdentifyGeometry) from the render device's state, for the raster layers to find its
@@ -761,7 +836,9 @@ namespace
     void CaptureParallax(pt::DrawPacket& p, IDirect3DDevice9* device);
 
     // Diagnostics (PT_DIAG_DRAW=<text>): the captured packet of the first draw of each placed mesh whose material name
-    // contains the text, 400 at most (DRAWDIAG), with the lights that reach it and the game's constants
+    // contains the text, 400 at most (DRAWDIAG), with the lights that reach it and the game's constants.
+    // PT_DIAG_DRAW=@<units>: every placed mesh whose origin is within so many units of the camera instead, by name
+    // and place alone (to find what a lamp's material is called)
     void DiagDrawPacket(const pt::DrawPacket& p, int uvReg, bool gotUvMatrix)
     {
         static const std::string want = [] {
@@ -770,6 +847,21 @@ namespace
             return n > 0 && n < sizeof(b) ? std::string(b, n) : std::string{};
         }();
         static std::unordered_set<std::string> named;
+        if (want.size() > 1 && want[0] == '@')
+        {
+            static const float reach = std::strtof(want.c_str() + 1, nullptr);
+            const pt::Float3 eye = pt::Capture::Current().camera.position;
+            const float dx = p.localToWorld.m[3][0] - eye.x, dy = p.localToWorld.m[3][1] - eye.y, dz = p.localToWorld.m[3][2] - eye.z;
+            const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (!(d <= reach) || named.size() >= 2000 ||
+                !named.insert(fmt::format("{} {:.0f} {:.0f} {:.0f}", p.materialName, p.localToWorld.m[3][0], p.localToWorld.m[3][1],
+                    p.localToWorld.m[3][2])).second)
+                return;
+            spdlog::info("DRAWNEAR {} at {:.0f} {:.0f} {:.0f}, {:.0f} from the camera ({:.0f} {:.0f} {:.0f}): {} prims, unlit {}, glow {}, blend {}",
+                p.materialName, p.localToWorld.m[3][0], p.localToWorld.m[3][1], p.localToWorld.m[3][2], d, eye.x, eye.y, eye.z,
+                p.primitiveCount, p.unlit, p.glow, static_cast<int>(p.blend));
+            return;
+        }
         if (want.empty() || named.size() >= 400 || p.materialName.find(want) == std::string::npos ||
             !named.insert(fmt::format("{} {:.0f} {:.0f} {:.0f}", p.materialName, p.localToWorld.m[3][0], p.localToWorld.m[3][1],
                 p.localToWorld.m[3][2])).second)
@@ -929,6 +1021,13 @@ namespace
     void MergeGlow(pt::DrawPacket& into, const pt::DrawPacket& other)
     {
         into.glowOnly = into.glowOnly && other.glowOnly;
+        // The actor is looked for with the glow pass only (Lights::ActorOf): the lamp's surface keeps it, to follow its
+        // fixture going off or being shot out
+        if (!into.actor && other.actor)
+        {
+            into.actor = other.actor;
+            into.actorPose = other.actorPose;
+        }
         if (into.glow || !other.glow)
             return;
         into.glow = true;
@@ -936,6 +1035,7 @@ namespace
         into.glowSideFade = other.glowSideFade;
         into.glowColour = other.glowColour;
         into.glowTexture = other.glowTexture;
+        into.glowFlat = other.glowFlat;
     }
 
     void CaptureDraw(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives,
@@ -1116,7 +1216,8 @@ namespace
                 else
                 {
                     p.glowOnly = blended;
-                    if (!p.glowTexture)
+                    // The pass's own texture where the material's was not read; never in a flat stand-in's place
+                    if (!p.glowTexture && !p.glowFlat)
                         p.glowTexture = BaseTexture(rd);
                     // A particle's colour and fade are its vertices' (gathered with it: gather.hlsl NRM_WITH_COLOUR)
                     if (p.glowParticle && !p.palette && attributes.color.type != D3DDECLTYPE_UNUSED)
@@ -1156,11 +1257,14 @@ namespace
         DiagDrawPacket(p, uvRegs.baseReg, gotUvMatrix);
 
         IdentifyGeometry(p, rd, attributes.layoutHash);
+        // A lamp by its material's entry (pt_emit_settings.hpp): the middle of its mesh, for its light
+        if (!sensor && !p.palette && pt::Lights::EmissiveLighting())
+            LampMiddle(p);
         // A mesh an actor places (a swinging lamp, its bulb, a fan): it moves on with the actor while the game does not draw
-        // it. A glowing one's actor is looked for; any other mesh follows an actor already found, or one of the level's
-        // moving actors (pt_lights.cpp Movers).
+        // it. A glowing one's actor (a named lamp's too) is looked for; any other mesh follows an actor already found, or
+        // one of the level's moving actors (pt_lights.cpp Movers).
         if (!sensor && !p.dynamic && !p.palette)
-            p.actor = pt::Lights::ActorOf(p.localToWorld, p.unlit || p.glow, p.actorPose);
+            p.actor = pt::Lights::ActorOf(p.localToWorld, p.unlit || p.glow || p.lampNamed, p.actorPose);
         // Geometry rebuilt every frame (particles, skinned characters) is only traced as the game draws it
         if (s.survey && (p.dynamic || p.palette))
             return;
@@ -2089,13 +2193,57 @@ namespace
         return lower.find("moon") != std::string::npos;
     }
 
-    // A draw of the sky zone (the main view's nested views), for the next frame. Nothing lights the sky: its surfaces
-    // are coloured by their vertex colour, which the gather keeps in place of the normal (gather.hlsl), as
-    //   colour = texture * (vertex colour * tint + emissive), alpha = texture.a * vertex alpha * tint.w   (gamma units)
-    // from the game's two kinds of sky shader:
-    //   world shader with its lights off (retail vs_3_0, ambient o9 = v2 * c123 + c125): tint c123, emissive c125
-    //   glass shader (vs_1_1 + ps_1_1: 4 * t0 * ((v2 + lights) * c29 + c28), alpha t0.a * v2.a * c29.w; the sky's lights
-    //   are off): tint 4 * c29, emissive 4 * c28
+    // The omnis a sky surface's world shader pass lights it with (retail-vs3.asm 0x11120c10, retail-ps3.asm 0x1112a950):
+    // omni k is on with PS b0 + k, stands at VS c102 + k (object space) and has the colour PS c6 + 2k, the range term's
+    // bias in its w. The range term's distance along the normal is scaled by VS c7.w * c1.x (per object unit; 1/100 of a
+    // world unit). In world space, as the glass shader's lights are kept (pt_scene.hpp GlassVertexLights): the position
+    // with the bias in w, the colour, shape.x the distance scale per world unit.
+    pt::GlassVertexLights SkyOmnis(IDirect3DDevice9* device, const uint8_t* renderInterface)
+    {
+        pt::GlassVertexLights lights;
+        BOOL on[4]{};
+        if (FAILED(device->GetPixelShaderConstantB(0, on, 4)) || std::none_of(on, on + 4, [](BOOL b) { return b; }))
+            return lights;
+        float camera[4]{}, scales[4]{};
+        if (FAILED(device->GetVertexShaderConstantF(7, camera, 1)) || FAILED(device->GetVertexShaderConstantF(1, scales, 1)))
+            return lights;
+        pt::Float4x4 toWorld;
+        std::memcpy(&toWorld, renderInterface + ri::LocalToWorld, sizeof(toWorld));
+        const auto& m = toWorld.m;
+        const float objectScale = std::sqrt(m[0][0] * m[0][0] + m[0][1] * m[0][1] + m[0][2] * m[0][2]);
+        const float perUnit = objectScale > 1e-6f ? camera[3] * scales[0] / objectScale : 0.0f;
+        if (!std::isfinite(perUnit) || perUnit <= 0.0f)
+            return lights;
+        lights.shape = { perUnit, 0.0f, 0.0f, 0.0f };
+        for (UINT k = 0; k < 4; ++k)
+        {
+            float q[4]{}, colour[4]{};
+            if (!on[k] || FAILED(device->GetVertexShaderConstantF(102 + k, q, 1)) || FAILED(device->GetPixelShaderConstantF(6 + 2 * k, colour, 1)) ||
+                !std::isfinite(q[0] + q[1] + q[2] + colour[0] + colour[1] + colour[2] + colour[3]))
+                continue;
+            lights.position[k] = { q[0] * m[0][0] + q[1] * m[1][0] + q[2] * m[2][0] + m[3][0],
+                                   q[0] * m[0][1] + q[1] * m[1][1] + q[2] * m[2][1] + m[3][1],
+                                   q[0] * m[0][2] + q[1] * m[1][2] + q[2] * m[2][2] + m[3][2], colour[3] };
+            lights.colour[k] = { std::max(colour[0], 0.0f), std::max(colour[1], 0.0f), std::max(colour[2], 0.0f), 0.0f };
+        }
+        return lights;
+    }
+
+    // A draw of the sky zone (the main view's nested views), for the next frame. Its surfaces are coloured by their
+    // vertex colour, which the gather keeps in place of the normal (gather.hlsl), and by the lights the game's own sky
+    // view lights them with (gamma units, pt_shared.hlsli SkyLayersFull), from the game's two kinds of sky shader:
+    //   world shader (retail vs_3_0, ambient o9 = v2 * c123 + c125): texture * (vertex colour * tint + emissive + omnis),
+    //   tint c123, emissive c125; omnis: the ones the pass lights it with (PS b0..b3: Hokkaido's dome has no colour but
+    //   the one a light in its sky zone gives it, the cargo ship's the same), as the game's shaders add them (SkyOmnis,
+    //   pt_shared.hlsli SkyOmniLights)
+    //   glass shader (vs_1_1 + ps_1_1): 4 * texture * sat((vertex colour + lights) * c29 + c28), no brighter than 1 (its
+    //   pixel shader's output), alpha texture.a * vertex alpha * c29.w: tint 4 * c29, emissive 4 * c28; lights: its
+    //   four vertex lights (ReadGlassPass, pt_scene.hpp GlassVertexLights). The variant that does not read the vertex
+    //   colour has the lights alone and no vertex alpha: the cargo ship's clouds are dark sheets over its dome, lit by
+    //   nothing (read as white they lit the deck like day)
+    // How a draw is lit goes in its glassAmbient: x 1 the world shader's omnis, 2 the glass shader's lights (in
+    // glassLights), 0 none; y 1 where the vertex colour is not read; z 1 for the glass shader.
+    // The survey's render sets no lights: its sky draws take what the game's own sky view told of their material.
     // Opaque draws end a sky ray, alpha-blended ones are laid over what is behind them (pt_shared.hlsli SkyRay).
     // Additive draws (the ocean's environment pass, glow sprites) are left out.
     void CaptureSkyDraw(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives,
@@ -2129,12 +2277,18 @@ namespace
         if (ps)
             ps->Release();
         float c[2][4]{};
+        // Its lights (the world shader's omnis or the glass shader's four) and how it is lit (glassAmbient, above)
+        pt::GlassVertexLights omnis;
+        pt::Float3 lighting{};
+        pt::Attribute colour = attributes.color;
         if (world)
         {
             if (FAILED(device->GetVertexShaderConstantF(123, c[0], 1)) || FAILED(device->GetVertexShaderConstantF(125, c[1], 1)))
                 return;
             p.tint = { c[0][0], c[0][1], c[0][2], 1.0f };
             p.emissive = { c[1][0], c[1][1], c[1][2] };
+            omnis = SkyOmnis(device, renderInterface);
+            lighting.x = omnis.shape.x > 0.0f ? 1.0f : 0.0f;
         }
         else if (ShaderVersion(vs) == D3DVS_VERSION(1, 1))
         {
@@ -2142,15 +2296,43 @@ namespace
                 return;
             p.tint = { 4.0f * c[1][0], 4.0f * c[1][1], 4.0f * c[1][2], c[1][3] };
             p.emissive = { 4.0f * c[0][0], 4.0f * c[0][1], 4.0f * c[0][2] };
+            lighting.z = 1.0f;
+            if (colour.type == D3DDECLTYPE_UNUSED || !ReadsVertexColour(vs))
+            {
+                lighting.y = 1.0f;
+                colour = {};
+            }
+            const GlassPass pass = ReadGlassPass(device, true, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA);
+            if (pass.lightsKnown && pass.lit)
+            {
+                auto finite = [](float v) { return std::isfinite(v) ? v : 0.0f; };
+                pt::Float4x4 toWorld;
+                std::memcpy(&toWorld, renderInterface + ri::LocalToWorld, sizeof(toWorld));
+                const auto& m = toWorld.m;
+                for (int k = 0; k < 4; ++k)
+                {
+                    const float* q = pass.lightPosition[k];
+                    omnis.position[k] = { finite(q[0] * m[0][0] + q[1] * m[1][0] + q[2] * m[2][0] + m[3][0]),
+                                          finite(q[0] * m[0][1] + q[1] * m[1][1] + q[2] * m[2][1] + m[3][1]),
+                                          finite(q[0] * m[0][2] + q[1] * m[1][2] + q[2] * m[2][2] + m[3][2]), finite(q[3]) };
+                    omnis.colour[k] = { std::max(finite(pass.lightColour[k][0]), 0.0f), std::max(finite(pass.lightColour[k][1]), 0.0f),
+                                        std::max(finite(pass.lightColour[k][2]), 0.0f), 0.0f };
+                }
+                const float scale = std::sqrt(m[0][0] * m[0][0] + m[0][1] * m[0][1] + m[0][2] * m[0][2]);
+                omnis.falloff = { finite(pass.falloff[0]), finite(pass.falloff[1]), finite(pass.falloff[2]), finite(pass.falloff[3]) };
+                omnis.shape = { scale > 1e-6f ? finite(pass.shape[0] / scale) : 0.0f, finite(pass.shape[1]), finite(pass.shape[2]),
+                                finite(pass.shape[3]) };
+                lighting.x = 2.0f;
+            }
         }
         else
             return;
-        // Without a vertex colour the shaders read white for it; a world shader without one (lightmapped) has only c125
+        // A world shader without a vertex colour has only c125 and its lights
         if (attributes.color.type == D3DDECLTYPE_UNUSED && world)
             p.tint = { 0, 0, 0, 1 };
 
         p.position = attributes.position;
-        p.normal = attributes.color;
+        p.normal = colour;
         p.texcoord = attributes.texcoord;
         if (vs)
         {
@@ -2187,6 +2369,17 @@ namespace
         pt::Material::Capture(p, renderInterface);
         p.tint = tint;
         p.emissive = emissive;
+        // The survey's render sets no lights: what the game's own sky view told of the material
+        if (s.surveySky)
+        {
+            const auto known = s.skyLights.find(p.materialName);
+            omnis = known != s.skyLights.end() ? known->second.first : pt::GlassVertexLights{};
+            lighting.x = known != s.skyLights.end() ? known->second.second : 0.0f;
+        }
+        else if (s.skyLights.size() < 256 || s.skyLights.contains(p.materialName))
+            s.skyLights[p.materialName] = { omnis, lighting.x };
+        p.glassLights = omnis;
+        p.glassAmbient = lighting;
         p.emissiveMap = p.normalMap = p.specularMap = p.heightMap = nullptr;
         p.emissiveMaskScale = p.specularMaskScale = p.specularExponentScale = p.envReflectivity = p.wetness = 0.0f;
         p.specularStrength = 0.0f;
@@ -2195,7 +2388,7 @@ namespace
         p.blend = blended ? pt::Blend::Translucent : pt::Blend::Opaque;
         p.albedo = BaseTexture(rd);
         p.texcoord = attributes.texcoord;
-        p.normal = attributes.color;
+        p.normal = colour;
         p.skyDome = SkyDome(p.materialName);
         p.skyGlow = p.skyDome && SkyGlow(p.materialName);
         // The zone's fog, as its world shaders apply it (pt::Raster::Fog: a plane in object space taken to the world);
@@ -2249,10 +2442,55 @@ namespace
         {
             static std::unordered_set<std::string> diagNamed;
             if (diagNamed.size() < 128 && diagNamed.insert(fmt::format("{}{}", s.surveySky ? "s:" : "g:", p.materialName)).second)
-                spdlog::info("SKYDRAWDIAG {} {}: tint {:.3f} {:.3f} {:.3f} {:.3f}, emissive {:.3f} {:.3f} {:.3f}, {}, {}, {}",
+            {
+                spdlog::info("SKYDRAWDIAG {} {}: tint {:.3f} {:.3f} {:.3f} {:.3f}, emissive {:.3f} {:.3f} {:.3f}, {}, {}, {}, vertex colour {}, lights {}",
                     s.surveySky ? "survey" : "game", p.materialName, p.tint.x, p.tint.y, p.tint.z, p.tint.w, p.emissive.x,
                     p.emissive.y, p.emissive.z, blended ? "blended" : "opaque", world ? "world shader" : "glass shader",
-                    p.skyFog ? "fogged" : "no fog");
+                    p.skyFog ? "fogged" : "no fog", attributes.color.type == D3DDECLTYPE_UNUSED ? "none" : lighting.y > 0.5f ? "not read" : "read",
+                    lighting.x > 1.5f ? "the glass shader's" : lighting.x > 0.5f ? "omnis" : "none");
+                if (lighting.x > 1.5f)
+                    for (int k = 0; k < 4; ++k)
+                        if (omnis.colour[k].x + omnis.colour[k].y + omnis.colour[k].z > 0.0f)
+                            spdlog::info("SKYDRAWDIAG {} {}: light {} at {:.0f} {:.0f} {:.0f}, colour {:.3f} {:.3f} {:.3f}, bias {:.4f}, falloff {:.3f} {:.3f} {:.3f} {:.3f}, "
+                                "shape {:.5f} {:.3f} {:.3f} {:.3f}", s.surveySky ? "survey" : "game", p.materialName, k, omnis.position[k].x,
+                                omnis.position[k].y, omnis.position[k].z, omnis.colour[k].x, omnis.colour[k].y, omnis.colour[k].z, omnis.position[k].w,
+                                omnis.falloff.x, omnis.falloff.y, omnis.falloff.z, omnis.falloff.w, omnis.shape.x, omnis.shape.y, omnis.shape.z, omnis.shape.w);
+            }
+            static std::unordered_set<std::string> rawNamed;
+            if (world && rawNamed.size() < 64 && rawNamed.insert(p.materialName).second)
+            {
+                float v[2][4]{}, ps15[4]{}, ps1[4]{}, ps0[4]{};
+                BOOL bools[16]{};
+                device->GetVertexShaderConstantF(123, v[0], 1);
+                device->GetVertexShaderConstantF(125, v[1], 1);
+                device->GetPixelShaderConstantF(15, ps15, 1);
+                device->GetPixelShaderConstantF(1, ps1, 1);
+                device->GetPixelShaderConstantF(0, ps0, 1);
+                device->GetPixelShaderConstantB(0, bools, 16);
+                IDirect3DBaseTexture9* s9 = nullptr;
+                device->GetTexture(9, &s9);
+                uint32_t bits = 0;
+                for (int i = 0; i < 16; ++i)
+                    bits |= bools[i] ? 1u << i : 0u;
+                IDirect3DPixelShader9* shader = nullptr;
+                device->GetPixelShader(&shader);
+                spdlog::info("SKYRAWDIAG {}: lightmap variant {}, vertex colour {}, VS c123 {:.3f} {:.3f} {:.3f} {:.3f}, c125 {:.3f} {:.3f} {:.3f} {:.3f}, "
+                    "PS c15 {:.3f} {:.3f} {:.3f} {:.3f}, c1 {:.3f} {:.3f} {:.3f} {:.3f}, c0 {:.3f} {:.3f} {:.3f} {:.3f}, bools {:04x}, s9 {}",
+                    p.materialName, pt::Raster::LightmapShader(shader), attributes.color.type != D3DDECLTYPE_UNUSED,
+                    v[0][0], v[0][1], v[0][2], v[0][3], v[1][0], v[1][1], v[1][2], v[1][3], ps15[0], ps15[1], ps15[2], ps15[3],
+                    ps1[0], ps1[1], ps1[2], ps1[3], ps0[0], ps0[1], ps0[2], ps0[3], bits, s9 ? "bound" : "none");
+                if (shader)
+                    shader->Release();
+                if (s9)
+                    s9->Release();
+                for (int k = 0; k < 4; ++k)
+                    if (omnis.colour[k].x + omnis.colour[k].y + omnis.colour[k].z > 0.0f)
+                        spdlog::info("SKYRAWDIAG {}: omni {} at {:.0f} {:.0f} {:.0f}, colour {:.3f} {:.3f} {:.3f}, bias {:.4f}, scale {:.5f} per unit; "
+                            "object at {:.0f} {:.0f} {:.0f}, sky camera {:.0f} {:.0f} {:.0f}", p.materialName, k, omnis.position[k].x,
+                            omnis.position[k].y, omnis.position[k].z, omnis.colour[k].x, omnis.colour[k].y, omnis.colour[k].z,
+                            omnis.position[k].w, omnis.shape.x, p.localToWorld.m[3][0], p.localToWorld.m[3][1], p.localToWorld.m[3][2],
+                            s.nextSkyCamera.origin.x, s.nextSkyCamera.origin.y, s.nextSkyCamera.origin.z);
+            }
         }
         if (p.materialHash == 0)
             p.materialHash = FallbackMaterialHash(p.albedo, false);
@@ -2489,6 +2727,7 @@ namespace
         s.surveys = 0;
         s.framesToSurvey = SurveyFirstFrames;
         s.loggedGlass.clear();
+        s.skyLights.clear();
         s.loggedGlow.clear();
         s.nextSkyDraws.clear();
         s.skySeen.clear();
@@ -3016,7 +3255,10 @@ namespace
             if (s.main)
                 DumpFinal();
             if (s.mainViewport && s.renderInterface)
+            {
                 pt::MaterialOverrides::DrawOverlay(Device(RenderDevice(s.renderInterface)));
+                pt::EmitEditor::Draw(Device(RenderDevice(s.renderInterface)));
+            }
             if (s.main && s.renderInterface)
             {
                 // The scene as it stands before the game's post-process, for the HDR output's highlights

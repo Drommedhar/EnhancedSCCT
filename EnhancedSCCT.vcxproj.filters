@@ -108,6 +108,27 @@
     <ClCompile Include="src\features\pathtracing\pt_level_settings.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_emit_settings.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_emit_editor.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="external\imgui\imgui.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\imgui\imgui_draw.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\imgui\imgui_tables.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\imgui\imgui_widgets.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
+    <ClCompile Include="external\imgui\backends\imgui_impl_dx9.cpp">
+      <Filter>external</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\pathtracing\pt_runtime_files.cpp">
       <Filter>features</Filter>
     </ClCompile>
@@ -552,6 +573,12 @@
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_level_settings.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\pathtracing\pt_emit_settings.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\pathtracing\pt_emit_editor.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_loose_assets.hpp">

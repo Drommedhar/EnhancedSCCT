@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "pt_material.hpp"
+#include "pt_emit_settings.hpp"
 #include "pt_loose_assets.hpp"
 #include "scct_globals.hpp"
 #include "ue_reflect.hpp"
@@ -468,8 +469,13 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
         if (currentSpecialKind == Kind::Glow)
         {
             const auto basePtr = ue::Read<const Texture*>(view, specialProps.glowBase).value_or(nullptr);
+            // A glow with no Base of its own (the bank's wall lamps, spots and roof tubes: Vault_LampeMurale01GLOW_BNK,
+            // Roof_Fluo01GLOW_BNK) is its colour alone. The pass's stage 0 then holds whatever the draw before left there:
+            // taken as its texture, one of three like spots lit its room purple.
             if (auto* t = CachedTexture(basePtr, tag); t && !IsFallbackColour(t))
                 draw.glowTexture = t;
+            else
+                draw.glowFlat = t != nullptr || basePtr == nullptr;
             const uint8_t bri = ue::Read<uint8_t>(view, specialProps.glowBri).value_or(255);
             const uint8_t hue = ue::Read<uint8_t>(view, specialProps.glowHue).value_or(0);
             const uint8_t sat = ue::Read<uint8_t>(view, specialProps.glowSat).value_or(255);
@@ -482,6 +488,8 @@ void pt::Material::Capture(DrawPacket& draw, const uint8_t* ri)
             const auto basePtr = ue::Read<const Texture*>(view, specialProps.particleBase).value_or(nullptr);
             if (auto* t = CachedTexture(basePtr, tag); t && !IsFallbackColour(t))
                 draw.glowTexture = t;
+            else
+                draw.glowFlat = t != nullptr || basePtr == nullptr;
             const float brightness = ue::Read<float>(view, specialProps.particleBrightness).value_or(1.0f);
             const float b = std::isfinite(brightness) ? std::clamp(brightness, 0.0f, 16.0f) : 1.0f;
             draw.glowColour = { b, b, b };
@@ -724,17 +732,57 @@ bool pt::Material::GlowLights(const uint8_t* ri)
 {
     if (ri != currentInterface || !currentSpecialMaterial || !Lights::EmissiveLighting())
         return false;
-    if (currentSpecialKind == Kind::Particle)
-        return Lights::EmissiveParticles();
-    if (currentSpecialKind != Kind::Glow)
+    if (currentSpecialKind != Kind::Particle && currentSpecialKind != Kind::Glow)
         return false;
-    if (Lights::EmissiveGlowCards())
-        return true;
-    // A glow drawn over its own base is a surface that glows (a bulb, a screen); without one it only paints light (a
-    // beam, a halo card). Unread, it stays a light.
+    if (!Lights::EmissiveSurfaceLights())
+    {
+        // The picked-point lighting (Graphics.PathTracingEmissiveLights 0), as it was
+        if (currentSpecialKind == Kind::Particle)
+            return Lights::EmissiveParticles();
+        if (Lights::EmissiveGlowCards())
+            return true;
+        // A glow drawn over its own base is a surface that glows (a bulb, a screen); without one it only paints light (a
+        // beam, a halo card). Unread, it stays a light.
+        specialProps.Resolve();
+        auto view = ue::Reference(currentSpecialMaterial).Open();
+        return ue::ReadBool(view, specialProps.glowRenderBase).value_or(true);
+    }
+    // Each material's answer, until the level's values change (pt_emit_settings.hpp)
+    struct Known
+    {
+        uint32_t generation = 0;
+        bool     lights = false;
+    };
+    static std::unordered_map<const void*, Known> known;
+    const uint32_t generation = EmitSettings::Generation();
+    Known& k = known[currentSpecialMaterial];
+    if (k.generation == generation)
+        return k.lights;
+    k.generation = generation;
+    // The level's own word for the material first (Emit.<Material> = off, on, or a strength)
+    const std::string name = UObjectName(currentSpecialMaterial);
+    const auto own = EmitSettings::Find(name);
     specialProps.Resolve();
     auto view = ue::Reference(currentSpecialMaterial).Open();
-    return ue::ReadBool(view, specialProps.glowRenderBase).value_or(true);
+    if (own.emits)
+        k.lights = *own.emits;
+    else if (own.strength)
+        k.lights = *own.strength > 0.0f;
+    else if (currentSpecialKind == Kind::Particle)
+        // A particle lights only where the level names it (fire, a flare, sparks: not smoke, dust, spray), or all with
+        // the switch
+        k.lights = Lights::EmissiveParticles();
+    else
+        // A glow is a lamp's light, with a surface of its own under it (a bulb, a screen) or without (a lamp whose
+        // glow is all the game draws of its light). One that fades where it is seen edge-on is a beam's sheet: it
+        // paints light in the air and lights nothing (all with the switch)
+        k.lights = Lights::EmissiveGlowCards() || !ue::ReadBool(view, specialProps.glowSideFade).value_or(false);
+    spdlog::info("PtMaterial: {} {} {}: {}", currentSpecialKind == Kind::Particle ? "particle" : "glow", name,
+        k.lights ? "lights the scene" : "sends no light",
+        own.Given() ? "the level's Emit." + name + " = " + EmitSettings::Text(own)
+                    : currentSpecialKind == Kind::Particle ? std::string("particles light only where the level names them")
+                    : k.lights ? std::string("a lamp's glow") : std::string("a beam (side fade)"));
+    return k.lights;
 }
 
 std::string pt::Material::GlowDetails(const uint8_t* ri)

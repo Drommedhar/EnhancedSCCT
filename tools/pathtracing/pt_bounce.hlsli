@@ -81,6 +81,11 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
         const float4 emTex = textures[NonUniformResourceIndex(inst.emissiveTexture)].SampleLevel(linearWrap, t.uv, 2.0);
         emissive += max(emTex.b, emTex.r) * inst.emissiveMaskScale * max(baseColor, float3(0.25, 0.25, 0.25));
     }
+    // A loose set's emissive map. Where it is a light of the emissive lighting (INST_FLAG_GLOW) the light list carries
+    // its light to other surfaces: the diffuse bounce leaves it out as an unlit lamp's, reflections show it
+    const bool looseGlow = LooseGlows(inst);
+    if (looseGlow)
+        emissive += LooseGlowLight(inst, t.uv, 2.0);
 
     const float wet = saturate(inst.wetness);
     const float envRefl = saturate(inst.envReflectivity);
@@ -108,7 +113,7 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
     bh.roughness = max(spec.roughness, 0.05);
     bh.F0 = spec.F0;
     bh.receiverMask = inst.receiverMask;
-    bh.unlit = unlit;
+    bh.unlit = unlit || (looseGlow && (inst.flags & INST_FLAG_GLOW) != 0u);
     bh.pbr = pbr && !unlit;
     // The emissive lighting is physical (common.hlsli EMIT_LIGHTING): no surface takes the game's light response
     bh.gameResponse = !EmitLighting() && (inst.flags & INST_FLAG_PBR_GAME_RESPONSE) != 0u;
@@ -140,7 +145,8 @@ float3 DirectLightAtBounce(BounceHit bh, float3 incomingDir, bool includeSpec, i
             continue;
 
         float3 rad;
-        if (bh.pbr)
+        // The emissive lighting's lights (the glowing surfaces', LightRecord kind 3) light every surface so
+        if (bh.pbr || EmitLighting())
         {
             // The PBR variant: the light as it arrives, through its BRDF; with the game's response its diffuse term in
             // gamma units, made linear per light as the game's surfaces' below
@@ -283,28 +289,7 @@ float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided)
 // (INST_FLAG_VERTEX_COLOUR); the lights and c28 as that pass set them (INST_FLAG_GAME_AMBIENT: GlassVertexLights,
 // glassAmbient). Glass the game's view has not drawn yet: the zone's ambient stands for c28 and the traced lights light it.
 
-// The four point lights of the game's glass vertex shader at a point (pt_scene.hpp GlassVertexLights): each its colour
-// times max(c4.x r + c4.y r^2 + c4.z r + bias, floor) * max(N.L, back * N.L), r = min(1 / scaled distance, c4.w).
-// Unshadowed, as the game lights them.
-float3 GlassVertexLights(InstanceRecord li, float3 pos, float3 n)
-{
-    float3 sum = 0.0;
-    [unroll]
-    for (uint k = 0; k < 4u; ++k)
-    {
-        const float3 colour = li.glassLightColour[k].rgb;
-        if (all(colour <= 0.0))
-            continue;
-        const float4 light = li.glassLightPosition[k];
-        const float3 d = (light.xyz - pos) * li.glassLightShape.x;
-        const float inverse = rsqrt(max(dot(d, d), 1e-12));
-        const float r = min(inverse, li.glassLightFalloff.w);
-        const float falloff = max(dot(li.glassLightFalloff.xyz, float3(r, r * r, r)) + light.w, li.glassLightShape.w);
-        const float nl = dot(d * inverse, n) * li.glassLightShape.y;
-        sum += falloff * max(nl, nl * li.glassLightShape.z) * colour;
-    }
-    return sum;
-}
+// GlassVertexLights (the four point lights of the game's glass vertex shader): pt_shared.hlsli, the sky's layers use it too
 
 // The lights on a glass layer at a hit: the game's own when its base pass told them, else the traced ones (GameLights,
 // looked up once a hit: traced, haveTraced)
@@ -349,8 +334,11 @@ float3 GlassLayerColour(InstanceRecord li, float4 texel, float4 vertexColour, fl
     const bool noAmbient = (lightGridSide & FLAG_NO_AMBIENT) != 0u;
     const bool gameLighting = (li.flags & INST_FLAG_GAME_AMBIENT) != 0u;
     const float3 ambientTerm = noAmbient ? 0.0 : (gameLighting ? li.glassAmbient : saturate(li.tint.rgb) * LinearToGame(ambient));
-    const float3 baked = EmitLighting() ? 0.0 : vertexColour.rgb;
-    return 4.0 * LinearToGame(saturate(texel.rgb)) * shade * saturate(saturate(li.tint.rgb) * (baked + lights) + ambientTerm);
+    // A glowing surface's light arrives as what a white surface shows (GameLightWith, kind 3), where the game's glass
+    // lights are a quarter of that for the pass's 4 * to show the texture in full: a pane beside a lamp was four times
+    // (in gamma units) as bright as the wall beside it (a frosted pane flat white, a glass floor a blue slab)
+    const float3 lit = EmitLighting() ? 0.25 * lights : vertexColour.rgb + lights;
+    return 4.0 * LinearToGame(saturate(texel.rgb)) * shade * saturate(saturate(li.tint.rgb) * lit + ambientTerm);
 }
 
 // Glass and water as a secondary ray meets them: what the glass layers there add over what is behind (gamma units) and

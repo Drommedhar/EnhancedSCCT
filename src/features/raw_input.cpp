@@ -2,6 +2,7 @@
 #include "config.hpp"
 #include "feature.hpp"
 #include "scct_globals.hpp"
+#include "raw_input.hpp"
 
 #include <hidusage.h>
 
@@ -54,6 +55,10 @@ namespace
     int32_t deltaX     = 0;
     int32_t deltaY     = 0;
 
+    // An overlay's hold on the game's input and its tap on the window's messages (raw_input.hpp)
+    bool          bHeld    = false;
+    GameInput::Tap inputTap = nullptr;
+
     template <typename T>
     T& At(void* object, ptrdiff_t offset)
     {
@@ -98,6 +103,9 @@ namespace
 
     LRESULT CALLBACK RawInputWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     {
+        if (inputTap && msg != WM_DESTROY && inputTap(hWnd, msg, wParam, lParam))
+            return 0;
+
         // RIM_INPUTSINK is input that went to another window, before the next frame turns raw mode off
         if (msg == WM_INPUT && GET_RAWINPUT_CODE_WPARAM(wParam) == RIM_INPUT && bLegacyOff && gViewport)
         {
@@ -184,6 +192,15 @@ namespace
         if (hWnd != hGameWindow)
             Attach(hWnd);
 
+        // An overlay has the input: the mouse goes back to its legacy messages (the overlay reads those through its tap)
+        // and the game reads nothing this frame
+        if (bHeld)
+        {
+            if (bLegacyOff)
+                SetRawMode(false);
+            return;
+        }
+
         // The stock arm's own test for whether moves are look input or cursor position
         bool bCaptured = (At<uint32_t>(self, Viewport_BlitFlags) & BLIT_Fullscreen) || At<int32_t>(self, Viewport_SavedCursor) != -1;
         bool bRaw      = bCaptured && GetForegroundWindow() == hWnd;
@@ -217,6 +234,26 @@ namespace
 
         deltaX = deltaY = 0;
     }
+}
+
+void GameInput::Hold(bool hold)
+{
+    bHeld = hold;
+}
+
+bool GameInput::Held()
+{
+    return bHeld;
+}
+
+void GameInput::SetTap(Tap tap)
+{
+    inputTap = tap;
+}
+
+HWND GameInput::Window()
+{
+    return hGameWindow;
 }
 
 FEATURE(PreInit, RawInput)

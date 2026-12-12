@@ -57,6 +57,9 @@ namespace pt
         bool GlassSwapped();         // End: glass and water the other way than PathTracingNativeWaterGlass
         bool AmbientOff();           // Pause: the game's ambient (baked) lighting left out (the default)
         void UpdatePicked(const PickedSurface& surface);
+        // The surface at the screen's middle as it was last read back (valid: one was hit). Read back while the
+        // picker or the emissive lighting's editor (pt_emit_editor.cpp) is open
+        const PickedSurface& Picked();
         void PollInput();
         void DrawOverlay(IDirect3DDevice9* device);
         void DrawProgress(IDirect3DDevice9* device, std::string_view title, float fraction, std::string_view status);

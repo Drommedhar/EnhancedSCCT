@@ -54,6 +54,9 @@ float3 FogLightTerm(LightRecord light, float3 pos, out float3 toLight)
     const float3 d = light.position - pos;
     const float dist = length(d);
     toLight = d / max(dist, 1e-4);
+    // A glowing surface's light (the emissive lighting): as it arrives, it falls off as light does by itself
+    if (light.kind == 3u)
+        return LinearToGame(SurfaceLightArriving(light, d));
     const GameLightConstants k = GameLightDefaults(light);
     if (light.kind == 0u)
     {

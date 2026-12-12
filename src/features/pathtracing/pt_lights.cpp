@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "script_call.hpp"
 #include "pt_scene.hpp"
 #include "pt_material.hpp"
 #include "pt_loose_assets.hpp"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <numbers>
 #include <random>
 #include <unordered_map>
@@ -140,6 +142,12 @@ namespace
         std::unordered_map<const void*, Float4x4> placers;   // with its pose this frame
         std::unordered_map<uint64_t, Clock::time_point> searchedAt;
         uint32_t searchesThisFrame = 0;
+        std::unordered_set<uint64_t> unplacedTold;
+        uint32_t glowPlacersLogged = 0;
+        // Glowing meshes whose search was past a frame's few (a survey of the level draws all its lamps in one frame):
+        // looked for together as the next frame begins (SearchOwed), so a lamp out of view follows its fixture too
+        std::deque<Float4x4> owed;
+        std::unordered_set<uint64_t> owedKeys;
         // The level's moving actors: what turns, swings, slides or is thrown, and what hangs on those (ScanMovers); their
         // poses and the placers', read once a frame and kept by where they stand (PoseCell), for ActorOf to match every
         // static mesh drawn against
@@ -158,6 +166,10 @@ namespace
                 mounts.clear();
                 placers.clear();
                 searchedAt.clear();
+                owed.clear();
+                owedKeys.clear();
+                unplacedTold.clear();
+                glowPlacersLogged = 0;
                 movers.clear();
                 moverPoses.clear();
                 moverCells.clear();
@@ -806,6 +818,111 @@ std::vector<pt::Lights::SkyZone> pt::Lights::SkyZones()
     return zones;
 }
 
+namespace
+{
+    // Rare: it stays lit while it is remembered, whatever becomes of its lamp
+    void ToldUnplaced(uint64_t key, const Float3& at)
+    {
+        if (scene.unplacedTold.size() < 24 && scene.unplacedTold.insert(key).second)
+            spdlog::info("PathTracing: no actor places the glowing mesh at {:.0f} {:.0f} {:.0f}: it cannot follow a lamp going off",
+                at.x, at.y, at.z);
+    }
+
+    void ToldGlowPlacer(const void* actor, const Float3& at)
+    {
+        if (scene.glowPlacersLogged++ >= 16)
+            return;
+        const char* name = scct::NameAnsi(ue::Reference(actor).name);
+        spdlog::info("PathTracing: {} places a glowing mesh at {:.0f} {:.0f} {:.0f}: it moves with it while the game does not draw it, "
+            "and is lit as the game has its lamp{}", name && scct::IsReadable(name, 1) ? name : "an actor", at.x, at.y, at.z,
+            scene.glowPlacersLogged == 16 ? " (and so on: the others are not listed)" : "");
+    }
+
+    // The searches owed to glowing meshes (ActorOf: a survey of the level draws all its lamps in one frame), all in one
+    // reading of the level's actors
+    void SearchOwed()
+    {
+        if (scene.owed.empty() || !fields || !scene.level.address)
+            return;
+        const Fields& f = *fields;
+        struct Owed
+        {
+            Float3 at;
+            Float3 axes[3];
+            bool   found = false;
+        };
+        std::vector<Owed> owed;
+        std::unordered_multimap<uint64_t, uint32_t> cells;
+        for (const Float4x4& m : scene.owed)
+        {
+            Owed o;
+            o.at = { m.m[3][0], m.m[3][1], m.m[3][2] };
+            bool valid = true;
+            for (int i = 0; i < 3; ++i)
+            {
+                const Float3 row{ m.m[i][0], m.m[i][1], m.m[i][2] };
+                const float length = std::sqrt(Dot(row, row));
+                valid = valid && std::isfinite(length) && length >= 1e-6f;
+                o.axes[i] = valid ? Float3{ row.x / length, row.y / length, row.z / length } : Float3{};
+            }
+            if (!valid)
+                continue;
+            int64_t lo[3], hi[3];
+            const float c[3]{ o.at.x, o.at.y, o.at.z };
+            for (int a = 0; a < 3; ++a)
+            {
+                lo[a] = static_cast<int64_t>(std::floor((c[a] - 1.0f) / PoseCellSize));
+                hi[a] = static_cast<int64_t>(std::floor((c[a] + 1.0f) / PoseCellSize));
+            }
+            for (int64_t x = lo[0]; x <= hi[0]; ++x)
+                for (int64_t y = lo[1]; y <= hi[1]; ++y)
+                    for (int64_t z = lo[2]; z <= hi[2]; ++z)
+                        cells.emplace(PoseCell(x, y, z), static_cast<uint32_t>(owed.size()));
+            owed.push_back(o);
+        }
+        scene.owed.clear();
+        scene.owedKeys.clear();
+        const auto start = Clock::now();
+        uint32_t placed = 0;
+        ue::ForEachObjectOfClass(f.actor, [&](ue::ObjectRef ref) {
+            const auto view = ref.Open();
+            if (!f.InLevel(view, scene.level.address))
+                return;
+            const auto actorPose = PoseOf(view, f);
+            if (!actorPose)
+                return;
+            const auto& p = actorPose->m;
+            const Float3 where{ p[3][0], p[3][1], p[3][2] };
+            const auto [first, last] = cells.equal_range(PoseCellOf(where));
+            for (auto it = first; it != last; ++it)
+            {
+                Owed& o = owed[it->second];
+                if (o.found || DistanceSquared(o.at, where) > 1.0f)
+                    continue;
+                bool same = true;
+                for (int i = 0; i < 3 && same; ++i)
+                    same = Dot(o.axes[i], { p[i][0], p[i][1], p[i][2] }) >= 0.999f;
+                if (!same)
+                    continue;
+                o.found = true;
+                ++placed;
+                if (scene.placers.try_emplace(ref.address, *actorPose).second)
+                    ToldGlowPlacer(ref.address, o.at);
+            }
+        });
+        const auto now = Clock::now();
+        for (const Owed& o : owed)
+            if (!o.found)
+            {
+                const uint64_t key = MeshZones::Key(o.at);
+                scene.searchedAt[key] = now + std::chrono::seconds(2);
+                ToldUnplaced(key, o.at);
+            }
+        spdlog::info("PathTracing: the actors of {} glowing meshes looked for in {:.1f} ms: {} found (each lamp is lit as the game "
+            "has it: on, off, shot out, flickering)", owed.size(), std::chrono::duration<float, std::milli>(now - start).count(), placed);
+    }
+}
+
 const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
 {
     if (!fields || !scene.level.address)
@@ -878,7 +995,11 @@ const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
     if (auto it = scene.searchedAt.find(key); it != scene.searchedAt.end() && now < it->second)
         return nullptr;
     if (scene.searchesThisFrame >= 2)
+    {
+        if (scene.owed.size() < 4096 && scene.owedKeys.insert(key).second)
+            scene.owed.push_back(m);
         return nullptr;
+    }
     ++scene.searchesThisFrame;
     const void* found = nullptr;
     ue::ForEachObjectOfClass(f.actor, [&](ue::ObjectRef ref) {
@@ -888,12 +1009,11 @@ const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
     if (!found)
     {
         scene.searchedAt[key] = now + std::chrono::seconds(2);
+        ToldUnplaced(key, at);
         return nullptr;
     }
     scene.placers[found] = pose;
-    const char* name = scct::NameAnsi(ue::Reference(found).name);
-    spdlog::info("PathTracing: {} places a glowing mesh at {:.0f} {:.0f} {:.0f}: it moves with it while the game does not draw it",
-        name && scct::IsReadable(name, 1) ? name : "an actor", at.x, at.y, at.z);
+    ToldGlowPlacer(found, at);
     return found;
 }
 
@@ -908,6 +1028,470 @@ namespace
     // Glows with no surface of their own (bRenderBase off: light beams, halo cards) as lights of it: off by default, they
     // paint light that is already there
     Config::Value bPtEmissiveGlowCards("Graphics", "PathTracingEmissiveGlowCards", 0);
+    // The glowing surfaces as lights of the light list (on by default); 0: the picked-point lighting it had before
+    Config::Value bPtEmissiveLights("Graphics", "PathTracingEmissiveLights", 1);
+    // Test: logs the lamps nearest the camera with what each sends, whenever their count changes
+    Config::Value bPtEmissiveLog("Graphics", "PathTracingEmissiveLog", 0);
+    // Sheets the game draws with its glass shaders but no reflection (paper notes, labels) are lit surfaces in it (on by
+    // default); 0: glass layers, as without the emissive lighting
+    Config::Value bPtEmissiveSheets("Graphics", "PathTracingEmissiveSheets", 1);
+
+    // What tells whether a lamp's glowing mesh is lit: any actor's bHidden and ObjectState (EObjectState: default, off,
+    // damaged), and an EGameplayObjectLight's linked lights (sLinkedLight: its ELight, link type, MakeBase), which
+    // flicker while it malfunctions
+    struct FixtureFields
+    {
+        const ue::UClass* actor = FindClass("Engine.Actor");
+        const ue::UClass* fixture = FindClass("Echelon.EGameplayObjectLight");
+        const ue::UClass* light = FindClass("Echelon.ELight");
+        Property hidden = FindProperty(actor, "bHidden", "BoolProperty");
+        Property state = FindProperty(actor, "ObjectState", "ByteProperty");
+        Property linked = FindProperty(fixture, "LinkedLights", "ArrayProperty");
+    };
+
+    struct ArrayHeader
+    {
+        const void* data;
+        int32_t     count, capacity;
+    };
+
+    // A flashlight (EFlashLight) and the light the game hangs on it while it shines (its ToggleLight)
+    struct FlashlightFields
+    {
+        const ue::UClass* flashlight = FindClass("Echelon.EFlashLight");
+        const ue::UClass* light = FindClass("Engine.Light");
+        Property carried = FindProperty(flashlight, "light", "ObjectProperty");
+        Property hidden = FindProperty(FindClass("Engine.Actor"), "bHidden", "BoolProperty");
+        // A guard's thrown flare, with the light the game hangs on it while it burns
+        const ue::UClass* flare = FlareClass();
+        Property flareLight = flare ? FindProperty(flare, "FlareLight", "ObjectProperty") : Property{};
+
+        static const ue::UClass* FlareClass()
+        {
+            for (const char* name : { "EchelonIngredient.EFlare", "Echelon.EFlare", "EchelonGameObject.EFlare" })
+                if (const ue::UClass* found = FindClass(name))
+                    return found;
+            return nullptr;
+        }
+    };
+    // How far ahead of the flashlight's origin its lens is (units): the mesh is a hand long
+    constexpr float FlashlightLens = 5.0f;
+    std::vector<ue::ObjectRef> flashlightActors;
+    const void* flashlightLevel = nullptr;
+    Clock::time_point nextFlashlightScan;
+    std::vector<pt::Lights::Flashlight> flashlights;
+
+    struct LinkedLight
+    {
+        const void* light;
+        uint32_t    linkType, makeBase;
+    };
+}
+
+bool pt::Lights::EmissiveLog()
+{
+    return bPtEmissiveLog != 0;
+}
+
+bool pt::Lights::EmissiveSurfaceLights()
+{
+    return EmissiveLighting() && bPtEmissiveLights != 0;
+}
+
+float pt::Lights::FixtureLevel(const void* actor)
+{
+    if (!actor || !fields || !scene.level.address)
+        return 1.0f;
+    static const FixtureFields ff;
+    static const bool logged = [] {
+        spdlog::info("PathTracing: lamps' state from the game: bHidden {}, ObjectState {}, EGameplayObjectLight.LinkedLights {}",
+            ff.hidden.mask ? "found" : "missing", ff.state.offset >= 0 ? "found" : "missing",
+            ff.linked.offset >= 0 ? "found" : "missing");
+        return true;
+    }();
+    const Fields& f = *fields;
+    const auto view = ue::Reference(actor).Open();
+    if (view.empty() || !f.InLevel(view, scene.level.address))
+        return 0.0f;
+    if (ue::ReadBool(view, ff.hidden).value_or(false))
+        return 0.0f;
+    if (Read<uint8_t>(view, ff.state).value_or(0) != 0)
+        return 0.0f;
+    float level = 1.0f;
+    if (ff.fixture && ff.light && ff.linked.offset >= 0 && ue::IsA(actor, ff.fixture))
+    {
+        // Its lights that flicker (LT_Flicker, 2) dim it as they dim themselves; the weakest of them, so a lamp of
+        // several lights flickers as one
+        const auto header = Read<ArrayHeader>(view, ff.linked);
+        if (header && header->data && header->count > 0 && header->count <= 16 &&
+            scct::IsReadable(header->data, size_t(header->count) * sizeof(LinkedLight)))
+        {
+            const auto* links = static_cast<const LinkedLight*>(header->data);
+            int linked = 0, lit = 0;
+            for (int32_t i = 0; i < header->count; ++i)
+            {
+                if (!links[i].light || !ue::IsA(links[i].light, ff.light))
+                    continue;
+                const auto lightView = ue::Reference(links[i].light).Open();
+                const auto type = Read<uint8_t>(lightView, f.type);
+                const auto effect = Read<uint8_t>(lightView, f.effect);
+                if (!type || !f.InLevel(lightView, scene.level.address))
+                    continue;
+                ++linked;
+                // Switched off (LT_None) or shot out (bDeadLight): the game's own word on the fixture's state
+                if (*type == 0 || ue::ReadBool(lightView, scene.deadLight).value_or(false))
+                    continue;
+                ++lit;
+                if (effect && *type == 2)
+                    level = std::min(level, Flicker(lightView, f, *effect));
+            }
+            // A fixture all of whose lights the game has put out is off (a switch, a shot, a power cut)
+            if (linked > 0 && lit == 0)
+                return 0.0f;
+        }
+    }
+    return level;
+}
+
+const std::vector<pt::Lights::Flashlight>& pt::Lights::Flashlights()
+{
+    flashlights.clear();
+    if (!fields || !scene.level.address)
+        return flashlights;
+    static const FlashlightFields ff;
+    static const bool logged = [] {
+        spdlog::info("PathTracing: flashlights from the game: EFlashLight {}, its light {}; flares: EFlare {}, its light {}",
+            ff.flashlight ? "found" : "missing", ff.carried.offset >= 0 ? "found" : "missing", ff.flare ? "found" : "missing",
+            ff.flareLight.offset >= 0 ? "found" : "missing");
+        return true;
+    }();
+    const bool haveFlashlights = ff.flashlight && ff.carried.offset >= 0;
+    const bool haveFlares = ff.flare && ff.flareLight.offset >= 0;
+    if (!haveFlashlights && !haveFlares)
+        return flashlights;
+    const Fields& f = *fields;
+    const auto now = Clock::now();
+    if (flashlightLevel != scene.level.address || now >= nextFlashlightScan)
+    {
+        flashlightLevel = scene.level.address;
+        nextFlashlightScan = now + RefreshInterval;
+        flashlightActors.clear();
+        if (haveFlashlights)
+            ue::ForEachObjectOfClass(ff.flashlight, [&](ue::ObjectRef ref) {
+                if (f.InLevel(ref.Open(), scene.level.address))
+                    flashlightActors.push_back(ref);
+            });
+        const size_t torches = flashlightActors.size();
+        if (haveFlares)
+            ue::ForEachObjectOfClass(ff.flare, [&](ue::ObjectRef ref) {
+                if (f.InLevel(ref.Open(), scene.level.address))
+                    flashlightActors.push_back(ref);
+            });
+        static size_t most = 0, mostFlares = 0;
+        if (torches > most || flashlightActors.size() - torches > mostFlares)
+        {
+            most = std::max(most, torches);
+            mostFlares = std::max(mostFlares, flashlightActors.size() - torches);
+            spdlog::info("PathTracing: {} flashlights and {} flares in the level", torches, flashlightActors.size() - torches);
+        }
+    }
+    for (const auto& ref : flashlightActors)
+    {
+        const auto view = ref.Open();
+        if (view.empty() || !f.InLevel(view, scene.level.address))
+            continue;
+        const auto at = Read<Float3>(view, f.location);
+        const auto rot = Read<Rotator>(view, f.rotation);
+        if (!at || !rot || !std::isfinite(DistanceSquared(*at, {})))
+            continue;
+        Flashlight light;
+        light.actor = ref.address;
+        light.flare = haveFlares && ue::IsA(ref.address, ff.flare);
+        light.direction = AxesOf(*rot).x;
+        light.lens = light.flare ? *at : Float3{ at->x + light.direction.x * FlashlightLens,
+            at->y + light.direction.y * FlashlightLens, at->z + light.direction.z * FlashlightLens };
+        // It shines while it is shown and the game has its light lit (IsLightOn; a flare's until it has burnt out)
+        const auto carried = Read<const void*>(view, light.flare ? ff.flareLight : ff.carried);
+        if (!ue::ReadBool(view, ff.hidden).value_or(false) && carried && *carried && ue::IsA(*carried, ff.light))
+        {
+            const auto lightView = ue::Reference(*carried).Open();
+            const auto type = Read<uint8_t>(lightView, f.type);
+            light.on = !lightView.empty() && f.InLevel(lightView, scene.level.address) && type && *type != 0 &&
+                !ue::ReadBool(lightView, ff.hidden).value_or(false);
+        }
+        flashlights.push_back(light);
+    }
+    return flashlights;
+}
+
+namespace
+{
+    // A particle system's actor (Engine.Emitter), its systems (Emitters: ParticleEmitter objects, each with the material
+    // its particles are drawn with, whether the game has it disabled and whether it makes new particles for the dead
+    // ones), and the actor that spawned it (Owner: a candle)
+    struct EmitterFields
+    {
+        const ue::UClass* actor = FindClass("Engine.Actor");
+        const ue::UClass* emitter = FindClass("Engine.Emitter");
+        const ue::UClass* system = FindClass("Engine.ParticleEmitter");
+        Property systems = FindProperty(emitter, "Emitters", "ArrayProperty");
+        Property material = FirstOf({ "Material", "ParticleMaterial", "Texture" });
+        Property disabled = FindProperty(system, "Disabled", "BoolProperty");
+        Property respawns = FindProperty(system, "RespawnDeadParticles", "BoolProperty");
+        Property hidden = FindProperty(actor, "bHidden", "BoolProperty");
+        Property owner = FindProperty(actor, "Owner", "ObjectProperty");
+
+        Property FirstOf(std::initializer_list<const char*> names) const
+        {
+            for (const char* name : names)
+                if (const Property found = FindProperty(system, name, "ObjectProperty"); found.offset >= 0)
+                    return found;
+            return {};
+        }
+    };
+    // The level's emitters as the last scan found them, each with its systems' materials
+    struct EmitterActor
+    {
+        ue::ObjectRef ref;
+        std::vector<std::pair<const void*, std::string>> systems;   // the ParticleEmitter and its material's name
+    };
+    std::vector<EmitterActor> emitterActors;
+    const void* emitterLevel = nullptr;
+    Clock::time_point nextEmitterScan;
+    std::vector<pt::Lights::ParticleSystem> particleSystems;
+}
+
+const std::vector<pt::Lights::ParticleSystem>& pt::Lights::ParticleSystems()
+{
+    particleSystems.clear();
+    if (!fields || !scene.level.address)
+        return particleSystems;
+    static const EmitterFields ef;
+    static const bool logged = [] {
+        spdlog::info("PathTracing: particle systems from the game: Emitter {}, its Emitters {}, their material {}, Disabled {}, "
+            "RespawnDeadParticles {}, an actor's Owner {}", ef.emitter ? "found" : "missing",
+            ef.systems.offset >= 0 ? "found" : "missing", ef.material.offset >= 0 ? "found" : "missing",
+            ef.disabled.mask ? "found" : "missing", ef.respawns.mask ? "found" : "missing",
+            ef.owner.offset >= 0 ? "found" : "missing");
+        return true;
+    }();
+    if (!ef.emitter || !ef.system || ef.systems.offset < 0)
+        return particleSystems;
+    const Fields& f = *fields;
+    const auto now = Clock::now();
+    if (emitterLevel != scene.level.address || now >= nextEmitterScan)
+    {
+        emitterLevel = scene.level.address;
+        nextEmitterScan = now + RefreshInterval;
+        emitterActors.clear();
+        ue::ForEachObjectOfClass(ef.emitter, [&](ue::ObjectRef ref) {
+            const auto view = ref.Open();
+            if (!f.InLevel(view, scene.level.address))
+                return;
+            EmitterActor actor{ ref, {} };
+            const auto header = Read<ArrayHeader>(view, ef.systems);
+            if (header && header->data && header->count > 0 && header->count <= 64 &&
+                scct::IsReadable(header->data, size_t(header->count) * sizeof(void*)))
+                for (int32_t i = 0; i < header->count; ++i)
+                {
+                    const void* system = static_cast<const void* const*>(header->data)[i];
+                    if (!system || !ue::IsA(system, ef.system))
+                        continue;
+                    static bool listed = false;
+                    if (ef.material.offset < 0 && !std::exchange(listed, true))
+                    {
+                        // Its material is not where it is looked for: what it has, for whoever fixes that
+                        std::string names;
+                        ue::ForEachProperty(system, [&](std::string_view name, std::string_view kind, Property) {
+                            if (kind == "ObjectProperty" || kind == "ClassProperty")
+                                names += fmt::format(" {}", name);
+                        });
+                        spdlog::warn("PathTracing: a particle system's material was not found; its object properties:{}", names);
+                    }
+                    const auto material = Read<const void*>(ue::Reference(system).Open(), ef.material);
+                    actor.systems.emplace_back(system, material && *material ? ActorName(*material) : std::string());
+                }
+            if (!actor.systems.empty())
+                emitterActors.push_back(std::move(actor));
+        });
+    }
+    std::unordered_map<const void*, float> owners;
+    for (const auto& actor : emitterActors)
+    {
+        const auto view = actor.ref.Open();
+        // Gone (the game deletes a system it has put out: a blown-out candle's flame) or hidden
+        if (view.empty() || !f.InLevel(view, scene.level.address) || ue::ReadBool(view, ef.hidden).value_or(false))
+            continue;
+        const auto at = Read<Float3>(view, f.location);
+        if (!at || !std::isfinite(DistanceSquared(*at, {})))
+            continue;
+        // What spawned it (a candle, a lamp), where that is one of the level's actors: put out, it is too
+        float level = 1.0f;
+        if (const auto owner = Read<const void*>(view, ef.owner); owner && *owner && ue::IsA(*owner, ef.actor))
+        {
+            const auto [it, added] = owners.try_emplace(*owner, 1.0f);
+            if (added)
+                it->second = FixtureLevel(*owner);
+            level = it->second;
+        }
+        if (level <= 0.0f)
+            continue;
+        for (const auto& [system, material] : actor.systems)
+        {
+            const auto systemView = ue::Reference(system).Open();
+            if (systemView.empty() || ue::ReadBool(systemView, ef.disabled).value_or(false))
+                continue;
+            particleSystems.push_back({ actor.ref.address, material, *at, level,
+                !ef.respawns.mask || ue::ReadBool(systemView, ef.respawns).value_or(true) });
+        }
+    }
+    return particleSystems;
+}
+
+namespace
+{
+    // The player's controller and pawn, as the last scan found them
+    struct PlayerFields
+    {
+        const ue::UClass* controller = FindClass("Engine.PlayerController");
+        const ue::UClass* pawn = FindClass("Engine.Pawn");
+        Property pawnOf = FindProperty(FindClass("Engine.Controller"), "Pawn", "ObjectProperty");
+    };
+
+    struct Player
+    {
+        void* controller = nullptr;
+        void* pawn = nullptr;
+        Float3 at{};
+    };
+
+    Player PlayerOf()
+    {
+        static const PlayerFields pf;
+        Player player;
+        if (!fields || !pf.controller || !pf.pawn || pf.pawnOf.offset < 0 || !scene.level.address)
+            return player;
+        for (const auto& ref : scene.cameras)
+        {
+            if (!ue::IsA(ref.address, pf.controller))
+                continue;
+            const auto view = ref.Open();
+            if (!fields->InLevel(view, scene.level.address))
+                continue;
+            const auto pawn = Read<const void*>(view, pf.pawnOf);
+            if (!pawn || !*pawn || !ue::IsA(*pawn, pf.pawn))
+                continue;
+            const auto pawnView = ue::Reference(*pawn).Open();
+            const auto at = Read<Float3>(pawnView, fields->location);
+            if (!at || !fields->InLevel(pawnView, scene.level.address))
+                continue;
+            player.controller = const_cast<void*>(ref.address);
+            player.pawn = const_cast<void*>(*pawn);
+            player.at = *at;
+            break;
+        }
+        return player;
+    }
+
+    // Sam flies (the ghost cheat) since FlyTo took him somewhere: where he stood before, in which level
+    bool flyingPlayer = false;
+    Float3 flyingFrom{};
+    const void* flyingLevel = nullptr;
+
+    // Actor.SetLocation(vector NewLocation, optional bool NoCheck) returns bool, as the game's script declares it;
+    // without the check: Sam flies, what stands there does not matter
+    bool MoveActor(void* actor, const Float3& to)
+    {
+        struct { Float3 to; uint32_t noCheck; uint32_t moved; } parms{ to, 1, 0 };
+        const bool called = GameScript::Call(actor, L"SetLocation", &parms);
+        const auto now = Read<Float3>(ue::Reference(actor).Open(), fields->location);
+        // Where it stands now tells: the return value's other bits are whatever the stack held
+        if (called && now && DistanceSquared(*now, to) < 1.0f)
+            return true;
+        // The game refuses the call for Sam. While he flies (ghost) nothing collides with him and he is in no
+        // collision list, so his place can be written: the next step of his flight goes on from there
+        if (!flyingPlayer || !now || fields->location.offset < 0)
+            return false;
+        auto* place = reinterpret_cast<Float3*>(static_cast<uint8_t*>(actor) + fields->location.offset);
+        if (!scct::IsReadable(place, sizeof(Float3)))
+            return false;
+        *place = to;
+        return true;
+    }
+}
+
+bool pt::Lights::FlyingOn()
+{
+    if (flyingPlayer && flyingLevel != scene.level.address)
+        flyingPlayer = false;
+    return flyingPlayer;
+}
+
+bool pt::Lights::FlyTo(const Float3& target, const Float3& eye)
+{
+    const Player player = PlayerOf();
+    if (!player.controller || !std::isfinite(DistanceSquared(target, {})))
+        return false;
+    // The camera rides behind Sam and above him, looking the way it looks now: Sam goes a little short of the target
+    // on that line and under it, so that the target is ahead of the camera
+    Float3 ahead{ player.at.x - eye.x, player.at.y - eye.y, 0.0f };
+    const float length = std::sqrt(ahead.x * ahead.x + ahead.y * ahead.y);
+    ahead = length > 1.0f ? Float3{ ahead.x / length, ahead.y / length, 0.0f } : Float3{ 1.0f, 0.0f, 0.0f };
+    const Float3 at{ target.x - ahead.x * 60.0f, target.y - ahead.y * 60.0f, target.z - 40.0f };
+    if (!FlyingOn())
+    {
+        // Through walls and without falling, as the game's own cheat does it; the camera goes where Sam goes
+        if (!GameScript::ConsoleCommand(player.controller, L"ghost"))
+            return false;
+        flyingPlayer = true;
+        flyingFrom = player.at;
+        flyingLevel = scene.level.address;
+    }
+    const bool moved = MoveActor(player.pawn, at);
+    spdlog::info("PathTracing: Sam flies to {:.0f} {:.0f} {:.0f}: {}", at.x, at.y, at.z, moved ? "there" : "the game did not move him");
+    return moved;
+}
+
+bool pt::Lights::FlyBack()
+{
+    if (!FlyingOn())
+        return false;
+    const Player player = PlayerOf();
+    if (!player.controller)
+        return false;
+    const bool moved = MoveActor(player.pawn, flyingFrom);
+    GameScript::ConsoleCommand(player.controller, L"walk");
+    flyingPlayer = false;
+    spdlog::info("PathTracing: Sam walks again at {:.0f} {:.0f} {:.0f}{}", flyingFrom.x, flyingFrom.y, flyingFrom.z,
+        moved ? "" : " (the game did not move him back)");
+    return true;
+}
+
+bool pt::Lights::FreezeLevel()
+{
+    const Player player = PlayerOf();
+    return player.controller && GameScript::ConsoleCommand(player.controller, L"PlayersOnly");
+}
+
+bool pt::Lights::TestCallFixture(const std::string& name, const wchar_t* function)
+{
+    for (const auto& [actor, pose] : scene.placers)
+    {
+        if (ActorName(actor) != name)
+            continue;
+        // No arguments: zeroes, as many as any function takes
+        alignas(8) uint8_t parms[512]{};
+        return GameScript::Call(const_cast<void*>(actor), function, parms);
+    }
+    return false;
+}
+
+std::string pt::Lights::ActorName(const void* actor)
+{
+    if (!actor)
+        return {};
+    const char* name = scct::NameAnsi(ue::Reference(actor).name);
+    return name && scct::IsReadable(name, 1) ? std::string(name) : std::string();
 }
 
 bool pt::Lights::EmissiveParticles()
@@ -918,6 +1502,11 @@ bool pt::Lights::EmissiveParticles()
 bool pt::Lights::EmissiveGlowCards()
 {
     return EmissiveLighting() && bPtEmissiveGlowCards != 0;
+}
+
+bool pt::Lights::EmissiveSheets()
+{
+    return EmissiveLighting() && bPtEmissiveSheets != 0;
 }
 
 bool pt::Lights::EmissiveLighting()
@@ -986,5 +1575,6 @@ void pt::Lights::Collect(const Camera& camera)
         }
     }
     Capture::SetLights(std::move(lights), env.ambient, env);
+    SearchOwed();
     ReportPlacers();
 }

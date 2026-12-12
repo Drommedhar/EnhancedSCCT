@@ -605,7 +605,7 @@ namespace
         State state = State::Queued;
         uint32_t aliasOf = 0;
         std::array<ID3D12Resource*, size_t(MapKind::Count)> resources{};
-        std::array<uint32_t, size_t(MapKind::Count)> slots{ NoTexture, NoTexture, NoTexture, NoTexture, NoTexture };
+        std::array<uint32_t, size_t(MapKind::Count)> slots{ NoTexture, NoTexture, NoTexture, NoTexture, NoTexture, NoTexture };
         LooseMaterial material;
         uint64_t bytes = 0;
         char reliefKeys[2]{};   // their addresses stand for its normal and height map in the relief maps
@@ -783,6 +783,8 @@ namespace
         m.height = slot(MapKind::Height);
         m.roughness = slot(MapKind::Roughness);
         m.metalness = slot(MapKind::Metalness);
+        m.emissive = slot(MapKind::Emissive);
+        m.emissiveDecodeSrgb = r.images[size_t(MapKind::Emissive)].decodeSrgb;
         m.heightScale = r.heightScale;
         m.normalStrength = r.normalStrength;
         // Relief from its own files, read again on the relief worker when relief asks

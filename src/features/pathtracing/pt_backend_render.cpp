@@ -127,9 +127,12 @@ namespace
     // pt_emitters.hlsl: the emissive lighting's lights, built each frame (TrianglesCS, ScanCS, WriteCS, ClustersCS, GridCS),
     // and their header read back for the log
     ID3D12RootSignature* emitRS = nullptr;
-    ID3D12PipelineState* emitPSO[5]{};
+    ID3D12PipelineState* emitPSO[6]{};
     Buffer emitGpu, emitReadback[FramesInFlight];
     bool emitReadbackValid[FramesInFlight]{};
+    // The glowing meshes whose parts a slot's read back holds after its header (the surface lights: SceneEmitSummary)
+    uint32_t emitReadbackMeshes[FramesInFlight]{};
+    uint64_t emitReadbackFrame[FramesInFlight]{};   // the frame each was recorded in: its plan's (SceneEmitSummary)
     struct EmitGpuLogged
     {
         uint32_t emitters = 0, clusters = 0, left = 0, run = 0;
@@ -157,6 +160,10 @@ namespace
     // relief of the surface they leave, any other met flat (pt_shared.hlsli Visible). Where it is missing, the direct
     // pass searches all of it
     ID3D12PipelineState* directEmitPSO = nullptr;
+    // The direct pass for the emissive lighting's surface lights (PT_EMIT_SURFACE_LIGHTS), as directPSO is the one for
+    // the game's placed lights (PT_PLACED_LIGHTING): one pass that reads the mode at run time spills registers on RDNA4
+    // (288 bytes of scratch, 2026-12-12)
+    ID3D12PipelineState* directEmitSurfacePSO = nullptr;
     // Their variants without the boxes' search (PT_NO_BOX_RELIEF): virtual geometry with no relief in its boxes
     ID3D12PipelineState* primaryNoBoxPSO = nullptr;
     ID3D12PipelineState* directNoBoxPSO = nullptr;
@@ -851,9 +858,12 @@ namespace
 
         // The physical sky, where there is a sky zone to measure (pt_sky.hlsl StatsCS) and the final image shows it
         // With traced glass: the pass that lays it over the game's sky runs only then (CompositeGlassOverSky)
-        skyActive = settings.sky && camera.sky.valid && fogScreen[3] && !Capture::GameDrawsTranslucency() &&
+        // Diagnostics (PT_DIAG_SKYVIEW=1): the game's sky as the tracer reads it (SkyLayersFull: what a ray that leaves
+        // the world gets) shown in place of the game's own sky, to compare the two (skyMode 4, pt_sky.hlsl ViewCS)
+        static const bool skyViewDiag = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG_SKYVIEW", b, sizeof(b)) > 0 && b[0] == '1'; }();
+        skyActive = (settings.sky || skyViewDiag) && camera.sky.valid && fogScreen[3] && !Capture::GameDrawsTranslucency() &&
             (settings.debugView == Debug_Final || settings.debugView == Debug_Split);
-        c.skyMode = skyActive ? (scene.skyGlow ? 3u : 1u) : 0u;
+        c.skyMode = !skyActive ? 0u : skyViewDiag && !settings.sky ? 4u : scene.skyGlow ? 3u : 1u;
         {
             static int loggedSky = -1;
             if (loggedSky != static_cast<int>(skyActive))
@@ -920,8 +930,9 @@ namespace
         c.emitInfo[0] = scene.emitMeshes;
         c.emitInfo[1] = scene.emitTriangles;
         c.emitInfo[2] = 0;
-        // EMIT_ON with the pass that picks from them: the direct pass reads its picks then
-        const bool emitOn = scene.emitTriangles > 0 && emitGpu.resource && directEmitPickPSO;
+        // EMIT_ON with the pass that picks from them: the direct pass reads its picks then. Not where the glowing
+        // surfaces are lights of the light list (scene.emitSurfaceLights)
+        const bool emitOn = scene.emitTriangles > 0 && emitGpu.resource && directEmitPickPSO && !scene.emitSurfaceLights;
         c.emitInfo[3] = (emitOn ? 1u : 0u) |                 // EMIT_ON
                         (scene.emitLighting ? 2u : 0u);      // EMIT_LIGHTING
         emitPickRun = emitOn && scene.emitLighting;
@@ -977,6 +988,7 @@ bool pt::bk::RenderInit()
     directCausticPSO = ComputePipeline(ptRS, PtDirectCausticCS, "water caustics pipeline");
     directEmitPickPSO = ComputePipeline(ptRS, PtDirectEmitPickCS, "emissive lighting pick pipeline");
     directEmitPSO = ComputePipeline(ptRS, PtDirectEmitCS, "emissive lighting direct pipeline");
+    directEmitSurfacePSO = ComputePipeline(ptRS, PtDirectEmitSurfaceCS, "emissive lighting surface lights pipeline");
     primaryNoBoxPSO = ComputePipeline(ptRS, PtPrimaryNoBoxCS, "primary ray pipeline without box relief");
     directNoBoxPSO = ComputePipeline(ptRS, PtDirectNoBoxCS, "direct lighting pipeline without box relief");
     directCausticNoBoxPSO = ComputePipeline(ptRS, PtDirectCausticNoBoxCS, "water caustics pipeline without box relief");
@@ -989,7 +1001,7 @@ bool pt::bk::RenderInit()
     skyStatsPSO = ComputePipeline(fogRS, PtSkyStatsCS, "sky stats pipeline");
     skyMapPSO = ComputePipeline(fogRS, PtSkyMapCS, "sky map pipeline");
     skyViewPSO = ComputePipeline(fogRS, PtSkyViewCS, "sky view pipeline");
-    if (!gatherPSO || !primaryPSO || !directPSO || !directCausticPSO || !indirectDiffPSO || !indirectSpecPSO || !fogPSO || !fogIntegratePSO || !fogScreenPSO || !skyGameMapPSO || !skyStatsPSO || !skyMapPSO ||
+    if (!gatherPSO || !primaryPSO || !directPSO || !directEmitSurfacePSO || !directCausticPSO || !indirectDiffPSO || !indirectSpecPSO || !fogPSO || !fogIntegratePSO || !fogScreenPSO || !skyGameMapPSO || !skyStatsPSO || !skyMapPSO ||
         !skyViewPSO)
         return false;
     emitRS = RootSignature(PtEmitTrianglesCS, "emitters root signature");
@@ -1000,6 +1012,7 @@ bool pt::bk::RenderInit()
     emitPSO[2] = ComputePipeline(emitRS, PtEmitWriteCS, "emitter write pipeline");
     emitPSO[3] = ComputePipeline(emitRS, PtEmitClustersCS, "emitter clusters pipeline");
     emitPSO[4] = ComputePipeline(emitRS, PtEmitGridCS, "emitter grid pipeline");
+    emitPSO[5] = ComputePipeline(emitRS, PtEmitSummaryCS, "emitter summary pipeline");
     for (auto* pso : emitPSO)
         if (!pso)
             return false;
@@ -1035,7 +1048,9 @@ bool pt::bk::RenderInit()
             return false;
         lightProbeValid[i] = false;
         emitReadbackValid[i] = false;
-        if (!CreateBuffer(emitReadback[i], 64, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, "emitters readback"))
+        emitReadbackMeshes[i] = 0;
+        if (!CreateBuffer(emitReadback[i], EmitHeaderBytes + uint64_t(MaxEmitMeshes) * EmitSummaryMeshBytes, D3D12_HEAP_TYPE_READBACK,
+                D3D12_RESOURCE_FLAG_NONE, "emitters readback"))
             return false;
         if (pt::LightLevel::Enabled() && !CreateBuffer(lightProbeReadback[i], pt::LightLevel::ReadbackSize, D3D12_HEAP_TYPE_READBACK,
                 D3D12_RESOURCE_FLAG_NONE, "light level readback"))
@@ -1176,11 +1191,16 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     if (emitReadbackValid[curSlot] && emitReadback[curSlot].resource)
     {
         void* mapped = nullptr;
-        D3D12_RANGE range{ 0, 28 };
+        const uint32_t summaryMeshes = emitReadbackMeshes[curSlot];
+        D3D12_RANGE range{ 0, EmitHeaderBytes + size_t(summaryMeshes) * EmitSummaryMeshBytes };
         if (SUCCEEDED(emitReadback[curSlot].resource->Map(0, &range, &mapped)) && mapped)
         {
             uint32_t h[7]{};
             std::memcpy(h, mapped, sizeof(h));
+            // The glowing meshes' parts, to the scene's surface lights
+            if (summaryMeshes > 0)
+                SceneEmitSummary(curSlot, emitReadbackFrame[curSlot],
+                    reinterpret_cast<const EmitBin*>(static_cast<const uint8_t*>(mapped) + EmitHeaderBytes), summaryMeshes);
             D3D12_RANGE empty{ 0, 0 };
             emitReadback[curSlot].resource->Unmap(0, &empty);
             float power = 0.0f;
@@ -1190,9 +1210,13 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
             const auto now = std::chrono::steady_clock::now();
             if (!emitGpuLogged.any || (changed && now - emitGpuLogged.when >= std::chrono::seconds(5)))
             {
-                spdlog::info("PathTracing: emissive lighting: {} emitters from {} triangles that glow, in {} clusters of {} at most "
-                    "({} send light), light {:.4g} x{}{}", h[0], h[1], h[4], h[6], h[5], power, LevelSettings::EmissiveScale(),
-                    h[2] ? fmt::format(" ({} emitters left out past {})", h[2], MaxEmitters) : std::string());
+                if (summaryMeshes > 0)
+                    spdlog::info("PathTracing: emissive lighting: {} emitters from {} triangles that glow, of {} meshes{}", h[0], h[1],
+                        summaryMeshes, h[2] ? fmt::format(" ({} emitters left out past {})", h[2], MaxEmitters) : std::string());
+                else
+                    spdlog::info("PathTracing: emissive lighting: {} emitters from {} triangles that glow, in {} clusters of {} at most "
+                        "({} send light), light {:.4g} x{}{}", h[0], h[1], h[4], h[6], h[5], power, LevelSettings::EmissiveScale(),
+                        h[2] ? fmt::format(" ({} emitters left out past {})", h[2], MaxEmitters) : std::string());
                 emitGpuLogged = { h[0], h[4], h[2], h[6], now, true };
             }
         }
@@ -1230,16 +1254,33 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         list->SetPipelineState(emitPSO[2]);
         list->Dispatch(triangleGroups, 1, 1);
         UavBarrier(list);
-        list->SetPipelineState(emitPSO[3]);
-        list->Dispatch(MaxEmitClusters, 1, 1);   // the clusters ScanCS made; the rest return at once
-        UavBarrier(list);
-        list->SetPipelineState(emitPSO[4]);
-        list->Dispatch(EmitGridCells, 1, 1);
-        UavBarrier(list);
+        if (scene.emitSurfaceLights)
+        {
+            // The glowing surfaces are lights of the light list: each mesh's emitters summed up in its parts, read back
+            // with the header for the frames to come (SceneEmitSummary)
+            list->SetPipelineState(emitPSO[5]);
+            list->Dispatch(scene.emitMeshes, 1, 1);
+            UavBarrier(list);
+        }
+        else
+        {
+            // Each pixel picks points on them (EMIT_ON): their clusters, and the grid of the clusters' chances
+            list->SetPipelineState(emitPSO[3]);
+            list->Dispatch(MaxEmitClusters, 1, 1);   // the clusters ScanCS made; the rest return at once
+            UavBarrier(list);
+            list->SetPipelineState(emitPSO[4]);
+            list->Dispatch(EmitGridCells, 1, 1);
+            UavBarrier(list);
+        }
         if (emitReadback[curSlot].resource)
         {
             Transition(list, emitGpu, D3D12_RESOURCE_STATE_COPY_SOURCE);
-            list->CopyBufferRegion(emitReadback[curSlot].resource, 0, emitGpu.resource, 0, 64);
+            list->CopyBufferRegion(emitReadback[curSlot].resource, 0, emitGpu.resource, 0, EmitHeaderBytes);
+            emitReadbackMeshes[curSlot] = scene.emitSurfaceLights ? scene.emitMeshes : 0;
+            emitReadbackFrame[curSlot] = frame.index;
+            if (emitReadbackMeshes[curSlot] > 0)
+                list->CopyBufferRegion(emitReadback[curSlot].resource, EmitHeaderBytes, emitGpu.resource, EmitSummaryOffset,
+                    uint64_t(emitReadbackMeshes[curSlot]) * EmitSummaryMeshBytes);
             Transition(list, emitGpu, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             emitReadbackValid[curSlot] = true;
         }
@@ -1389,7 +1430,13 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         UavBarrier(list);
     }
     // The EMIT_LIGHTING bit is scene.emitLighting's (WriteConstants)
-    list->SetPipelineState(noBox ? directNoBoxPSO : scene.emitLighting && directEmitPSO ? directEmitPSO : directPSO);
+    // The emissive lighting's variants: one for its picked points, one for its surface lights (lit as the level's
+    // lights are); directPSO is the placed lights' alone. Without boxes' relief one variant serves both (it has the
+    // registers to read the mode at run time)
+    list->SetPipelineState(noBox ? directNoBoxPSO
+        : !scene.emitLighting ? directPSO
+        : !scene.emitSurfaceLights && directEmitPSO ? directEmitPSO
+        : directEmitSurfacePSO);
     list->Dispatch(gx, gy, 1);
     UavBarrier(list);
     TimeStamp(list, Stamp_Direct);

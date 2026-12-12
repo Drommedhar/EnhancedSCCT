@@ -27,6 +27,7 @@ Root: `<GameDir>\EnhancedSCCT\PBR\` by default (`LoosePath`, see section 6). A t
 <root>/<Package>/<Group...>/<Name>_height.png      8- or 16-bit grey, 0.5 = the reference plane, higher = outwards
 <root>/<Package>/<Group...>/<Name>_roughness.png   linear grey (perceptual roughness)
 <root>/<Package>/<Group...>/<Name>_metalness.png   linear grey
+<root>/<Package>/<Group...>/<Name>_emissive.png    sRGB RGB: the light the surface gives off (black: none)
 <root>/<Package>/<Group...>/<Name>.pbr.json        optional
 ```
 
@@ -42,7 +43,7 @@ Root: `<GameDir>\EnhancedSCCT\PBR\` by default (`LoosePath`, see section 6). A t
 
 | key | effect |
 |---|---|
-| `maps` | array of `"albedo"`, `"normal"`, `"height"`, `"roughness"`, `"metalness"`: only these are looked for |
+| `maps` | array of `"albedo"`, `"normal"`, `"height"`, `"roughness"`, `"metalness"`, `"emissive"`: only these are looked for |
 | `roughness_scale`, `metalness_scale` | multiply the PNG map on load (not applied to DDS, logged) |
 | `relief_depth` | the traced relief's depth from black to white, as a share of the map's size (geometric mean of its sides); instead of `LooseReliefDepth` |
 | `height_scale` | the depth of this set's height map over the uv tile, for its bump where the set and the surface have no normal map (instead of `LooseHeightScale`) |
@@ -83,6 +84,7 @@ GPU, writes it into the instance record:
 | height | `heightTexture`, `heightScale` (+ `INST_FLAG_LOOSE_HEIGHT`) only where neither the set nor the surface has a normal map: a bump at the height's own slope, no parallax, no darkening. With the set's own normal map the height goes only to the traced relief (`LooseRelief = 1`): that normal map carries the detail already | the game's height map (it goes with the game's normal map, so a set normal map drops it) |
 | roughness | `pbrTextures` low 16 bits | the roughness `ScctSpecular` derives from the game's mask and exponent |
 | metalness | `pbrTextures` high 16 bits | metallic 0; F0 = lerp(the game's F0, albedo, metalness) |
+| emissive | `glowTexture`, `glowColour` 1, `glowBase` 2 (+ `INST_FLAG_GLOW_SRGB` where the format has no sRGB view) | nothing: its colour is added to what the surface shows (camera rays, reflections, bounces: `LooseGlowLight`, pt_shared.hlsli). In the emissive lighting (`PathTracingEmissiveLighting = 1`) the surface is also a lamp by it (`INST_FLAG_GLOW`): its glowing texels become lights of the light list, at the strength of any lamp of its material (`Emit.<Material>`, the F9 editor), in place of the game's glow material's. Only a set that has the file glows: nothing is made a light by how bright its albedo is. A surface with an emissive map casts no shadow in the emissive lighting (its light sits on it) |
 
 Each slot is replaced only where the set has that map. The instance gets `INST_FLAG_LOOSE` (8192), and how it is lit
 depends on `LooseShading` (section 3a).

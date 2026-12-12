@@ -4,6 +4,7 @@
 #include "pathtracing.hpp"
 #include "pt_backend_internal.hpp"
 #include "pt_device.hpp"
+#include "pt_emit_editor.hpp"
 #include "pt_reconstruct_ipc.hpp"
 #include "pt_timing.hpp"
 
@@ -1129,6 +1130,7 @@ void pt::Backend::OnDeviceReset()
 {
     pt::Capture::OnDeviceReset();
     pt::MaterialOverrides::OnDeviceLost();
+    pt::EmitEditor::OnDeviceLost();
     if (!initialized || disabled)
         return;
     bk::SceneClear();
@@ -1139,6 +1141,7 @@ void pt::Backend::OnDeviceRelease()
 {
     pt::Capture::OnDeviceReset();
     pt::MaterialOverrides::OnDeviceLost();
+    pt::EmitEditor::OnDeviceLost();
     if (initialized && !disabled)
     {
         bk::WaitIdle();

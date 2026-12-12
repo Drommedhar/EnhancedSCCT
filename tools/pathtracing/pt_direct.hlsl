@@ -14,7 +14,9 @@
 // lights deliver it (PBR_CODE_GAME_RESPONSE: the game's N.L' terms and ambient summed in gamma, then linear times the
 // albedo, as the game sums them) or Lambert in linear light; its specular GGX in linear light.
 // The emissive lighting (common.hlsli EMIT_LIGHTING): no placed lights, no ambient; the light is linear (Lambert, GGX), and
-// so is what the denoiser gets.
+// so is what the denoiser gets. Its lights are the glowing surfaces' in the light list (LightRecord kind 3), lit and
+// shadowed as the level's lights are, every surface through the PBR variant; or, with EMIT_ON, a point picked on them
+// (EmitPickCS).
 
 // Own water's caustics on the strongest light: kept out of the light, the denoiser's input, and laid on the diffuse
 // albedo as the share they change the diffuse light by (pt_shared.hlsli GlassThrough). The tail light's stay in its
@@ -183,7 +185,7 @@ void main(uint3 id : SV_DispatchThreadID)
         const float3 toL = pbr && light.kind == 2u ? -light.direction : light.position - pos;
         const bool through = twoSided && dot(face, toL) <= 0.0;
         const float3 fN = through && dot(frameN, face) > 0.0 ? -frameN : frameN;
-        if (pbr)
+        if (pbr || EmitLighting())
         {
             // With the game's response the diffuse term is in gamma units, as the game's below
             const PbrLightTerms p = PbrLightWith(light, constants, through ? -1.0 : range, pos, through && dot(N, face) > 0.0 ? -N : N, fN, V, F0,
@@ -205,7 +207,7 @@ void main(uint3 id : SV_DispatchThreadID)
             sTerm = through ? 0.0 : t.specular * mask;
         }
         dTerm *= through ? TRANSMISSION : 1.0;
-        const float w = Luminance(dTerm * (pbr && !pbrGameResponse ? diffAlb.rgb : weightAlbedo) + sTerm);
+        const float w = Luminance(dTerm * (EmitLighting() || (pbr && !pbrGameResponse) ? diffAlb.rgb : weightAlbedo) + sTerm);
         if (w <= 1e-6)
             continue;
         // A light that comes through (two-sided) is marked in its index's top bit, for its shadow ray from the back side
@@ -283,7 +285,7 @@ void main(uint3 id : SV_DispatchThreadID)
             through = (lIdx & THROUGH_BIT) != 0u;
             scale = tail ? tailWeightSum / tailChosenW : 1.0;
             bool shadowed = true;
-            if (EmitLighting())
+            if (EmitLighting() && EmittersOn())
             {
                 // The point on a glowing surface the emissive lighting kept, itself a sample of its area
                 const float3 toPoint = emitPoint - shadowOrigin;

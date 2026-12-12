@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "pt_emit_editor.hpp"
 #include "pt_material_overrides.hpp"
 #include "common.hpp"
 #include "pt_scene.hpp"
@@ -363,7 +364,12 @@ const pt::MaterialOverride* pt::MaterialOverrides::Find(uint64_t materialHash)
 
 bool pt::MaterialOverrides::PickerActive()
 {
-    return g_pickerOpen;
+    return g_pickerOpen || pt::EmitEditor::Open();
+}
+
+const pt::PickedSurface& pt::MaterialOverrides::Picked()
+{
+    return g_picked;
 }
 
 bool pt::MaterialOverrides::PickerLocked()

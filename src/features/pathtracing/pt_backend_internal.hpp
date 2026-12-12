@@ -156,8 +156,9 @@ namespace pt::bk
         float    glowColour[3];
         uint32_t glowTexture;
         uint32_t glowTriangle;      // ...its first triangle in the emitters' (pt_emitters.hlsli), NoEmitter without any
+        uint32_t glowBase;          // ...1 for a glow over a lit surface: its light is the surface's with the glow over it
     };
-    static_assert(sizeof(InstanceRecord) == 472);
+    static_assert(sizeof(InstanceRecord) == 476);
     static_assert(MaxTextures + TextureBase < 0xFFFF, "a texture slot fits pbrTextures' 16 bits");
     constexpr uint32_t NoSlot16 = 0xFFFF;
     constexpr uint32_t InstLooseFlag = 8192;   // INST_FLAG_LOOSE in common.hlsli
@@ -195,7 +196,25 @@ namespace pt::bk
     constexpr uint32_t EmitHeaderBytes = 64;
     constexpr uint64_t EmitClustersOffset = EmitHeaderBytes + uint64_t(MaxEmitTriangles) * 16 + uint64_t(MaxEmitters) * 64 +
         uint64_t(MaxEmitters) * 4 * 2;
-    constexpr uint64_t EmitBytes = EmitClustersOffset + uint64_t(MaxEmitClusters) * 48 + uint64_t(EmitGridCells) * MaxEmitClusters * 4;
+    // ...then each glowing mesh's parts (EMIT_SUMMARY, pt_emitters.hlsl SummaryCS): EmitMeshBins of EmitBin each
+    constexpr uint64_t EmitSummaryOffset = EmitClustersOffset + uint64_t(MaxEmitClusters) * 48 + uint64_t(EmitGridCells) * MaxEmitClusters * 4;
+    constexpr uint32_t EmitMeshBins = 16;
+    struct EmitBin
+    {
+        float    centre[3];     // where its light comes from (world)
+        float    power;         // its light: luminance times area
+        float    facing[3];     // its emitters' mean facing by their light; its length: how much they face one way
+        float    extent;        // how far they lie from its centre (rms)
+        float    colour[3];     // its light's colour, luminance 1
+        float    area;
+        float    lamps;         // the mesh's parts that are lamps of their own
+        uint32_t emitters;
+        float    lamp;          // of its light, what is a lamp's (pt_emitters.hlsl LampShare)
+        uint32_t unused;
+    };
+    static_assert(sizeof(EmitBin) == 64);
+    constexpr uint32_t EmitSummaryMeshBytes = EmitMeshBins * sizeof(EmitBin);
+    constexpr uint64_t EmitBytes = EmitSummaryOffset + uint64_t(MaxEmitMeshes) * EmitSummaryMeshBytes;
     // A cell of the grid around the camera (units): 16 of them span 4096 units
     constexpr float EmitCellSize = 256.0f;
 
@@ -368,6 +387,11 @@ namespace pt::bk
         float    normalStrength = -1.0f;      // its own (.pbr.json normal_strength); <0: the tracer's
         uint32_t roughness = NoTexture;       // data views, r
         uint32_t metalness = NoTexture;
+        // Its _emissive map, a colour: the light the surface gives off, shown as it is; in the emissive lighting the
+        // surface is a lamp by it (its strength as any lamp's: Emit.<Material>, the editor). Only where the set has the
+        // file: nothing is made a light by how bright its albedo is
+        uint32_t emissive = NoTexture;
+        bool     emissiveDecodeSrgb = false;
         float    roughnessFactor = -1.0f;     // glTF without a roughness/metalness map: its constants; <0 none
         float    metallicFactor = -1.0f;
         bool     fromMesh = false;            // a glTF material: the original's own maps do not fit the mesh's UVs
@@ -447,9 +471,16 @@ namespace pt::bk
         D3D12_GPU_VIRTUAL_ADDRESS emitTable = 0;
         uint32_t emitMeshes = 0, emitTriangles = 0;
         // The emissive lighting is on this frame (Lights::EmissiveLighting): the glowing surfaces are the only lights, no
-        // placed light is traced (lightCount 0), the game's ambient is left out, the light is linear (EMIT_LIGHTING)
+        // placed light is traced, the game's ambient is left out, the light is linear (EMIT_LIGHTING)
         bool emitLighting = false;
+        // ...and the glowing surfaces are lights of the light list (Lights::EmissiveSurfaceLights, SurfaceLights), made
+        // of the meshes' parts the GPU summed up a ring of frames ago (SceneEmitSummary); otherwise each pixel picks
+        // points on them (EMIT_ON)
+        bool emitSurfaceLights = false;
     };
+    // The glowing meshes' parts of the frame recorded in this slot a ring of frames ago, read back (meshes: as that
+    // frame's emitMeshes): what the scene's surface lights are made of from now on
+    void SceneEmitSummary(uint32_t slot, uint64_t recorded, const EmitBin* bins, uint32_t meshes);
     bool SceneInit();
     void SceneBeginSlot();
     void SceneDynamicDraw(List* list, Unwrapper& unwrapper, const DrawPacket& draw, uint32_t drawIndex, uint64_t frameIndex);

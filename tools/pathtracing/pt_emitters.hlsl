@@ -1,5 +1,6 @@
 // Builds the emissive lighting's lights each frame (pt_emitters.hlsli), from the glowing meshes the scene lists
-// (pt_backend_scene.cpp PlanEmitters), in five passes:
+// (pt_backend_scene.cpp PlanEmitters), in these passes (ClustersCS and GridCS only for the picked-point lighting,
+// EMIT_ON):
 //   TrianglesCS  per triangle: the light it sends per unit of area, how often it is cut (to its texels, while its light
 //                varies)
 //   ScanCS       one group: each triangle's first emitter, the emitters in all (MAX_EMITTERS at most); the clusters,
@@ -9,6 +10,7 @@
 //   ClustersCS   per cluster: its emitters' running sum of light, its bounds and light, each emitter's cluster
 //   GridCS       per cell of the grid around the camera: how likely each cluster is picked from there, its light over
 //                its nearest distance squared
+//   SummaryCS    per glowing mesh: its emitters summed up in EMIT_MESH_BINS parts, for the scene's lights
 
 #include "pt_shared.hlsli"
 #include "pt_emitters.hlsli"
@@ -64,6 +66,7 @@ struct GlowTriangle
     uint   primitive;
     float3 p0, e1, e2;        // world
     float2 uv0, duv1, duv2;
+    bool   flipped;           // corners 1 and 2 are the mesh's 2 and 1
 };
 
 GlowTriangle LoadGlowTriangle(uint t)
@@ -72,13 +75,26 @@ GlowTriangle LoadGlowTriangle(uint t)
     GlowTriangle r;
     r.record = g.record;
     r.primitive = t - g.firstTriangle;
-    const Triangle tri = LoadTriangle(instances[g.record], r.primitive, 0.0);
+    const Triangle tri = LoadTriangle(instances[g.record], r.primitive, float2(1.0, 1.0) / 3.0);
     r.p0 = ToWorld(g, tri.p0);
     r.e1 = ToWorld(g, tri.p1) - r.p0;
     r.e2 = ToWorld(g, tri.p2) - r.p0;
     r.uv0 = tri.uv0;
     r.duv1 = tri.uv1 - tri.uv0;
     r.duv2 = tri.uv2 - tri.uv0;
+    // Wound so that its two edges' cross product faces as its vertex normals do: the side it sends its light to
+    // (SummaryCS). A mesh without normals keeps its own winding.
+    const float3 n = float3(dot(g.row0.xyz, tri.n), dot(g.row1.xyz, tri.n), dot(g.row2.xyz, tri.n));
+    r.flipped = dot(cross(r.e1, r.e2), n) < 0.0;
+    if (r.flipped)
+    {
+        const float3 e = r.e1;
+        r.e1 = r.e2;
+        r.e2 = e;
+        const float2 d = r.duv1;
+        r.duv1 = r.duv2;
+        r.duv2 = d;
+    }
     return r;
 }
 
@@ -104,7 +120,7 @@ float TexelsOver(InstanceRecord inst, float uvArea)
 // The luminance of the light at a point of the triangle (b: the weights of its corners 1 and 2), its textures read at lod
 float LightAt(InstanceRecord inst, GlowTriangle g, float2 b, float lod, out float3 colour)
 {
-    colour = (inst.flags & INST_FLAG_GLOW_PARTICLE) != 0u ? saturate(VertexColour(inst, g.primitive, b).rgb) : 1.0;
+    colour = (inst.flags & INST_FLAG_GLOW_PARTICLE) != 0u ? saturate(VertexColour(inst, g.primitive, g.flipped ? b.yx : b).rgb) : 1.0;
     return Luminance(GlowRadiance(inst, g.uv0 + g.duv1 * b.x + g.duv2 * b.y, lod, colour));
 }
 
@@ -465,4 +481,111 @@ void GridCS(uint3 gid : SV_GroupID, uint tid : SV_GroupIndex)
         emitData.Store(EMIT_HEADER + 12u, asuint(gridPower[255]));
         emitData.Store(EMIT_HEADER + 20u, gridLit);
     }
+}
+
+// How long a part of a glowing mesh is at most (units): a mesh longer than this is cut in parts along its bounds, each a
+// light of its own (a strip of lamps the level draws as one mesh, a long tube)
+#define EMIT_BIN_CELL 128.0
+
+// How much of a glowing spot's light is a lamp's, for the strength a mesh gets that the level gives no value of its own
+// (Emit.<Material>): the game draws a lamp's glass and a screen's picture the same way (unlit, under a glow material), so
+// what tells them apart is what they show. An unlit surface counts by how bright its picture is there (a lamp's glass is
+// white, a screen's picture and a red LED are not); a glow on a lit surface or alone by the brightness its material
+// declares (a faint sheen over a server rack, a beam drawn without a side fade are no lamps). Never nothing: a dim
+// surface still lights what is right next to it.
+float LampShare(InstanceRecord inst, float3 light)
+{
+    if ((inst.flags & INST_FLAG_GLOW_PARTICLE) != 0u)
+        return 1.0;
+    float share;
+    if ((inst.flags & INST_FLAG_UNLIT) != 0u)
+        share = smoothstep(0.35, 0.8, Luminance(light));
+    else
+    {
+        const float declared = saturate(Luminance(inst.glowColour) / 0.1);
+        share = declared * declared;
+    }
+    return max(share, 0.01);
+}
+
+[RootSignature(EMIT_RS)]
+[numthreads(EMIT_MESH_BINS, 1, 1)]
+void SummaryCS(uint3 gid : SV_GroupID, uint bin : SV_GroupIndex)
+{
+    const uint m = gid.x;
+    if (m >= emitInfo.x)
+        return;
+    const uint emitters = emitData.Load(EMIT_HEADER);
+    const uint first = MeshFirstEmitter(m, emitters);
+    const uint count = MeshFirstEmitter(m + 1u, emitters) - first;
+    // The bounds of its emitters' centres, and the parts they are cut in: cells of EMIT_BIN_CELL, twice as long along
+    // the axis with the most until there are EMIT_MESH_BINS at most
+    float3 low = 1e30, high = -1e30;
+    for (uint e = 0u; e < count; ++e)
+    {
+        const uint base = EMIT_RECORDS + (first + e) * EMIT_RECORD_BYTES;
+        const float3 at = asfloat(emitData.Load3(base)) +
+            (asfloat(emitData.Load3(base + 16u)) + asfloat(emitData.Load3(base + 32u))) / 3.0;
+        low = min(low, at);
+        high = max(high, at);
+    }
+    const float3 size = count > 0u ? high - low : 0.0;
+    uint3 n = uint3(clamp(ceil(size / EMIT_BIN_CELL), 1.0, float(EMIT_MESH_BINS)));
+    [unroll]
+    for (uint i = 0u; i < 8u; ++i)
+    {
+        if (n.x * n.y * n.z > uint(EMIT_MESH_BINS))
+        {
+            if (n.x >= n.y && n.x >= n.z)
+                n.x = (n.x + 1u) / 2u;
+            else if (n.y >= n.z)
+                n.y = (n.y + 1u) / 2u;
+            else
+                n.z = (n.z + 1u) / 2u;
+        }
+    }
+    // The lamps a part stands for: 1, less where the mesh is only a little longer than a cell (two halves of one lamp)
+    const float3 perAxis = select(n > 1u, saturate(size / (float3(n) * EMIT_BIN_CELL)), 1.0);
+    const float lamps = perAxis.x * perAxis.y * perAxis.z;
+
+    const InstanceRecord inst = instances[emitTable.Load(m * EMIT_MESH_BYTES)];
+    const bool particle = (inst.flags & INST_FLAG_GLOW_PARTICLE) != 0u;
+    float power = 0.0, area = 0.0, spread = 0.0, lamp = 0.0;
+    float3 centre = 0.0, facing = 0.0, colour = 0.0;
+    uint own = 0u;
+    for (uint e2 = 0u; e2 < count; ++e2)
+    {
+        const Emitter r = LoadEmitter(first + e2);
+        const float3 rel = r.p0 + (r.e1 + r.e2) / 3.0 - low;
+        const uint3 c = min(uint3(rel / max(size, 1e-6) * float3(n)), n - 1u);
+        if (c.x + n.x * (c.y + n.y * c.z) != bin)
+            continue;
+        const float3 cr = cross(r.e1, r.e2);
+        const float twice = length(cr);
+        const float2 uv = r.uv0 + (r.duv1 + r.duv2) / 3.0;
+        const float texels = TexelsOver(inst, 0.5 * abs(r.duv1.x * r.duv2.y - r.duv1.y * r.duv2.x));
+        const float3 light = GlowRadiance(inst, uv, 0.5 * log2(max(texels, 1.0)), UnpackColour8(r.colour));
+        ++own;
+        power += r.power;
+        lamp += r.power * LampShare(inst, light);
+        area += 0.5 * twice;
+        centre += rel * r.power;
+        spread += dot(rel, rel) * r.power;
+        // A particle faces the camera, wherever that is: its light goes all around
+        facing += particle ? 0.0 : cr * (r.power / max(twice, 1e-12));
+        colour += light * (0.5 * twice);
+    }
+    const uint address = EMIT_SUMMARY + (m * uint(EMIT_MESH_BINS) + bin) * uint(EMIT_BIN_BYTES);
+    if (own == 0u || power <= 0.0)
+    {
+        emitData.Store4(address, uint4(0u, 0u, 0u, 0u));
+        emitData.Store4(address + 48u, uint4(0u, 0u, 0u, 0u));
+        return;
+    }
+    centre /= power;
+    const float luminance = Luminance(colour);
+    emitData.Store4(address, uint4(asuint(low + centre), asuint(power)));
+    emitData.Store4(address + 16u, uint4(asuint(facing / power), asuint(sqrt(max(spread / power - dot(centre, centre), 0.0)))));
+    emitData.Store4(address + 32u, uint4(asuint(luminance > 0.0 ? colour / luminance : 1.0), asuint(area)));
+    emitData.Store4(address + 48u, uint4(asuint(lamps), own, asuint(lamp), 0u));
 }
