@@ -44,6 +44,105 @@ namespace
         uint8_t b, g, r, a;
     };
 
+    // A read of the game's memory that may fault (an actor freed while the level's list still names it): false then.
+    // No page query (scct::IsReadable asks Windows about the page, about a microsecond each): a walk over the level's
+    // actors makes thousands of these
+    bool GuardedCopy(void* to, const void* from, size_t size) noexcept
+    {
+        __try
+        {
+            std::memcpy(to, from, size);
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+    }
+
+    template<class T>
+    std::optional<T> RawRead(const void* object, ptrdiff_t offset)
+    {
+        T value;
+        if (!object || offset < 0 || !GuardedCopy(&value, static_cast<const uint8_t*>(object) + offset, sizeof(T)))
+            return std::nullopt;
+        return value;
+    }
+
+    // The level's own actors (ULevel::Actors: the map's and every one spawned since, the list the game itself ticks),
+    // each live one with its class, in place of a walk over every object of the game. False: the list is not read.
+    // A walk over all objects took 27 ms at the bank, and so did this list while every actor was opened through the
+    // reflection's checked reads (3365 actors, about ten page queries each): the lights, the particle systems and the
+    // flashlights each asked for one twice a second, and a glowing mesh coming into view for up to two a frame.
+    constexpr ptrdiff_t Level_Actors = 0x28;   // ULevel.Actors: its data, then its count (elite_difficulty.cpp)
+    template<class Visit>
+    bool WalkLevelActors(const void* level, Visit visit)
+    {
+        struct ActorArray
+        {
+            const void* const* data;
+            int32_t            count;
+        };
+        // UObject's head (ue_reflect.cpp Header)
+        struct Head
+        {
+            uintptr_t         vtable;
+            int32_t           index;
+            uint32_t          internal[4];
+            const void*       outer;
+            uint32_t          flags;
+            int32_t           name;
+            const ue::UClass* type;
+        };
+        constexpr uint32_t DeadFlags = 0x00800002;   // RF_Destroyed | RF_Unreachable
+        ActorArray actors{};
+        const auto* base = static_cast<const uint8_t*>(level);
+        if (base && scct::IsReadable(base + Level_Actors, sizeof(actors)))
+            std::memcpy(&actors, base + Level_Actors, sizeof(actors));
+        if (!actors.data || actors.count <= 0 || actors.count > (1 << 20) ||
+            !scct::IsReadable(actors.data, size_t(actors.count) * sizeof(void*)))
+            return false;
+        for (int32_t i = 0; i < actors.count; ++i)
+        {
+            const void* actor = actors.data[i];
+            Head head;
+            if (actor && GuardedCopy(&head, actor, sizeof(head)) && head.vtable && head.type && head.index >= 0 &&
+                !(head.flags & DeadFlags))
+                visit(actor, head.type);
+        }
+        return true;
+    }
+
+    // Those of some classes, each opened and checked as the reflection does it. wanted: asked of an actor of such a class
+    // before it is opened (a raw read of what the caller looks for), so that a search among all actors opens few
+    void ForEachLevelActor(const void* level, std::span<const ue::UClass* const> types, const std::function<void(ue::ObjectRef)>& visit,
+        const std::function<bool(const void*)>& wanted = {})
+    {
+        std::unordered_map<const ue::UClass*, bool> accepted;
+        const bool listed = WalkLevelActors(level, [&](const void* actor, const ue::UClass* type) {
+            const auto [it, fresh] = accepted.try_emplace(type, false);
+            if (fresh)
+                it->second = std::any_of(types.begin(), types.end(), [&](const ue::UClass* t) { return ue::IsA(actor, t); });
+            if (!it->second || (wanted && !wanted(actor)))
+                return;
+            if (const auto ref = ue::Reference(actor); !ref.Open().empty())
+                visit(ref);
+        });
+        if (!listed)
+        {
+            static bool told = false;
+            if (!std::exchange(told, true))
+                spdlog::warn("PathTracing: the level's actor list is not read: its actors are looked for among all the game's objects");
+            ue::ForEachObjectOfClass(types, visit);
+        }
+    }
+
+    void ForEachLevelActor(const void* level, const ue::UClass* type, const std::function<void(ue::ObjectRef)>& visit,
+        const std::function<bool(const void*)>& wanted = {})
+    {
+        ForEachLevelActor(level, std::span(&type, 1), visit, wanted);
+    }
+
     struct Fields
     {
         const ue::UClass* game = FindClass("Engine.GameEngine");
@@ -188,7 +287,7 @@ namespace
             auto camera = FindClass("Echelon.EPlayerCam");
             deadLight = FindProperty(echelon, "bDeadLight", "BoolProperty");
             const ue::UClass* types[] = { f.light, f.info, camera, FindClass("Engine.PlayerController") };
-            ue::ForEachObjectOfClass(types, [&](ue::ObjectRef ref) {
+            ForEachLevelActor(level.address, types, [&](ue::ObjectRef ref) {
                 if (!f.InLevel(ref.Open(), level.address))
                     return;
                 if (ue::IsA(ref.address, f.light))
@@ -588,7 +687,7 @@ namespace
         // Loose meshes (pt_loose_assets.cpp): each place's mesh by name, its replacement loaded from the start
         const bool looseMeshes = Loose::MeshesOn();
         std::unordered_set<std::string> meshNames;
-        ue::ForEachObjectOfClass(meshActor, [&](ue::ObjectRef ref) {
+        ForEachLevelActor(scene.level.address, meshActor, [&](ue::ObjectRef ref) {
             const auto view = ref.Open();
             const auto position = Read<Float3>(view, f.location);
             if (!position || !f.InLevel(view, scene.level.address))
@@ -720,15 +819,29 @@ namespace
         const auto start = Clock::now();
         std::unordered_set<const void*> moving;
         std::vector<std::pair<const void*, const void*>> hanging;   // an actor and what it hangs on
-        ue::ForEachObjectOfClass(f.actor, [&](ue::ObjectRef ref) {
-            const auto view = ref.Open();
-            if (!f.InLevel(view, scene.level.address))
+        // Read raw (WalkLevelActors): every actor of the level is asked
+        const auto flag = [](const void* actor, const Property& field) {
+            const auto word = RawRead<uint32_t>(actor, field.offset);
+            return !word || (*word & field.mask) != 0;
+        };
+        const bool listed = WalkLevelActors(scene.level.address, [&](const void* actor, const ue::UClass*) {
+            if (RawRead<const void*>(actor, f.xLevel.offset) != scene.level.address || flag(actor, f.deleting) || flag(actor, f.pending))
                 return;
-            if (MovingPhysics(Read<uint8_t>(view, physics).value_or(0)))
-                moving.insert(ref.address);
-            else if (const void* base = Read<const void*>(view, f.base).value_or(nullptr))
-                hanging.emplace_back(ref.address, base);
+            if (MovingPhysics(RawRead<uint8_t>(actor, physics.offset).value_or(0)))
+                moving.insert(actor);
+            else if (const void* base = RawRead<const void*>(actor, f.base.offset).value_or(nullptr))
+                hanging.emplace_back(actor, base);
         });
+        if (!listed)
+            ue::ForEachObjectOfClass(f.actor, [&](ue::ObjectRef ref) {
+                const auto view = ref.Open();
+                if (!f.InLevel(view, scene.level.address))
+                    return;
+                if (MovingPhysics(Read<uint8_t>(view, physics).value_or(0)))
+                    moving.insert(ref.address);
+                else if (const void* base = Read<const void*>(view, f.base).value_or(nullptr))
+                    hanging.emplace_back(ref.address, base);
+            });
         const size_t own = moving.size();
         for (bool grew = true; grew; )
         {
@@ -806,7 +919,7 @@ std::vector<pt::Lights::SkyZone> pt::Lights::SkyZones()
     if (!fields || !skyClass || !scene.level.address)
         return zones;
     const Fields& f = *fields;
-    ue::ForEachObjectOfClass(skyClass, [&](ue::ObjectRef ref) {
+    ForEachLevelActor(scene.level.address, skyClass, [&](ue::ObjectRef ref) {
         const auto view = ref.Open();
         const auto position = Read<Float3>(view, f.location);
         if (!position || !f.InLevel(view, scene.level.address))
@@ -884,7 +997,7 @@ namespace
         scene.owedKeys.clear();
         const auto start = Clock::now();
         uint32_t placed = 0;
-        ue::ForEachObjectOfClass(f.actor, [&](ue::ObjectRef ref) {
+        ForEachLevelActor(scene.level.address, f.actor, [&](ue::ObjectRef ref) {
             const auto view = ref.Open();
             if (!f.InLevel(view, scene.level.address))
                 return;
@@ -909,6 +1022,9 @@ namespace
                 if (scene.placers.try_emplace(ref.address, *actorPose).second)
                     ToldGlowPlacer(ref.address, o.at);
             }
+        }, [&](const void* actor) {
+            const auto where = RawRead<Float3>(actor, f.location.offset);
+            return where && std::isfinite(where->x + where->y + where->z) && cells.contains(PoseCellOf(*where));
         });
         const auto now = Clock::now();
         for (const Owed& o : owed)
@@ -1002,9 +1118,12 @@ const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
     }
     ++scene.searchesThisFrame;
     const void* found = nullptr;
-    ue::ForEachObjectOfClass(f.actor, [&](ue::ObjectRef ref) {
+    ForEachLevelActor(scene.level.address, f.actor, [&](ue::ObjectRef ref) {
         if (!found && places(ref.address))
             found = ref.address;
+    }, [&](const void* actor) {
+        const auto where = RawRead<Float3>(actor, f.location.offset);
+        return !found && where && std::isfinite(where->x + where->y + where->z) && DistanceSquared(at, *where) <= 1.0f;
     });
     if (!found)
     {
@@ -1153,6 +1272,58 @@ float pt::Lights::FixtureLevel(const void* actor)
     return level;
 }
 
+std::vector<pt::Lights::FixtureBeam> pt::Lights::FixtureBeams(const void* actor, const std::vector<Light>& placed)
+{
+    std::vector<FixtureBeam> beams;
+    if (!actor || !fields || !scene.level.address || placed.empty() ||
+        std::find(scene.movers.begin(), scene.movers.end(), actor) == scene.movers.end())
+        return beams;
+    static const FixtureFields ff;
+    const Fields& f = *fields;
+    static const Property physics = FindProperty(f.actor, "Physics", "ByteProperty");
+    if (physics.offset < 0 || f.base.offset < 0)
+        return beams;
+    // It turns: it rotates by itself (EPhysics Rotating, 4), or stands on what does
+    bool turns = false;
+    const void* link = actor;
+    for (int depth = 0; depth < 4 && link && link != scene.level.address && ue::IsA(link, f.actor); ++depth)
+    {
+        const auto linkView = ue::Reference(link).Open();
+        if (Read<uint8_t>(linkView, physics).value_or(0) == 4)
+        {
+            turns = true;
+            break;
+        }
+        link = Read<const void*>(linkView, f.base).value_or(nullptr);
+    }
+    if (!turns)
+        return beams;
+    // Its linked lights, and the lights that stand on it
+    std::vector<const void*> own;
+    if (ff.fixture && ff.linked.offset >= 0 && ue::IsA(actor, ff.fixture))
+    {
+        const auto header = Read<ArrayHeader>(ue::Reference(actor).Open(), ff.linked);
+        if (header && header->data && header->count > 0 && header->count <= 16 &&
+            scct::IsReadable(header->data, size_t(header->count) * sizeof(LinkedLight)))
+        {
+            const auto* links = static_cast<const LinkedLight*>(header->data);
+            for (int32_t i = 0; i < header->count; ++i)
+                if (links[i].light)
+                    own.push_back(links[i].light);
+        }
+    }
+    for (const Light& light : placed)
+    {
+        if (light.kind != LightKind::Spot || !light.actor)
+            continue;
+        if (std::find(own.begin(), own.end(), light.actor) == own.end() &&
+            Read<const void*>(ue::Reference(light.actor).Open(), f.base).value_or(nullptr) != actor)
+            continue;
+        beams.push_back({ light.direction, light.cosInner, light.cosOuter });
+    }
+    return beams;
+}
+
 const std::vector<pt::Lights::Flashlight>& pt::Lights::Flashlights()
 {
     flashlights.clear();
@@ -1177,13 +1348,13 @@ const std::vector<pt::Lights::Flashlight>& pt::Lights::Flashlights()
         nextFlashlightScan = now + RefreshInterval;
         flashlightActors.clear();
         if (haveFlashlights)
-            ue::ForEachObjectOfClass(ff.flashlight, [&](ue::ObjectRef ref) {
+            ForEachLevelActor(scene.level.address, ff.flashlight, [&](ue::ObjectRef ref) {
                 if (f.InLevel(ref.Open(), scene.level.address))
                     flashlightActors.push_back(ref);
             });
         const size_t torches = flashlightActors.size();
         if (haveFlares)
-            ue::ForEachObjectOfClass(ff.flare, [&](ue::ObjectRef ref) {
+            ForEachLevelActor(scene.level.address, ff.flare, [&](ue::ObjectRef ref) {
                 if (f.InLevel(ref.Open(), scene.level.address))
                     flashlightActors.push_back(ref);
             });
@@ -1284,7 +1455,7 @@ const std::vector<pt::Lights::ParticleSystem>& pt::Lights::ParticleSystems()
         emitterLevel = scene.level.address;
         nextEmitterScan = now + RefreshInterval;
         emitterActors.clear();
-        ue::ForEachObjectOfClass(ef.emitter, [&](ue::ObjectRef ref) {
+        ForEachLevelActor(scene.level.address, ef.emitter, [&](ue::ObjectRef ref) {
             const auto view = ref.Open();
             if (!f.InLevel(view, scene.level.address))
                 return;

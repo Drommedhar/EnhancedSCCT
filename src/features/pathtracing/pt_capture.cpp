@@ -206,6 +206,7 @@ namespace
         bool     sky = false;           // inside it
         uint32_t nestedViews = 0;       // in the main view this frame
         uint32_t sceneGrabs = 0;        // copies the engine took of its scene target in the main view this frame
+        uint32_t nestedSeen = 0;        // nested views (the sky zone's) begun in the frame's main view so far
         // The level's SkyZoneInfos, read once a level: a nested view drawn from none of them is a mirror's or a warp
         // zone's, which the game does not draw while tracing (the rays trace the reflection)
         std::vector<pt::Lights::SkyZone> levelSkyZones;
@@ -467,6 +468,11 @@ namespace
         if (!entry->second)
             return;
         p.lampNamed = true;
+        // Geometry rebuilt every frame (a particle system's quads: fire, sparks, a candle's flame) has a new key every
+        // frame, and its vertices were read back for every draw of every frame: 2 ms a draw, 22 ms a frame where the
+        // bank's sparks fly. Such a material lights by its glow, never from a middle
+        if (p.dynamic)
+            return;
         if (middles.size() > 8192)
             middles.clear();
         const auto [it, fresh] = middles.try_emplace(p.geometryKey);
@@ -2896,9 +2902,13 @@ namespace
     // draw that pass captured (the bathhouse's lobby: an unlit draw of two triangles) made a frame to composite there: a
     // scene of nothing but that, all sky to the fog's pass over the sky zone, which fogged the whole screen; the engine
     // copied it, and the bloom spread a veil of the fog's colour over the frame, traced twice besides.
+    // That pass's view is the frame's first nested one. The engine does not always copy before it (the lighthouse's cliff
+    // path: once, after it), so an odd count of copies alone also took the frame's own sky zone for it: the composite came
+    // at the end of the frame, after the sky zone, which then never drew where the trace saw sky past relief's silhouettes
+    // (a black seam along the rocks), and the sea it drew went to the next frame before this one was built.
     bool InShadowPass()
     {
-        return (s.sceneGrabs & 1u) != 0u;
+        return (s.sceneGrabs & 1u) != 0u && s.nestedSeen == 0;
     }
 
     void Composite()
@@ -3225,6 +3235,7 @@ namespace
         {
             s.composited = false;
             s.sceneGrabs = 0;
+            s.nestedSeen = 0;
             s.renderInterface = renderInterface;
             s.tracedView = false;
             s.mainViewport = false;
@@ -3241,6 +3252,8 @@ namespace
             // frame's own comes later
             if (!InShadowPass())
                 Composite();
+            if (s.depth == 2)
+                ++s.nestedSeen;
             const auto vision = pt::Capture::Current().camera.vision;
             // The sky zone, drawn from its own camera in two nested views (the first draws nothing)
             if (s.main && s.depth == 2 && (vision == pt::VisionMode::Normal || vision == pt::VisionMode::Night))

@@ -29,7 +29,7 @@
 //   Emit.<Beginning>* = ...                    every material whose name begins so, where it has no entry of its own
 //                                              (Emit.Sam* = off: Sam's goggles' and radio's lights show and light nothing)
 // and the defaults of what has no entry (EmitStrength, EmitUnlitStrength, EmitParticleStrength, EmitSmallLight, EmitSmallCurve,
-// EmitSaturation, EmitNearLimit, EmitSpotBeam, EmitFlashlightStrength, EmitFlashlightBeam, EmitFlareStrength). A
+// EmitSaturation, EmitNearLimit, EmitSpotBeam, EmitSheetLift, EmitFlashlightStrength, EmitFlashlightBeam, EmitFlareStrength). A
 // flashlight's lens goes by the
 // material Flashlight, a thrown flare's burning end by Flare. The
 // editor (pt_emit_editor.cpp) changes them while the game runs and saves them into the map's section, the rest of the
@@ -75,6 +75,12 @@ namespace pt::EmitSettings
         // this many degrees across about that way, where no entry gives its beam: a spot's housing lets none of it out
         // sideways, which its glowing disc alone does not tell. 0: by its facing alone, as a flat panel's
         float spotBeam = 80.0f;
+        // EmitSheetLift: a sheet of glow alone (moss on a rock wall: the game draws it over the wall, it has no surface
+        // of its own) glows to both sides, so each of its lights stands this much of its own size off the sheet and
+        // goes all around: the wall the sheet lies on is lit by it. 0: in the sheet's plane and to its front only, as
+        // a lamp's panel (the wall under it stays as dark as the rest of the room leaves it). Nearer than 1.5 the
+        // facets of a folded wall that turn from the nearest light stay dark, with hard edges (01_Lighthouse's cave)
+        float sheetLift = 1.5f;
         // EmitFlashlightStrength, EmitFlashlightBeam: a flashlight's lens (Emit.Flashlight gives every flashlight's,
         // Emit.Flashlight@<its name> one's)
         float flashlight = 8.0f, flashlightBeam = 45.0f;

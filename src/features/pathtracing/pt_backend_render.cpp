@@ -62,7 +62,7 @@ namespace
         uint32_t skyMode;            // 1: the physical sky (pt_sky.hlsli), Graphics.PathTracingSky; | 2: a painted moon glow
         float    skyTime;            // seconds, the clouds' drift
         float    skyLight;           // how much of the sky's light a diffuse bounce gathers, the level's SkyLight
-        float    skyPad;
+        float    reliefShadow;       // the relief's own shadow rays steeper by this (ReliefDepth / ReliefShadowDepth, 1: as made)
         float    skyFogShape[4];     // SkyCamera::fog: distance's weight, u at the sky camera, scale, bias
         float    skyFogColour[4];    // its colour (gamma), w = 1 with fog
         // The volumetric fog (pt_fog.hlsl), pt::VolumeFog::Values
@@ -880,6 +880,10 @@ namespace
         }
         LevelSettings::Poll();
         c.skyLight = LevelSettings::SkyLight();
+        {
+            const float shadowDepth = LevelSettings::ReliefShadowDepth();
+            c.reliefShadow = shadowDepth > 0.0f ? std::max(scene.reliefDepth / shadowDepth, 0.01f) : 1.0f;
+        }
 
         // The volumetric fog: the level's values, the game's fog as its world shaders drew it this frame where they give none
         const VolumeFog::Values fog = VolumeFog::Resolve(Raster::CurrentFog(), frame.env,

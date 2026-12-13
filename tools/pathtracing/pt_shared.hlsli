@@ -595,13 +595,16 @@ float3 GlassTransmit(float3 origin, float3 direction, float tMin, float distance
 // its own. The search costs per box the ray goes through, not per unit of length searched, so along the long rays to the
 // glowing surfaces it cost most of the direct pass's time at the lighthouse (46 ms); the near stretch keeps a surface's
 // relief's shadows on itself. In the pass's other variants the stretch spilled registers on RDNA4.
-float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN, float tMin = 0.0, float nearEnd = FAR_RAY)
+// farDirection, in that variant and the one without the boxes' search (PT_NO_BOX_RELIEF): not 0, the way on from nearEnd, where the ray has gone direction so far (the relief's
+// shadow rays on itself, pt_direct.hlsl ReliefShadowDepth); distance then is along it from the origin, as without.
+float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN, float tMin = 0.0, float nearEnd = FAR_RAY,
+               float3 farDirection = float3(0.0, 0.0, 0.0))
 {
     float tStart = tMin;
     uint flags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
     uint mask = 0x02u;
     float3 through = 1.0;
-#ifdef PT_EMIT_LIGHTING
+#if defined(PT_EMIT_LIGHTING) || defined(PT_NO_BOX_RELIEF)
     float tEnd = min(distance, max(nearEnd, tMin));
 #else
     const float tEnd = distance;
@@ -667,10 +670,20 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
         {
             if (q.CommittedStatus() != COMMITTED_NOTHING)
                 return 0.0;
-#ifdef PT_EMIT_LIGHTING
-            // The near stretch unshadowed: the rest of the way, relief as its flat triangles
+#if defined(PT_EMIT_LIGHTING) || defined(PT_NO_BOX_RELIEF)
+            // The near stretch unshadowed: the rest of the way, relief as its flat triangles (the variant without the
+            // boxes' search: the relief's steeper stretch alone, farDirection, its diced relief met the whole way)
             if (tEnd < distance)
             {
+                if (any(farDirection != 0.0))
+                {
+                    // On its own way from where the steeper stretch left it
+                    origin += direction * tEnd;
+                    distance = max(distance - dot(direction, farDirection) * tEnd, 0.0);
+                    direction = farDirection;
+                    farDirection = 0.0;
+                    tEnd = 0.0;
+                }
                 tStart = tEnd;
                 tEnd = distance;
                 mask = VgOn() ? 0x02u : 0x82u;

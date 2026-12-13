@@ -322,18 +322,36 @@ void main(uint3 id : SV_DispatchThreadID)
             // variant (PT_EMIT_LIGHTING): the reach, and on real relief on until the ray has left it, above its flat
             // surface (S_BOUNCE_LIFT): further on the ray meets relief flat, and below its own flat surface it would meet
             // that from behind. The moon's searches the whole way.
-#ifdef PT_EMIT_LIGHTING
+            // The relief's shadows on itself as deep as ReliefShadowDepth's relief (reliefShadow, the ratio of the depths):
+            // relief k times as deep shadows itself as the shallow one does a light k times as steep, so until the ray
+            // has left the relief (above its flat surface) it goes that much steeper, from there on its own way
+            // (Visible's far direction). Not for a light that comes through, nor the moon's
+#if defined(PT_EMIT_LIGHTING) || defined(PT_NO_BOX_RELIEF)
             float nearEnd = FAR_RAY;
+            float3 nearDir = sDir, farDir = 0.0;
             if (i != 2u)
             {
                 const float4 lift = screen[S_BOUNCE_LIFT][pixel];
-                const float leave = lift.w > 0.0 ? (lift.w + EMIT_RELIEF_LEAVE) / max(dot(sDir, lift.xyz), 1e-3) : 0.0;
-                nearEnd = start + max(EMIT_RELIEF_REACH, leave);
-            }
-#else
-            const float nearEnd = FAR_RAY;
+                const float below = abs(lift.w);
+                const float rise = dot(sDir, lift.xyz);
+                if (below > 0.0 && !through && abs(reliefShadow - 1.0) > 1e-3 && rise > 1e-4)
+                {
+                    nearDir = normalize(sDir + lift.xyz * (rise * (reliefShadow - 1.0)));
+                    farDir = sDir;
+                    nearEnd = (below + EMIT_RELIEF_LEAVE) / max(dot(nearDir, lift.xyz), 1e-3);
+                }
+#ifdef PT_EMIT_LIGHTING
+                else
+                {
+                    const float leave = lift.w > 0.0 ? (lift.w + EMIT_RELIEF_LEAVE) / max(rise, 1e-3) : 0.0;
+                    nearEnd = start + max(EMIT_RELIEF_REACH, leave);
+                }
 #endif
-            trans = Visible(shadowOrigin, sDir, sDist, receiverN, start, nearEnd);
+            }
+            trans = Visible(shadowOrigin, nearDir, sDist, receiverN, start, nearEnd, farDir);
+#else
+            trans = Visible(shadowOrigin, sDir, sDist, receiverN, start, FAR_RAY);
+#endif
             lit = any(trans > 0.0);
         }
         if (!lit || all(trans <= 0.0))

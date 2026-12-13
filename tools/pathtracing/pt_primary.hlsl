@@ -592,16 +592,34 @@ uint2 ProjectToPixel(float3 worldPos, uint2 fallback)
     return PixelOf(worldPos, at) ? at : fallback;
 }
 
-float4 MotionVector(InstanceRecord inst, float3 localPos, float3 viewPos)
+// prevLocal: where the point was in its mesh's space in the last frame. A mesh rebuilt each frame (prevVertexBase) has
+// it where its triangle's vertices were then (the same triangle, as far along it), so a swinging cloth's light is taken
+// from where that point was, not from where the cloth was before it swung there. Further than PREV_VERTEX_REACH units:
+// not the same mesh after all, the point where it is now (the mesh's own motion alone). Looked up where the triangle is
+// loaded (SurfaceAt), so the hit's primitive and barycentrics need not be kept to the end of the pass (scratch, RDNA4)
+#define PREV_VERTEX_REACH 64.0
+float3 PrevLocal(InstanceRecord inst, uint primitive, float2 bary, float3 flatLocal, float3 localPos)
+{
+    if (inst.prevVertexBase == NO_PREV_VERTICES)
+        return localPos;
+    const uint3 idx = indices.Load3((inst.indexBase + primitive * 3u) * 4u) + inst.prevVertexBase;
+    const float3 then = asfloat(vertices.Load3(idx.x * VERTEX_STRIDE)) * (1.0 - bary.x - bary.y) +
+                        asfloat(vertices.Load3(idx.y * VERTEX_STRIDE)) * bary.x +
+                        asfloat(vertices.Load3(idx.z * VERTEX_STRIDE)) * bary.y;
+    const float3 shift = then - flatLocal;
+    return dot(shift, shift) < PREV_VERTEX_REACH * PREV_VERTEX_REACH ? localPos + shift : localPos;
+}
+
+float4 MotionVector(InstanceRecord inst, float3 prevLocal, float3 viewPos)
 {
     const float4 curClip = mul(float4(viewPos, 1.0), viewToClip);
     if (historyValid == 0 || curClip.w <= 1e-5)
         return 0.0;
     const float2 curUV = float2(curClip.x / curClip.w * 0.5 + 0.5, 0.5 - curClip.y / curClip.w * 0.5);
     const float3 prevWorldPos = float3(
-        dot(inst.prevObjRow0, float4(localPos, 1.0)),
-        dot(inst.prevObjRow1, float4(localPos, 1.0)),
-        dot(inst.prevObjRow2, float4(localPos, 1.0)));
+        dot(inst.prevObjRow0, float4(prevLocal, 1.0)),
+        dot(inst.prevObjRow1, float4(prevLocal, 1.0)),
+        dot(inst.prevObjRow2, float4(prevLocal, 1.0)));
     const float3 prevView = mul(float4(prevWorldPos, 1.0), prevWorldToView).xyz;
     const float4 prevClip = mul(float4(prevView, 1.0), prevViewToClip);
     if (prevView.z <= 0.01 || prevClip.w <= 1e-5)
@@ -626,7 +644,7 @@ struct Surface
     float4 normalSample;
     float  lod;
     float3 baseColor;
-    float3 flatPos, localPos, hitPos;
+    float3 flatPos, prevLocal, hitPos;  // prevLocal: PrevLocal
 };
 
 Surface SurfaceAt(Hit h, InstanceRecord inst, float3 rayDir, float travelled)
@@ -700,7 +718,8 @@ Surface SurfaceAt(Hit h, InstanceRecord inst, float3 rayDir, float travelled)
 
     // On real relief the point the ray met lies off the flat triangle, at the barycentrics of its texture coordinates
     const float3 flatPos = mul(h.objectToWorld, float4(t.p0, 1.0)) + e1 * h.bary.x + e2 * h.bary.y;
-    const float3 localPos = h.relief ? h.reliefLocal : t.p0 + (t.p1 - t.p0) * h.bary.x + (t.p2 - t.p0) * h.bary.y;
+    const float3 flatLocal = t.p0 + (t.p1 - t.p0) * h.bary.x + (t.p2 - t.p0) * h.bary.y;
+    const float3 localPos = h.relief ? h.reliefLocal : flatLocal;
     const float3 hitPos = h.relief ? mul(h.objectToWorld, float4(h.reliefLocal, 1.0)) : flatPos;
 
     Surface s;
@@ -729,7 +748,7 @@ Surface SurfaceAt(Hit h, InstanceRecord inst, float3 rayDir, float travelled)
     s.lod = lod;
     s.baseColor = baseColor;
     s.flatPos = flatPos;
-    s.localPos = localPos;
+    s.prevLocal = PrevLocal(inst, h.primitive, h.bary, flatLocal, localPos);
     s.hitPos = hitPos;
     return s;
 }
@@ -858,6 +877,35 @@ float VgFlatT(Hit h, float3 origin, float3 direction)
     return abs(crossing) > 1e-6 * length(n) ? clamp(dot(a - origin, n) / crossing, 0.0, h.t) : h.t;
 }
 
+// The emissive lighting: a layer the game draws with its glass shaders and no environment pass over it (a sheet of dust,
+// a note) is part of the surface behind it, its colour laid over that surface's by its
+// opacity (the texture's alpha, the material's, the vertex's fade) and lit as that surface is, by the lamps and the
+// bounce light. As glass only the lamps that reach it directly light it (GlassLayerLights), and the game's ambient and
+// baked vertex light that show it otherwise are not there: it stood black over what it covered (the lighthouse cave's
+// Junk_DirtDust_LGH).
+// The coat: the layers the camera ray passed, kept in the pixel's indirect specular slot (S_COAT, which the indirect
+// specular pass writes later): rgb their colour over the surface (albedo, each layer's by its opacity and by what the
+// layers before it let through), a the share of the surface they hide. Not held in a register through the layer loop:
+// even one spilled the pass to scratch on RDNA4 (its box relief variant, 672 bytes).
+#define S_COAT S_NOISY_INDIRECT_SPEC
+
+// The layer's colour as a surface's: what GlassLayerColour shows of it under a white surface's light
+void CoatAdd(uint2 pixel, InstanceRecord li, float4 texel, float alpha)
+{
+    float4 c = screen[S_COAT][pixel];
+    const float through = 1.0 - c.a;
+    c.rgb += through * alpha * GameToLinear(LinearToGame(saturate(texel.rgb)) * saturate(li.tint.rgb));
+    c.a = 1.0 - through * (1.0 - alpha);
+    screen[S_COAT][pixel] = c;
+}
+
+// Whether a glass layer is laid over the surface behind it so (CoatAdd): under the emissive lighting, one with no
+// environment pass
+bool CoatLayer(InstanceRecord li)
+{
+    return EmitLighting() && !any(li.specularColor > 0.0);
+}
+
 // The surface a primary ray ends on, behind the glass and water it passed: what those add and let through, the water
 // over it
 void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, bool crossingCarved, InstanceRecord inst,
@@ -904,7 +952,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     // character's knee pad at the water line): there it is shaded as its outside, lit and shadowed from that side
     const bool fromInside = refracted && s.inside && (inst.flags & (INST_FLAG_TRANSLUCENT | INST_FLAG_TWO_SIDED)) == 0u;
     const float flip = fromInside ? -1.0 : 1.0;
-    const float3 face = s.face * flip, vertexNormal = s.vertexNormal * flip, hitPos = s.hitPos, flatPos = s.flatPos, localPos = s.localPos;
+    const float3 face = s.face * flip, vertexNormal = s.vertexNormal * flip, hitPos = s.hitPos, flatPos = s.flatPos, prevLocal = s.prevLocal;
     const float3 e1 = s.e1, e2 = s.e2, cross12 = s.cross12, baseColor = s.baseColor;
     const float worldArea = s.worldArea, footprint = s.footprint, coneWidth = s.coneWidth, det = s.det, ndet = s.ndet;
     const float2 uv = s.uv, d1 = s.d1, d2 = s.d2, nd1 = s.nd1, nd2 = s.nd2;
@@ -1091,6 +1139,16 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
         const float shoreFade = waterDepth > 0.0 ? 1.0 : smoothstep(0.0, 24.0, h.t);
         diffuseAlbedo *= lerp(1.0, absorbed * lerp(1.0, WET_GROUND, waterWet), shoreFade);
     }
+    // The game's glass layers over it that are part of it (CoatAdd): their colour over its own
+    if (EmitLighting())
+    {
+        const float4 c = screen[S_COAT][pixel];
+        if (c.a > 0.0)
+        {
+            diffuseAlbedo = c.rgb + (1.0 - c.a) * diffuseAlbedo;
+            specularAlbedo *= 1.0 - c.a;
+        }
+    }
 
     // Emissive: base emissive + HDR glow mask texture
     float3 emissive = rasterHit ? 0.0 : max(inst.emissive, 0.0);
@@ -1161,7 +1219,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     const float linearDepth = max(depthView.z, 1e-4);
     const float4 depthClip = mul(float4(depthView, 1.0), viewToClip);
     const float deviceDepth = saturate(depthClip.z / max(depthClip.w, 1e-6));
-    float4 motion = MotionVector(inst, localPos, viewPos);
+    float4 motion = MotionVector(inst, prevLocal, viewPos);
     // Under own water: what this pixel shows of the ground moves as the surface above changes, where nothing else does.
     // Last frame's surface bent the ray to the point puddleGround * h.t on (the turn since, the main loop), so the point
     // seen here was then seen where that much the other way lies on screen now (the ground's mapping as good as a shift).
@@ -1209,9 +1267,10 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     screen[S_F0][pixel]                    = float4(sheen ? -F0 : F0, waterMark > 0.0 ? (reliefPassed ? waterMark : -waterMark)
                                                                                  : reliefPassed ? 1.0 : 0.0);
     // Real relief: the bounce rays meet relief as its flat triangles, so they leave this one's, from just above it.
-    // Virtual geometry: they meet the diced relief, and leave from the point met
+    // Virtual geometry: they meet the diced relief, and leave from the point met; the lift, negative, is for the direct
+    // pass's shadow rays alone
     const float lift = max(dot(RayOffset(flatPos, flatFace) - hitPos, flatFace), 1e-3);
-    screen[S_BOUNCE_LIFT][pixel]           = h.relief && !VgOn() ? float4(flatFace, lift) : float4(0, 0, 0, 0);
+    screen[S_BOUNCE_LIFT][pixel]           = h.relief ? float4(flatFace, VgOn() ? -lift : lift) : float4(0, 0, 0, 0);
 }
 
 [RootSignature(PT_RS)]
@@ -1222,6 +1281,9 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
 
     const uint2 pixel = id.xy;
+    // No glass layers laid over the surface yet (CoatAdd)
+    if (EmitLighting())
+        screen[S_COAT][pixel] = float4(0, 0, 0, 0);
     // Apply inverse projection jitter offset so rays match FSR/DLSS projection jitter convention
     const float3 rayView = normalize(ViewRay(float2(pixel) - jitter));
     const float3 primaryDir = normalize(mul(float4(rayView, 0.0), viewToWorld).xyz);
@@ -1382,7 +1444,7 @@ void main(uint3 id : SV_DispatchThreadID)
             continue;
         }
         const Surface s = SurfaceAt(h, inst, rayDir, travelled);
-        const float3 n = s.n, V = -rayDir, hitPos = s.hitPos, localPos = s.localPos, vertexNormal = s.vertexNormal;
+        const float3 n = s.n, V = -rayDir, hitPos = s.hitPos, prevLocal = s.prevLocal, vertexNormal = s.vertexNormal;
         const float2 uv = s.uv;
         const float lod = s.lod, parallaxHeight = s.parallaxHeight;
         const float coneWidth = s.coneWidth, worldArea = s.worldArea, grazing = s.grazing;
@@ -1400,7 +1462,7 @@ void main(uint3 id : SV_DispatchThreadID)
             const float4 frontClip = mul(float4(frontView, 1.0), viewToClip);
             screen[S_LINEAR_DEPTH][pixel]          = float4(max(frontView.z, 1e-4), 0, 0, 0);
             screen[S_DEVICE_DEPTH][pixel]          = float4(saturate(frontClip.z / max(frontClip.w, 1e-6)), 0, 0, 0);
-            screen[S_MOTION_VECTORS][pixel]        = MotionVector(inst, localPos, frontView);
+            screen[S_MOTION_VECTORS][pixel]        = MotionVector(inst, prevLocal, frontView);
             screen[S_NORMALS_OCT_ROUGH_MAT][pixel] = float4(NormalToOctahedronUv(n), 0.05, 2.0 / 3.0);
             screen[S_WORLD_NORMALS_ROUGH][pixel]   = float4(n, 0.05);
             screen[S_HIT_POS][pixel]               = float4(hitPos, 0.0);
@@ -1466,13 +1528,25 @@ void main(uint3 id : SV_DispatchThreadID)
                 surfN = normalize(n + float3(rx, ry, 0.0) * 0.032);
             }
             float4 raw = 0.0, vc = 0.0;
-            float wet = 1.0;
+            float wet = 1.0, body = 1.0;
             if (gameLayers)
             {
                 raw = SampleTexel(inst, uv, max(lod, 0.0));
                 vc = VertexColour(inst, h.primitive, h.bary);
                 // Without the environment pass seen yet, where the base pass lays the water
                 wet = any(inst.specularColor > 0.0) ? GlassEnvMask(inst, uv, max(lod, 0.0), vc) : saturate(raw.a * vc.a);
+                // The emissive lighting: how much colour the water's own layer has to show (its texture as the game's
+                // pass shows it at its brightest, four times over). A stream's is black and all but clear, and all
+                // its look in the game is its cubemap pass, masked to its ripples (RunningWater_LGH). That black was
+                // taken for the water's hue, which let nothing of its ground through, and it mirrors a tunnel its
+                // lamps light far less than the game's cubemap shows: it stood like oil. Without a colour it is clear
+                // water: its ground shows through it, soaked where its ripples' mask has it wet, under their glints
+                // (the mirror ray). A puddle's brown hides and tints its ground as ever
+                if (EmitLighting())
+                {
+                    const float3 shown = LinearToGame(saturate(raw.rgb)) * saturate(inst.tint.rgb);
+                    body = saturate(4.0 * max(shown.r, max(shown.g, shown.b)));
+                }
             }
             if (gameLayers && any(inst.specularColor > 0.0))
             {
@@ -1503,7 +1577,8 @@ void main(uint3 id : SV_DispatchThreadID)
             }
             if (gameLayers)
             {
-                const float alpha = GlassLayerAlpha(inst, raw, vc);
+                // It hides its ground only as far as it has a colour to show (body)
+                const float alpha = GlassLayerAlpha(inst, raw, vc) * body;
                 if (glassT * alpha > 0.002)
                 {
                     float3 traced = 0.0;
@@ -1519,7 +1594,9 @@ void main(uint3 id : SV_DispatchThreadID)
             // mean colour (its smallest mip: none of the game's scrolling pattern)
             const float3 hue = ownWater ? (waterBody.r >= 0.0 ? waterBody.rgb : saturate(SampleTexel(inst, uv, 14.0).rgb))
                 : glassShaders ? saturate(raw.rgb) : saturate(inst.tint.rgb);
-            waterColour = hue / max(max(hue.r, max(hue.g, hue.b)), 1e-3);
+            // A layer without a colour has no hue to tint its ground with: clear water, which takes nothing from it by
+            // its depth (1 / WATER_DEEP: ShadeSurface's absorption comes to 1)
+            waterColour = lerp(1.0 / WATER_DEEP, hue / max(max(hue.r, max(hue.g, hue.b)), 1e-3), body);
             ownWaterAbove = ownWater;
             // A puddle is a film on its ground; deep water (INST_FLAG_DEEP_WATER: the game walks it as medium water)
             // has things standing in it, so the bent ray is traced to what it meets under it, as under SCX water
@@ -1587,7 +1664,11 @@ void main(uint3 id : SV_DispatchThreadID)
                 const float4 raw = SampleTexel(li, luv, max(llod, 0.0));
                 const float4 vc = VertexColour(li, h.primitive, h.bary);
                 const float alpha = GlassLayerAlpha(li, raw, vc);
-                if (glassT * alpha > 0.002)
+                // The emissive lighting: a layer with no environment pass is part of the surface behind it (CoatAdd)
+                const bool coated = CoatLayer(li);
+                if (coated)
+                    CoatAdd(pixel, li, raw, alpha);
+                else if (glassT * alpha > 0.002)
                 {
                     const float3 layerLights = GlassLayerLights(li, hitPos, vertexNormal, inst.receiverMask, lights, haveLights);
                     glassOverlay += glassT * alpha * GlassLayerColour(li, raw, vc, layerLights, shade);
@@ -1598,7 +1679,8 @@ void main(uint3 id : SV_DispatchThreadID)
                 const float3 envColour = saturate(li.specularColor) * mask;
                 const float fresnel = saturate(fresnelBase * li.envFresnelScale + li.envFresnelBias);
                 reflSum += glassT * envColour * fresnel;
-                glassT *= 1.0 - alpha;
+                if (!coated)
+                    glassT *= 1.0 - alpha;
                 layerRecord = li.nextLayer;
             }
             if (max(reflSum.r, max(reflSum.g, reflSum.b)) > 0.002)

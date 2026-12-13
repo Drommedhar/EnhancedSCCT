@@ -18,6 +18,8 @@ namespace
     uint32_t skyGeneration = 0;
     float emissiveScale = 1.0f;
     uint32_t emissiveGeneration = 0;
+    float reliefShadowDepth = 1.0f;
+    uint32_t reliefShadowGeneration = 0;
 
     std::filesystem::path File()
     {
@@ -110,6 +112,19 @@ float pt::LevelSettings::EmissiveScale()
         spdlog::info("PtLevelSettings: map {}: glowing surfaces' light x{}", map.empty() ? "?" : map, emissiveScale);
     }
     return emissiveScale;
+}
+
+float pt::LevelSettings::ReliefShadowDepth()
+{
+    if (reliefShadowGeneration != generation)
+    {
+        reliefShadowGeneration = generation;
+        const auto v = Float("ReliefShadowDepth");
+        reliefShadowDepth = v ? (*v <= 0.0f ? 0.0f : std::clamp(*v, 0.1f, 10.0f)) : 1.0f;
+        spdlog::info("PtLevelSettings: map {}: relief's shadows as deep as relief {}", map.empty() ? "?" : map,
+            reliefShadowDepth > 0.0f ? fmt::format("{:.2f}", reliefShadowDepth) : std::string("as made"));
+    }
+    return reliefShadowDepth;
 }
 
 float pt::LevelSettings::SkyLight()

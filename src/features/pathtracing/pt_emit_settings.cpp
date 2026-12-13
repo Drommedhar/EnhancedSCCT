@@ -199,6 +199,11 @@ namespace
                     number(defaults.spotBeam, 0.0f);
                     defaults.spotBeam = std::min(defaults.spotBeam, 179.0f);
                 }
+                else if (key == "emitsheetlift")
+                {
+                    number(defaults.sheetLift, 0.0f);
+                    defaults.sheetLift = std::min(defaults.sheetLift, 4.0f);
+                }
                 else if (key == "emitsaturation")
                 {
                     number(defaults.saturation, 0.0f);
@@ -234,9 +239,9 @@ namespace
                 entries.erase(name);
         }
         spdlog::info("PtEmitSettings: map {}: {} materials' own light; lamps {}, unlit surfaces {}, particles {}, small below {}, "
-            "(curve {}), colour kept {}, near limit {}, spots' beam {}", pt::LevelSettings::Map().empty() ? "?" : pt::LevelSettings::Map(),
+            "(curve {}), colour kept {}, near limit {}, spots' beam {}, sheets' lift {}", pt::LevelSettings::Map().empty() ? "?" : pt::LevelSettings::Map(),
             count, defaults.lamp, defaults.unlit, defaults.particle, defaults.smallLight, defaults.smallCurve, defaults.saturation,
-            defaults.nearLimit, defaults.spotBeam);
+            defaults.nearLimit, defaults.spotBeam, defaults.sheetLift);
     }
 
     std::string Number(float v)

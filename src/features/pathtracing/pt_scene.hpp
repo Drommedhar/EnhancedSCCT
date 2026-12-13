@@ -402,6 +402,17 @@ namespace pt
         // game each frame, in view or not: 0 while it is hidden, switched off or shot out (EGameplayObjectLight), its
         // flicker while it malfunctions, 1 otherwise
         float FixtureLevel(const void* actor);
+        // A spot that a fixture which turns by itself carries (a beacon turning its lamp, the lighthouse's): where it
+        // points now and how wide its cone is, as the game turns it with the fixture. Nothing else of the game's light
+        // is read: where the light comes from, its colour and its strength are the fixture's glowing surface's.
+        struct FixtureBeam
+        {
+            Float3 direction{};
+            float  cosInner = 1.0f, cosOuter = 0.0f;
+        };
+        // The beams of the fixture this actor is, among the game's lights of the frame (placed); none for a fixture that
+        // does not turn or carries no spot
+        std::vector<FixtureBeam> FixtureBeams(const void* actor, const std::vector<Light>& placed);
         // An actor's name (EGameplayObjectLight11), empty when it has none to read
         std::string ActorName(const void* actor);
         // The level's particle systems that run now, read from the game each frame, in view or not (the game draws a
@@ -482,6 +493,8 @@ namespace pt
             float       level = 1;     // its lamp's state now: 0 switched off or shot out .. 1 lit
             float       size = 0;      // its glowing surface's light (luminance times area), the most of its parts
             float       beam = 0;      // degrees across, 0: none
+            std::string parts;         // PathTracingEmissiveLog: its first lights, each where it stands and what it sends
+            float       source = 0;    // its strongest light's radius as its shadows see it (units)
             Float3      colour{};      // its light's colour (luminance 1): its entry's, or its surface's made paler
             Float3      surface{};     // its surface's colour (luminance 1)
             bool        own = false;       // it has an entry of its own (material@lamp)

@@ -157,8 +157,12 @@ namespace pt::bk
         uint32_t glowTexture;
         uint32_t glowTriangle;      // ...its first triangle in the emitters' (pt_emitters.hlsli), NoEmitter without any
         uint32_t glowBase;          // ...1 for a glow over a lit surface: its light is the surface's with the glow over it
+        // A mesh the game rebuilds each frame (a swinging cloth): its vertices of the last frame in the vertex arena, where
+        // they still are; NoPrevVertices without (pt_primary.hlsl MotionVector: it moves as they did, not only as a whole)
+        uint32_t prevVertexBase;
     };
-    static_assert(sizeof(InstanceRecord) == 476);
+    constexpr uint32_t NoPrevVertices = 0xFFFFFFFFu;
+    static_assert(sizeof(InstanceRecord) == 480);
     static_assert(MaxTextures + TextureBase < 0xFFFF, "a texture slot fits pbrTextures' 16 bits");
     constexpr uint32_t NoSlot16 = 0xFFFF;
     constexpr uint32_t InstLooseFlag = 8192;   // INST_FLAG_LOOSE in common.hlsli
@@ -466,6 +470,7 @@ namespace pt::bk
         bool skyGlow = false;   // the sky zone has a moon glow painted on its own card (pt_capture.cpp SkyGlow)
         bool ownWater = false;  // the scene has the tracer's own water (INST_FLAG_OWN_WATER): its ripples run (pt_water.hlsl)
         bool boxRelief = false; // relief traced in its boxes (relief.hlsli), not as virtual geometry: ReliefCrossing meets it
+        float reliefDepth = 1.0f; // the level's ReliefDepth its relief was made with (1 before its first relief)
         // The emissive lighting (pt_emitters.hlsli): the table of glowing meshes (PlanEmitters), the meshes and their
         // triangles; none without it
         D3D12_GPU_VIRTUAL_ADDRESS emitTable = 0;

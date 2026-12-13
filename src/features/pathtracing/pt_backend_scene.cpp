@@ -82,6 +82,7 @@ namespace
         Geometry               geometry;
         Float4x4               localToWorld{};
         Float4x4               prevLocalToWorld{};
+        uint32_t               prevVertexBase = NoPrevVertices;   // InstanceRecord::prevVertexBase
         IDirect3DBaseTexture9* albedo = nullptr;
         IDirect3DBaseTexture9* normalMap = nullptr;
         IDirect3DBaseTexture9* specularMap = nullptr;
@@ -151,6 +152,7 @@ namespace
     {
         uint32_t drawIndex;
         Geometry geometry;
+        uint64_t frame = 0;   // the capture's frame the draw belongs to (SceneDynamicDraw)
         D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO prebuild{};   // ReserveDynamicBlas
     };
 
@@ -257,13 +259,16 @@ namespace
         Float4x4                  localToWorld{};
         bool                      dynamic = false;
         bool                      matched = false;
+        uint32_t                  vertexBase = NoPrevVertices;   // a dynamic mesh's vertices that frame (opaque or masked)
     };
     std::vector<PrevPose> prevFramePoses;
     std::vector<PrevPose> curFramePoses;
+    uint32_t prevPosesSlot = UINT32_MAX;   // the frame slot prevFramePoses' dynamic vertices lie in
 
-    Float4x4 FindPrevTransform(const Instance& inst, bool isDynamic)
+    // prevVertices: for a dynamic mesh, its vertices of the last frame where they still are (its slot not begun again)
+    Float4x4 FindPrevTransform(const Instance& inst, bool isDynamic, uint32_t* prevVertices = nullptr)
     {
-        if (inst.inWorldSpace)
+        if (inst.inWorldSpace && !isDynamic)
             return inst.localToWorld;
         constexpr float maxDistSq = 220.0f * 220.0f;
         float bestDistSq = maxDistSq;
@@ -289,7 +294,9 @@ namespace
         if (best)
         {
             best->matched = true;
-            return best->localToWorld;
+            if (prevVertices && best->vertexBase != NoPrevVertices && prevPosesSlot != Slot())
+                *prevVertices = best->vertexBase;
+            return inst.inWorldSpace ? inst.localToWorld : best->localToWorld;
         }
         return inst.localToWorld;
     }
@@ -3843,9 +3850,13 @@ namespace
         // not there: the bank washroom's notes (BathRoomBroken_BNK) were black on their bounce-lit doors. Only one the
         // game's own view drew (its passes are known then), alone on its mesh, and no water. The raster layers hold the
         // surface behind it, not it: INST_FLAG_LOOSE_MESH keeps the tracer on its own texture there.
+        // Not one that fades: its vertices' alpha (the pass reads the vertex colour) or its material's opacity under 1
+        // are no part of a decal's coverage, and it stood as a dark slab where it should fade out (the lighthouse
+        // cave's Junk_DirtDust_LGH, opacity 0.686 and a fade at its vertices). The camera's ray lays that one over the
+        // surface behind it by its full opacity (pt_primary.hlsl CoatAdd).
         const bool sheet = translucent && Lights::EmissiveSheets() && inst.layerGroup != 0 && inst.environmentPasses == 0 &&
             inst.glassLighting != GlassLighting::Unknown && inst.wetness < 0.95f && !inst.deepWater && !layer.under &&
-            layer.next == ~0u && inst.albedo;
+            layer.next == ~0u && inst.albedo && !inst.vertexColour && inst.tint.w >= 0.995f;
         if (sheet)
         {
             translucent = false;
@@ -4188,6 +4199,7 @@ namespace
             record.prevObjRow1[c] = inst.prevLocalToWorld.m[c][1];
             record.prevObjRow2[c] = inst.prevLocalToWorld.m[c][2];
         }
+        record.prevVertexBase = inst.prevVertexBase;
         memcpy(records[Slot()].mapped + static_cast<size_t>(index) * sizeof(record), &record, sizeof(record));
     }
 
@@ -4286,6 +4298,11 @@ namespace
         bool        unlitOnly = false;   // an unlit surface without a glow material
         // A flashlight's lens: what it sends without an entry, in a beam this many degrees across
         float       fixed = 0.0f, beam = 0.0f;
+        // A fixture that turns by itself (a beacon): where the spots it carries point now (Lights::FixtureBeams)
+        std::vector<Lights::FixtureBeam> beams;
+        // A glow alone that is no particle (moss on a rock wall): a sheet the game draws over what it lies on, with no
+        // surface of its own
+        bool        alone = false;
     };
     // What each slot's frame listed (PlanEmitters), mesh by mesh. A mesh rebuilt every frame (a particle system, a
     // skinned mesh: Sam's goggles) has no shape that lasts: its parts are lights where they were read back, until the
@@ -4350,7 +4367,9 @@ namespace
 
     EmitSource EmitSourceOf(const Instance& inst)
     {
-        return { inst.materialName, inst.actor, inst.worldAnchor, inst.glowParticle, !inst.glow && !LooseGlow(inst) };
+        EmitSource source{ inst.materialName, inst.actor, inst.worldAnchor, inst.glowParticle, !inst.glow && !LooseGlow(inst) };
+        source.alone = inst.glowOnly && !inst.glowParticle;
+        return source;
     }
 
     // The name a lamp's own entry goes by (Emit.<Material>@<Lamp>): its actor's, or where it stands
@@ -4383,7 +4402,7 @@ namespace
     struct EmitCensus
     {
         uint32_t meshes = 0, lights = 0, waiting = 0, off = 0, silenced = 0, unplaced = 0, painted = 0, dropped = 0, spots = 0, named = 0, covered = 0,
-            kept = 0, unseen = 0;
+            kept = 0, unseen = 0, turning = 0, sheets = 0;
         bool operator==(const EmitCensus&) const = default;
     };
     EmitCensus emitCensusLogged;
@@ -4476,10 +4495,42 @@ namespace
             light.specularColor = light.color;
             const float size = std::max(part.extent, 0.5f * std::sqrt(std::max(part.area, 0.0f))) * scale;
             light.sourceRadius = std::clamp(size, 1.0f, 64.0f);
+            if (part.lamp >= strongest)
+                emitLamps[lampIndex].source = light.sourceRadius;
             // Beside it a white surface shows no more than EmitNearLimit (SurfaceLightArriving): the distance at which
             // its light, growing as the square of the distance has it, would reach that
             if (defaults.nearLimit > 0.0f)
                 light.nearSquared = atOne / defaults.nearLimit;
+            // A fixture that turns by itself (a beacon): its light goes where the spots it carries point now, each in
+            // that spot's cone (as wide as its entry's beam, where it has one; 180: all around, as without them)
+            if (!source.beams.empty() && givenBeam < 179.5f)
+            {
+                const float dx = light.position.x - eye.x, dy = light.position.y - eye.y, dz = light.position.z - eye.z;
+                if (std::sqrt(dx * dx + dy * dy + dz * dz) - light.radius > 8000.0f)
+                    continue;
+                for (const auto& carried : source.beams)
+                {
+                    Light turned = light;
+                    turned.direction = carried.direction;
+                    turned.facing = 0.0f;
+                    turned.beam = true;
+                    turned.cosOuter = carried.cosOuter;
+                    turned.cosInner = carried.cosInner;
+                    if (givenBeam > 0.0f)
+                    {
+                        const float half = givenBeam * 0.5f * 3.14159265f / 180.0f;
+                        turned.cosOuter = std::cos(half);
+                        turned.cosInner = std::cos(half * 0.6f);
+                    }
+                    if (part.lamp >= strongest)
+                        emitLamps[lampIndex].beam = 2.0f * std::acos(std::clamp(turned.cosOuter, -1.0f, 1.0f)) * 180.0f / 3.14159265f;
+                    frameLights.push_back(turned);
+                    ++census.lights;
+                    ++census.turning;
+                    ++emitLamps[lampIndex].lights;
+                }
+                continue;
+            }
             // Its beam: its entry's, a flashlight's; else a lamp's small flat face that looks one way is a spot's
             // (EmitSpotBeam). 180: all around
             float beam = givenBeam;
@@ -4499,9 +4550,31 @@ namespace
                 light.cosOuter = std::cos(half);
                 light.cosInner = std::cos(half * 0.6f);
             }
+            // A sheet of glow alone glows to both sides and has no surface of its own: it lies on one (moss on a rock
+            // wall), which a light in the sheet's own plane would leave black between the sheet's glowing spots. Its
+            // light stands off it (EmitSheetLift times its size), and goes all around: the wall under it shows about
+            // what a sheet of that glow close over it gives it
+            // Diagnostics: PT_DIAG_SHEETLIFT=<number> in place of the level's EmitSheetLift
+            static const float diagLift = [] { char b[16]{}; return GetEnvironmentVariableA("PT_DIAG_SHEETLIFT", b, sizeof(b)) > 0 ? std::strtof(b, nullptr) : -1.0f; }();
+            const float sheetLift = diagLift >= 0.0f ? diagLift : defaults.sheetLift;
+            if (source.alone && !light.beam && light.facing > 0.5f && sheetLift > 0.0f)
+            {
+                const Float3 n = light.direction;
+                const float length = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+                if (length > 1e-6f)
+                {
+                    const float lift = sheetLift * light.sourceRadius / length;
+                    light.position = { light.position.x + n.x * lift, light.position.y + n.y * lift, light.position.z + n.z * lift };
+                    light.facing = 0.0f;
+                    ++census.sheets;
+                }
+            }
             const float dx = light.position.x - eye.x, dy = light.position.y - eye.y, dz = light.position.z - eye.z;
             if (std::sqrt(dx * dx + dy * dy + dz * dz) - light.radius > 8000.0f)
                 continue;
+            if (Lights::EmissiveLog() && emitLamps[lampIndex].lights < 16)
+                emitLamps[lampIndex].parts += fmt::format(" [{:.0f} {:.0f} {:.0f} facing {:.2f} source {:.0f} share {:.2f}]", light.position.x,
+                    light.position.y, light.position.z, light.facing, light.sourceRadius, share * part.lamps);
             frameLights.push_back(light);
             ++census.lights;
             ++emitLamps[lampIndex].lights;
@@ -4724,7 +4797,10 @@ namespace
                 AddLampLight(inst, named, lampKind, shape != emitShapes.end() ? &shape->second : nullptr, level, eye, census);
                 continue;
             }
-            AddSurfaceLights(shape->second, EmitSourceOf(inst), inst.localToWorld, level, false, eye, census);
+            EmitSource source = EmitSourceOf(inst);
+            if (inst.actor && level > 0.0f)
+                source.beams = Lights::FixtureBeams(inst.actor, frame.lights);
+            AddSurfaceLights(shape->second, source, inst.localToWorld, level, false, eye, census);
         }
         // The meshes that do not last, where their parts were read back; gone when no frame has listed them since
         if (emitBuildFrame > emitPassingFrame + 2 * FramesInFlight)
@@ -4887,12 +4963,12 @@ namespace
         {
             emitCensusLogged = census;
             emitCensusWhen = now;
-            spdlog::info("PathTracing: emissive lighting: {} lights from {} glowing meshes, {} of them spots' cones, {} lamps by their "
-                "entries alone ({} lamps off, "
+            spdlog::info("PathTracing: emissive lighting: {} lights from {} glowing meshes, {} of them spots' cones, {} beams of "
+                "fixtures that turn, {} of sheets of glow alone, {} lamps by their entries alone ({} lamps off, "
                 "{} silenced by the level's values, {} not read back yet, {} placed by no actor: lit while they are remembered, "
                 "{} lit by a loose set's map alone, {} unlit skins under a glow with an entry, {} particle systems out of view kept "
                 "lit and {} not drawn yet lit{})",
-                census.lights, census.meshes, census.spots, census.named, census.off, census.silenced, census.waiting, census.unplaced, census.painted,
+                census.lights, census.meshes, census.spots, census.turning, census.sheets, census.named, census.off, census.silenced, census.waiting, census.unplaced, census.painted,
                 census.covered, census.kept, census.unseen,
                 census.dropped ? fmt::format("; {} lights past the nearest {} left out", census.dropped, MaxLights) : std::string());
             // PathTracingEmissiveLog: the lamps nearest the camera, with what each sends
@@ -4908,13 +4984,13 @@ namespace
                 {
                     const auto& l = *nearest[i];
                     line += fmt::format("\n    {}@{} {} d{:.0f} at {:.0f} {:.0f} {:.0f}: strength {:.3f}{} (size {:.1f}), level {:.2f}, {} lights{}"
-                        ", surface {:.2f} {:.2f} {:.2f}, beam {:.0f}",
+                        ", surface {:.2f} {:.2f} {:.2f}, beam {:.0f}, source {:.1f}{}{}",
                         l.material, l.lamp, l.inside ? "inside" : l.named ? "named" : l.particle ? "particle" : l.unlit ? "unlit" : "glow", std::sqrt(DistSq(l.position, eye)),
                         l.position.x, l.position.y, l.position.z, l.strength, l.own ? " (its own)" : l.given ? " (its material's)" : "",
                         l.size, l.level, l.lights, l.silenced ? ", off by the level's values" : l.passing ? ", passing" : "",
-                        l.surface.x, l.surface.y, l.surface.z, l.beam);
+                        l.surface.x, l.surface.y, l.surface.z, l.beam, l.source, l.parts.empty() || l.lights < 2 ? "" : "; its lights:", l.lights < 2 ? std::string() : l.parts);
                 }
-                spdlog::info("PathTracing: emissive lighting's nearest lamps:{}", line);
+                spdlog::info("PathTracing: emissive lighting's nearest lamps, from {:.0f} {:.0f} {:.0f}:{}", eye.x, eye.y, eye.z, line);
             }
         }
     }
@@ -5293,11 +5369,13 @@ namespace
 
     // The frame's dynamic acceleration structures all fit: the slot's memory, which its fence has freed, grows to what
     // they need. Busier frames than any before grow it again.
-    void ReserveDynamicBlas()
+    void ReserveDynamicBlas(uint64_t frameIndex)
     {
         uint64_t need = dynamicBlasUsed;
         for (auto& entry : dynamics)
         {
+            if (entry.frame != frameIndex)
+                continue;
             const auto desc = TriangleDesc(entry.geometry);
             const auto inputs = BlasInputs(&desc, true);
             Dev()->GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &entry.prebuild);
@@ -5317,9 +5395,10 @@ namespace
 
     void AddFrameDraws(List* list, Unwrapper& unwrapper, const Frame& frame)
     {
-        const bool haveDynamics = dynamicFrame == frame.index;
+        // This frame's gathers: the next frame's glass and water can be among them (SceneDynamicDraw)
+        const bool haveDynamics = std::any_of(dynamics.begin(), dynamics.end(), [&](const DynamicEntry& e) { return e.frame == frame.index; });
         if (haveDynamics)
-            ReserveDynamicBlas();
+            ReserveDynamicBlas(frame.index);
         curFramePoses.clear();
         curFramePoses.reserve(frame.draws.size());
         std::vector<SeenRigid> seenRigid;
@@ -5335,13 +5414,21 @@ namespace
             {
                 if (!haveDynamics)
                     continue;
-                auto it = std::find_if(dynamics.begin(), dynamics.end(), [&](const DynamicEntry& e) { return e.drawIndex == i; });
+                auto it = std::find_if(dynamics.begin(), dynamics.end(), [&](const DynamicEntry& e) {
+                    return e.drawIndex == i && e.frame == frame.index; });
                 if (it != dynamics.end() && QueueBlas(it->geometry, true, &it->prebuild))
                 {
                     auto inst = MakeInstance(draw, it->geometry, frame.index);
-                    inst.prevLocalToWorld = FindPrevTransform(inst, true);
-                    if (!inst.inWorldSpace)
-                        curFramePoses.push_back({ inst.geometry.blas, inst.materialHash, inst.geometry.vertexCount, inst.worldAnchor, inst.localToWorld, true, false });
+                    // A mesh rebuilt each frame moves as its vertices did (a swinging cloth), not only as a whole: its
+                    // vertices of the last frame go with it, an opaque or masked one's (a particle system's come in another
+                    // order each frame)
+                    const bool keepsVertices = !inst.translucent;
+                    uint32_t prevVertices = NoPrevVertices;
+                    inst.prevLocalToWorld = FindPrevTransform(inst, true, keepsVertices ? &prevVertices : nullptr);
+                    inst.prevVertexBase = prevVertices;
+                    if (!inst.inWorldSpace || keepsVertices)
+                        curFramePoses.push_back({ inst.geometry.blas, inst.materialHash, inst.geometry.vertexCount, inst.worldAnchor, inst.localToWorld, true, false,
+                            keepsVertices ? inst.geometry.vertexBase : NoPrevVertices });
                     frameInstances.push_back(std::move(inst));
                 }
                 continue;
@@ -5469,6 +5556,7 @@ namespace
                     std::count_if(worldInstances.begin(), worldInstances.end(), [&](const Instance& i) { return i.lastSeenFrame < frame.index; }));
         }
         prevFramePoses.swap(curFramePoses);
+        prevPosesSlot = Slot();
     }
 }
 
@@ -5565,11 +5653,15 @@ void pt::bk::SceneBeginSlot()
 
 void pt::bk::SceneDynamicDraw(List* list, Unwrapper& unwrapper, const DrawPacket& draw, uint32_t drawIndex, uint64_t frameIndex)
 {
-    // A frame that was never composited leaves its gathers unused; the region is free again
+    // The next frame's glass and water (pt_capture.cpp CaptureTranslucentDraw, the frame index + 1) can come before this
+    // frame is built: the lighthouse's sea, drawn before the composite where the game nests its sky zone's view. This
+    // frame's draws stay for its build (Sam's and the guards' skinned meshes went untraced there). A frame two behind was
+    // never composited: its gathers are unused, and with none left the region is free again.
     if (frameIndex != dynamicFrame)
     {
-        dynamicVertexUsed = dynamicIndexUsed = 0;
-        dynamics.clear();
+        std::erase_if(dynamics, [&](const DynamicEntry& e) { return e.frame + 1 < frameIndex || e.frame > frameIndex; });
+        if (dynamics.empty())
+            dynamicVertexUsed = dynamicIndexUsed = 0;
         dynamicFrame = frameIndex;
     }
 
@@ -5578,8 +5670,16 @@ void pt::bk::SceneDynamicDraw(List* list, Unwrapper& unwrapper, const DrawPacket
     if (!CountDraw(draw, counts))
         return;
 
-    if (dynamics.size() >= MaxDynamic || dynamicVertexUsed + counts.vertices > DynamicVertices ||
-        dynamicIndexUsed + counts.triangles * 3 > DynamicIndices)
+    const auto full = [&] {
+        return dynamics.size() >= MaxDynamic || dynamicVertexUsed + counts.vertices > DynamicVertices ||
+            dynamicIndexUsed + counts.triangles * 3 > DynamicIndices;
+    };
+    // Full while the frame before is still to be built: that frame keeps its gathers and this draw goes untraced (the next
+    // frame's draws gathered before it would be dropped with this slot anyway, SceneBeginSlot). Frames that are never
+    // built, one after another, leave a frame's draws out every other frame.
+    if (full() && std::any_of(dynamics.begin(), dynamics.end(), [&](const DynamicEntry& e) { return e.frame + 1 == frameIndex; }))
+        return;
+    if (full())
     {
         if (!logged.dynamics)
             spdlog::warn("PathTracing: dynamic geometry for this frame is full ({} draws, {} vertices), further dynamic draws are not traced",
@@ -5595,11 +5695,12 @@ void pt::bk::SceneDynamicDraw(List* list, Unwrapper& unwrapper, const DrawPacket
 
     dynamicVertexUsed += counts.vertices;
     dynamicIndexUsed += counts.triangles * 3;
-    auto existing = std::find_if(dynamics.begin(), dynamics.end(), [&](const DynamicEntry& e) { return e.drawIndex == drawIndex; });
+    auto existing = std::find_if(dynamics.begin(), dynamics.end(), [&](const DynamicEntry& e) {
+        return e.drawIndex == drawIndex && e.frame == frameIndex; });
     if (existing != dynamics.end())
         existing->geometry = g;
     else
-        dynamics.push_back({ drawIndex, g });
+        dynamics.push_back({ drawIndex, g, frameIndex });
 }
 
 bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, SceneBindings& out, IDirect3DDevice9* d3d9)
@@ -5710,6 +5811,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     out.skyGlow = false;
     out.ownWater = false;
     out.boxRelief = boxReliefs > 0;
+    out.reliefDepth = reliefDepth > 0.0f ? reliefDepth : 1.0f;
     for (const Instance* inst : submittedInstances)
     {
         out.skyGlow = out.skyGlow || inst->skyGlow;

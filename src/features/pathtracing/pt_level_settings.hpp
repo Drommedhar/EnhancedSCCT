@@ -24,4 +24,7 @@ namespace pt::LevelSettings
     // The emissive lighting (Graphics.PathTracingEmissiveLighting): the light of the glowing surfaces, times
     // (EmissiveScale, 10 when not given)
     float EmissiveScale();
+    // The depth the relief's shadows on itself are cast as (ReliefShadowDepth, as ReliefDepth: 1 when not given; 0: as
+    // deep as the relief): the relief made ReliefDepth deep shadows itself as relief this deep would
+    float ReliefShadowDepth();
 }

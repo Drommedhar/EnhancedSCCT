@@ -67,7 +67,12 @@ struct InstanceRecord
     // ...1 for a glow over a lit surface (a wall lamp's glass under its glow material): its light is what the lamp shows
     // there, its surface lit by its own light with the glow over it (pt_emitters.hlsli GlowRadiance)
     uint   glowBase;          // 1: a glow over a lit surface; 2: a loose set's emissive map, shown by the tracer
+    // A mesh the game rebuilds each frame (a swinging cloth): its vertices of the last frame in the vertex arena;
+    // NO_PREV_VERTICES without (pt_primary.hlsl MotionVector)
+    uint   prevVertexBase;
 };
+
+#define NO_PREV_VERTICES 0xFFFFFFFFu
 
 #define NO_LAYER 0xFFFFFFFFu
 
@@ -177,7 +182,9 @@ struct LightRecord
 #define S_COUNT                 17
 // The fog's screen is written after the bounce passes: until then it carries, per pixel on real relief (relief.hlsli),
 // its flat surface's normal (xyz, towards the camera) and how far along it the hit lies below a point just above that
-// surface (w > 0), where the bounce rays start (pt_bounce.hlsli BounceOrigin); 0 elsewhere. Read only where the primary
+// surface (w > 0), where the bounce rays start (pt_bounce.hlsli BounceOrigin); on diced relief (virtual geometry) the
+// same as w < 0, which the bounce rays leave alone (they start from the point met), for the direct pass's shadow rays
+// (pt_direct.hlsl, ReliefShadowDepth); 0 elsewhere. Read only where the primary
 // pass found a surface (S_DIFFUSE_ALBEDO alpha).
 #define S_BOUNCE_LIFT           S_FOG_SCREEN
 
@@ -236,7 +243,8 @@ cbuffer FrameConstants : register(b0)
                               //    moon glow painted on its own card (pt_capture.cpp SkyGlow)
     float  skyTime;           // seconds: the clouds' drift
     float  skyLight;          // how much of the sky's light a diffuse bounce gathers (the level's SkyLight, 0..1)
-    float  skyPad;
+    float  reliefShadow;      // relief's shadow rays on itself steeper by this (pt_direct.hlsl): the level's ReliefDepth over
+                              // its ReliefShadowDepth, 1 as the relief was made
     float4 skyFogShape;       // the sky zone's fog (pt_shared.hlsli SkyFog): distance's weight, u at the sky camera, scale, bias
     float4 skyFogColour;      // its colour (gamma), w = 1 with fog
     // The volumetric fog (pt_fog.hlsl), the level's values (pt_volume_fog.cpp)
