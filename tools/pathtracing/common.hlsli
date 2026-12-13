@@ -121,10 +121,10 @@ struct InstanceRecord
 // Water drawn with the game's glass shaders that the game walks as SURFACE_MediumWater (the cargo ship's flooded hold):
 // as deep as things stand in it, not a film on its ground like a puddle (pt_primary.hlsl)
 #define INST_FLAG_DEEP_WATER         67108864u
-// Water traced as the tracer's own (Graphics.PathTracingWater, pt_water.hlsli): deep water, its surface from the waves and
+// Water traced as the tracer's own (PathTracing.TracedWater, pt_water.hlsli): deep water, its surface from the waves and
 // ripples, not the game's normal map and layers
 #define INST_FLAG_OWN_WATER          134217728u
-// A light of the emissive lighting (Graphics.PathTracingEmissiveLighting, with the traced light level): a glow material's
+// A light of the emissive lighting (PathTracing.LightingMode, with the traced light level): a glow material's
 // surface, a light beam, a particle that adds light, Sam's goggles' lights (pt_capture.cpp, pt_emitters.hlsl)
 #define INST_FLAG_GLOW               268435456u
 // ...that fades where it is seen edge-on (SCX_glow_material.bSideFade)
@@ -254,7 +254,7 @@ cbuffer FrameConstants : register(b0)
     uint4  volumeSize;        // cells across, down, in depth; bit 0 of w: the cells of the last frame are valid
     float4 volumeNoise;       // the density's variation (pt_fog.hlsl Density): amount, 1 / patch size, drift (units a second);
                               // w: the distance past which the lights' light in the fog falls off as 1 / d^2 (FogFalloff)
-    // The tracer's own water (pt_water.hlsli, Graphics.PathTracingWater), the level's values (pt_water.cpp)
+    // The tracer's own water (pt_water.hlsli, PathTracing.TracedWater), the level's values (pt_water.cpp)
     float4 waterWave;         // the waves: their height (sum of amplitudes, units), longest wavelength (units), wind angle
                               // (radians), seconds
     float4 waterGrid;         // the ripples' grid (pt_water.hlsl): a cell's size (units), cells across, the waves' speed
@@ -274,7 +274,7 @@ cbuffer FrameConstants : register(b0)
     float4 waterPrev;         // last frame's surface (the motion of what is seen through it): x the seconds since, y 1
                               // where the ripples' last surface is kept (pt_water.hlsl SurfaceCS); z the light it reflects
                               // onto what stands over it, times (pt_direct.hlsl ReflectedCaustic); w unused
-    // The emissive lighting (pt_emitters.hlsli, Graphics.PathTracingEmissiveLighting with the traced light level)
+    // The emissive lighting (pt_emitters.hlsli, PathTracing.LightingMode with the traced light level)
     float4 emitGrid;          // the emitters' grid: xyz its first corner (world), w a cell's side (units)
     uint4  emitInfo;          // x the glowing meshes, y their triangles, z unused, w EMIT_* bits
     float4 emitLight;         // x the level's EmissiveScale, yzw unused
@@ -282,7 +282,7 @@ cbuffer FrameConstants : register(b0)
 
 // emitInfo.w
 // The emitters light the scene themselves, each pixel picking points on them (pt_direct.hlsl EmitPickCS: the scene has
-// some, and Graphics.PathTracingEmissiveLights is 0). Without it the glowing surfaces are lights of the light list
+// some, and PathTracing.EmissiveLightList is 0). Without it the glowing surfaces are lights of the light list
 // (LightRecord kind 3), as the level's placed lights are in the game's lighting
 #define EMIT_ON             1u
 // The emissive lighting is on (Lights::EmissiveLighting): the glowing surfaces are the only lights. None of the level's

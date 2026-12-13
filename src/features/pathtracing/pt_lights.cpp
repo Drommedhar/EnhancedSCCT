@@ -27,10 +27,10 @@ namespace
     using ue::Read;
     using Clock = std::chrono::steady_clock;
 
-    Config::Float lightScale("Graphics", "PathTracingLightScale", 1.0f);
-    Config::Float lightDistance("Graphics", "PathTracingLightDistance", 8000.0f);
+    Config::Float lightScale("PathTracing", "PlacedLightBrightness", 1.0f);
+    Config::Float lightDistance("PathTracing", "PlacedLightRange", 8000.0f);
     // Test: logs the nearest lights (name, set, effect, colour, radius, place) every five seconds
-    Config::Value lightLog("Graphics", "PathTracingLightLog", 0);
+    Config::Value lightLog("PathTracingDev", "LogLights", 0);
     constexpr auto RefreshInterval = std::chrono::milliseconds(500);
     constexpr size_t MaxLights = 512;
 
@@ -652,7 +652,7 @@ namespace
         for (size_t i = 0; i < count; ++i)
             lights.push_back(candidates[i].light);
 
-        // PathTracingLightLog: the nearest lights to the camera, every few seconds
+        // PathTracingDev.LogLights: the nearest lights to the camera, every few seconds
         static ULONGLONG nextLog = 0;
         if (lightLog && GetTickCount64() >= nextLog)
         {
@@ -1138,22 +1138,30 @@ const void* pt::Lights::ActorOf(const Float4x4& m, bool search, Float4x4& pose)
 
 namespace
 {
-    // Emissive lighting: glowing surfaces light the scene in place of the game's placed lights and ambient, only with the
-    // traced light level (the game's own light level goes by its placed lights). Off by default (disabled 2026-12-11): 1
-    // turns it on
-    Config::Value bPtEmissiveLighting("Graphics", "PathTracingEmissiveLighting", 0);
+    // Emissive lighting: glowing surfaces light the scene in place of the game's placed lights and ambient, with the
+    // traced light level (the game's own light level goes by its placed lights), which emissive turns on whatever
+    // PathTracing.TracedLightLevel says (pt_light_level.cpp). placed by default (disabled 2026-12-11): emissive turns it
+    // on. Read at the start of the game (PathTracing_LightingEmissiveAtStart)
+    Config::String sPtLightingMode("PathTracing", "LightingMode", "placed");
+
+    bool EmissiveModeChosen()
+    {
+        std::string v = sPtLightingMode;
+        std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) { return static_cast<char>(::tolower(c)); });
+        return v == "emissive";
+    }
     // Particles (fire, smoke, dust, spray) as lights of it: off by default (a smoke or dust system lights a whole yard flat)
-    Config::Value bPtEmissiveParticles("Graphics", "PathTracingEmissiveParticles", 0);
+    Config::Value bPtEmissiveParticles("PathTracing", "EmissiveParticles", 0);
     // Glows with no surface of their own (bRenderBase off: light beams, halo cards) as lights of it: off by default, they
     // paint light that is already there
-    Config::Value bPtEmissiveGlowCards("Graphics", "PathTracingEmissiveGlowCards", 0);
+    Config::Value bPtEmissiveGlowCards("PathTracing", "EmissiveGlowCards", 0);
     // The glowing surfaces as lights of the light list (on by default); 0: the picked-point lighting it had before
-    Config::Value bPtEmissiveLights("Graphics", "PathTracingEmissiveLights", 1);
+    Config::Value bPtEmissiveLights("PathTracing", "EmissiveLightList", 1);
     // Test: logs the lamps nearest the camera with what each sends, whenever their count changes
-    Config::Value bPtEmissiveLog("Graphics", "PathTracingEmissiveLog", 0);
+    Config::Value bPtEmissiveLog("PathTracingDev", "LogEmissiveLamps", 0);
     // Sheets the game draws with its glass shaders but no reflection (paper notes, labels) are lit surfaces in it (on by
     // default); 0: glass layers, as without the emissive lighting
-    Config::Value bPtEmissiveSheets("Graphics", "PathTracingEmissiveSheets", 1);
+    Config::Value bPtEmissiveSheets("PathTracing", "EmissiveLitSheets", 1);
 
     // What tells whether a lamp's glowing mesh is lit: any actor's bHidden and ObjectState (EObjectState: default, off,
     // damaged), and an EGameplayObjectLight's linked lights (sLinkedLight: its ELight, link type, MakeBase), which
@@ -1680,14 +1688,37 @@ bool pt::Lights::EmissiveSheets()
     return EmissiveLighting() && bPtEmissiveSheets != 0;
 }
 
+bool PathTracing_LightingEmissive()
+{
+    return EmissiveModeChosen();
+}
+
+bool PathTracing_LightingEmissiveAtStart()
+{
+    // Read once, by the traced light level's PreInit before anything can change it: the menu writes the ini only
+    static const bool chosen = EmissiveModeChosen();
+    return chosen;
+}
+
+bool PathTracing_SetLightingEmissive(bool on)
+{
+    auto requested = sPtLightingMode;
+    requested.text = on ? "emissive" : "placed";
+    if (!Config::Write(requested))
+        return false;
+    sPtLightingMode.text = requested.text;
+    spdlog::info("PathTracing: lighting mode {}, from the next start of the game", sPtLightingMode.text);
+    return true;
+}
+
 bool pt::Lights::EmissiveLighting()
 {
-    // The traced light level's hooks are in from the start (PreInit) or never
-    const bool on = bPtEmissiveLighting != 0 && PathTracing_LightLevelRunning();
+    // The traced light level's hooks are in from the start (PreInit) or never; the mode chosen then goes in with them
+    const bool on = PathTracing_LightingEmissiveAtStart() && PathTracing_LightLevelRunning();
     static const bool logged = [on] {
-        spdlog::info("PathTracing: emissive lighting {} (Graphics.PathTracingEmissiveLighting {}, traced light level {})",
+        spdlog::info("PathTracing: emissive lighting {} (PathTracing.LightingMode {}, traced light level {})",
             on ? "on: glowing surfaces light the scene, the game's placed lights and ambient are left out" : "off",
-            static_cast<int>(bPtEmissiveLighting), PathTracing_LightLevelRunning() ? "on" : "off");
+            static_cast<const std::string&>(sPtLightingMode), PathTracing_LightLevelRunning() ? "on" : "off");
         return true;
     }();
     return on;

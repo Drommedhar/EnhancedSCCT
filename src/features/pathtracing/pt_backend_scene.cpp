@@ -871,11 +871,11 @@ namespace
         return true;
     }
 
-    // ---- Real relief (Graphics.PathTracingDisplacement, relief.hlsli, displace.hlsl)
+    // ---- Real relief (PathTracing.Relief, relief.hlsli, displace.hlsl)
     // A static opaque mesh whose normal map shows depth (pt_relief_map.cpp: the heights that normal map gives, or its height
     // map fitted to it) is traced as that relief. Its triangles go into an acceleration structure of boxes (procedural
     // primitives), each holding the relief over its triangle, and the rays find the relief in them on a lattice of the
-    // relief map's texels, a cell per PathTracingDisplacementPixels pixels of the traced image (relief.hlsli). Per mesh,
+    // relief map's texels, a cell per PathTracing.ReliefStepPixels pixels of the traced image (relief.hlsli). Per mesh,
     // once: its block in the relief region of the vertex arena (a header, the boxes, the seams, the seam lines:
     // displace.hlsl), worked out on the GPU from the mesh as gathered, and the boxes' acceleration structure. Its
     // instances trace that (INST_FLAG_RELIEF), and with mask 0x80 a stand-in of the flat mesh for the rays that look at
@@ -1220,7 +1220,7 @@ namespace
     std::string ReliefStatus(const Instance& inst, bool standInsFull)
     {
         if (!DisplacementEnabled())
-            return "relief off (PathTracingDisplacement = 0)";
+            return "relief off (PathTracing.Relief = off)";
         const ReliefMaps maps = ReliefMapsOf(inst);
         const LooseMaterial* loose = LooseFor(inst);
         if (!maps.normal || !maps.height)
@@ -1438,7 +1438,7 @@ namespace
                 reliefBlasBytes >> 20);
     }
 
-    // ---- Virtual geometry (Graphics.PathTracingVirtualGeometry, pt_vg.hpp, vg.hlsl)
+    // ---- Virtual geometry (PathTracing.Relief = triangles, pt_vg.hpp, vg.hlsl)
     // The relief meshes traced as real triangles instead of boxes. Once the level's relief meshes are built (no build for
     // VgQuietFrames frames), the new ones are read back from the arenas (vertices, indices, the relief header and seams),
     // and a worker thread bakes them (pt_vg_bake.cpp) or takes them from the level's cache file; the level's first batch
@@ -4971,7 +4971,7 @@ namespace
                 census.lights, census.meshes, census.spots, census.turning, census.sheets, census.named, census.off, census.silenced, census.waiting, census.unplaced, census.painted,
                 census.covered, census.kept, census.unseen,
                 census.dropped ? fmt::format("; {} lights past the nearest {} left out", census.dropped, MaxLights) : std::string());
-            // PathTracingEmissiveLog: the lamps nearest the camera, with what each sends
+            // PathTracingDev.LogEmissiveLamps: the lamps nearest the camera, with what each sends
             if (Lights::EmissiveLog())
             {
                 std::vector<const pt::Backend::EmitLamp*> nearest;
@@ -5564,7 +5564,7 @@ bool pt::bk::SceneInit()
 {
     const auto uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     // The relief region after the dynamic ones, and the stand-ins after the instances, only with
-    // Graphics.PathTracingDisplacement
+    // PathTracing.Relief
     const bool relief = DisplacementEnabled();
     // Virtual geometry's regions after those, its sections after the stand-ins and its table after the receivers
     const bool vgOn = VirtualGeometryEnabled();

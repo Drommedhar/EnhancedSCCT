@@ -37,7 +37,7 @@
 //   FogHide          material names, comma separated: the game's own fog sheets, light beams and mist sprites, skipped
 
 // The player's switch for the volumetric fog (the options' Graphics page); off, the traced image has no fog
-static Config::Value bPtFog("Graphics", "PathTracingFog", 1);
+static Config::Value bPtFog("PathTracing", "VolumetricFog", 1);
 
 bool PathTracing_Fog()
 {

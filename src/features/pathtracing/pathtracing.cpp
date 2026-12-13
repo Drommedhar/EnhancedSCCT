@@ -8,7 +8,7 @@
 
 // The game selects its graphics device at startup. A menu change selects the renderer for the next launch.
 
-static Config::Value bPathTracing("Graphics", "PathTracing", false);
+static Config::Value bPathTracing("PathTracing", "Enabled", false);
 
 bool PathTracing_Setting()
 {

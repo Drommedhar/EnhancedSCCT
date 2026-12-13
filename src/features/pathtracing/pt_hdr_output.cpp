@@ -13,7 +13,7 @@
 #include "pt_hdr_shaders.h"
 
 // HDR10 output under path tracing. The game's D3D9 device presents an 8-bit sRGB frame, which Windows shows at its SDR
-// brightness. With PathTracingHdr, at the device's Present (after everything the game and the loading screen's hold drew),
+// brightness. With PathTracing.HDR, at the device's Present (after everything the game and the loading screen's hold drew),
 // that frame is mapped to paper white and, where the traced scene held more than the game's white, the rest of it is
 // added back (hdr_output.hlsl). The result is shown in BT.2020 / PQ through a flip-model swap chain on our D3D12 queue,
 // in a child window that covers the game's client area and lets the mouse through. The game's own Present still runs
@@ -33,20 +33,20 @@
 // The Enhanced tab's HDR page (enhanced_hdr.cpp) shows its values here while it is on top (PathTracing_HdrPreview),
 // saved or not, with a calibration box for the peak.
 
-static Config::Value bPtHdr("Graphics", "PathTracingHdr", 0);
+static Config::Value bPtHdr("PathTracing", "HDR", 0);
 // Nits of the brightest highlight; 0: what the display reports
-static Config::Value nPtHdrPeak("Graphics", "PathTracingHdrPeakNits", 0);
+static Config::Value nPtHdrPeak("PathTracing", "HDRPeakNits", 0);
 // Nits of the game's white; 0: Windows' SDR content brightness for that display, so the game looks as it did in SDR
-static Config::Value nPtHdrPaperWhite("Graphics", "PathTracingHdrPaperWhite", 0);
+static Config::Value nPtHdrPaperWhite("PathTracing", "HDRPaperWhiteNits", 0);
 // Nits of the HUD's and the menus' white; 0: the scene's
-static Config::Value nPtHdrUiNits("Graphics", "PathTracingHdrUiNits", 0);
+static Config::Value nPtHdrUiNits("PathTracing", "HDRInterfaceNits", 0);
 // How much of what the game's frame clipped comes back as highlights: 0 none (the frame as in SDR), 1 all
-static Config::Float fPtHdrHighlights("Graphics", "PathTracingHdrHighlights", 1.0f);
+static Config::Float fPtHdrHighlights("PathTracing", "HDRHighlights", 1.0f);
 // 1: the game's frame decoded with gamma 2.2; 0: with the sRGB curve, as Windows shows SDR in HDR mode
-static Config::Value bPtHdrGamma22("Graphics", "PathTracingHdrGamma22", 0);
+static Config::Value bPtHdrGamma22("PathTracing", "HDRGamma22", 0);
 // Test bits: 1 shows red where the HUD or a menu drew and green where a highlight was added; 2 writes pt_dump_hdr.bmp
 // (the PQ signal, 8 bit) at the 300th traced HDR frame
-static Config::Value bPtHdrDebug("Graphics", "PathTracingHdrDebug", 0);
+static Config::Value bPtHdrDebug("PathTracingDev", "HDRDebug", 0);
 
 namespace
 {
@@ -702,7 +702,7 @@ namespace
         return c <= 0.0031308f ? 12.92f * c : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
     }
 
-    // With PathTracingHdrDebug & 4: the game's final pass rebuilt from the scene, the exposure and the bloom against the
+    // With PathTracingDev.HDRDebug & 4: the game's final pass rebuilt from the scene, the exposure and the bloom against the
     // frame it drew (before the HUD), where that frame is not clipped: the mean error in 8-bit steps, the bloom read as
     // the frame (v down) and flipped, and without the bloom
     void ReportModel(IDirect3DDevice9* device)
@@ -764,7 +764,7 @@ namespace
                 error[0] / n, error[1] / n, error[2] / n, uiValid ? "before the HUD" : "at Present");
     }
 
-    // With PathTracingHdrDebug & 4, once: how bright the traced scene is (linear, the game's white 1), over the frame and
+    // With PathTracingDev.HDRDebug & 4, once: how bright the traced scene is (linear, the game's white 1), over the frame and
     // in a 4x4 grid, and how much of what lies past 1 the game's frame shows at its white
     void ReportScene(IDirect3DDevice9* device)
     {
@@ -855,7 +855,7 @@ namespace
         Drop(shownCopy);
     }
 
-    // Once, at the 300th HDR frame of a traced view: how much of the image went past paper white, and with PathTracingHdrDebug & 2 the PQ
+    // Once, at the 300th HDR frame of a traced view: how much of the image went past paper white, and with PathTracingDev.HDRDebug & 2 the PQ
     // signal as a BMP
     void Report(IDirect3DDevice9* device, float paper, float peak)
     {
@@ -1185,7 +1185,7 @@ float PathTracing_HdrDisplayWhite()
 void PathTracing_HdrFinalInputs(IDirect3DBaseTexture9* exposure, IDirect3DBaseTexture9* bloom, IDirect3DBaseTexture9* scene)
 {
     ReleaseInputs();
-    // PathTracingHdrDebug & 8: the game's exposure every 120 final passes, HDR or not, traced or not, and its scene (the
+    // PathTracingDev.HDRDebug & 8: the game's exposure every 120 final passes, HDR or not, traced or not, and its scene (the
     // game's units, before exposure and bloom) at a few places of the screen, a 9x9 block's mean luminance
     static uint32_t exposureFrames = 0;
     if ((bPtHdrDebug & 8) && exposure && ++exposureFrames % 120 == 0)

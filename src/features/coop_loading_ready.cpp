@@ -24,7 +24,7 @@ constexpr bool bCoopLoadingReady = true;
 // and the sections in view (PathTracing_LevelPreparing). Solo: the bar shows that work's progress and the page's own
 // "loading" line, in its font, what it is; then the game's "done" and "press a key" follow. Co-op: the level starts once
 // both players and the tracer are.
-static Config::Value bPtLoadingHold("Graphics", "PathTracingLoadingHold", 1);
+static Config::Value bPtLoadingHold("PathTracing", "PrepareBehindLoadingScreen", 1);
 
 namespace
 {

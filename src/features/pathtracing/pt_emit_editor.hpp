@@ -2,7 +2,7 @@
 
 #include <d3d9.h>
 
-// The emissive lighting's editor (Graphics.PathTracingEmissiveLighting): a window in the game, opened and closed with
+// The emissive lighting's editor (PathTracing.LightingMode): a window in the game, opened and closed with
 // F9, that lists the level's lamps (the glowing surfaces that send light, pt_backend_scene.cpp SurfaceLights) by
 // material, the nearest first. Each material's light is set with a slider and an edit box and changes at once: its
 // strength, a beam, a colour, or off; a lamp can have a value of its own. "Go to" takes Sam to a lamp, flying (the

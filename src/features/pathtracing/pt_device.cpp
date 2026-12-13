@@ -155,7 +155,7 @@ namespace
     // DRED, the runtime's device removed extended data: it records the operations each command list completes on the
     // GPU and the allocations a page fault touched, for ReportRemoval. Set before the device is created; D3D9On12's
     // command lists run on this device, so it covers the game's work too.
-    Config::Value bPtDred("Graphics", "PathTracingDred", 1);
+    Config::Value bPtDred("PathTracingDev", "Dred", 1);
 
     void EnableDred(HMODULE d3d12)
     {
@@ -583,7 +583,7 @@ bool pt::Device::ReportRemoval(const char* where)
     ID3D12DeviceRemovedExtendedData* dred = nullptr;
     if (FAILED(device12->QueryInterface(__uuidof(ID3D12DeviceRemovedExtendedData), reinterpret_cast<void**>(&dred))) || !dred)
     {
-        spdlog::error("PathTracing: DRED: no data (PathTracingDred = 0, or the runtime has none)");
+        spdlog::error("PathTracing: DRED: no data (PathTracingDev.Dred = 0, or the runtime has none)");
         spdlog::default_logger()->flush();
         return true;
     }

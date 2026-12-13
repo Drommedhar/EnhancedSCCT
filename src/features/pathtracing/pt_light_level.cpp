@@ -12,18 +12,18 @@
 // The player's light level from the traced lighting. The game measures how lit the player is in the pawn's luminosity
 // update (round robin over the pawn's sample points, each through GetPointLuminosity, averaged into LuminosityFactor at
 // pawn+0x264, 0..255) and hands it out through GetLuminosity; the AI's sight and the light meter go through those.
-// With PathTracingLightLevel, for the player's pawn only, both give the traced value instead: the average luminance of
+// With PathTracing.TracedLightLevel, for the player's pawn only, both give the traced value instead: the average luminance of
 // the tracer's diffuse lighting (direct and indirect, without the surfaces' colour) over Sam's pixels, or over the floor
 // and walls around him where that is brighter (the camera sees his back), sRGB encoded and scaled to the game's range
-// (PathTracingLightLevelScale). The pixels are picked by their world position: inside the pawn's collision cylinder, or
+// (PathTracing.TracedLightLevelScale). The pixels are picked by their world position: inside the pawn's collision cylinder, or
 // in a ring around it from the floor to his height. When Sam is not on screen (out of view, hidden, first person) or path tracing is off, the
 // game's own value comes back after a second.
 
-static Config::Value bPtLightLevel("Graphics", "PathTracingLightLevel", 0);
+static Config::Value bPtLightLevel("PathTracing", "TracedLightLevel", 0);
 // The traced value is Scale * 255 * sRGB(lighting - DarkToe); 0.65 matches the game's at the lighthouse's lamps
-static Config::Float fPtLightLevelScale("Graphics", "PathTracingLightLevelScale", 0.65f);
+static Config::Float fPtLightLevelScale("PathTracing", "TracedLightLevelScale", 0.65f);
 // Logs the game's value next to the traced one once a second (to fit the scale)
-static Config::Value bPtLightLevelLog("Graphics", "PathTracingLightLevelLog", 0);
+static Config::Value bPtLightLevelLog("PathTracingDev", "LogLightLevel", 0);
 
 namespace
 {
@@ -80,9 +80,15 @@ namespace
         return viewport ? Field<uint8_t*>(viewport, Viewport_Actor) : nullptr;
     }
 
+    // The setting, or the emissive lighting the game started with, which needs it (pt_lights.cpp EmissiveLighting)
+    bool Wanted()
+    {
+        return bPtLightLevel || PathTracing_LightingEmissiveAtStart();
+    }
+
     bool Fresh()
     {
-        return haveTraced && bPtLightLevel && PathTracing_Enabled() && GetTickCount64() - tracedAt < FreshMs;
+        return haveTraced && Wanted() && PathTracing_Enabled() && GetTickCount64() - tracedAt < FreshMs;
     }
 
     float HalfToFloat(uint16_t h)
@@ -173,7 +179,7 @@ namespace
 bool pt::LightLevel::Enabled()
 {
     // Off takes effect at once (the game's value is back a second later); on needs the hooks of the game's start
-    return installed && bPtLightLevel && PathTracing_Enabled();
+    return installed && Wanted() && PathTracing_Enabled();
 }
 
 void pt::LightLevel::Tick()
@@ -359,7 +365,8 @@ void pt::LightLevel::Measured(const Probe& probe, const uint8_t* readback)
 
 FEATURE(PreInit, PathTracingLightLevel)
 {
-    if (!bPtLightLevel || !PathTracing_Setting())
+    // PathTracing.LightingMode = emissive runs the light level whatever PathTracing.TracedLightLevel says
+    if (!Wanted() || !PathTracing_Setting())
         return;
     // The pawn's luminosity update and GetLuminosity (both virtual, each in three vtables; hooked in their bodies)
     auto update = hook::pattern("83 EC 10 53 56 8B F1 8B 86 18 15 00 00 8B 0D ? ? ? ? 57 99 52 50 A1");

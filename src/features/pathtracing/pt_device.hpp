@@ -26,7 +26,7 @@ namespace pt::Device
     ID3D12CommandQueue* Queue();
 
     // Whether our D3D12 device was removed; the first time, why, in the log: the removed reason and, with DRED on
-    // (PathTracingDred), the operation each unfinished command list stopped at on the GPU and the allocations at a page
+    // (PathTracingDev.Dred), the operation each unfinished command list stopped at on the GPU and the allocations at a page
     // fault's address. `where` names who noticed. False without our device (native D3D9) or while it is fine.
     bool ReportRemoval(const char* where);
 

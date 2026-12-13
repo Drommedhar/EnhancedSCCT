@@ -420,7 +420,7 @@ Room InteriorRoom(InstanceRecord inst, bool normalAlpha, float2 uv, float3 dPdu,
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Glass and water, traced (PathTracingNativeWaterGlass = 0). SCCT draws a glass surface over what is behind it as
+// Glass and water, traced (PathTracing.GameDrawsWaterAndGlass = 0). SCCT draws a glass surface over what is behind it as
 //   behind * (1 - alpha) + alpha * coat, then adds its environment pass: reflection * envColour * Fresnel,
 // all in gamma space (pt_capture.cpp GlassPass): coat = texture * material colour * lighting, alpha = texture.a *
 // opacity. Here the lighting is the traced lights' game terms with a shadow ray to each, the reflection a traced mirror
@@ -843,7 +843,7 @@ float ReliefEntry(float3 origin, float3 direction, inout Hit h, bool crossingCar
 // cuts into. The game's depth and stencil still hold that surface, and what the game draws after the composite (its sky
 // zone, rain, glass and water) would stop at it: the composite puts the traced depth in its place (S_F0 alpha:
 // composite.hlsl, TransferReliefDepth).
-// The flat markers of relief: virtual geometry's in a structure of their own (PathTracingVirtualGeometryOwnMarkers), else
+// The flat markers of relief: virtual geometry's in a structure of their own (PathTracingDev.ReliefOwnMarkers), else
 // the scene, bound here (pt_backend_render.cpp)
 RaytracingAccelerationStructure reliefMarkers : register(t6);
 

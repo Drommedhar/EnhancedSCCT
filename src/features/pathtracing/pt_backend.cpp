@@ -12,69 +12,69 @@
 // (9On12), so work recorded here is ordered with the game's: Unwrap flushes the D3D9 work that touches a
 // resource and Return makes D3D9 wait for our fence before using it again.
 
-static Config::Value  bPtBounces("Graphics", "PathTracingBounces", 2);
-static Config::Value  bPtSamples("Graphics", "PathTracingSamples", 1);
-static Config::Value  bPtDenoiser("Graphics", "PathTracingDenoiser", true);
-static Config::Value  bPtDebugView("Graphics", "PathTracingDebugView", 0);
+static Config::Value  bPtBounces("PathTracing", "Bounces", 2);
+static Config::Value  bPtSamples("PathTracing", "SamplesPerPixel", 1);
+static Config::Value  bPtDenoiser("PathTracing", "Denoiser", true);
+static Config::Value  bPtDebugView("PathTracingDev", "DebugView", 0);
 // The physical sky (pt_sky.hlsl): the moon as a light, clouds, the sky's light, in place of the game's sky dome. It changes
 // the game's look on purpose, so it is off unless asked for.
-static Config::Value  bPtSky("Graphics", "PathTracingSky", 0);
+static Config::Value  bPtSky("PathTracing", "PhysicalSky", 0);
 // Real relief (relief.hlsli, pt_relief_map.cpp): static surfaces whose materials have a height map are traced as that
 // relief, the height map fitted to the normal map, in place of the parallax the primary rays fake it with. It changes what rays meet, so it is off unless asked for.
-static Config::Value  bPtDisplacement("Graphics", "PathTracingDisplacement", 0);
+// off; on: the relief traced in boxes; triangles: diced into triangles (virtual geometry, below)
+static Config::String sPtRelief("PathTracing", "Relief", "off");
 // How fine the relief is: a lattice cell every this many pixels of the traced image, never finer than a texel of its
 // relief map. Farther surfaces get coarser cells.
-static Config::Float  fPtDisplacementPixels("Graphics", "PathTracingDisplacementPixels", 1.0f);
+static Config::Float  fPtDisplacementPixels("PathTracing", "ReliefStepPixels", 1.0f);
 // The relief faded to the flat surface near a seam (an edge no neighbour in the same mesh shares smoothly), as it was
 // before 2026-12-09. Off: the relief as its height map gives it, up to every edge; a seam between two draws of one
 // surface left a raised strip, and an edge seen along shows its heights.
-static Config::Value  bPtReliefSeamFade("Graphics", "PathTracingReliefSeamFade", 0);
+static Config::Value  bPtReliefSeamFade("PathTracingDev", "ReliefSeamFade", 0);
 // Faces without relief that hang from a relief's edge are carved away above its surface (pt_shared.hlsli ReliefCarved)
-static Config::Value  bPtReliefCarve("Graphics", "PathTracingReliefCarve", 0);
+static Config::Value  bPtReliefCarve("PathTracingDev", "ReliefCarve", 0);
 // Relief traced as triangles diced as fine as their distance asks (pt_vg.hpp), in place of its boxes: with
-// PathTracingDisplacement, read once. Pixels: how wide a diced triangle is on screen at most; Smooth: smooth meshes
+// PathTracing.Relief = triangles, read once. Pixels: how wide a diced triangle is on screen at most; Smooth: smooth meshes
 // bulge as their normals say (PN triangles); Triangles: millions of diced triangles the scene holds at most
-static Config::Value  bPtVirtualGeometry("Graphics", "PathTracingVirtualGeometry", 0);
-static Config::Float  fPtVgPixels("Graphics", "PathTracingVirtualGeometryPixels", 2.0f);
-static Config::Value  bPtVgSmooth("Graphics", "PathTracingVirtualGeometrySmooth", 0);   // off: it rounds walls whose normals are averaged (lighthouse stones)
+static Config::Float  fPtVgPixels("PathTracing", "ReliefTrianglePixels", 2.0f);
+static Config::Value  bPtVgSmooth("PathTracing", "ReliefRoundCurvedMeshes", 0);   // off: it rounds walls whose normals are averaged (lighthouse stones)
 // Outside corners: each face taken back where it stands out of the other's relief, so the corner's outline shows it
-static Config::Value  bPtVgCorners("Graphics", "PathTracingVirtualGeometryCorners", 1);
-static Config::Value  bPtVgJoin("Graphics", "PathTracingVirtualGeometryJoin", 1);
+static Config::Value  bPtVgCorners("PathTracing", "ReliefCutCorners", 1);
+static Config::Value  bPtVgJoin("PathTracingDev", "ReliefJoin", 1);
 // Off: the tracer lights every surface with the light grid's lights, not the lists the game lit each object with
-static Config::Value  bPtGameLightLists("Graphics", "PathTracingGameLightLists", 0);
-static Config::Value  iPtVgTriangles("Graphics", "PathTracingVirtualGeometryTriangles", 8);
+static Config::Value  bPtGameLightLists("PathTracing", "PlacedLightsFromGameLists", 0);
+static Config::Value  iPtVgTriangles("PathTracing", "ReliefTriangleBudget", 8);
 // Patches a section (an acceleration structure of its own) holds: fewer, larger sections overlap less in the scene's
-static Config::Value  iPtVgSectionPatches("Graphics", "PathTracingVirtualGeometrySectionPatches", 64);
+static Config::Value  iPtVgSectionPatches("PathTracingDev", "ReliefSectionPatches", 64);
 // Test switch for measuring what virtual geometry costs the tracer (bits, 0 = off): 1 no ReliefPassed ray, 2 no flat
 // markers in the acceleration structure, 4 no curtains, 8 no seen-section marks (everything diced as hidden)
-static Config::Value  iPtVgProbe("Graphics", "PathTracingVirtualGeometryProbe", 0);
+static Config::Value  iPtVgProbe("PathTracingDev", "ReliefProbe", 0);
 // The camera pass skips ReliefCrossing (pt_primary.hlsl) while no relief is traced in its boxes: virtual geometry's flat
 // markers never count for it, yet each one along the ray stops it (about 0.6 ms at the lighthouse). 0: always traced
-static Config::Value  bPtVgSkipCrossing("Graphics", "PathTracingVirtualGeometrySkipCrossing", 1);
+static Config::Value  bPtVgSkipCrossing("PathTracingDev", "ReliefSkipCrossing", 1);
 // Virtual geometry's flat markers in an acceleration structure of their own, which only the camera pass's ReliefPassed
 // traces: in the scene's, every ray steps past them (0.36 ms at the lighthouse, balanced). Read once. 0: in the scene's
-static Config::Value  bPtVgOwnMarkers("Graphics", "PathTracingVirtualGeometryOwnMarkers", 1);
+static Config::Value  bPtVgOwnMarkers("PathTracingDev", "ReliefOwnMarkers", 1);
 // The camera, direct light and caustics passes in their variant without the boxes' search (pt_shared.hlsli
 // PT_NO_BOX_RELIEF) while no relief is traced in its boxes: 64 registers fewer in the direct pass (256 to 192),
 // 1.06 ms at the lighthouse, balanced
-static Config::Value  bPtVgNoBoxPasses("Graphics", "PathTracingVirtualGeometryNoBoxPasses", 1);
+static Config::Value  bPtVgNoBoxPasses("PathTracingDev", "ReliefNoBoxPasses", 1);
 // A seen section's patches out of the view's cone (only bounces, shadows and reflections meet them) diced coarser
 // (pt_backend_scene.cpp VgOutPatch). Off: they keep full detail; it gained nothing measurable at the lighthouse
-static Config::Value  bPtVgOutCoarse("Graphics", "PathTracingVirtualGeometryOutOfViewCoarse", 0);
+static Config::Value  bPtVgOutCoarse("PathTracingDev", "ReliefOutOfViewCoarse", 0);
 // Light through glass and water: shadow rays let it through as the panes' alpha and colour pass it (pt_shared.hlsli
 // GlassTransmit), so a pane's texture (the wires in wired glass) shadows and its colour tints
-static Config::Value  bPtGlassShadows("Graphics", "PathTracingGlassShadows", 1);
-static Config::Float  fPtExposure("Graphics", "PathTracingExposure", 1.0f);
-static Config::String sPtUpscaler("Graphics", "PathTracingUpscaler", "auto");
-static Config::String sPtQuality("Graphics", "PathTracingUpscaleQuality", "quality");
-static Config::Float  fPtSharpness("Graphics", "PathTracingSharpness", 0.25f);
+static Config::Value  bPtGlassShadows("PathTracing", "ShadowsThroughGlass", 1);
+static Config::Float  fPtExposure("PathTracing", "Exposure", 1.0f);
+static Config::String sPtUpscaler("PathTracing", "Upscaler", "auto");
+static Config::String sPtQuality("PathTracing", "UpscalerQuality", "quality");
+static Config::Float  fPtSharpness("PathTracing", "Sharpening", 0.25f);
 // Debug: at the Nth composite writes plugins\pt_frame.bmp (composited target), pt_frame_orig.bmp (the game's own
-// opaque image it replaces; the game draws it only with Graphics.PathTracingGameImage = 1, pt_capture.cpp), the raster
+// opaque image it replaces; the game draws it only with PathTracingDev.GameImage = 1, pt_capture.cpp), the raster
 // layers pt_frame_albedo.bmp, _reflection.bmp, _effects.bmp, _unlit.bmp, _normal.bmp (negative components clip to 0),
 // _specular.bmp (r mask, g exponent), and
 // pt_frame_final.bmp, the main view once the game has drawn its translucent surfaces over the traced image.
 // F11 writes the same set as pt_dump_*.bmp.
-static Config::Value  bPtDumpFrame("Graphics", "PathTracingDumpFrame", 0);
+static Config::Value  bPtDumpFrame("PathTracingDev", "DumpFrame", 0);
 
 namespace
 {
@@ -1224,6 +1224,38 @@ bool PathTracing_SetDenoiser(bool on)
     return true;
 }
 
+uint32_t PathTracing_Samples()
+{
+    return static_cast<uint32_t>(std::clamp<int32_t>(bPtSamples, 1, 8));
+}
+
+bool PathTracing_SetSamples(uint32_t samples)
+{
+    auto requested = bPtSamples;
+    requested.value = static_cast<float>(std::clamp(samples, 1u, 8u));
+    if (!Config::Write(requested))
+        return false;
+    bPtSamples.value = requested.value;
+    spdlog::info("PathTracing: samples per pixel set to {}", static_cast<int>(requested.value));
+    return true;
+}
+
+float PathTracing_Exposure()
+{
+    return std::clamp(static_cast<float>(fPtExposure), 0.0f, 64.0f);
+}
+
+bool PathTracing_SetExposure(float exposure)
+{
+    auto requested = fPtExposure;
+    requested.value = std::clamp(exposure, 0.0f, 64.0f);
+    if (!Config::Write(requested))
+        return false;
+    fPtExposure.value = requested.value;
+    spdlog::info("PathTracing: exposure set to {}", requested.value);
+    return true;
+}
+
 float PathTracing_Sharpness()
 {
     return std::clamp(static_cast<float>(fPtSharpness), 0.0f, 1.0f);
@@ -1241,38 +1273,87 @@ bool PathTracing_SetSharpness(float sharpness)
     return true;
 }
 
-bool PathTracing_Relief()
+namespace
 {
-    return bPtDisplacement != 0;
+    enum class ReliefChoice { Off, On, Triangles };
+
+    ReliefChoice Relief(const std::string& text)
+    {
+        std::string v = text;
+        std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) { return static_cast<char>(::tolower(c)); });
+        return v == "triangles" ? ReliefChoice::Triangles : v == "on" ? ReliefChoice::On : ReliefChoice::Off;
+    }
 }
 
-bool PathTracing_ReliefRunning()
+uint32_t PathTracing_Relief()
 {
-    return PathTracing_Enabled() && pt::bk::DisplacementEnabled();
+    return static_cast<uint32_t>(Relief(sPtRelief));
 }
 
-bool PathTracing_SetRelief(bool on)
+uint32_t PathTracing_ReliefRunning()
 {
-    auto requested = bPtDisplacement;
-    requested.value = on ? 1.0f : 0.0f;
+    if (!PathTracing_Enabled() || !pt::bk::DisplacementEnabled())
+        return 0;
+    return pt::bk::VirtualGeometryEnabled() ? 2 : 1;
+}
+
+bool PathTracing_SetRelief(uint32_t mode)
+{
+    static constexpr const char* Names[] = { "off", "on", "triangles" };
+    if (mode >= std::size(Names))
+        return false;
+    auto requested = sPtRelief;
+    requested.text = Names[mode];
     if (!Config::Write(requested))
         return false;
-    bPtDisplacement.value = requested.value;
-    spdlog::info("PathTracing: relief {}, from the next start of the game", on ? "on" : "off");
+    sPtRelief.text = requested.text;
+    spdlog::info("PathTracing: relief {}, from the next start of the game", sPtRelief.text);
+    return true;
+}
+
+float PathTracing_ReliefStepPixels()
+{
+    return pt::bk::DisplacementPixels();
+}
+
+bool PathTracing_SetReliefStepPixels(float pixels)
+{
+    auto requested = fPtDisplacementPixels;
+    requested.value = std::clamp(pixels, 0.25f, 64.0f);
+    if (!Config::Write(requested))
+        return false;
+    fPtDisplacementPixels.value = requested.value;
+    spdlog::info("PathTracing: relief step {} pixels", requested.value);
+    return true;
+}
+
+float PathTracing_ReliefTrianglePixels()
+{
+    return pt::bk::VirtualGeometryPixels();
+}
+
+bool PathTracing_SetReliefTrianglePixels(float pixels)
+{
+    auto requested = fPtVgPixels;
+    requested.value = std::clamp(pixels, 0.5f, 64.0f);
+    if (!Config::Write(requested))
+        return false;
+    fPtVgPixels.value = requested.value;
+    spdlog::info("PathTracing: relief triangles {} pixels", requested.value);
     return true;
 }
 
 bool pt::bk::DisplacementEnabled()
 {
     // Read once: the scene arenas are sized for it when the backend starts (pt_backend_scene.cpp SceneInit)
-    static const bool enabled = bPtDisplacement != 0;
+    static const bool enabled = Relief(sPtRelief) != ReliefChoice::Off;
     return enabled;
 }
 
 bool pt::bk::VirtualGeometryEnabled()
 {
     // Read once: the arenas hold its vertices and indices (pt_backend_scene.cpp SceneInit)
-    static const bool enabled = DisplacementEnabled() && bPtVirtualGeometry != 0;
+    static const bool enabled = DisplacementEnabled() && Relief(sPtRelief) == ReliefChoice::Triangles;
     return enabled;
 }
 

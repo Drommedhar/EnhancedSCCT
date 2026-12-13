@@ -1,9 +1,9 @@
-// The emissive lighting's lights (Graphics.PathTracingEmissiveLighting, with the traced light level on): every glowing
+// The emissive lighting's lights (PathTracing.LightingMode, with the traced light level on): every glowing
 // surface (a glow material's, an unlit bulb's or tube's, a particle that adds light, Sam's goggles') cut into small
 // triangles to its texels, each with the light it sends. pt_emitters.hlsl builds them each frame on the GPU from the
 // glowing meshes the scene lists (pt_backend_scene.cpp PlanEmitters), and sums each mesh's up in a few parts
 // (EMIT_SUMMARY), which the scene reads back and makes lights of its light list of (LightRecord kind 3). For the
-// picked-point lighting (EMIT_ON, Graphics.PathTracingEmissiveLights 0) it groups them in clusters (a mesh's emitters
+// picked-point lighting (EMIT_ON, PathTracing.EmissiveLightList 0) it groups them in clusters (a mesh's emitters
 // in runs of 32, or more while there would be more than MAX_EMIT_CLUSTERS), and gives each cell of a grid around the
 // camera how likely each cluster is picked from there. Include after pt_shared.hlsli. Layouts match pt_backend_internal.hpp (Emit*).
 

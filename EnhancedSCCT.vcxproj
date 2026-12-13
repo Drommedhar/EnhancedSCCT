@@ -126,6 +126,8 @@
     <ClCompile Include="src\features\enhanced_settings.cpp" />
     <ClCompile Include="src\features\enhanced_graphics.cpp" />
     <ClCompile Include="src\features\enhanced_hdr.cpp" />
+    <ClCompile Include="src\features\enhanced_page.cpp" />
+    <ClCompile Include="src\features\enhanced_pathtracing.cpp" />
     <ClCompile Include="src\features\fast_mover_tick.cpp" />
     <ClCompile Include="src\features\focus_capture.cpp" />
     <ClCompile Include="src\features\fov.cpp" />

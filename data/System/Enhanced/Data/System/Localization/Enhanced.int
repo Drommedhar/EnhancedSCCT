@@ -44,6 +44,16 @@ Fog=VOLUMETRIC FOG
 Hdr=HDR
 LightLevel=TRACED LIGHT LEVEL
 Sharpness=SHARPNESS
+Samples=SAMPLES PER PIXEL
+Lighting=LIGHTING
+LightingPlaced=PLACED
+LightingEmissive=EMISSIVE
+Exposure=EXPOSURE
+ReliefOff=OFF
+ReliefOn=ON
+ReliefTriangles=TRIANGLES
+ReliefDetail=RELIEF DETAIL
+Pixels=PX
 
 [FPSLimit]
 Label=FPS LIMIT
@@ -126,4 +136,5 @@ Calibration=PEAK BRIGHTNESS: RAISE IT UNTIL THE SYMBOL IN THE BOX BELOW CAN NO L
 [EnhancedPages]
 General=GENERAL
 Graphics=GRAPHICS
+PathTracing=PATH TRACING
 Hdr=HDR

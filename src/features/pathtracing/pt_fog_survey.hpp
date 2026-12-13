@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// Test setting Graphics.PathTracingFogSurvey: the level's blended draws by material and class, logged once per level
+// Test setting PathTracingDev.FogSurvey: the level's blended draws by material and class, logged once per level
 // (pt_fog_survey.cpp)
 namespace pt::FogSurvey
 {

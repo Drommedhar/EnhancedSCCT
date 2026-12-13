@@ -59,7 +59,7 @@ namespace
         float    fogBias;
         uint32_t fogMode;
         uint32_t fogPad;
-        uint32_t skyMode;            // 1: the physical sky (pt_sky.hlsli), Graphics.PathTracingSky; | 2: a painted moon glow
+        uint32_t skyMode;            // 1: the physical sky (pt_sky.hlsli), PathTracing.PhysicalSky; | 2: a painted moon glow
         float    skyTime;            // seconds, the clouds' drift
         float    skyLight;           // how much of the sky's light a diffuse bounce gathers, the level's SkyLight
         float    reliefShadow;       // the relief's own shadow rays steeper by this (ReliefDepth / ReliefShadowDepth, 1: as made)
@@ -142,10 +142,10 @@ namespace
     bool skyActive = false;   // this frame's: the physical sky replaces the game's (skyMode), the composite shows S_SkyView
     LARGE_INTEGER skyEpoch{};
     ID3D12PipelineState* gatherPSO = nullptr;
-    // displace.hlsl (Graphics.PathTracingDisplacement): its passes in DisplacePass order
+    // displace.hlsl (PathTracing.Relief): its passes in DisplacePass order
     ID3D12RootSignature* displaceRS = nullptr;
     ID3D12PipelineState* displacePSO[static_cast<size_t>(pt::bk::DisplacePass::Count)]{};
-    // vg.hlsl (Graphics.PathTracingVirtualGeometry): its vertex and triangle passes
+    // vg.hlsl (PathTracing.Relief = triangles): its vertex and triangle passes
     ID3D12RootSignature* vgRS = nullptr;
     ID3D12PipelineState* vgVerticesPSO = nullptr;
     ID3D12PipelineState* vgTrianglesPSO = nullptr;
@@ -572,7 +572,7 @@ namespace
         std::memcpy(c.waterVolume, volume, sizeof(volume));
         // Last frame's surface, for the motion of what is seen through it (pt_primary.hlsl): the waves at the time then,
         // the ripples' slope SurfaceCS kept (there is one once it has run). z: the light the water reflects onto what stands
-        // over it, times (pt_direct.hlsl ReflectedCaustic; 0, none, unless Graphics.PathTracingWaterReflection)
+        // over it, times (pt_direct.hlsl ReflectedCaustic; 0, none, unless PathTracing.WaterReflectedCaustics)
         const float prev[4]{ static_cast<float>(std::clamp(elapsed, 0.0, 0.25)), waterActive && waterSurfaceValid ? 1.0f : 0.0f,
                              Water::ReflectionOn() ? level.reflection : 0.0f, 0.0f };
         std::memcpy(c.waterPrev, prev, sizeof(prev));
@@ -703,7 +703,7 @@ namespace
     constexpr uint32_t FlagReliefCarve      = 1u << 27;
     constexpr uint32_t FlagGlassShadows     = 1u << 28;
     constexpr uint32_t FlagVirtualGeometry  = 1u << 29;
-    // PathTracingVirtualGeometryProbe bits 1 and 8 (relief.hlsli): no ReliefPassed ray, no seen-section marks
+    // PathTracingDev.ReliefProbe bits 1 and 8 (relief.hlsli): no ReliefPassed ray, no seen-section marks
     // Virtual geometry with no relief traced in its boxes: the camera pass skips ReliefCrossing (relief.hlsli)
     constexpr uint32_t FlagNoBoxRelief      = 1u << 16;
     constexpr uint32_t FlagVgProbeNoPassed  = 1u << 30;
@@ -711,7 +711,7 @@ namespace
 
     // Test setting: direct light only (no bounces), for comparing the traced image with the
     // native one pixel by pixel
-    Config::Value bPtParity("Graphics", "PathTracingParity", 0);
+    Config::Value bPtParity("PathTracingDev", "Parity", 0);
 
     // transferMode bits of composite.hlsl above the transfer function
     constexpr uint32_t TransferEffects = 0x200u;
@@ -1110,7 +1110,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
             rasterFlags |= FlagRasterSurface;
         if (BindRasterView(raster.ambient, S_RasterAmbient) && BindRasterView(raster.gameSpecular, S_RasterGameSpecular))
             rasterFlags |= FlagRasterAmbient;
-        // The game's per-object light lists, only when asked for (PathTracingGameLightLists): the tracer decides which
+        // The game's per-object light lists, only when asked for (PathTracing.PlacedLightsFromGameLists): the tracer decides which
         // lights reach a surface. None in the emissive lighting: it has no placed lights.
         if (!scene.emitLighting && GameLightLists() && BindRasterView(raster.receiver, S_RasterReceiver) &&
             BindRasterView(raster.omniFalloff, S_RasterOmniFalloff))

@@ -1,4 +1,4 @@
-// Virtual geometry (Graphics.PathTracingVirtualGeometry, pt_vg.hpp): a relief mesh's patches diced into triangles as fine
+// Virtual geometry (PathTracing.Relief = triangles, pt_vg.hpp): a relief mesh's patches diced into triangles as fine
 // as their distance asks (pt_backend_scene.cpp UpdateVirtualGeometry), into the vertex and index arenas, for one
 // acceleration structure a section. Per patch a job: its grid of N segments a side (a power of two), each edge's factor f
 // (a power of two, at most N) and mip; its points displaced along the interpolated vertex normal by the relief map's
@@ -46,7 +46,7 @@ cbuffer Dice : register(b0)
     uint partnerBase;  // bytes into jobs: the partner records (PARTNER_BYTES each)
 };
 
-#define DICE_CORNERS 1u   // Graphics.PathTracingVirtualGeometryCorners: outside corners trimmed (Trim)
+#define DICE_CORNERS 1u   // PathTracing.ReliefCutCorners: outside corners trimmed (Trim)
 
 RWByteAddressBuffer arenaVertices : register(u0);
 RWByteAddressBuffer arenaIndices  : register(u1);

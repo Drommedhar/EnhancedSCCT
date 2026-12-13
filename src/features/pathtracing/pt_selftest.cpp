@@ -2,12 +2,12 @@
 #include "config.hpp"
 #include "pt_backend_internal.hpp"
 
-// Debug: PathTracingSelfTest = 1 traces a small synthetic scene (a textured floor, a box and a wall, one point
+// Debug: PathTracingDev.SelfTest = 1 traces a small synthetic scene (a textured floor, a box and a wall, one point
 // light) built from real D3D9 buffers, and composites it into the back buffer at every Present. It exercises the
 // whole backend (unwrap, gather, BLAS/TLAS, trace, denoise, composite) without the capture hooks. With
-// PathTracingDebugView = 6 it shows the test pattern instead.
+// PathTracingDev.DebugView = 6 it shows the test pattern instead.
 
-static Config::Value bPtSelfTest("Graphics", "PathTracingSelfTest", 0);
+static Config::Value bPtSelfTest("PathTracingDev", "SelfTest", 0);
 
 namespace
 {

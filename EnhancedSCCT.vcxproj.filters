@@ -189,6 +189,12 @@
     <ClCompile Include="src\features\enhanced_hdr.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\enhanced_page.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\enhanced_pathtracing.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\focus_capture.cpp">
       <Filter>features</Filter>
     </ClCompile>

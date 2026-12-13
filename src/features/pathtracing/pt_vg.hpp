@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
-// Virtual geometry (Graphics.PathTracingVirtualGeometry): a relief mesh (displace.hlsl, relief.hlsli) traced as real
+// Virtual geometry (PathTracing.Relief = triangles): a relief mesh (displace.hlsl, relief.hlsli) traced as real
 // triangles, made finer near the camera and coarser away from it, instead of as boxes whose relief each ray looks for.
 // The bake (pt_vg_bake.cpp, on the CPU, once per mesh and kept on disk) welds the mesh, tells its smooth edges from its
 // seams and splits its larger triangles into patches by conforming longest-edge bisection; at run time each patch is
@@ -18,11 +18,11 @@
 //   A seam (an open border, a hard edge, a texture seam, another mesh going on) hangs a curtain from the relief's border
 //   down to its floor, which closes any gap to what lies beyond; in an inside corner from the flat edge; in an outside
 //   corner with another relief none, as the boxes' cut faces had it (relief.hlsli ReliefCutFaces).
-//   An outside corner with another face of the mesh (Trim, Graphics.PathTracingVirtualGeometryCorners): each face's
+//   An outside corner with another face of the mesh (Trim, PathTracing.ReliefCutCorners): each face's
 //   points that stand out of the other's solid, above its relief at the edge, are taken back onto it, so the two carve
 //   each other as one block would and the corner's outline shows the relief (a brick wall's end its mortar). The lines go
 //   to every triangle on their ends' corners too, so the smooth neighbours there are taken back alike.
-//   Smoothing (Graphics.PathTracingVirtualGeometrySmooth): a mesh with smooth vertex normals bulges between its corners
+//   Smoothing (PathTracing.ReliefRoundCurvedMeshes): a mesh with smooth vertex normals bulges between its corners
 //   as its normals say (PN triangles), so a low mesh's round shapes come out round; a hard edge stays straight.
 namespace pt::vg
 {

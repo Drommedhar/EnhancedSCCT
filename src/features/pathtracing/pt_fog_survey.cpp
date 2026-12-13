@@ -12,7 +12,7 @@
 #include <tuple>
 #include <utility>
 
-// Test setting (Graphics.PathTracingFogSurvey): lists the level's blended draws, the game's own fog sheets, light beams,
+// Test setting (PathTracingDev.FogSurvey): lists the level's blended draws, the game's own fog sheets, light beams,
 // mist sprites and the like among them, by material, material class, render interface slot, pass and blend. What the
 // volumetric fog stands in for is picked from this list.
 // The material a draw is for: the render interface draws a material through one virtual per material class (glass 35,
@@ -22,7 +22,7 @@
 
 namespace
 {
-    Config::Value bPtFogSurvey("Graphics", "PathTracingFogSurvey", 0);
+    Config::Value bPtFogSurvey("PathTracingDev", "FogSurvey", 0);
 
     constexpr int FirstSlot = 18, LastSlot = 49;
 

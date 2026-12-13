@@ -54,7 +54,7 @@ namespace pt
         bool SplitViewActive();
         bool ConsumeHistoryReset();
         bool ConsumeDumpRequest();   // F11 pressed since the last call
-        bool GlassSwapped();         // End: glass and water the other way than PathTracingNativeWaterGlass
+        bool GlassSwapped();         // End: glass and water the other way than PathTracing.GameDrawsWaterAndGlass
         bool AmbientOff();           // Pause: the game's ambient (baked) lighting left out (the default)
         void UpdatePicked(const PickedSurface& surface);
         // The surface at the screen's middle as it was last read back (valid: one was hit). Read back while the

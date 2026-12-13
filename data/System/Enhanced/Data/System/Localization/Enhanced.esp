@@ -44,6 +44,16 @@ Fog=NIEBLA VOLUMÉTRICA
 Hdr=HDR
 LightLevel=NIVEL DE LUZ TRAZADO
 Sharpness=NITIDEZ
+Samples=MUESTRAS POR PÍXEL
+Lighting=ILUMINACIÓN
+LightingPlaced=COLOCADA
+LightingEmissive=EMISIVA
+Exposure=EXPOSICIÓN
+ReliefOff=NO
+ReliefOn=SÍ
+ReliefTriangles=TRIÁNGULOS
+ReliefDetail=DETALLE DEL RELIEVE
+Pixels=PX
 
 [FPSLimit]
 Label=LÍMITE DE FPS
@@ -126,4 +136,5 @@ Calibration=BRILLO MÁXIMO: SUBIRLO HASTA QUE EL SÍMBOLO DEL RECUADRO DE ABAJO DE
 [EnhancedPages]
 General=GENERAL
 Graphics=GRÁFICOS
+PathTracing=PATH TRACING
 Hdr=HDR

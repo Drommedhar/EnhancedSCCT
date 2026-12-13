@@ -38,7 +38,7 @@ namespace
 
     // Key edge tracking (F6, F10, F7/Ins, U/Num5, I/Num8, K/Num2, J/Num4, L/Num6, H/Num+, Del/Num0, F11, Home)
     bool g_prevKey[13]{};
-    bool g_glassSwapped = false;   // End: the other glass and water than PathTracingNativeWaterGlass picks
+    bool g_glassSwapped = false;   // End: the other glass and water than PathTracing.GameDrawsWaterAndGlass picks
 
     IDirect3DTexture9* g_fontTex = nullptr;
     IDirect3DDevice9*  g_fontDevice = nullptr;
@@ -589,7 +589,7 @@ void pt::MaterialOverrides::DrawOverlay(IDirect3DDevice9* device)
 {
     const bool showPicker = g_pickerOpen && !g_rendererBypassed;
     const bool showToast = g_toastFrames > 0 && !g_toastMsg.empty();
-    // PathTracingTiming = 2: the passes' times (pt_backend_timing.cpp), while the frames are traced
+    // PathTracingDev.Timing = 2: the passes' times (pt_backend_timing.cpp), while the frames are traced
     Timing::OverlayData timing;
     const bool showTiming = !g_rendererBypassed && Timing::Overlay(timing);
     if ((!showPicker && !showToast && !showTiming) || !device || !EnsureFontTexture(device))

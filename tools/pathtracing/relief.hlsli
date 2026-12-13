@@ -1,11 +1,11 @@
-// Real relief (Graphics.PathTracingDisplacement): a surface whose normal map has depth is traced as the solid it shows,
+// Real relief (PathTracing.Relief): a surface whose normal map has depth is traced as the solid it shows,
 // without a mesh made of it. Its triangles are boxes in the acceleration structure (procedural primitives: displace.hlsl
 // BoundsCS); a ray meeting one finds the relief inside here, as Thonat et al. trace displacement without tessellation
 // ("Tessellation-free displacement mapping for ray tracing", 2021).
 // The relief map (pt_relief_map.cpp) is a texture in the normal map's coordinates: per texel the height in texels at mip 0
 // (the top of the relief 0, the rest below). The heights agree with the normal map: integrated from it, or the height map
 // fitted to it.
-// The lattice: the texel centres of the mip whose cells are PathTracingDisplacementPixels pixels wide where the ray enters
+// The lattice: the texel centres of the mip whose cells are PathTracing.ReliefStepPixels pixels wide where the ray enters
 // the relief. Each corner is moved along the interpolated vertex normal by its height (in the mesh's units: the header's
 // scale), each cell is two triangles. A ray looks at the cells under its stretch inside the relief's layer, front to back,
 // and those off the triangle not at all (ReliefWalk). A hit counts where its lattice point lies in the triangle, so a cell
@@ -25,18 +25,18 @@
 #define RELIEF_MAX_STEPS 1024u   // cells a ray looks at in one triangle
 #define RELIEF_SLANT     0.05    // the most a slant shrinks a texel's area on screen, for the lattice's mip (ReliefLod)
 #define RELIEF_FLAT      64u     // seam bit: a triangle too stretched for relief, traced flat (displace.hlsl Stretched)
-// FrameConstants.lightGridSide bits (pt_backend_render.cpp): real relief is on (Graphics.PathTracingDisplacement), the
-// scene holds relief's flat triangles (mask 0x80); Graphics.PathTracingReliefSeamFade; Graphics.PathTracingReliefCarve
+// FrameConstants.lightGridSide bits (pt_backend_render.cpp): real relief is on (PathTracing.Relief), the
+// scene holds relief's flat triangles (mask 0x80); PathTracingDev.ReliefSeamFade; PathTracingDev.ReliefCarve
 // (pt_shared.hlsli ReliefCarved)
 #define FLAG_RELIEF (1u << 25)
 #define FLAG_RELIEF_SEAM_FADE (1u << 26)
 #define FLAG_RELIEF_CARVE (1u << 27)
-// Graphics.PathTracingVirtualGeometry (pt_vg.hpp): relief is traced as diced triangles (vg.hlsl), not as boxes; the
+// PathTracing.Relief = triangles (pt_vg.hpp): relief is traced as diced triangles (vg.hlsl), not as boxes; the
 // scene's flat triangles of relief (mask 0x80) stand in only for where the game drew its surface (ReliefCrossing)
 #define FLAG_VG (1u << 29)
-// PathTracingVirtualGeometryProbe test bits (pt_backend_render.cpp): no ReliefPassed ray, no seen-section marks
+// PathTracingDev.ReliefProbe test bits (pt_backend_render.cpp): no ReliefPassed ray, no seen-section marks
 #define FLAG_VG_PROBE_NO_PASSED (1u << 30)
-// Virtual geometry with no relief traced in its boxes (PathTracingVirtualGeometrySkipCrossing): ReliefCrossing could meet
+// Virtual geometry with no relief traced in its boxes (PathTracingDev.ReliefSkipCrossing): ReliefCrossing could meet
 // nothing, as virtual geometry's flat markers never count for it, and is skipped
 #define FLAG_NO_BOX_RELIEF (1u << 16)
 #define FLAG_VG_PROBE_NO_SEEN (1u << 31)
@@ -111,7 +111,7 @@ float3 ReliefLine(Relief r, uint i)
     return i == 0u ? float3(0.0, dj, dk) : i == 1u ? float3(dk, 0.0, dj) : float3(dj, dk, 0.0);
 }
 
-// Only with Graphics.PathTracingReliefSeamFade (off): by default a height stays as its map gives it at a seam too, and
+// Only with PathTracingDev.ReliefSeamFade (off): by default a height stays as its map gives it at a seam too, and
 // an edge seen along shows the relief's profile.
 // A height h (texels) at lattice point l, near a seam: on the surface within RELIEF_SEAM cells of it, down to h over
 // RELIEF_FADE cells, and never deeper than the point lies from it (object units: a 45-degree bevel). Two faces meeting at
@@ -280,7 +280,7 @@ bool ReliefAcrossSeam(Relief r, float3 start, float3 d)
     bool across = ((open & 1u) != 0u && b2 < -1e-4) || ((open & 2u) != 0u && b0 < -1e-4) ||
         ((open & 4u) != 0u && b1 < -1e-4);
     // beyond a neighbour's seam line: an edge of the face the triangle has only a corner of. Only with the seam fade
-    // (PathTracingReliefSeamFade): the lines are worked out before LinkCS finds the edges other draws continue, and
+    // (PathTracingDev.ReliefSeamFade): the lines are worked out before LinkCS finds the edges other draws continue, and
     // without the fade a ray crossing one at such an edge met no relief at all (a black line along the split); the
     // triangles on an open edge meet the ray with their cut faces (ReliefCutFaces)
     [unroll]
@@ -294,7 +294,7 @@ bool ReliefAcrossSeam(Relief r, float3 start, float3 d)
     return across;
 }
 
-// The mip at a point of the relief (object space): its cells PathTracingDisplacementPixels pixels across on screen there,
+// The mip at a point of the relief (object space): its cells PathTracing.ReliefStepPixels pixels across on screen there,
 // as the camera sees the triangle's texels, foreshortened (their area's root, so a surface seen at a slant gets coarser
 // cells, up to RELIEF_SLANT). A function of the point alone: a shadow ray from a hit meets the relief the camera saw.
 int ReliefLod(InstanceRecord inst, Relief r, float3 p, float3 cameraLocal)
@@ -624,7 +624,7 @@ bool ReliefWalk(Relief r, float3 o, float3 d, float tMin, float t0, float t1, fl
 
 // The relief of a procedural candidate: its instance, triangle and the object-space ray. tMax: the committed hit. anyHit:
 // the first hit found will do (shadow rays), not the nearest.
-// The lattice's mip is the ray's: its cells PathTracingDisplacementPixels pixels wide where the ray enters the layer, so a
+// The lattice's mip is the ray's: its cells PathTracing.ReliefStepPixels pixels wide where the ray enters the layer, so a
 // far stretch of a large triangle is not walked texel by texel. A nearest hit that lies at another mip's distance is
 // looked for again at that mip: the shadow rays from it start there, and meet the same relief that way.
 bool ReliefIntersect(uint instance, uint primitive, float3x4 worldToObject, float3 o, float3 d, float tMin, float tMax,

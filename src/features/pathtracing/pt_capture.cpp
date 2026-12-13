@@ -31,7 +31,7 @@
 
 bool EditorLaunchRequested();
 
-static Config::Value bPtNativeWaterGlass("Graphics", "PathTracingNativeWaterGlass", false);
+static Config::Value bPtNativeWaterGlass("PathTracing", "GameDrawsWaterAndGlass", false);
 
 // Capture of the main 3D view for the path tracer.
 // RenderLevel (cdecl: FSceneNode*, FRenderInterface*, int) draws one view; the sky zone is a nested call. Its opaque
@@ -221,7 +221,7 @@ namespace
         pt::SkyCamera levelSkyCamera;
     } s;
 
-    Config::Value bPtLevelSky("Graphics", "PathTracingLevelSky", 1);
+    Config::Value bPtLevelSky("PathTracingDev", "LevelSky", 1);
 
     // One survey a level (loading a save loads the level again), a few frames in: until then only what the game draws is
     // traced (the lamps out of view give no light). It stalls that frame (about 100 ms on Kokubo Sosho), which so close
@@ -2177,7 +2177,7 @@ namespace
     // band at the horizon, the fades over it), by their materials' names: SkyBox_lgh, SkyBoxClouds01_LGH, SkyBoxMoonFade-01_CAR,
     // SkyBoxHorizon-01_CAR, SkyBoxBaseCloud_PTH, SkyboxCV4_PTH, Skybox01_BASIC_HOK, SkyBoxCloud01_HOK, Skybox01d_DPL,
     // Nuages_DPL, BlackFade_HOK, Skybox_BH, Cloud_BH, Skynight_KKS... The rest stays (mountains, the sea, buildings, painted backdrops,
-    // the black below the horizon): the physical sky (Graphics.PathTracingSky) is seen behind them.
+    // the black below the horizon): the physical sky (PathTracing.PhysicalSky) is seen behind them.
     bool SkyDome(const std::string& name)
     {
         std::string lower(name);
@@ -2532,7 +2532,7 @@ namespace
             s.surveySkyTaken.emplace_back(before, zone);
     }
 
-    // Graphics.PathTracingFogSurvey: the draw under its material and blend (pt_fog_survey.cpp)
+    // PathTracingDev.FogSurvey: the draw under its material and blend (pt_fog_survey.cpp)
     void SurveyFogDraw(const uint8_t* self, int primitives, bool inView)
     {
         if (!pt::FogSurvey::Enabled())
@@ -2552,9 +2552,9 @@ namespace
     // composite multiplies the game's image. In the penthouse 830 draws a frame, 5% of the frame rate; the frames are the
     // same (the light passes and base passes go together: the base pass writes the glow mask to alpha, the light passes
     // replace it, and alone the base pass left the bloom over everything).
-    // Debug: Graphics.PathTracingGameImage = 1 draws them, for pt_frame_orig.bmp / pt_dump_orig.bmp and
-    // Graphics.PathTracingParity, which compare against that image.
-    Config::Value bPtGameImage("Graphics", "PathTracingGameImage", 0);
+    // Debug: PathTracingDev.GameImage = 1 draws them, for pt_frame_orig.bmp / pt_dump_orig.bmp and
+    // PathTracingDev.Parity, which compare against that image.
+    Config::Value bPtGameImage("PathTracingDev", "GameImage", 0);
     constexpr ptrdiff_t ShadowWidthField = 0x4CBC, ShadowHeightField = 0x4CC0;   // UD3DRenderDevice
     const uint8_t* g_filterSelf = nullptr;
 

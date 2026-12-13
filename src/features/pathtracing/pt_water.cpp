@@ -19,11 +19,11 @@
 // is a splash or a step in water (XWaterSplash, XEM_JumpWaterSplash, XFootstepWater...) starts a ring where it spawns
 // (pt_water.hlsl SimCS).
 
-static Config::Value bPtWater("Graphics", "PathTracingWater", 1);
-static Config::Value bPtWaterCaustics("Graphics", "PathTracingWaterCaustics", 1);
+static Config::Value bPtWater("PathTracing", "TracedWater", 1);
+static Config::Value bPtWaterCaustics("PathTracing", "WaterCaustics", 1);
 // The light the water reflects onto what stands over it (pt_direct.hlsl ReflectedCaustic): off by default, it cost about
 // 3.6 ms on the GPU at the cargo ship for what it adds (2026-12-10); 1 turns it back on, the level's WaterReflection its scale
-static Config::Value bPtWaterReflection("Graphics", "PathTracingWaterReflection", 0);
+static Config::Value bPtWaterReflection("PathTracing", "WaterReflectedCaustics", 0);
 
 namespace
 {

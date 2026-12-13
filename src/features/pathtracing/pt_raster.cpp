@@ -30,13 +30,13 @@
 //   faded out by fog when b3; b0 parallax, b1 picks the mask channel. With a white cubemap and b2, b3 off the
 //   output is the reflection's strength and tint.
 
-static Config::Value bPtRasterAlbedo("Graphics", "PathTracingRasterAlbedo", true);
+static Config::Value bPtRasterAlbedo("PathTracing", "GameShadedSurfaces", true);
 // The game computes a surface's specular only in some frames (PS b12): it turns it off per object and per frame as the
 // camera moves, with the same lights and the same material constants (c2) bound. The material's specular mask does not
 // change: on (1) the surface layers take it in every frame. 0 follows the game's switch, and a surface whose specular
 // the game skips in a frame loses its specular and its traced reflection there (the bank's courtyard floor turned
 // dark and bright, a mesh at a time, as the camera turned).
-static Config::Value bPtMaterialSpecular("Graphics", "PathTracingMaterialSpecular", true);
+static Config::Value bPtMaterialSpecular("PathTracingDev", "SpecularEveryFrame", true);
 
 namespace
 {

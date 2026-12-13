@@ -1,4 +1,4 @@
-// Real relief (Graphics.PathTracingDisplacement, relief.hlsli): a static mesh whose normal map has depth is traced as
+// Real relief (PathTracing.Relief, relief.hlsli): a static mesh whose normal map has depth is traced as
 // that relief. Its triangles go into the acceleration structure as boxes (procedural primitives), each holding the relief
 // over it, and the rays find the relief in them. Per mesh, once, into its block of the vertex arena: a header (the
 // object units per texel of its relief map, times the relief's depth; those units; its triangles; the lowest height), a

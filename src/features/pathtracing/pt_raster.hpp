@@ -56,7 +56,7 @@ namespace pt::Raster
         IDirect3DIndexBuffer9*       indices = nullptr;
     };
 
-    // pt_backend_scene.cpp: whether the tracer traces the instance as real relief (Graphics.PathTracingDisplacement): the
+    // pt_backend_scene.cpp: whether the tracer traces the instance as real relief (PathTracing.Relief): the
     // layers then draw its mesh without the game's parallax, flat, as the tracer reads them at the relief's flat point
     bool HasRelief(uint64_t instanceKey);
 

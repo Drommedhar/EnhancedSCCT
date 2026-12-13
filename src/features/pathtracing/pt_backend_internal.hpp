@@ -537,7 +537,7 @@ namespace pt::bk
     bool FogActive();
     void RenderShutdown();
 
-    // pt_backend_timing.cpp: GPU time per pass when PathTracingTiming is on (logged every few seconds, 2: shown on screen)
+    // pt_backend_timing.cpp: GPU time per pass when PathTracingDev.Timing is on (logged every few seconds, 2: shown on screen)
     enum Stamp : uint32_t { Stamp_Begin, Stamp_Scene, Stamp_Emitters, Stamp_Water, Stamp_Primary, Stamp_Direct, Stamp_Caustics, Stamp_IndirectDiffuse,
                             Stamp_IndirectSpecular, Stamp_Fog, Stamp_CompositeBegin, Stamp_CompositeEnd,
                             Stamp_VgBegin, Stamp_VgDiced, Stamp_VgBuilt, Stamp_Count };
@@ -547,18 +547,18 @@ namespace pt::bk
     void TimingShutdown();
     ID3D12PipelineState* GatherPipeline();
     ID3D12RootSignature* GatherRootSignature();
-    // displace.hlsl's passes (Graphics.PathTracingDisplacement)
+    // displace.hlsl's passes (PathTracing.Relief)
     enum class DisplacePass { Clear, Insert, Classify, Corners, Scale, Bounds, Link, LinkClear, Count };
     ID3D12PipelineState* DisplacePipeline(DisplacePass pass);
     ID3D12RootSignature* DisplaceRootSignature();
-    bool DisplacementEnabled();   // pt_backend.cpp: Graphics.PathTracingDisplacement, read once
-    // vg.hlsl's passes (Graphics.PathTracingVirtualGeometry, pt_vg.hpp)
+    bool DisplacementEnabled();   // pt_backend.cpp: PathTracing.Relief, read once
+    // vg.hlsl's passes (PathTracing.Relief = triangles, pt_vg.hpp)
     ID3D12PipelineState* VgPipeline(bool triangles);
     ID3D12RootSignature* VgRootSignature();
-    bool     VirtualGeometryEnabled();    // pt_backend.cpp: Graphics.PathTracingVirtualGeometry (with displacement), read once
+    bool     VirtualGeometryEnabled();    // pt_backend.cpp: PathTracing.Relief = triangles (with displacement), read once
     float    VirtualGeometryPixels();     // ...Pixels: screen pixels a diced triangle spans (at most one a texel)
     bool     VirtualGeometrySmooth();     // ...Smooth: PN triangles where the normals are smooth
-    bool     GameLightLists();            // PathTracingGameLightLists: the game's per-object light lists (pt_direct.hlsl)
+    bool     GameLightLists();            // PathTracing.PlacedLightsFromGameLists: the game's per-object light lists (pt_direct.hlsl)
     bool     VirtualGeometryJoin();       // ...Join: a seam another relief meets becomes a joining strip (vg.hlsl Partner)
     bool     VirtualGeometryCorners();    // ...Corners: outside corners trimmed by each other's relief (vg.hlsl Trim)
     bool     VirtualGeometryOutOfViewCoarse();   // ...OutOfViewCoarse: seen patches out of the cone diced coarser (VgOutPatch)
@@ -578,10 +578,10 @@ namespace pt::bk
     constexpr uint32_t VgSeenOffset = 256 + 128 * 64 * 16 + 32 * 16 * 16;
     constexpr uint32_t VgSeenWords  = 16384;
     void VgSeen(const uint32_t* words, uint64_t frame);   // pt_backend_scene.cpp: frame's words, as the primary rays left them
-    bool  ReliefSeamFade();       // pt_backend.cpp: Graphics.PathTracingReliefSeamFade, the relief faded at seams (off)
-    bool  ReliefCarve();          // pt_backend.cpp: Graphics.PathTracingReliefCarve, faces hanging from relief carved by it (off)
-    bool  GlassShadows();         // pt_backend.cpp: Graphics.PathTracingGlassShadows, light through glass and water (on)
-    float DisplacementPixels();   // pt_backend.cpp: Graphics.PathTracingDisplacementPixels, screen pixels a cell of relief spans
+    bool  ReliefSeamFade();       // pt_backend.cpp: PathTracingDev.ReliefSeamFade, the relief faded at seams (off)
+    bool  ReliefCarve();          // pt_backend.cpp: PathTracingDev.ReliefCarve, faces hanging from relief carved by it (off)
+    bool  GlassShadows();         // pt_backend.cpp: PathTracing.ShadowsThroughGlass, light through glass and water (on)
+    float DisplacementPixels();   // pt_backend.cpp: PathTracing.ReliefStepPixels, screen pixels a cell of relief spans
     uint32_t RenderHeight();      // pt_backend_render.cpp: the traced image's height in pixels, 0 before the first frame
 
     // pt_reconstruct_client.cpp: 64-bit FSR Ray Regeneration + FSR 4 / DLSS-RR + DLSS companion bridge
@@ -617,6 +617,6 @@ namespace pt::bk
     void ReconstructReleaseResources();
     void ReconstructShutdown();
 
-    // pt_selftest.cpp: PathTracingSelfTest, a synthetic scene traced at Present
+    // pt_selftest.cpp: PathTracingDev.SelfTest, a synthetic scene traced at Present
     void SelfTestInstall(IDirect3DDevice9* device);
 }

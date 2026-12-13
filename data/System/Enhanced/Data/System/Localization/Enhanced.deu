@@ -44,6 +44,16 @@ Fog=VOLUMETRISCHER NEBEL
 Hdr=HDR
 LightLevel=LICHTPEGEL (PATH TRACING)
 Sharpness=SCHÄRFE
+Samples=SAMPLES PRO PIXEL
+Lighting=BELEUCHTUNG
+LightingPlaced=PLATZIERT
+LightingEmissive=EMISSIV
+Exposure=BELICHTUNG
+ReliefOff=AUS
+ReliefOn=AN
+ReliefTriangles=DREIECKE
+ReliefDetail=RELIEF-DETAIL
+Pixels=PX
 
 [FPSLimit]
 Label=FPS-LIMIT
@@ -126,4 +136,5 @@ Calibration=SPITZENHELLIGKEIT: ERHÖHEN, BIS DAS SYMBOL IM KASTEN DARUNTER NICHT 
 [EnhancedPages]
 General=ALLGEMEIN
 Graphics=GRAFIK
+PathTracing=PATH TRACING
 Hdr=HDR

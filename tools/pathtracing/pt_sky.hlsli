@@ -1,4 +1,4 @@
-// The physical sky (Graphics.PathTracingSky, skyMode 1): in place of the game's sky dome, a sky of its own light with the
+// The physical sky (PathTracing.PhysicalSky, skyMode 1): in place of the game's sky dome, a sky of its own light with the
 // moon as a light that casts shadows, a slab of clouds that drifts, lit by the moon, and the sky's light on everything
 // outdoors. It keeps each level's mood: pt_sky.hlsl StatsCS measures the game's own sky every frame (its light by
 // height above the horizon, where its moon glows, how much of it its cloud layers cover) and this sky is made from that.

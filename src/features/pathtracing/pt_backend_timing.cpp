@@ -4,16 +4,16 @@
 #include "pt_device.hpp"
 #include "pt_timing.hpp"
 
-// Time of the tracer's work (PathTracingTiming = 1): on the GPU a timestamp after each pass, read back when the frame's
+// Time of the tracer's work (PathTracingDev.Timing = 1): on the GPU a timestamp after each pass, read back when the frame's
 // slot comes round again, and the reconstruction helper's steps (which it times the same way); on the CPU the spans of
-// pt_timing.hpp. Averaged per frame and logged every few seconds; with PathTracingTiming = 2 also averaged over half a
+// pt_timing.hpp. Averaged per frame and logged every few seconds; with PathTracingDev.Timing = 2 also averaged over half a
 // second for the overlay (pt_material_overrides.cpp DrawOverlay). Off, it records nothing and creates nothing.
 
 namespace
 {
     using namespace pt::bk;
 
-    Config::Value bPtTiming("Graphics", "PathTracingTiming", 0);
+    Config::Value bPtTiming("PathTracingDev", "Timing", 0);
 
     constexpr uint32_t LogFrames = 300;
     constexpr double   LogSeconds = 5.0;

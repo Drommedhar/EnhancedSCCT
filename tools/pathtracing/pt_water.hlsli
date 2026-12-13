@@ -1,4 +1,4 @@
-// The tracer's own water (Graphics.PathTracingWater): deep water's surface is not the game's scrolling normal map but
+// The tracer's own water (PathTracing.TracedWater): deep water's surface is not the game's scrolling normal map but
 // waves and ripples over its flat plane, traced where the ray meets them (parallax). Included by pt_shared.hlsli.
 //
 // The waves: WATER_WAVES travelling sine waves about the level's wind (waterWave), wavelengths falling geometrically from
@@ -8,8 +8,8 @@
 // (waterInfo.y) holds per cell the height and the slope; a cell's texel wraps around (cell index modulo the grid), so
 // the grid moves with the camera without being copied.
 
-#define WATER_OWN        1u     // waterInfo.x: Graphics.PathTracingWater
-#define WATER_CAUSTICS   2u     // ...Graphics.PathTracingWaterCaustics
+#define WATER_OWN        1u     // waterInfo.x: PathTracing.TracedWater
+#define WATER_CAUSTICS   2u     // ...PathTracing.WaterCaustics
 #define WATER_RIPPLES    4u     // ...the ripples' grid ran this frame: its surface is waterInfo.y
 #define WATER_WAVES      8
 #define WATER_MARCH      12     // steps through the surface's height range, then WATER_REFINE secant steps

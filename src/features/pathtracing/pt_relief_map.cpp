@@ -14,7 +14,7 @@
 
 #include "pt_level_settings.hpp"
 
-// Real relief's maps (relief.hlsli, Graphics.PathTracingDisplacement): per normal map (and the height map the material
+// Real relief's maps (relief.hlsli, PathTracing.Relief): per normal map (and the height map the material
 // pairs with it) the heights the normal map shows, in texels, so that the relief traced lies where the shading says it
 // does: the material's height map scaled to fit the normal map's slopes (its sign too: some height maps are inverted
 // against their normal maps). A material without a height map, or with one that does not match, gets none: heights

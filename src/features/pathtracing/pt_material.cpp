@@ -736,7 +736,7 @@ bool pt::Material::GlowLights(const uint8_t* ri)
         return false;
     if (!Lights::EmissiveSurfaceLights())
     {
-        // The picked-point lighting (Graphics.PathTracingEmissiveLights 0), as it was
+        // The picked-point lighting (PathTracing.EmissiveLightList 0), as it was
         if (currentSpecialKind == Kind::Particle)
             return Lights::EmissiveParticles();
         if (Lights::EmissiveGlowCards())

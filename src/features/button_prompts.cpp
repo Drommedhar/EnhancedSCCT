@@ -6,6 +6,7 @@
 #include "advanced_page.hpp"
 #include "enhanced_graphics.hpp"
 #include "enhanced_hdr.hpp"
+#include "enhanced_pathtracing.hpp"
 #include "virtual_keyboard.hpp"
 #include "menu_cursor.hpp"
 
@@ -214,10 +215,9 @@ namespace
                                                Crc32("stroke9"), Crc32("stroke13"), Crc32("stroke15"), Crc32("stroke16") };
     constexpr uint32_t JoystickMouseOnly[] = { B_Exit, B_Back, Crc32("B_Save"), Crc32("B_Reset"), Crc32("stroke7"), Crc32("stroke8"),
                                                Crc32("stroke9"), Crc32("stroke13"), Crc32("stroke12"), Crc32("stroke16") };
-    // The Enhanced Graphics and HDR pages' bar has two buttons, with a divider between them
+    // The Enhanced Graphics, Path tracing and HDR pages' bar has three buttons, with a divider between each two
     constexpr uint32_t EnhancedPagesMouseOnly[] = { B_Exit, B_Back, Crc32("B_Save"), Crc32("B_Reset"), Crc32("stroke7"), Crc32("stroke8"),
-                                                    Crc32("stroke9"), Crc32("stroke11"), Crc32("stroke12"), Crc32("stroke13"),
-                                                    Crc32("stroke_bar") };
+                                                    Crc32("stroke9"), Crc32("stroke11"), Crc32("stroke_bar"), Crc32("stroke_bar2") };
     constexpr uint32_t PadFills[]          = { Crc32("padfill_left"), Crc32("padfill_right") };
 
     struct MovedRow
@@ -277,9 +277,7 @@ namespace
         { Crc32("Lst_Shadow"), Crc32("B_ShadowResolution") },   { Crc32("Lst_ShadowDistance"), Crc32("B_ShadowDistance") },
         { Crc32("Lst_joysticks"), Crc32("B_CurrentJoystick") }, { Crc32("Lst_Microphone"), Crc32("B_Microphone") },
         { Crc32("Lst_PTUpscaler"), Crc32("B_PTUpscaler") },     { Crc32("Lst_PTQuality"), Crc32("B_PTQuality") },
-        { Crc32("Lst_PTBounces"), Crc32("B_PTBounces") },       { Crc32("Lst_PTSharpness"), Crc32("B_PTSharpness") },
-        { Crc32("Lst_HdrPeak"), Crc32("B_HdrPeak") },           { Crc32("Lst_HdrPaper"), Crc32("B_HdrPaper") },
-        { Crc32("Lst_HdrUi"), Crc32("B_HdrUi") },               { Crc32("Lst_HdrHighlights"), Crc32("B_HdrHighlights") },
+        { Crc32("Lst_PTLighting"), Crc32("B_PTLighting") },     { Crc32("Lst_PTRelief"), Crc32("B_PTRelief") },
     };
 
     // A page's invisible fullscreen button, shown while one of its dropdowns is open; a click on it closes the dropdown
@@ -400,6 +398,7 @@ namespace
         { "P_VirtualKeyboard",   nullptr,    L"RT,VKeyboard_Space", {}, {}, "B_Accept" },
         { "P_VoiceOptions",      SelectBack, nullptr, AcceptMouseOnly, {}, "B_Microphone", AcceptPresses },
         { "P_EnhancedGraphics",  SelectBack, nullptr, EnhancedPagesMouseOnly, PadFills, "B_PathTracing", EnhancedPresses },
+        { "P_EnhancedPathTracing", SelectBack, nullptr, EnhancedPagesMouseOnly, PadFills, "B_PTUpscaler", EnhancedPresses },
         { "P_EnhancedHdr",       SelectBack, nullptr, EnhancedPagesMouseOnly, PadFills, "B_HdrOutput", EnhancedPresses },
         { "P_Login",             SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", LoginPresses },
         { "P_CreateAccount",     SelectBack, nullptr, MenuMouseOnly, {}, "L_LoginEnter", CreatePresses },
@@ -1075,8 +1074,25 @@ namespace
             AdvancedPage_ShaderOptionsShown(top);
         if (topPageId == EnhancedGraphics_PageId())
             EnhancedGraphics_Shown(top);
+        if (topPageId == EnhancedPathTracing_PageId())
+            EnhancedPathTracing_Shown(top);
         if (topPageId == EnhancedHdr_PageId())
             EnhancedHdr_Shown(top);
+
+        // Opened by a bar button, the Enhanced sub-pages focus their BACK button, which has no neighbors for the
+        // keyboard's arrows: the page's first row is focused instead, once per visit
+        static uint8_t* enteredPage = nullptr;
+        if (top != enteredPage)
+        {
+            enteredPage = top;
+            const bool subPage = topPageId == EnhancedGraphics_PageId() || topPageId == EnhancedPathTracing_PageId() ||
+                                 topPageId == EnhancedHdr_PageId();
+            auto focus = subPage ? Field<uint8_t*>(top, Page_Focus) : nullptr;
+            auto screen = focus && Field<uint32_t>(focus, Child_Id) == B_Back ? MenuScreen(top) : nullptr;
+            if (auto first = screen ? g_findChild(top, screen->focus) : nullptr)
+                g_setFocus(top, first);
+        }
+
         if (topPageId == P_MsgBox_Training || topPageId == P_MsgBox_Training2)
             TrainingFooter(menus, SDLController_InUse());
 

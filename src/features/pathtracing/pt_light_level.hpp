@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-// The player's light level from the traced lighting (PathTracingLightLevel, off by default: it changes how the AI sees
+// The player's light level from the traced lighting (PathTracing.TracedLightLevel, off by default: it changes how the AI sees
 // the player). The backend copies the box Sam covers on screen out of the tracer's diffuse lighting and its depth
 // (PlanProbe, then Measured a ring of frames later); the average lighting on Sam stands in for the game's own measure
 // (the pawn's LuminosityFactor), which the AI and the light meter read.

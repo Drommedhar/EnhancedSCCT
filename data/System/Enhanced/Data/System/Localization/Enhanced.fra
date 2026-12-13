@@ -44,6 +44,16 @@ Fog=BROUILLARD VOLUMÉTRIQUE
 Hdr=HDR
 LightLevel=NIVEAU DE LUMIÈRE TRACÉ
 Sharpness=NETTETÉ
+Samples=ÉCHANTILLONS PAR PIXEL
+Lighting=ÉCLAIRAGE
+LightingPlaced=PLACÉ
+LightingEmissive=ÉMISSIF
+Exposure=EXPOSITION
+ReliefOff=NON
+ReliefOn=OUI
+ReliefTriangles=TRIANGLES
+ReliefDetail=DÉTAIL DU RELIEF
+Pixels=PX
 
 [FPSLimit]
 Label=LIMITE DE FPS
@@ -126,4 +136,5 @@ Calibration=LUMINOSITÉ MAXIMALE : L'AUGMENTER JUSQU'À CE QUE LE SYMBOLE DU CADRE
 [EnhancedPages]
 General=GÉNÉRAL
 Graphics=GRAPHISMES
+PathTracing=PATH TRACING
 Hdr=HDR

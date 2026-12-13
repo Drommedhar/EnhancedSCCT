@@ -63,7 +63,7 @@ namespace pt::ipc
         Backend_DLSS_SR = 4,   // NVIDIA DLSS Super Resolution
     };
 
-    // The helper's GPU work, timed when SharedBlock::timing asks (PathTracingTiming): DLSS-RR denoises inside its upscale,
+    // The helper's GPU work, timed when SharedBlock::timing asks (PathTracingDev.Timing): DLSS-RR denoises inside its upscale,
     // so there the denoise step is 0 and compose comes before it
     enum ReconstructStep : uint32_t
     {

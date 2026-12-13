@@ -10,6 +10,7 @@
 #include "sdl_controller.hpp"
 #include "enhanced_graphics.hpp"
 #include "enhanced_hdr.hpp"
+#include "enhanced_pathtracing.hpp"
 
 // P_EnhancedSettings in options_PC.mgm follows the stock settings page lifecycle and uses the same shared controls.
 // Its rows take effect on SAVE, as the stock pages' do: the controller's refresh, save and modified checks are
@@ -17,8 +18,8 @@
 // With the pad in use, the Controls tab opens the Joystick page; the Joystick page's own Controls tab still leads to
 // the keyboard page.
 // The tab has a second page, P_EnhancedGraphics (enhanced_graphics.cpp), reached by the GRAPHICS button at the
-// bottom, and a third, P_EnhancedHdr (enhanced_hdr.cpp), reached from the second; their handlers are made from the same
-// class and go through the same refresh, save and modified checks.
+// bottom, and from there P_EnhancedPathTracing (enhanced_pathtracing.cpp) and P_EnhancedHdr (enhanced_hdr.cpp); their
+// handlers are made from the same class and go through the same refresh, save and modified checks.
 constexpr bool bEnhancedSettings = true;
 
 namespace
@@ -129,6 +130,7 @@ namespace
         void*    menus;
         uint8_t* object;
         uint8_t* graphics;
+        uint8_t* pathTracing;
         uint8_t* hdr;
     };
 
@@ -147,6 +149,8 @@ namespace
     uintptr_t g_vtable[SettingsSlots]{};
     uintptr_t g_graphicsVTable[SettingsSlots]{};
     bool      g_graphicsReady = false;
+    uintptr_t g_pathTracingVTable[SettingsSlots]{};
+    bool      g_pathTracingReady = false;
     uintptr_t g_hdrVTable[SettingsSlots]{};
     bool      g_hdrReady = false;
     std::map<void*, Handler> g_handlers;   // per options controller
@@ -401,7 +405,7 @@ namespace
 
         auto& handler = g_handlers[controller];
         if (handler.menus != menus || !handler.object)
-            handler = { menus, CreateHandler(menus, g_vtable), nullptr, nullptr };
+            handler = { menus, CreateHandler(menus, g_vtable), nullptr, nullptr, nullptr };
         if (!handler.object)
         {
             spdlog::error("EnhancedSettings: could not allocate the page handler");
@@ -432,6 +436,26 @@ namespace
             reinterpret_cast<Action_t>(g_graphicsVTable[Slot_Refresh])(handler.graphics);
         spdlog::info("EnhancedSettings: page handler {} for P_EnhancedGraphics {} {}", static_cast<void*>(handler.graphics),
             Field<void*>(handler.graphics, Handler_Page), graphicsOk ? "initialised" : "FAILED to initialise");
+
+        if (!g_pathTracingReady || !g_findArea(package, EnhancedPathTracing_PageId()))
+        {
+            spdlog::info("EnhancedSettings: no Path tracing page handler (functions {}, page in options_PC: {})", g_pathTracingReady,
+                g_pathTracingReady && g_findArea(package, EnhancedPathTracing_PageId()) != nullptr);
+        }
+        else
+        {
+            if (!handler.pathTracing)
+                handler.pathTracing = CreateHandler(menus, g_pathTracingVTable);
+            if (handler.pathTracing)
+            {
+                const bool ok = reinterpret_cast<Initialise_t>(g_pathTracingVTable[Slot_Initialise])(handler.pathTracing, package);
+                Field<bool>(handler.pathTracing, Handler_Initialised) = ok;
+                if (ok)
+                    reinterpret_cast<Action_t>(g_pathTracingVTable[Slot_Refresh])(handler.pathTracing);
+                spdlog::info("EnhancedSettings: page handler {} for P_EnhancedPathTracing {} {}", static_cast<void*>(handler.pathTracing),
+                    Field<void*>(handler.pathTracing, Handler_Page), ok ? "initialised" : "FAILED to initialise");
+            }
+        }
 
         if (!g_hdrReady || !g_findArea(package, EnhancedHdr_PageId()))
         {
@@ -522,7 +546,7 @@ namespace
             return;
 
         auto stock = FindChild(controls, B_Display);
-        for (auto page : { it->second.object, it->second.graphics, it->second.hdr })
+        for (auto page : { it->second.object, it->second.graphics, it->second.pathTracing, it->second.hdr })
         {
             auto ours = page ? FindChild(page, B_Display) : nullptr;
             if (stock && ours)
@@ -547,6 +571,14 @@ namespace
         return it->second.graphics;
     }
 
+    uint8_t* OurPathTracing(uint8_t* controller)
+    {
+        auto it = g_handlers.find(controller);
+        if (it == g_handlers.end() || !it->second.pathTracing || !Field<bool>(it->second.pathTracing, Handler_Initialised))
+            return nullptr;
+        return it->second.pathTracing;
+    }
+
     uint8_t* OurHdr(uint8_t* controller)
     {
         auto it = g_handlers.find(controller);
@@ -562,6 +594,8 @@ namespace
             Refresh(ours, nullptr);
         if (auto graphics = OurGraphics(controller))
             reinterpret_cast<Action_t>(g_graphicsVTable[Slot_Refresh])(graphics);
+        if (auto pathTracing = OurPathTracing(controller))
+            reinterpret_cast<Action_t>(g_pathTracingVTable[Slot_Refresh])(pathTracing);
         if (auto hdr = OurHdr(controller))
             reinterpret_cast<Action_t>(g_hdrVTable[Slot_Refresh])(hdr);
     }
@@ -575,6 +609,9 @@ namespace
         auto graphics = OurGraphics(controller);
         if (graphics && Field<bool>(graphics, Handler_Modified))
             reinterpret_cast<Action_t>(g_graphicsVTable[Slot_Apply])(graphics);
+        auto pathTracing = OurPathTracing(controller);
+        if (pathTracing && Field<bool>(pathTracing, Handler_Modified))
+            reinterpret_cast<Action_t>(g_pathTracingVTable[Slot_Apply])(pathTracing);
         auto hdr = OurHdr(controller);
         if (hdr && Field<bool>(hdr, Handler_Modified))
             reinterpret_cast<Action_t>(g_hdrVTable[Slot_Apply])(hdr);
@@ -590,9 +627,10 @@ namespace
             return true;
         auto ours = OurHandler(controller);
         auto graphics = OurGraphics(controller);
+        auto pathTracing = OurPathTracing(controller);
         auto hdr = OurHdr(controller);
         return (ours && Field<bool>(ours, Handler_Modified)) || (graphics && Field<bool>(graphics, Handler_Modified)) ||
-            (hdr && Field<bool>(hdr, Handler_Modified));
+            (pathTracing && Field<bool>(pathTracing, Handler_Modified)) || (hdr && Field<bool>(hdr, Handler_Modified));
     }
 
     bool __fastcall UnloadOptions_Hook(uint8_t* controller, void*)
@@ -602,6 +640,8 @@ namespace
             Uninitialise(it->second.object, nullptr);
         if (it != g_handlers.end() && it->second.graphics && Field<bool>(it->second.graphics, Handler_Initialised))
             Uninitialise(it->second.graphics, nullptr);
+        if (it != g_handlers.end() && it->second.pathTracing && Field<bool>(it->second.pathTracing, Handler_Initialised))
+            Uninitialise(it->second.pathTracing, nullptr);
         if (it != g_handlers.end() && it->second.hdr && Field<bool>(it->second.hdr, Handler_Initialised))
             Uninitialise(it->second.hdr, nullptr);
         g_joystickPages.erase(ControlsPage(controller, Controller_Controls));
@@ -670,6 +710,10 @@ FEATURE(PreInit, EnhancedSettings)
     std::copy_n(g_settingsVTbl, SettingsSlots, g_graphicsVTable);
     g_graphicsVTable[Slot_Uninitialise] = reinterpret_cast<uintptr_t>(&Uninitialise);
     g_graphicsReady = EnhancedGraphics_FillVTable(g_graphicsVTable);
+
+    std::copy_n(g_settingsVTbl, SettingsSlots, g_pathTracingVTable);
+    g_pathTracingVTable[Slot_Uninitialise] = reinterpret_cast<uintptr_t>(&Uninitialise);
+    g_pathTracingReady = EnhancedPathTracing_FillVTable(g_pathTracingVTable);
 
     std::copy_n(g_settingsVTbl, SettingsSlots, g_hdrVTable);
     g_hdrVTable[Slot_Uninitialise] = reinterpret_cast<uintptr_t>(&Uninitialise);

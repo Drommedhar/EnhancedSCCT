@@ -25,7 +25,7 @@ namespace
 
     // Test: 1 opens the editor once the level's lamps are known, goes to the nearest lit lamp and triples its material's
     // strength; 2 saves that too. Every step goes to the log.
-    Config::Value editorTest("Graphics", "PathTracingEmitEditorTest", 0);
+    Config::Value editorTest("PathTracingDev", "EmissiveEditorTest", 0);
 
     bool isOpen = false;
     bool flying = false;        // the right mouse button is held: the game has the input, the camera flies
@@ -483,7 +483,7 @@ namespace
         ImGui::End();
     }
 
-    // PathTracingEmitEditorTest: the editor's steps without a hand on the mouse
+    // PathTracingDev.EmissiveEditorTest: the editor's steps without a hand on the mouse
     void Test(const std::vector<EmitLamp>& lamps, const pt::Float3& eye)
     {
         static int step = 0;

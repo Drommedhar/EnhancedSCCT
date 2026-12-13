@@ -8,12 +8,12 @@
 
 // The tracer's own water (tools/pathtracing/pt_water.hlsli, pt_water.hlsl): deep water (the game walks it as
 // SURFACE_MediumWater) traced with waves and ripples of its own in place of the game's scrolling normal map and layers.
-// Graphics.PathTracingWater (default 1) turns it on; 0 traces the game's water as before.
+// PathTracing.TracedWater (default 1) turns it on; 0 traces the game's water as before.
 namespace pt::Water
 {
-    bool On();          // Graphics.PathTracingWater
-    bool CausticsOn();  // Graphics.PathTracingWaterCaustics
-    bool ReflectionOn();  // Graphics.PathTracingWaterReflection (default 0): the light it reflects onto walls
+    bool On();          // PathTracing.TracedWater
+    bool CausticsOn();  // PathTracing.WaterCaustics
+    bool ReflectionOn();  // PathTracing.WaterReflectedCaustics (default 0): the light it reflects onto walls
 
     // The level's values (EnhancedSCCT_PathTracing.ini, its section over [Default])
     struct Values

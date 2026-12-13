@@ -2,8 +2,8 @@
 
 #include <cstdint>
 
-// CPU time of the tracer's work on the render thread (PathTracingTiming = 1), logged with the GPU passes'
-// (pt_backend_timing.cpp); PathTracingTiming = 2 shows them on screen as well (pt_material_overrides.cpp DrawOverlay)
+// CPU time of the tracer's work on the render thread (PathTracingDev.Timing = 1), logged with the GPU passes'
+// (pt_backend_timing.cpp); PathTracingDev.Timing = 2 shows them on screen as well (pt_material_overrides.cpp DrawOverlay)
 namespace pt::Timing
 {
     enum Cpu : uint32_t

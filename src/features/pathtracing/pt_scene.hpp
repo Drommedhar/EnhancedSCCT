@@ -365,7 +365,7 @@ namespace pt
         void OnDeviceReset();
         // The game draws water, glass and reflective materials over the traced image instead of the tracer
         bool GameDrawsTranslucency();
-        // The sky zone is the level's (Graphics.PathTracingLevelSky, on): its camera and meshes as the game last drew them
+        // The sky zone is the level's (PathTracingDev.LevelSky, on): its camera and meshes as the game last drew them
         // in the level, in every frame, whether or not the game draws the zone in this one. Off: only the frames that draw it
         bool LevelSky();
         const Frame& Current();
@@ -378,25 +378,25 @@ namespace pt
         // its Rotation the transform's axes. search: look through the level's actors (once a while per mesh); otherwise
         // only the actors already found. Its pose then is in pose; from then on Collect reports where it stands each frame.
         const void* ActorOf(const Float4x4& localToWorld, bool search, Float4x4& pose);
-        // Emissive lighting (Graphics.PathTracingEmissiveLighting, off by default, with the traced light level): glowing
+        // Emissive lighting (PathTracing.LightingMode, off by default, with the traced light level): glowing
         // surfaces light the scene in place of the game's placed lights and its ambient (pt_emitters.hlsl). Fixed for the
         // session, as the traced light level is.
         bool EmissiveLighting();
-        // Particles light with it too (Graphics.PathTracingEmissiveParticles, off by default): otherwise a particle is
+        // Particles light with it too (PathTracing.EmissiveParticles, off by default): otherwise a particle is
         // drawn as without the emissive lighting
         bool EmissiveParticles();
         // Glows with no surface of their own (bRenderBase off: light beams, halo cards) light with it too
-        // (Graphics.PathTracingEmissiveGlowCards, off by default): otherwise drawn as without the emissive lighting
+        // (PathTracing.EmissiveGlowCards, off by default): otherwise drawn as without the emissive lighting
         bool EmissiveGlowCards();
         // A sheet the game draws with its glass shaders but no environment pass (a paper note, a label) is a lit surface
-        // with it (Graphics.PathTracingEmissiveSheets, on by default; pt_backend_scene.cpp WriteInstance): as a glass
+        // with it (PathTracing.EmissiveLitSheets, on by default; pt_backend_scene.cpp WriteInstance): as a glass
         // layer only the lamps' direct light reaches it
         bool EmissiveSheets();
         // The glowing surfaces are lights of the light list, as the level's placed lights are in the game's lighting
-        // (Graphics.PathTracingEmissiveLights, on by default): lit, shadowed and bounced by the same code. 0: each
+        // (PathTracing.EmissiveLightList, on by default): lit, shadowed and bounced by the same code. 0: each
         // pixel picks points on them instead (pt_direct.hlsl EmitPickCS), the lighting as it was before
         bool EmissiveSurfaceLights();
-        // Test (Graphics.PathTracingEmissiveLog): the lamps nearest the camera go to the log
+        // Test (PathTracingDev.LogEmissiveLamps): the lamps nearest the camera go to the log
         bool EmissiveLog();
         // How much of its light a lamp's glowing mesh sends now, by the actor that places it (ActorOf), read from the
         // game each frame, in view or not: 0 while it is hidden, switched off or shot out (EGameplayObjectLight), its
@@ -450,7 +450,7 @@ namespace pt
         bool FlyingOn();
         // The game's PlayersOnly cheat, switched: everything but the player stands still
         bool FreezeLevel();
-        // A test's hand on a lamp (PathTracingEmitEditorTest 5): calls a script function without arguments on the actor of
+        // A test's hand on a lamp (PathTracingDev.EmissiveEditorTest 5): calls a script function without arguments on the actor of
         // that name that places a glowing mesh (TurnOff); false where the actor or the function is not found
         bool TestCallFixture(const std::string& name, const wchar_t* function);
         // The level's sky zones: each SkyZoneInfo's zone (as MeshZones gives it for the meshes in it) and where it stands,
@@ -493,7 +493,7 @@ namespace pt
             float       level = 1;     // its lamp's state now: 0 switched off or shot out .. 1 lit
             float       size = 0;      // its glowing surface's light (luminance times area), the most of its parts
             float       beam = 0;      // degrees across, 0: none
-            std::string parts;         // PathTracingEmissiveLog: its first lights, each where it stands and what it sends
+            std::string parts;         // PathTracingDev.LogEmissiveLamps: its first lights, each where it stands and what it sends
             float       source = 0;    // its strongest light's radius as its shadows see it (units)
             Float3      colour{};      // its light's colour (luminance 1): its entry's, or its surface's made paler
             Float3      surface{};     // its surface's colour (luminance 1)

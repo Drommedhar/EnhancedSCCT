@@ -21,7 +21,7 @@ namespace pt::LevelSettings
     std::optional<float> Float(const char* key);
     // How much of the sky's light a diffuse bounce gathers (SkyLight), 0..1
     float SkyLight();
-    // The emissive lighting (Graphics.PathTracingEmissiveLighting): the light of the glowing surfaces, times
+    // The emissive lighting (PathTracing.LightingMode): the light of the glowing surfaces, times
     // (EmissiveScale, 10 when not given)
     float EmissiveScale();
     // The depth the relief's shadows on itself are cast as (ReliefShadowDepth, as ReliefDepth: 1 when not given; 0: as

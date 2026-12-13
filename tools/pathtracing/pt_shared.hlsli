@@ -378,7 +378,7 @@ bool OnLayerPlane(uint instance, uint primitive, float3x4 objectToWorld, float3 
 // solid. Such a face has no corner above the relief's plane: a wall standing on a relief floor rises above it, and its
 // foot stays where the floor sinks. Nor does it lie along the plane (a floor under a relief rug laid on it). Only the
 // part above the relief's surface goes; below it the face is the solid's side. A probe of no length at p meets the
-// relief triangles whose boxes hold it. PathTracingReliefCarve (FLAG_RELIEF_CARVE).
+// relief triangles whose boxes hold it. PathTracingDev.ReliefCarve (FLAG_RELIEF_CARVE).
 
 bool ReliefCarved(float3 p, float3 c0, float3 c1, float3 c2)
 {
@@ -435,7 +435,7 @@ bool ReliefCarved(float3 p, float3 c0, float3 c1, float3 c2)
     return carved;
 }
 
-// Graphics.PathTracingReliefCarve (default 0): off, nothing of the carving runs. Nor with virtual geometry: no boxes to
+// PathTracingDev.ReliefCarve (default 0): off, nothing of the carving runs. Nor with virtual geometry: no boxes to
 // probe
 bool CarveOn()
 {
@@ -469,7 +469,7 @@ float3 FresnelSchlick(float3 F0, float cosTheta)
     return F0 + (1.0 - F0) * (m2 * m2 * m);
 }
 
-// Graphics.PathTracingGlassShadows (default 1): light through glass and water (GlassTransmit)
+// PathTracing.ShadowsThroughGlass (default 1): light through glass and water (GlassTransmit)
 #define FLAG_GLASS_SHADOWS (1u << 28)
 
 // Light through glass and water on its way to a point: the share of it (linear colour) the panes on the way let through.
@@ -516,7 +516,7 @@ bool GlassThrough(inout float3 through, uint id, uint primitive, float3x4 toWorl
         const float3 c = mul((float3x3)toWorld, cross(t.p1 - t.p0, t.p2 - t.p0));
         const float len = length(c);
         through *= 1.0 - FresnelSchlick(0.02, len > 1e-12 ? abs(dot(c, direction)) / len : 1.0).x;
-        // Own water's caustics (Graphics.PathTracingWaterCaustics): light down through its surface onto a point under it.
+        // Own water's caustics (PathTracing.WaterCaustics): light down through its surface onto a point under it.
         // The crossing is on its flat plane, where the ray from the point meets it.
 #ifndef WATER_CAUSTIC_SPLIT
         if ((head.flags & INST_FLAG_OWN_WATER) != 0u && (waterInfo.x & WATER_CAUSTICS) != 0u && direction.z > 0.05 &&
@@ -863,7 +863,7 @@ void LooseSpecular(InstanceRecord inst, float2 uv, float lod, float3 baseColor, 
 #define FLAG_GAME_TRANSLUCENCY (1u << 19)
 #define FLAG_RASTER_SURFACE (1u << 20)
 #define FLAG_RASTER_AMBIENT (1u << 21)
-// PathTracingParity: direct light only (no bounces), for comparing with the game's image
+// PathTracingDev.Parity: direct light only (no bounces), for comparing with the game's image
 #define FLAG_PARITY (1u << 22)
 #define FLAG_RASTER_RECEIVER (1u << 23)
 // Pause key (off by default): the game's ambient term (its baked lighting: lightmaps, vertex colour, the zone's ambient) left out, to look at

@@ -38,18 +38,33 @@ bool PathTracing_SetDenoiser(bool on);
 float PathTracing_Sharpness();
 bool  PathTracing_SetSharpness(float sharpness);
 
+// Samples per pixel (PathTracing.SamplesPerPixel): 1..8, live
+uint32_t PathTracing_Samples();
+bool     PathTracing_SetSamples(uint32_t samples);
 
-// Real relief (Graphics.PathTracingDisplacement): the saved setting, and whether the running tracer has it (it is
-// read when the tracer starts, so a change takes effect at the next start of the game)
-bool PathTracing_Relief();
-bool PathTracing_ReliefRunning();
-bool PathTracing_SetRelief(bool on);
+// The traced image's exposure (PathTracing.Exposure), live
+float PathTracing_Exposure();
+bool  PathTracing_SetExposure(float exposure);
 
-// Volumetric fog (Graphics.PathTracingFog), live
+// Real relief (PathTracing.Relief): 0 off, 1 on (traced in boxes), 2 triangles (virtual geometry). The saved setting,
+// and what the running tracer has (it is read when the tracer starts, so a change takes effect at the next start of
+// the game; 0 without path tracing)
+uint32_t PathTracing_Relief();
+uint32_t PathTracing_ReliefRunning();
+bool     PathTracing_SetRelief(uint32_t mode);
+
+// How fine the relief is, live: pixels of the traced image a cell of the boxes' relief spans
+// (PathTracing.ReliefStepPixels), and a diced triangle at most (PathTracing.ReliefTrianglePixels)
+float PathTracing_ReliefStepPixels();
+bool  PathTracing_SetReliefStepPixels(float pixels);
+float PathTracing_ReliefTrianglePixels();
+bool  PathTracing_SetReliefTrianglePixels(float pixels);
+
+// Volumetric fog (PathTracing.VolumetricFog), live
 bool PathTracing_Fog();
 bool PathTracing_SetFog(bool on);
 
-// HDR10 output (Graphics.PathTracingHdr, pt_hdr_output.cpp), live
+// HDR10 output (PathTracing.HDR, pt_hdr_output.cpp), live
 bool PathTracing_Hdr();
 bool PathTracing_SetHdr(bool on);
 
@@ -87,11 +102,18 @@ void PathTracing_HdrFinalInputs(IDirect3DBaseTexture9* exposure, IDirect3DBaseTe
 // InShadowPass)
 void PathTracing_SceneGrabbed();
 
-// The player's light level from the traced lighting (Graphics.PathTracingLightLevel, pt_light_level.cpp): the saved
+// The player's light level from the traced lighting (PathTracing.TracedLightLevel, pt_light_level.cpp): the saved
 // setting, and whether the running game has it (its hooks go in at the start of the game)
 bool PathTracing_LightLevel();
 bool PathTracing_LightLevelRunning();
 bool PathTracing_SetLightLevel(bool on);
+
+// The lighting mode (PathTracing.LightingMode, pt_lights.cpp): emissive (glowing surfaces light the scene) or placed (the
+// game's placed lights). The saved setting, and the one the game started with, which runs while the traced light level
+// does: emissive turns the light level on at the start of the game whatever PathTracing.TracedLightLevel says
+bool PathTracing_LightingEmissive();
+bool PathTracing_LightingEmissiveAtStart();
+bool PathTracing_SetLightingEmissive(bool on);
 
 // After a level load, the tracer's own preparation of the level (its survey of the level, relief maps, loose materials,
 // the virtual geometry's bake and the sections in view) is not finished: its progress 0..1 and what it is doing. The
