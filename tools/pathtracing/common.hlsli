@@ -160,7 +160,7 @@ struct LightRecord
     float4 cookieW;
 };
 
-// Screen UAV slots (0..12 shared with 64-bit reconstructor, 13..15 local pass intermediates)
+// Screen UAV slots (0..13 shared with 64-bit reconstructor, 14.. local pass intermediates)
 #define S_LINEAR_DEPTH          0
 #define S_DEVICE_DEPTH          1
 #define S_MOTION_VECTORS        2
@@ -179,7 +179,21 @@ struct LightRecord
 #define S_FACE_NORM             15
 #define S_F0                    16   // rgb the surface's F0; a 1 where the primary ray went past a relief's flat surface
                                      // (pt_primary.hlsl ReliefPassed), for the composite
-#define S_COUNT                 17
+// The reflection buffer (pt_reflection.hlsl, PathTracingDev.ReflectionBuffer): the mirror ray of the glass, mirrors and
+// water in front of a pixel (pt_primary.hlsl), traced as the scene is (its hit lit by the lights, its bounces) and
+// gathered over frames, then laid over in the glass overlay
+#define S_REFL_ORIGIN           17   // xyz where the mirror ray leaves (32-bit)
+#define S_REFL_DIR              18   // xyz its direction
+#define S_REFL_WEIGHT           19   // rgb its weight in the glass overlay (gamma units), a 1 where a ray was left here
+#define S_REFL_LIGHT            20   // the trace: the light at what it met, over BASE (rgb)
+#define S_REFL_BASE             21   // the trace: what that light is laid on with (its colour, at least REFL_BASE_LEAST)
+#define S_REFL_EMIT             22   // the trace: the light it sends (rgb, deterministic), a: how far it met it
+#define S_REFL_HISTORY          23   // two, alternate frames writing one: LIGHT gathered over frames, a its frames
+#define S_COUNT                 25
+// reflectionMode
+#define REFL_ON                 1u   // the mirror rays are left to the reflection buffer (else pt_primary.hlsl MirrorRadiance)
+#define REFL_HISTORY            2u   // the history this frame reads holds the last frame's
+#define REFL_WRITE_SECOND       4u   // this frame writes the second history and reads the first
 // The fog's screen is written after the bounce passes: until then it carries, per pixel on real relief (relief.hlsli),
 // its flat surface's normal (xyz, towards the camera) and how far along it the hit lies below a point just above that
 // surface (w > 0), where the bounce rays start (pt_bounce.hlsli BounceOrigin); on diced relief (virtual geometry) the
@@ -238,7 +252,7 @@ cbuffer FrameConstants : register(b0)
     float  fogScale;          // ...its factor sat(sat(u) * scale + bias)
     float  fogBias;
     uint   fogMode;           // bit 0: fog, bit 1: pt_fog.hlsl's history is from the last frame
-    uint   fogPad;
+    uint   reflectionMode;    // REFL_* bits (pt_reflection.hlsl)
     uint   skyMode;           // 4: diagnostics, the traced game sky shown (pt_sky.hlsl ViewCS); 1: the physical sky (pt_sky.hlsli) in place of the game's sky dome; | 2: the zone has a
                               //    moon glow painted on its own card (pt_capture.cpp SkyGlow)
     float  skyTime;           // seconds: the clouds' drift

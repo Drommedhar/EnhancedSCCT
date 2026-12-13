@@ -58,7 +58,7 @@ namespace
         float    fogScale;
         float    fogBias;
         uint32_t fogMode;
-        uint32_t fogPad;
+        uint32_t reflectionMode;     // ReflOn.. bits (common.hlsli REFL_*): the reflection buffer, pt_reflection.hlsl
         uint32_t skyMode;            // 1: the physical sky (pt_sky.hlsli), PathTracing.PhysicalSky; | 2: a painted moon glow
         float    skyTime;            // seconds, the clouds' drift
         float    skyLight;           // how much of the sky's light a diffuse bounce gathers, the level's SkyLight
@@ -90,13 +90,32 @@ namespace
     static_assert(sizeof(FrameConstants) == 1056);
     constexpr uint64_t ConstantsStride = 1280;
 
-    constexpr uint32_t LocalScreenCount = 3; // S_HitPos, S_FaceNorm, S_F0
+    constexpr uint32_t LocalScreenCount = 11; // S_HitPos, S_FaceNorm, S_F0, then the reflection buffer's
     constexpr DXGI_FORMAT LocalScreenFormats[LocalScreenCount] =
     {
         DXGI_FORMAT_R32G32B32A32_FLOAT,   // S_HitPos
         DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_FaceNorm
         DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_F0
+        DXGI_FORMAT_R32G32B32A32_FLOAT,   // S_ReflOrigin
+        DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_ReflDir
+        DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_ReflWeight
+        DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_ReflLight
+        DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_ReflBase
+        DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_ReflEmit
+        DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_ReflHistoryA
+        DXGI_FORMAT_R16G16B16A16_FLOAT,   // S_ReflHistoryB
     };
+    static_assert(S_HitPos + LocalScreenCount == S_SceneColorCopy, "the local screens lie together");
+
+    // The reflection buffer (pt_reflection.hlsl): the mirror rays of the glass, mirrors and water in front of a pixel
+    // traced as the scene is and gathered over frames; 0: each lit where the primary pass meets it (MirrorRadiance:
+    // the game's ambient and a hard shadow ray to each light of the cell, no light from around)
+    Config::Value bPtReflectionBuffer("PathTracingDev", "ReflectionBuffer", 1);
+    constexpr uint32_t ReflOn = 1u, ReflHistory = 2u, ReflWriteSecond = 4u;   // common.hlsli REFL_*
+    ID3D12PipelineState* reflectionTracePSO = nullptr;
+    ID3D12PipelineState* reflectionResolvePSO = nullptr;
+    bool reflectionHistory = false;   // the history the next frame reads holds a frame's (the last one ran the pass)
+    bool reflectionSecond = false;    // the next frame writes the second history
 
     // The composite's use of the game's depth: Test it (less-equal, not written); None: the physical sky's pass
     // (TransferPhysicalSky), over the sky zone, whose depth would hide the sky; Write it, not tested (TransferReliefDepth);
@@ -406,6 +425,7 @@ namespace
             uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
             Dev()->CreateUnorderedAccessView(localScreen[i], nullptr, &uav, CpuHandle(S_HitPos + i));
         }
+        reflectionHistory = false;
         fogCells[0] = (rw + FogTile - 1) / FogTile;
         fogCells[1] = (rh + FogTile - 1) / FogTile;
         fogCells[2] = FogSlices;
@@ -800,6 +820,8 @@ namespace
         c.samples = settings.samples;
         c.debugView = settings.debugView;
         c.historyValid = historyValid ? 1u : 0u;
+        if (bPtReflectionBuffer != 0 && reflectionTracePSO && reflectionResolvePSO)
+            c.reflectionMode = ReflOn | (reflectionHistory && historyValid ? ReflHistory : 0u) | (reflectionSecond ? ReflWriteSecond : 0u);
         c.pixelSpread = 2.0f / (std::fabs(c.proj[1]) * static_cast<float>(renderHeight));
 
         // The emissive lighting has none of the game's ambient (EMIT_LIGHTING)
@@ -998,6 +1020,8 @@ bool pt::bk::RenderInit()
     directCausticNoBoxPSO = ComputePipeline(ptRS, PtDirectCausticNoBoxCS, "water caustics pipeline without box relief");
     indirectDiffPSO = ComputePipeline(ptRS, PtIndirectDiffuseCS, "indirect diffuse GI pipeline");
     indirectSpecPSO = ComputePipeline(ptRS, PtIndirectSpecularCS, "indirect specular reflection pipeline");
+    reflectionTracePSO = ComputePipeline(ptRS, PtReflectionTraceCS, "reflection buffer trace pipeline");
+    reflectionResolvePSO = ComputePipeline(ptRS, PtReflectionResolveCS, "reflection buffer resolve pipeline");
     fogPSO = ComputePipeline(fogRS, PtFogInjectCS, "fog inject pipeline");
     fogIntegratePSO = ComputePipeline(fogRS, PtFogIntegrateCS, "fog integrate pipeline");
     fogScreenPSO = ComputePipeline(fogRS, PtFogScreenCS, "fog screen pipeline");
@@ -1476,6 +1500,22 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         UavBarrier(list);
     }
     TimeStamp(list, Stamp_IndirectSpecular);
+
+    // Pass 3c: the reflection buffer: the mirror rays the primary pass left, traced, then gathered over frames and laid
+    // into the glass overlay (pt_reflection.hlsl)
+    const bool reflection = bPtReflectionBuffer != 0 && reflectionTracePSO && reflectionResolvePSO;
+    if (reflection)
+    {
+        list->SetPipelineState(reflectionTracePSO);
+        list->Dispatch(gx, gy, 1);
+        UavBarrier(list);
+        list->SetPipelineState(reflectionResolvePSO);
+        list->Dispatch(gx, gy, 1);
+        UavBarrier(list);
+        reflectionSecond = !reflectionSecond;
+    }
+    reflectionHistory = reflection;
+    TimeStamp(list, Stamp_Reflection);
 
     // Pass 4: the volumetric fog: its cells lit, then summed front to back (pt_fog.hlsl)
     fogActive = fogActive && settings.debugView == Debug_Final;

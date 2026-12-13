@@ -35,13 +35,14 @@ namespace
         { Stamp_Direct, Stamp_Caustics, "caustics" },
         { Stamp_Caustics, Stamp_IndirectDiffuse, "indirect diffuse" },
         { Stamp_IndirectDiffuse, Stamp_IndirectSpecular, "indirect specular" },
-        { Stamp_IndirectSpecular, Stamp_Fog, "fog" },
+        { Stamp_IndirectSpecular, Stamp_Reflection, "reflection" },
+        { Stamp_Reflection, Stamp_Fog, "fog" },
         { Stamp_Fog, Stamp_CompositeBegin, "reconstruct" },
         { Stamp_CompositeBegin, Stamp_CompositeEnd, "composite" },
         { Stamp_Begin, Stamp_CompositeEnd, "total" },
     };
     constexpr size_t IntervalCount = std::size(Intervals);
-    constexpr size_t ReconstructInterval = 11;  // the helper's steps are its parts
+    constexpr size_t ReconstructInterval = 12;  // the helper's steps are its parts
     constexpr size_t TotalInterval = IntervalCount - 1;
     static_assert(Intervals[ReconstructInterval].from == Stamp_Fog && Intervals[TotalInterval].from == Stamp_Begin);
     constexpr const char* StepNames[4] = { "denoise", "compose", "upscale", "finalize" };

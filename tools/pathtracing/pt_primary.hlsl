@@ -1281,9 +1281,11 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
 
     const uint2 pixel = id.xy;
-    // No glass layers laid over the surface yet (CoatAdd)
+    // No glass layers laid over the surface yet (CoatAdd), no mirror ray left to the reflection buffer
     if (EmitLighting())
         screen[S_COAT][pixel] = float4(0, 0, 0, 0);
+    if ((reflectionMode & REFL_ON) != 0u)
+        screen[S_REFL_WEIGHT][pixel] = float4(0, 0, 0, 0);
     // Apply inverse projection jitter offset so rays match FSR/DLSS projection jitter convention
     const float3 rayView = normalize(ViewRay(float2(pixel) - jitter));
     const float3 primaryDir = normalize(mul(float4(rayView, 0.0), viewToWorld).xyz);
@@ -1690,7 +1692,19 @@ void main(uint3 id : SV_DispatchThreadID)
         }
 
         if (any(mirrorWeight > 0.0))
-            glassOverlay += mirrorWeight * LinearToGame(MirrorRadiance(waterPos, mirrorN, reflect(inDir, mirrorN)));
+        {
+            // The reflection buffer (pt_reflection.hlsl) takes the first mirror ray in front of the pixel: traced as the
+            // scene is, gathered over frames. One behind it, or all without the buffer: lit here (MirrorRadiance)
+            const float3 R = reflect(inDir, mirrorN);
+            if ((reflectionMode & REFL_ON) != 0u && screen[S_REFL_WEIGHT][pixel].a < 0.5)
+            {
+                screen[S_REFL_ORIGIN][pixel] = float4(RayOffset(waterPos, mirrorN), 0.0);
+                screen[S_REFL_DIR][pixel]    = float4(R, 0.0);
+                screen[S_REFL_WEIGHT][pixel] = float4(mirrorWeight, 1.0);
+            }
+            else
+                glassOverlay += mirrorWeight * LinearToGame(MirrorRadiance(waterPos, mirrorN, R));
+        }
         inFront = true;
         travelled += h.t;
         rayOrig = hitPos + rayDir * (mirrorFace ? -MIRROR_REMEET : 0.05);   // a mirror: met again, behind its reflection

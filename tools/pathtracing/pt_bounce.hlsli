@@ -250,6 +250,21 @@ bool LightCentreVisible(LightRecord light, float3 pos, float3 n)
     return dist <= 0.0 || VisibleFlat(RayOffset(pos, dot(dir, n) >= 0.0 ? n : -n), dir, dist, n);
 }
 
+// A light seen from a point, as the direct pass's soft shadows see it: the ray to a point of its source (SoftShadowRay),
+// a new one each pixel and frame. A ray to the centre alone cast one hard shadow of whatever stood in front of it: a
+// glowing strip on Kokubo Sosho's wall cast Sam's sharp outline on the sign the floor mirrored, metres from him, where the
+// strip's wide light leaves at most a faint penumbra (2026-12-13)
+bool LightSampleVisible(LightRecord light, float3 pos, float3 n, inout uint rng)
+{
+    if (light.castShadows == 0u)
+        return true;
+    float3 dir = -light.direction;
+    float dist = FAR_RAY;
+    if (light.kind != 2u)
+        SoftShadowRay(light, pos, rng, dir, dist);
+    return dist <= 0.0 || VisibleFlat(RayOffset(pos, dot(dir, n) >= 0.0 ? n : -n), dir, dist, n);
+}
+
 // The game's ambient plus diffuse light (gamma units) at a point: the lights of its grid cell, each shadowed
 float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided);
 
@@ -258,16 +273,22 @@ float3 GameLighting(float3 pos, float3 n, uint receiverMask, bool twoSided)
     return ((lightGridSide & FLAG_NO_AMBIENT) != 0u ? 0.0 : LinearToGame(ambient)) + GameLights(pos, n, receiverMask, twoSided);
 }
 
-// The lights' part of GameLighting
+// The lights' part of GameLighting. Every light of the cell is weighed by what it gives here unshadowed; those of at least
+// GLASS_LIGHT_SHARE of the strongest get a shadow ray (the first GLASS_LIGHTS of them in the cell's order), and the rest
+// one between them (a new pick each pixel and frame). The cell's first GLASS_LIGHTS alone, as before, were whichever lights
+// it listed first: the list's order and the grid's cells change as the camera moves and as more of the level's lights
+// are known, and the lit patches and shadows a mirrored floor showed changed with them (Kokubo Sosho, 2026-12-13; the
+// direct pass had the same with a random 16, pt_direct.hlsl)
+#define GLASS_LIGHT_SHARE 0.05
 float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided)
 {
-    float3 sum = 0.0;
     if (lightCount == 0u)
-        return sum;
+        return 0.0;
     const uint2 cell = LightGridCell(pos);
-    const uint count = min(cell.y, (uint)GLASS_LIGHTS);
     const uint recMask = max(receiverMask & 3u, 1u);
-    for (uint k = 0; k < count; ++k)
+    // The strongest light's weight, unshadowed
+    float top = 0.0;
+    for (uint k = 0; k < cell.y; ++k)
     {
         const LightRecord light = lights[lightGrid.Load((cell.x + k) * 4u)];
         if ((light.receiverMask & recMask) == 0u)
@@ -276,12 +297,47 @@ float3 GameLights(float3 pos, float3 n, uint receiverMask, bool twoSided)
         // The game lights glass from both sides (its vertex shader takes max(N.L, -N.L))
         const float3 nl = twoSided && dot(n, toLight) < 0.0 ? -n : n;
         const GameLightTerms t = GameLight(light, pos, nl, nl, nl, 0.0);
-        if (dot(nl, t.toLight) <= 0.0 || all(t.diffuse <= 0.0))
-            continue;
-        if (LightCentreVisible(light, pos, nl))
-            sum += t.diffuse;
+        if (dot(nl, t.toLight) > 0.0)
+            top = max(top, Luminance(t.diffuse));
     }
-    return sum;
+    if (top <= 0.0)
+        return 0.0;
+    // The strong lights with a shadow ray each; the others (the tail) one ray between them, to one of them picked by its
+    // weight, in a turn of its own after the cell's (a single RayQuery site). Scaled by how the strong ones were shadowed,
+    // the tail went dark wherever they were: Sam in front of the strips that lit the mirrored sign darkened all its light
+    const float floorWeight = top * GLASS_LIGHT_SHARE;
+    float3 lit = 0.0, tail = 0.0;   // the tail's weight is its luminance: Luminance is linear
+    uint traced = 0u, tailPick = 0u;
+    uint rng = Hash(asuint(pos.x) ^ Hash(asuint(pos.y) ^ Hash(asuint(pos.z) ^ frameIndex * 2654435761u)));
+    for (uint j = 0; j <= cell.y; ++j)
+    {
+        const bool tailTurn = j == cell.y;
+        if (tailTurn && Luminance(tail) <= 0.0)
+            break;
+        const LightRecord light = lights[tailTurn ? tailPick : lightGrid.Load((cell.x + j) * 4u)];
+        if ((light.receiverMask & recMask) == 0u)
+            continue;
+        const float3 toLight = light.kind == 2u ? -light.direction : normalize(light.position - pos);
+        const float3 nl = twoSided && dot(n, toLight) < 0.0 ? -n : n;
+        const GameLightTerms t = GameLight(light, pos, nl, nl, nl, 0.0);
+        if (!tailTurn)
+        {
+            if (dot(nl, t.toLight) <= 0.0)
+                continue;
+            const float w = Luminance(t.diffuse);
+            if (w < floorWeight || traced >= (uint)GLASS_LIGHTS)
+            {
+                tail += t.diffuse;
+                if (Random(rng) * Luminance(tail) < w)
+                    tailPick = lightGrid.Load((cell.x + j) * 4u);
+                continue;
+            }
+            ++traced;
+        }
+        if (LightSampleVisible(light, pos, nl, rng))
+            lit += tailTurn ? tail : t.diffuse;
+    }
+    return lit;
 }
 
 // One layer of the game's glass base pass (its vs_1_1 and ps_1_1 shaders): 4 * texture * sat((vertex colour + its four

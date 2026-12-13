@@ -16,10 +16,10 @@ namespace pt::bk
     constexpr uint32_t FramesInFlight = 3;
 
     // Shader-visible CBV/SRV/UAV heap: screen UAVs/SRVs first (0..13 shared with 64-bit reconstructor,
-    // 14..16 local G-buffer, 17 native SceneColor copy SRV, 18..30 raster layer SRVs, 31..33 the fog's UAVs, 34 the physical sky's view,
-    // 35..40 the water's UAVs), then the bindless texture table
-    constexpr uint32_t ScreenCount    = 41;
-    constexpr uint32_t TextureBase    = 41;
+    // 14..16 local G-buffer, 17..24 the reflection buffer's, 25 native SceneColor copy SRV, 26..38 raster layer SRVs,
+    // 39..41 the fog's UAVs, 42 the physical sky's view, 43..48 the water's UAVs), then the bindless texture table
+    constexpr uint32_t ScreenCount    = 49;
+    constexpr uint32_t TextureBase    = 49;
     constexpr uint32_t MaxTextures    = 8192;
     // The last bindless slots are the water's ripples (pt_water.hlsli RippleField), its flow (WaterFlowField) and the
     // ripples' slope last frame (RippleSlopePrev), never handed out (AllocateTextureSlot stops at WaterFirstSlot).
@@ -55,6 +55,14 @@ namespace pt::bk
         S_HitPos,
         S_FaceNorm,
         S_F0,
+        S_ReflOrigin,         // the reflection buffer (pt_reflection.hlsl, common.hlsli S_REFL_*): the mirror ray the
+        S_ReflDir,            // primary pass leaves, its weight, the trace's light, colour and emission, and two
+        S_ReflWeight,         // histories, alternate frames writing one. In the tracing passes' table after S_F0
+        S_ReflLight,
+        S_ReflBase,
+        S_ReflEmit,
+        S_ReflHistoryA,
+        S_ReflHistoryB,
         S_SceneColorCopy,
         S_RasterAlbedo,       // pt::Raster layers, one table in this order: the tracing passes read all twelve, the
         S_RasterReflection,   // composite the first four
@@ -539,7 +547,7 @@ namespace pt::bk
 
     // pt_backend_timing.cpp: GPU time per pass when PathTracingDev.Timing is on (logged every few seconds, 2: shown on screen)
     enum Stamp : uint32_t { Stamp_Begin, Stamp_Scene, Stamp_Emitters, Stamp_Water, Stamp_Primary, Stamp_Direct, Stamp_Caustics, Stamp_IndirectDiffuse,
-                            Stamp_IndirectSpecular, Stamp_Fog, Stamp_CompositeBegin, Stamp_CompositeEnd,
+                            Stamp_IndirectSpecular, Stamp_Reflection, Stamp_Fog, Stamp_CompositeBegin, Stamp_CompositeEnd,
                             Stamp_VgBegin, Stamp_VgDiced, Stamp_VgBuilt, Stamp_Count };
     void TimeStamp(List* list, Stamp stamp);
     void TimingResolve(List* list);   // the frame's last list, before it closes
