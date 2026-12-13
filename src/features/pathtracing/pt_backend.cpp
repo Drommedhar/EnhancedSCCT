@@ -16,6 +16,9 @@ static Config::Value  bPtBounces("PathTracing", "Bounces", 2);
 static Config::Value  bPtSamples("PathTracing", "SamplesPerPixel", 1);
 static Config::Value  bPtDenoiser("PathTracing", "Denoiser", true);
 static Config::Value  bPtDebugView("PathTracingDev", "DebugView", 0);
+// Nothing traced: the game draws its own image, which goes through the 64-bit reconstructor (its upscaler at native
+// resolution, FSR's anti-aliasing alone with Denoiser = 0) and back. For measuring what the sidecar costs by itself
+static Config::Value  bPtRasterThroughSidecar("PathTracingDev", "RasterThroughSidecar", 0);
 // The physical sky (pt_sky.hlsl): the moon as a light, clouds, the sky's light, in place of the game's sky dome. It changes
 // the game's look on purpose, so it is off unless asked for.
 static Config::Value  bPtSky("PathTracing", "PhysicalSky", 0);
@@ -816,6 +819,12 @@ void pt::bk::Unwrapper::Return(uint64_t value)
     items.clear();
 }
 
+bool pt::Backend::RasterThroughSidecar()
+{
+    static const bool on = bPtRasterThroughSidecar != 0;   // read once: the capture and the game's draws follow it from the start
+    return on;
+}
+
 bool pt::Backend::Ready()
 {
     if (disabled)
@@ -838,7 +847,7 @@ bool pt::Backend::Ready()
 void pt::Backend::OnDynamicDraw(IDirect3DDevice9* d3d9, const DrawPacket& draw, uint32_t drawIndex, uint64_t frameIndexOverride)
 {
     if (!draw.dynamic || !(draw.blend == Blend::Opaque || draw.blend == Blend::Masked || draw.blend == Blend::Translucent ||
-            draw.blend == Blend::Decal) || !d3d9 || !Ready())
+            draw.blend == Blend::Decal) || !d3d9 || RasterThroughSidecar() || !Ready())
         return;
     const Timing::Span span(Timing::Cpu_Dynamic);
     auto on12Device = On12(d3d9);
@@ -867,6 +876,11 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
     if (addressLogIn && --addressLogIn == 0)
         bk::LogAddressSpace("a level in");
 
+    // The game's own image through the reconstructor: only in the normal view (the composite's sensor and night vision
+    // responses would treat the game's image a second time); the others keep the game's image as it is
+    if (RasterThroughSidecar() && frame.camera.vision != VisionMode::Normal)
+        return false;
+
     const bk::Settings settings = ReadSettings();
     bk::Rect rect{};
     auto on12Device = On12(d3d9);
@@ -884,6 +898,39 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
     bk::SceneBindings scene;
     bool ok = false;
     uint64_t traceSubmitted = 0;
+    if (RasterThroughSidecar())
+    {
+        // PathTracingDev.RasterThroughSidecar: in place of the trace, the game's own frame and depth as the reconstructor's input
+        bk::Unwrapper inputUnwrapper(on12Device);
+        IDirect3DSurface9* depth = nullptr;
+        IDirect3DTexture9* depthContainer = nullptr;
+        IDirect3DTexture9* colorContainer = nullptr;
+        D3DVIEWPORT9 viewport{};
+        ID3D12Resource* depth12 = nullptr;
+        Float4 depthProjection{};
+        if (SUCCEEDED(d3d9->GetViewport(&viewport)) && SUCCEEDED(d3d9->GetDepthStencilSurface(&depth)) && depth)
+        {
+            depth12 = UnwrapSurface(traceList, inputUnwrapper, depth, depthContainer, D3D12_RESOURCE_STATE_DEPTH_READ);
+            const auto& p = frame.camera.viewToClip.m;
+            const float range = viewport.MaxZ - viewport.MinZ;
+            depthProjection = { p[2][2] * range + p[2][3] * viewport.MinZ, p[3][2] * range + p[3][3] * viewport.MinZ, p[2][3], p[3][3] };
+        }
+        ID3D12Resource* color12 = depth12
+            ? UnwrapSurface(traceList, inputUnwrapper, target, colorContainer, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)
+            : nullptr;
+        bk::TimeStamp(traceList, bk::Stamp_Begin);
+        ok = color12 && bk::RenderRasterInput(traceList, frame, settings, rect, color12, depth12, depthProjection,
+            frame.levelChanged || pt::MaterialOverrides::ConsumeHistoryReset());
+        bk::TimeStamp(traceList, bk::Stamp_Scene);
+        inputUnwrapper.Restore(traceList);
+        traceSubmitted = Submit();
+        inputUnwrapper.Return(traceSubmitted);
+        if (colorContainer)
+            colorContainer->Release();
+        bk::Drop(depthContainer);
+        bk::Drop(depth);
+    }
+    else
     {
         bk::Unwrapper traceUnwrapper(on12Device);
         constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -909,8 +956,20 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
         traceSubmitted = Submit();
         traceUnwrapper.Return(traceSubmitted);
     }
+    // Why a frame is not composited, at most every 5 s for each reason: a frame dump (F11, DumpFrame) waits for one that is
+    const auto skipped = [](int reason, const char* what)
+    {
+        static std::chrono::steady_clock::time_point told[3]{};
+        const auto now = std::chrono::steady_clock::now();
+        if (now - told[reason] >= std::chrono::seconds(5))
+        {
+            told[reason] = now;
+            spdlog::warn("PathTracing: frame not composited: {}", what);
+        }
+    };
     if (!ok || traceSubmitted == 0)
     {
+        skipped(0, ok ? "nothing submitted" : "the scene build or the trace failed");
         EndSlot(traceSubmitted);
         return false;
     }
@@ -923,6 +982,7 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
     }
     if (!reconstructed)
     {
+        skipped(1, "the reconstructor gave nothing back");
         EndSlot(traceSubmitted);
         return false;
     }
@@ -1079,7 +1139,7 @@ void pt::Backend::CompositeGlassOverSky(IDirect3DDevice9* d3d9, const Frame& fra
 {
     const Timing::Span span(Timing::Cpu_GlassOverSky);
     // Traced glass, or the volumetric fog over the sky zone; the game's own glass needs nothing over the sky
-    if (!d3d9 || !target || !Ready() || (Capture::GameDrawsTranslucency() && !bk::FogActive()))
+    if (!d3d9 || !target || RasterThroughSidecar() || !Ready() || (Capture::GameDrawsTranslucency() && !bk::FogActive()))
         return;
     const bk::Settings settings = ReadSettings();
     bk::Rect rect{};

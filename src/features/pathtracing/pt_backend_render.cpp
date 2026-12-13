@@ -5,6 +5,7 @@
 #include "pt_light_level.hpp"
 #include "pt_raster.hpp"
 #include "pt_volume_fog.hpp"
+#include "pt_zones.hpp"
 #include "pt_water.hpp"
 
 #include "pt_shaders.h"
@@ -86,8 +87,9 @@ namespace
         float    emitGrid[4];        // the emitters' grid: its first corner (world), a cell's side
         uint32_t emitInfo[4];        // the glowing meshes, their triangles, the clusters, EMIT_ON bits
         float    emitLight[4];       // the level's EmissiveScale, unused
+        uint32_t fogSourceInfo[4];   // the fog's sources (pt_fog.hlsl MediaCS): their draws, their triangles
     };
-    static_assert(sizeof(FrameConstants) == 1056);
+    static_assert(sizeof(FrameConstants) == 1072);
     constexpr uint64_t ConstantsStride = 1280;
 
     constexpr uint32_t LocalScreenCount = 11; // S_HitPos, S_FaceNorm, S_F0, then the reflection buffer's
@@ -199,12 +201,18 @@ namespace
     // alternate frames writing one (S_FogHistoryA, S_FogHistoryB); then pt_sky.hlsl's view (S_SkyView), render size
     constexpr uint32_t FogScreenCount = 4, FogVolumes = 3, FogTile = 8, FogSlices = 128;   // FogTile: FOG_TILE in pt_fog.hlsl and composite.hlsl
     ID3D12Resource* fogScreen[FogScreenCount]{};
+    ID3D12Resource* fogMedia = nullptr;   // S_FogMedia: the fog's sources (pt_fog.hlsl MediaCS), the cells' size
+    ID3D12Resource* fogMediaCoarse = nullptr;   // S_FogMediaCoarse: their spheres too big for those, coarse (MEDIA_COARSE_*)
+    uint32_t fogCoarseCells[3]{};
+    constexpr uint32_t FogCoarseXY = 8, FogCoarseZ = 4;   // MEDIA_COARSE_XY, MEDIA_COARSE_Z in pt_fog.hlsl
     uint32_t fogCells[3]{};   // the volumes' size
     bool fogRan = false;   // the fog pass ran last frame: its cells hold that frame
     bool fogActive = false;   // this frame's: the fog pass runs and the composite fogs the image with it
     float fogRange[2]{};      // the cells' nearest view depth, log(farthest / nearest)
     ID3D12PipelineState* fogIntegratePSO = nullptr;
     ID3D12PipelineState* fogScreenPSO = nullptr;
+    ID3D12PipelineState* fogMediaPSO = nullptr;   // pt_fog.hlsl MediaCS: the fog's sources; none, they add nothing
+    ID3D12PipelineState* fogMediaClearPSO = nullptr;   // pt_fog.hlsl MediaClearCS: the coarse cells cleared before them
     // pt_water.hlsl: the ripples of the tracer's own water, on a grid of WaterCells x WaterCells cells that follows the
     // camera. Its heights (two, alternate steps writing one), the mask of what stands in the water, the surface the
     // tracing passes read (a texture in WaterSurfaceSlot, NON_PIXEL_SHADER_RESOURCE while they run)
@@ -239,6 +247,51 @@ namespace
     uint32_t renderWidth = 0, renderHeight = 0;
     uint32_t displayWidth = 0, displayHeight = 0;
     Buffer constants;
+    // The fog's zones by place (pt_fog.hlsl ZoneFog), a part per frame in flight: a header (zones, BSP nodes), the zones'
+    // rows (pt::VolumeFog::ZoneRow), the level's BSP nodes (plane, back, front, the zones behind and in front)
+    Buffer zoneFog;
+    // Test: the fog's cells coloured by the zone each is in, an even thin fog (pt_fog.hlsl InjectCS)
+    Config::Value fogZoneView("PathTracingDev", "FogZoneView", 0);
+    constexpr uint64_t ZoneFogRowsOffset = 16, ZoneFogMaxZones = 256, ZoneFogRowBytes = 64, ZoneFogNodeBytes = 32;
+    constexpr uint64_t ZoneFogNodesOffset = ZoneFogRowsOffset + ZoneFogMaxZones * ZoneFogRowBytes, ZoneFogMaxNodes = 16384;
+    constexpr uint64_t ZoneFogStride = ZoneFogNodesOffset + ZoneFogMaxNodes * ZoneFogNodeBytes;
+    uint32_t zoneFogNodesWritten[FramesInFlight]{};   // the zones' generation each part's nodes are of
+
+    // This frame's part: the rows Resolve made, the BSP where its part does not hold the level's yet; no zones where
+    // there are no rows (the camera's values stand everywhere)
+    void WriteZoneFog()
+    {
+        if (!zoneFog.mapped)
+            return;
+        uint8_t* part = zoneFog.mapped + Slot() * ZoneFogStride;
+        const auto& rows = VolumeFog::ZoneRows();
+        const auto& nodes = Zones::Nodes();
+        uint32_t header[4]{};
+        static bool toldTooMany = false;
+        if (!rows.empty() && rows.size() <= ZoneFogMaxZones && nodes.size() <= ZoneFogMaxNodes)
+        {
+            header[0] = static_cast<uint32_t>(rows.size());
+            header[1] = static_cast<uint32_t>(nodes.size());
+            std::memcpy(part + ZoneFogRowsOffset, rows.data(), rows.size() * ZoneFogRowBytes);
+            if (zoneFogNodesWritten[Slot()] != Zones::Generation())
+            {
+                zoneFogNodesWritten[Slot()] = Zones::Generation();
+                for (size_t i = 0; i < nodes.size(); ++i)
+                {
+                    uint8_t* n = part + ZoneFogNodesOffset + i * ZoneFogNodeBytes;
+                    const uint32_t zones = nodes[i].zone[0] | (uint32_t(nodes[i].zone[1]) << 8);
+                    std::memcpy(n, nodes[i].plane, 16);
+                    std::memcpy(n + 16, &nodes[i].back, 4);
+                    std::memcpy(n + 20, &nodes[i].front, 4);
+                    std::memcpy(n + 24, &zones, 4);
+                }
+            }
+        }
+        else if (!rows.empty() && !std::exchange(toldTooMany, true))
+            spdlog::warn("PathTracing: the fog's zones by place are off: {} zones (at most {}), {} BSP nodes (at most {})", rows.size(),
+                ZoneFogMaxZones, nodes.size(), ZoneFogMaxNodes);
+        std::memcpy(part, header, sizeof(header));
+    }
     Buffer pickGpu, pickReadback[FramesInFlight];
     Buffer vgSeenReadback[FramesInFlight];     // the pick buffer's VG_SEEN words, a frame each
     uint64_t vgSeenFrame[FramesInFlight]{};
@@ -247,6 +300,13 @@ namespace
     Buffer lightProbeReadback[FramesInFlight];   // pt_light_level.cpp: the box Sam covers, a frame each
     pt::LightLevel::Probe lightProbe[FramesInFlight]{};
     bool   lightProbeValid[FramesInFlight]{};
+
+    // raster_input.hlsl (PathTracingDev.RasterThroughSidecar): the game's own frame as the reconstructor's input
+    ID3D12RootSignature* rasterInputRS = nullptr;
+    ID3D12PipelineState* rasterInputPSO = nullptr;
+    ID3D12Resource* rasterDepthCopy = nullptr;   // the game's depth, where its own format has no shader view (kept readable)
+    uint32_t rasterInputCleared[2]{};             // the size the inputs the pass leaves alone were last cleared at
+    bool rasterInputFrame = false;                // this frame's input is the game's (the composite leaves the depth alone)
 
     Float4x4 prevWorldToView{};
     Float4x4 prevViewToClip{};
@@ -402,6 +462,10 @@ namespace
             DeferRelease(tex);
             tex = nullptr;
         }
+        DeferRelease(fogMedia);
+        fogMedia = nullptr;
+        DeferRelease(fogMediaCoarse);
+        fogMediaCoarse = nullptr;
         fogRan = false;
 
         D3D12_HEAP_PROPERTIES props{ D3D12_HEAP_TYPE_DEFAULT };
@@ -454,6 +518,39 @@ namespace
             else
                 uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
             Dev()->CreateUnorderedAccessView(fogScreen[i], nullptr, &uav, CpuHandle(S_Fog + i));
+        }
+        static_assert(S_FogMedia == S_Fog + FogScreenCount, "the fog's table: its screens, then the sources' cells");
+        {
+            // Created zeroed; InjectCS clears each cell after reading it
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+            desc.Width = fogCells[0];
+            desc.Height = fogCells[1];
+            desc.DepthOrArraySize = static_cast<UINT16>(fogCells[2]);
+            desc.MipLevels = 1;
+            desc.Format = DXGI_FORMAT_R32_UINT;
+            desc.SampleDesc.Count = 1;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            if (Fail(Dev()->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                    __uuidof(ID3D12Resource), reinterpret_cast<void**>(&fogMedia)), "fog sources' cells"))
+                return false;
+            D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};
+            uav.Format = desc.Format;
+            uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE3D;
+            uav.Texture3D.WSize = fogCells[2];
+            Dev()->CreateUnorderedAccessView(fogMedia, nullptr, &uav, CpuHandle(S_FogMedia));
+            // The coarse cells, cleared by MediaClearCS each frame that has sources
+            fogCoarseCells[0] = (fogCells[0] + FogCoarseXY - 1) / FogCoarseXY;
+            fogCoarseCells[1] = (fogCells[1] + FogCoarseXY - 1) / FogCoarseXY;
+            fogCoarseCells[2] = (fogCells[2] + FogCoarseZ - 1) / FogCoarseZ;
+            desc.Width = fogCoarseCells[0];
+            desc.Height = fogCoarseCells[1];
+            desc.DepthOrArraySize = static_cast<UINT16>(fogCoarseCells[2]);
+            if (Fail(Dev()->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                    __uuidof(ID3D12Resource), reinterpret_cast<void**>(&fogMediaCoarse)), "fog sources' coarse cells"))
+                return false;
+            uav.Texture3D.WSize = fogCoarseCells[2];
+            Dev()->CreateUnorderedAccessView(fogMediaCoarse, nullptr, &uav, CpuHandle(S_FogMediaCoarse));
         }
         renderWidth = rw;
         renderHeight = rh;
@@ -911,6 +1008,7 @@ namespace
         const VolumeFog::Values fog = VolumeFog::Resolve(Raster::CurrentFog(), frame.env,
             { c.cameraPos[0], c.cameraPos[1], c.cameraPos[2] });
         fogActive = fog.on && fogScreen[0];
+        WriteZoneFog();
         static const bool fogDiag = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG", b, sizeof(b)) > 0 && b[0] == '1'; }();
         if (fogDiag)
         {   // TEMP diagnostic: FOGDIAG, the fog's values per frame
@@ -935,7 +1033,7 @@ namespace
             c.volumeSize[0] = fogCells[0];
             c.volumeSize[1] = fogCells[1];
             c.volumeSize[2] = fogCells[2];
-            c.volumeSize[3] = keep ? 1u : 0u;
+            c.volumeSize[3] = (keep ? 1u : 0u) | (fogZoneView != 0 ? 2u : 0u);
             fogRange[0] = fog.nearDepth;
             fogRange[1] = logRange;
         }
@@ -963,10 +1061,108 @@ namespace
                         (scene.emitLighting ? 2u : 0u);      // EMIT_LIGHTING
         emitPickRun = emitOn && scene.emitLighting;
         c.emitLight[0] = scene.emitTriangles > 0 ? LevelSettings::EmissiveScale() : 0.0f;
+        c.fogSourceInfo[0] = scene.fogSources;
+        c.fogSourceInfo[1] = scene.fogSourceTriangles;
+        c.fogSourceInfo[2] = scene.fogSources > 0 && fogMediaClearPSO && fogMediaCoarse ? 1u : 0u;   // InjectCS reads the coarse cells
 
         const uint64_t offset = Slot() * ConstantsStride;
         memcpy(constants.mapped + offset, &c, sizeof(c));
         return constants.Va() + offset;
+    }
+
+    // The reconstructor's frame: the camera, its motion since the last frame, and this frame's settings (RenderReconstruct
+    // sends it)
+    void SetPendingReconstruct(const Frame& frame, const Settings& settings, bool reset, float jx, float jy, bool fogBaked,
+        bool linearLight)
+    {
+        const Float4x4 viewToWorld = Inverse(frame.camera.worldToView);
+        const Float3 camPos{ viewToWorld.m[3][0], viewToWorld.m[3][1], viewToWorld.m[3][2] };
+
+        // Compute real frame time delta
+        LARGE_INTEGER now{};
+        QueryPerformanceCounter(&now);
+        const float frameMs = qpcFreq.QuadPart > 0
+            ? std::clamp(static_cast<float>(now.QuadPart - qpcPrev.QuadPart) * 1000.0f / static_cast<float>(qpcFreq.QuadPart), 1.0f, 100.0f)
+            : 16.67f;
+        qpcPrev = now;
+
+        // Extract camera near, far, FOV, and world basis from projection & viewToWorld
+        const auto& p = frame.camera.viewToClip.m;
+        const float p11 = std::fabs(p[1][1]) > 1e-4f ? std::fabs(p[1][1]) : 1.0f;
+        const float fovY = 2.0f * std::atan(1.0f / p11);
+        float camNear = 1.0f;
+        float camFar = 50000.0f;
+        if (std::fabs(p[2][2]) > 1e-5f && std::fabs(p[3][2]) > 1e-5f)
+        {
+            camNear = std::clamp(-p[3][2] / p[2][2], 0.1f, 100.0f);
+            const float denom = std::max(std::fabs(p[2][2] - 1.0f), 1e-5f);
+            camFar = std::clamp(camNear * p[2][2] / denom, camNear + 100.0f, 100000.0f);
+        }
+
+        pendingReconstruct = {};
+        pendingReconstruct.frameIndex = static_cast<uint32_t>(frame.index);
+        pendingReconstruct.resetHistory = reset;
+        pendingReconstruct.debugView = settings.debugView;
+        pendingReconstruct.fogBaked = fogBaked;
+        pendingReconstruct.linearLight = linearLight;
+        pendingReconstruct.worldToView = frame.camera.worldToView;
+        pendingReconstruct.viewToClip = frame.camera.viewToClip;
+        pendingReconstruct.prevWorldToView = historyValid ? prevWorldToView : frame.camera.worldToView;
+        pendingReconstruct.prevViewToClip = historyValid ? prevViewToClip : frame.camera.viewToClip;
+        pendingReconstruct.cameraPos = camPos;
+        pendingReconstruct.cameraPosDelta = historyValid
+            ? Float3{ prevCameraPos.x - camPos.x, prevCameraPos.y - camPos.y, prevCameraPos.z - camPos.z }
+            : Float3{ 0, 0, 0 };
+        pendingReconstruct.cameraRight = Normalize3({ viewToWorld.m[0][0], viewToWorld.m[0][1], viewToWorld.m[0][2] }, { 1, 0, 0 });
+        pendingReconstruct.cameraUp    = Normalize3({ viewToWorld.m[1][0], viewToWorld.m[1][1], viewToWorld.m[1][2] }, { 0, 0, 1 });
+        pendingReconstruct.cameraFwd   = Normalize3({ viewToWorld.m[2][0], viewToWorld.m[2][1], viewToWorld.m[2][2] }, { 0, 1, 0 });
+        pendingReconstruct.cameraNear = camNear;
+        pendingReconstruct.cameraFar = camFar;
+        pendingReconstruct.cameraFovY = fovY;
+        pendingReconstruct.frameTimeMs = frameMs;
+        pendingReconstruct.exposure = settings.exposure;
+        pendingReconstruct.jitterX = jx;
+        pendingReconstruct.jitterY = jy;
+        pendingReconstruct.sharpness = settings.sharpness;
+
+        pendingWorldToView = frame.camera.worldToView;
+        pendingViewToClip = frame.camera.viewToClip;
+        pendingCameraPos = camPos;
+        pendingValid = frame.camera.valid;
+    }
+
+    // Row vectors: a then b
+    Float4x4 Mul(const Float4x4& a, const Float4x4& b)
+    {
+        Float4x4 r{};
+        for (int i = 0; i < 4; ++i)
+            for (int j = 0; j < 4; ++j)
+            {
+                float v = 0.0f;
+                for (int k = 0; k < 4; ++k)
+                    v += a.m[i][k] * b.m[k][j];
+                r.m[i][j] = v;
+            }
+        return r;
+    }
+
+    // The game's depth as a shader reads it: the format of its view, and the typeless one a copy takes where the depth's own
+    // format is typed (no view of it); UNKNOWN: not a depth this pass reads
+    DXGI_FORMAT DepthReadFormat(DXGI_FORMAT format, DXGI_FORMAT& copyFormat)
+    {
+        copyFormat = DXGI_FORMAT_UNKNOWN;
+        switch (format)
+        {
+        case DXGI_FORMAT_D24_UNORM_S8_UINT:    copyFormat = DXGI_FORMAT_R24G8_TYPELESS; [[fallthrough]];
+        case DXGI_FORMAT_R24G8_TYPELESS:       return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+        case DXGI_FORMAT_D32_FLOAT:            copyFormat = DXGI_FORMAT_R32_TYPELESS; [[fallthrough]];
+        case DXGI_FORMAT_R32_TYPELESS:         return DXGI_FORMAT_R32_FLOAT;
+        case DXGI_FORMAT_D32_FLOAT_S8X24_UINT: copyFormat = DXGI_FORMAT_R32G8X24_TYPELESS; [[fallthrough]];
+        case DXGI_FORMAT_R32G8X24_TYPELESS:    return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+        case DXGI_FORMAT_D16_UNORM:            copyFormat = DXGI_FORMAT_R16_TYPELESS; [[fallthrough]];
+        case DXGI_FORMAT_R16_TYPELESS:         return DXGI_FORMAT_R16_UNORM;
+        default:                               return DXGI_FORMAT_UNKNOWN;
+        }
     }
 }
 
@@ -1008,6 +1204,10 @@ bool pt::bk::RenderInit()
     if (!vgVerticesPSO || !vgTrianglesPSO)
         return false;
 
+    // Not needed to trace: without it, PathTracingDev.RasterThroughSidecar has nothing to run and the game keeps its image
+    rasterInputRS = RootSignature(PtRasterInputCS, "raster input root signature");
+    rasterInputPSO = rasterInputRS ? ComputePipeline(rasterInputRS, PtRasterInputCS, "raster input pipeline") : nullptr;
+
     gatherPSO = ComputePipeline(gatherRS, PtGatherCS, "gather pipeline");
     primaryPSO = ComputePipeline(ptRS, PtPrimaryCS, "primary ray pipeline");
     directPSO = ComputePipeline(ptRS, PtDirectCS, "direct lighting pipeline");
@@ -1025,6 +1225,8 @@ bool pt::bk::RenderInit()
     fogPSO = ComputePipeline(fogRS, PtFogInjectCS, "fog inject pipeline");
     fogIntegratePSO = ComputePipeline(fogRS, PtFogIntegrateCS, "fog integrate pipeline");
     fogScreenPSO = ComputePipeline(fogRS, PtFogScreenCS, "fog screen pipeline");
+    fogMediaPSO = ComputePipeline(fogRS, PtFogMediaCS, "fog sources pipeline");
+    fogMediaClearPSO = ComputePipeline(fogRS, PtFogMediaClearCS, "fog sources' coarse cells pipeline");
     skyGameMapPSO = ComputePipeline(fogRS, PtSkyGameMapCS, "game sky map pipeline");
     skyStatsPSO = ComputePipeline(fogRS, PtSkyStatsCS, "sky stats pipeline");
     skyMapPSO = ComputePipeline(fogRS, PtSkyMapCS, "sky map pipeline");
@@ -1057,6 +1259,9 @@ bool pt::bk::RenderInit()
 
     if (!CreateBuffer(constants, ConstantsStride * FramesInFlight, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "constants"))
         return false;
+    if (!CreateBuffer(zoneFog, ZoneFogStride * FramesInFlight, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "fog zones"))
+        return false;
+    std::memset(zoneFog.mapped, 0, ZoneFogStride * FramesInFlight);
     WriteNullRasterViews();
     // The picker's result (16 bytes), then the physical sky's measure of the game's sky, its map and the game's sky's
     // (pt_sky.hlsli SKY_STATS, SKY_MAP: 128 x 64 float4, SKY_GAME: 32 x 16 float4)
@@ -1331,6 +1536,9 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
         list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
         list->SetComputeRootDescriptorTable(11, GpuHandle(S_Fog));
+        list->SetComputeRootShaderResourceView(12, zoneFog.Va() + Slot() * ZoneFogStride);
+        // The fog's sources' table (PlanFogSources); without any, a buffer that is there (MediaCS does not run)
+        list->SetComputeRootShaderResourceView(13, scene.fogSourceTable ? scene.fogSourceTable : zoneFog.Va());
     };
 
     // Pass 0: the physical sky: the game's sky measured (its light, the moon's direction, its clouds), then the map of the
@@ -1522,6 +1730,19 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     if (fogActive)
     {
         bindFogSignature();
+        // The fog's sources first: their extinction into the cells, which InjectCS reads
+        if (scene.fogSources > 0 && fogMediaPSO && fogMedia)
+        {
+            if (fogMediaClearPSO && fogMediaCoarse)
+            {
+                list->SetPipelineState(fogMediaClearPSO);
+                list->Dispatch((fogCoarseCells[0] + 3) / 4, (fogCoarseCells[1] + 3) / 4, (fogCoarseCells[2] + 3) / 4);
+                UavBarrier(list);
+            }
+            list->SetPipelineState(fogMediaPSO);
+            list->Dispatch((std::min)(scene.fogSourceTriangles, 65535u), 1, 1);   // a group a triangle (MediaCS)
+            UavBarrier(list);
+        }
         list->SetPipelineState(fogPSO);
         list->Dispatch((fogCells[0] + 3) / 4, (fogCells[1] + 3) / 4, (fogCells[2] + 3) / 4);
         UavBarrier(list);
@@ -1584,57 +1805,8 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     TransitionShared(list, 0, S_OutputHdr, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
     TransitionShared(list, S_FogScreen, S_FogScreen + 1, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
 
-    // Compute real frame time delta
-    LARGE_INTEGER now{};
-    QueryPerformanceCounter(&now);
-    const float frameMs = qpcFreq.QuadPart > 0
-        ? std::clamp(static_cast<float>(now.QuadPart - qpcPrev.QuadPart) * 1000.0f / static_cast<float>(qpcFreq.QuadPart), 1.0f, 100.0f)
-        : 16.67f;
-    qpcPrev = now;
-
-    // Extract camera near, far, FOV, and world basis from projection & viewToWorld
-    const auto& p = frame.camera.viewToClip.m;
-    const float p11 = std::fabs(p[1][1]) > 1e-4f ? std::fabs(p[1][1]) : 1.0f;
-    const float fovY = 2.0f * std::atan(1.0f / p11);
-    float camNear = 1.0f;
-    float camFar = 50000.0f;
-    if (std::fabs(p[2][2]) > 1e-5f && std::fabs(p[3][2]) > 1e-5f)
-    {
-        camNear = std::clamp(-p[3][2] / p[2][2], 0.1f, 100.0f);
-        const float denom = std::max(std::fabs(p[2][2] - 1.0f), 1e-5f);
-        camFar = std::clamp(camNear * p[2][2] / denom, camNear + 100.0f, 100000.0f);
-    }
-
-    pendingReconstruct = {};
-    pendingReconstruct.frameIndex = static_cast<uint32_t>(frame.index);
-    pendingReconstruct.resetHistory = reset;
-    pendingReconstruct.debugView = settings.debugView;
-    pendingReconstruct.fogBaked = fogActive;
-    pendingReconstruct.linearLight = scene.emitLighting;
-    pendingReconstruct.worldToView = frame.camera.worldToView;
-    pendingReconstruct.viewToClip = frame.camera.viewToClip;
-    pendingReconstruct.prevWorldToView = historyValid ? prevWorldToView : frame.camera.worldToView;
-    pendingReconstruct.prevViewToClip = historyValid ? prevViewToClip : frame.camera.viewToClip;
-    pendingReconstruct.cameraPos = camPos;
-    pendingReconstruct.cameraPosDelta = historyValid
-        ? Float3{ prevCameraPos.x - camPos.x, prevCameraPos.y - camPos.y, prevCameraPos.z - camPos.z }
-        : Float3{ 0, 0, 0 };
-    pendingReconstruct.cameraRight = Normalize3({ viewToWorld.m[0][0], viewToWorld.m[0][1], viewToWorld.m[0][2] }, { 1, 0, 0 });
-    pendingReconstruct.cameraUp    = Normalize3({ viewToWorld.m[1][0], viewToWorld.m[1][1], viewToWorld.m[1][2] }, { 0, 0, 1 });
-    pendingReconstruct.cameraFwd   = Normalize3({ viewToWorld.m[2][0], viewToWorld.m[2][1], viewToWorld.m[2][2] }, { 0, 1, 0 });
-    pendingReconstruct.cameraNear = camNear;
-    pendingReconstruct.cameraFar = camFar;
-    pendingReconstruct.cameraFovY = fovY;
-    pendingReconstruct.frameTimeMs = frameMs;
-    pendingReconstruct.exposure = settings.exposure;
-    pendingReconstruct.jitterX = jx;
-    pendingReconstruct.jitterY = jy;
-    pendingReconstruct.sharpness = settings.sharpness;
-
-    pendingWorldToView = frame.camera.worldToView;
-    pendingViewToClip = frame.camera.viewToClip;
-    pendingCameraPos = camPos;
-    pendingValid = frame.camera.valid;
+    SetPendingReconstruct(frame, settings, reset, jx, jy, fogActive, scene.emitLighting);
+    rasterInputFrame = false;
     return true;
 }
 
@@ -1647,6 +1819,134 @@ bool pt::bk::RenderReconstruct(ID3D12CommandQueue* queue)
     prevViewToClip = pendingViewToClip;
     prevCameraPos = pendingCameraPos;
     historyValid = pendingValid;
+    return true;
+}
+
+bool pt::bk::RenderRasterInput(List* list, const Frame& frame, const Settings& settings, const Rect& rect, ID3D12Resource* color,
+    ID3D12Resource* depth, const Float4& depthProjection, bool historyReset)
+{
+    static bool logged = false;
+    auto fail = [](const char* why)
+    {
+        if (!std::exchange(logged, true))
+            spdlog::error("PathTracing: the game's frame cannot go through the reconstructor: {}", why);
+        return false;
+    };
+    if (!rasterInputPSO || !color || !depth)
+        return fail("no input pipeline, scene colour or depth");
+    if (!EnsureTargets(rect.width, rect.height, settings))
+        return false;
+    // The pass reads the target's pixel for each render pixel: the view must fill the target, at native resolution
+    if (renderWidth != rect.width || renderHeight != rect.height || rect.x != 0 || rect.y != 0)
+        return fail("it needs PathTracing.UpscalerQuality = native and a view that fills the target");
+
+    const D3D12_RESOURCE_DESC dd = depth->GetDesc();
+    DXGI_FORMAT copyFormat = DXGI_FORMAT_UNKNOWN;
+    const DXGI_FORMAT depthView = DepthReadFormat(dd.Format, copyFormat);
+    if (depthView == DXGI_FORMAT_UNKNOWN || dd.SampleDesc.Count > 1 || dd.Width < rect.width || dd.Height < rect.height)
+        return fail("the game's depth is not a single-sample depth this pass reads");
+
+    ID3D12Resource* depthRead = depth;
+    constexpr auto depthReadState = D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    if (copyFormat != DXGI_FORMAT_UNKNOWN)
+    {
+        // Its own format has no shader view: a copy in the typeless format of the same family
+        if (rasterDepthCopy)
+        {
+            const auto cd = rasterDepthCopy->GetDesc();
+            if (cd.Width != dd.Width || cd.Height != dd.Height || cd.Format != copyFormat)
+            {
+                DeferRelease(rasterDepthCopy);
+                rasterDepthCopy = nullptr;
+            }
+        }
+        if (!rasterDepthCopy)
+        {
+            D3D12_HEAP_PROPERTIES props{ D3D12_HEAP_TYPE_DEFAULT };
+            D3D12_RESOURCE_DESC desc = dd;
+            desc.Format = copyFormat;
+            desc.Flags = D3D12_RESOURCE_FLAG_NONE;
+            desc.MipLevels = 1;
+            if (Fail(Dev()->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                    nullptr, __uuidof(ID3D12Resource), reinterpret_cast<void**>(&rasterDepthCopy)), "raster depth copy"))
+                return fail("no copy of the depth");
+            spdlog::info("PathTracing: the game's depth (DXGI format {}) read through a copy (format {})", static_cast<int>(dd.Format),
+                static_cast<int>(copyFormat));
+        }
+        Transition(list, depth, D3D12_RESOURCE_STATE_DEPTH_READ, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        Transition(list, rasterDepthCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+        list->CopyResource(rasterDepthCopy, depth);
+        Transition(list, depth, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_DEPTH_READ);
+        Transition(list, rasterDepthCopy, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        depthRead = rasterDepthCopy;
+    }
+    else
+        Transition(list, depth, D3D12_RESOURCE_STATE_DEPTH_READ, depthReadState);
+
+    // The raster layers' first two slots: none are bound in this mode (pt_capture.cpp draws none)
+    BindRasterView(color, S_RasterAlbedo);
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+    srv.Format = depthView;
+    srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srv.Texture2D.MipLevels = 1;
+    Dev()->CreateShaderResourceView(depthRead, &srv, CpuHandle(S_RasterReflection));
+
+    const bool reset = historyReset || !historyValid || !frame.camera.valid;
+    if (reset)
+        historyValid = false;
+
+    struct Params
+    {
+        Float4x4 viewToPrevClip;
+        float    proj0[4];
+        float    proj1[4];
+        float    depthProjection[4];
+        uint32_t size[2];
+        uint32_t flags;
+        uint32_t pad;
+    } params{};
+    static_assert(sizeof(Params) == 32 * 4);
+    const auto& p = frame.camera.viewToClip.m;
+    const Float4x4 prevW2V = historyValid ? prevWorldToView : frame.camera.worldToView;
+    const Float4x4 prevV2C = historyValid ? prevViewToClip : frame.camera.viewToClip;
+    params.viewToPrevClip = Mul(Mul(Inverse(frame.camera.worldToView), prevW2V), prevV2C);
+    const float proj0[4]{ p[0][0], p[1][1], p[2][0], p[2][1] };
+    const float proj1[4]{ p[3][0], p[3][1], p[2][3], p[3][3] };
+    const float dp[4]{ depthProjection.x, depthProjection.y, depthProjection.z, depthProjection.w };
+    std::memcpy(params.proj0, proj0, sizeof(proj0));
+    std::memcpy(params.proj1, proj1, sizeof(proj1));
+    std::memcpy(params.depthProjection, dp, sizeof(dp));
+    params.size[0] = renderWidth;
+    params.size[1] = renderHeight;
+    const bool clear = rasterInputCleared[0] != renderWidth || rasterInputCleared[1] != renderHeight;
+    params.flags = (clear ? 1u : 0u) | (historyValid ? 2u : 0u);
+    rasterInputCleared[0] = renderWidth;
+    rasterInputCleared[1] = renderHeight;
+
+    TransitionShared(list, 0, S_OutputHdr, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    TransitionShared(list, S_FogScreen, S_FogScreen + 1, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    list->SetComputeRootSignature(rasterInputRS);
+    list->SetPipelineState(rasterInputPSO);
+    list->SetComputeRoot32BitConstants(0, sizeof(Params) / 4, &params, 0);
+    list->SetComputeRootDescriptorTable(1, GpuHandle(S_RasterAlbedo));
+    list->SetComputeRootDescriptorTable(2, GpuHandle(0));
+    list->Dispatch((renderWidth + 7) / 8, (renderHeight + 7) / 8, 1);
+    TransitionShared(list, 0, S_OutputHdr, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
+    TransitionShared(list, S_FogScreen, S_FogScreen + 1, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
+    if (copyFormat == DXGI_FORMAT_UNKNOWN)
+        Transition(list, depth, depthReadState, D3D12_RESOURCE_STATE_DEPTH_READ);
+
+    // The image as it is: no jitter (the game's projection has none), the final view, exposure 1 (the colour is the game's)
+    Settings frameSettings = settings;
+    frameSettings.debugView = Debug_Final;
+    frameSettings.exposure = 1.0f;
+    SetPendingReconstruct(frame, frameSettings, reset, 0.0f, 0.0f, false, false);
+    rasterInputFrame = true;
+    static bool running = false;
+    if (!std::exchange(running, true))
+        spdlog::info("PathTracing: the game's own frame goes through the reconstructor ({}x{}, PathTracingDev.RasterThroughSidecar)",
+            renderWidth, renderHeight);
     return true;
 }
 
@@ -1799,7 +2099,7 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     // nothing. Not over the sky zone: that pass comes after those draws.
     ID3D12PipelineState* reliefPso = nullptr;
     ID3D12PipelineState* reliefSkyPso = nullptr;
-    if (depth && !glassOverSky && !modulateSensor && DisplacementEnabled())
+    if (depth && !glassOverSky && !modulateSensor && DisplacementEnabled() && !rasterInputFrame)
     {
         reliefPso = CompositePipeline(format, depthFormat, desc.SampleDesc, false, CompositeDepth::Write);
         reliefSkyPso = CompositePipeline(format, depthFormat, desc.SampleDesc, false, CompositeDepth::WriteSky);
@@ -1857,6 +2157,10 @@ void pt::bk::RenderReleaseScreen()
         DeferRelease(texture);
         texture = nullptr;
     }
+    DeferRelease(fogMedia);
+    fogMedia = nullptr;
+    DeferRelease(fogMediaCoarse);
+    fogMediaCoarse = nullptr;
     fogRan = false;
     for (auto& texture : waterTextures)
     {

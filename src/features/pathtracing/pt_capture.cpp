@@ -18,6 +18,7 @@
 #include "pt_emit_settings.hpp"
 #include "pt_scene.hpp"
 #include "pt_timing.hpp"
+#include "pt_zones.hpp"
 
 #include <d3d9.h>
 #include <cfloat>
@@ -167,6 +168,7 @@ namespace
         std::shared_ptr<pt::SkinPalette> palette;
         const uint8_t* paletteOwner = nullptr;
         std::unordered_map<uint64_t, SeenDraw> seenDraws;
+        std::unordered_set<uint64_t> seenFogSources;   // CaptureFogSource: one packet per source mesh a frame
         std::unordered_map<uint64_t, float> depthMasks;
         // Reflective/refractive translucent surfaces (SCX_glass_material, SCX_water_material, SCX_reflection_material)
         // captured during DrawTranslucent and fed into the next frame's TLAS so they get RT reflections/refraction & F8 picking.
@@ -1363,6 +1365,64 @@ namespace
             pt::Backend::OnDynamicDraw(Device(rd), p, drawIndex);
     }
 
+
+    // A draw of a fog source (pt_volume_fog.hpp DrawingSource), hidden from the game's image: its triangles as a packet no
+    // ray meets, whose density pt_fog_media.hlsl adds to the fog where they are (docs/PathTracing_Fog_Zones_Plan.md
+    // topic 3). Its position, indices and vertex colour (its alpha fades a particle) only. Drawn after the composite
+    // (particles), the next frame's, as glows are
+    void CaptureFogSource(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives,
+                          uint32_t minIndex, uint32_t numVertices, const pt::VolumeFog::Source& source)
+    {
+        const pt::Timing::Span span(pt::Timing::Cpu_Capture);
+        if (s.survey || pt::UsesSensorMaterials(pt::Capture::Current().camera.vision) || pt::Material::MenuDraw(renderInterface))
+            return;
+        auto rd = RenderDevice(renderInterface);
+        pt::DrawPacket p;
+        p.primitive = static_cast<D3DPRIMITIVETYPE>(s.primitives[engineType]);
+        if (p.primitive != D3DPT_TRIANGLELIST && p.primitive != D3DPT_TRIANGLESTRIP && p.primitive != D3DPT_TRIANGLEFAN)
+            return;
+        auto declaration = Read<IDirect3DVertexDeclaration9*>(rd, dev::Declaration);
+        if (!declaration)
+            return;
+        const auto& attributes = Describe(declaration);
+        if (attributes.position.type == D3DDECLTYPE_UNUSED || attributes.skinned)
+            return;
+        p.position = attributes.position;
+        p.normal = attributes.normal;
+        p.texcoord = attributes.texcoord;
+        if (attributes.color.type == D3DDECLTYPE_D3DCOLOR || attributes.color.type == D3DDECLTYPE_UBYTE4N)
+            p.color = attributes.color;
+        if (!ReadStreams(p, rd) || !ReadIndices(p, rd, minIndex, numVertices))
+            return;
+        if (p.color.type != D3DDECLTYPE_UNUSED && (p.color.stream >= pt::MaxStreams || !p.streams[p.color.stream].buffer))
+            p.color = {};
+        p.startIndex = start;
+        p.primitiveCount = primitives;
+        std::memcpy(&p.localToWorld, renderInterface + ri::LocalToWorld, sizeof(p.localToWorld));
+        p.materialName = pt::VolumeFog::MaterialName(pt::VolumeFog::DrawingMaterial());
+        p.materialHash = Hash(p.materialName.data(), p.materialName.size(), 0x46534F55524345ull);
+        p.blend = pt::Blend::Opaque;
+        p.twoSided = true;
+        p.fogSource = true;
+        p.fogDensity = source.density;
+        p.fogThickness = source.thickness;
+        IdentifyGeometry(p, rd, attributes.layoutHash);
+        if (!s.seenFogSources.insert(p.instanceKey ^ (s.composited ? 1ull : 0ull)).second)
+            return;
+        if (s.composited)
+        {
+            const auto index = static_cast<uint32_t>(s.nextTranslucentDraws.size());
+            pt::Capture::Carry(p);
+            s.nextTranslucentDraws.push_back(p);
+            if (p.dynamic)
+                pt::Backend::OnDynamicDraw(Device(rd), p, index, pt::Capture::Current().index + 1);
+            return;
+        }
+        pt::Capture::AddDraw(p);
+        s.dirty = true;
+        if (p.dynamic)
+            pt::Backend::OnDynamicDraw(Device(rd), p, static_cast<uint32_t>(pt::Capture::Current().draws.size() - 1));
+    }
 
     // The mean vertex colour of a draw's vertices (rgb, alpha), read once per vertex range. Glass keeps its opacity in
     // the vertex alpha as much as in its texture (the lighthouse's DXT1 panes: alpha is all vertex alpha), and its
@@ -2577,13 +2637,37 @@ namespace
         return SUCCEEDED(device->GetRenderState(D3DRS_COLORWRITEENABLE, &colour)) && colour != 0;   // not the depth prepass
     }
 
+    bool SkipAllDraws(IDirect3DDevice9*) { return true; }
+
+    // PathTracing.WholeLevel: one of the level's stand-ins (MeshZones::StandIn, by where its mesh stands), which the
+    // tracer never traces: the game draws it neither, so it writes no depth and no raster layer the traced view would take
+    bool StandInDraw(const uint8_t* self)
+    {
+        if (!pt::Backend::WholeLevel() || !s.main || s.depth != 1 || s.translucent || self != s.renderInterface)
+            return false;
+        const auto& zones = pt::Capture::Current().env.meshZones;
+        if (!zones || zones->standIns.empty())
+            return false;
+        pt::Float4x4 m;
+        std::memcpy(&m, self + ri::LocalToWorld, sizeof(m));
+        return zones->StandIn({ m.m[3][0], m.m[3][1], m.m[3][2] });
+    }
+
     // Around one of the engine's draws in the main view: its D3D draw asks SkipGameDraw first
     class GameDrawFilter
     {
     public:
-        explicit GameDrawFilter(const uint8_t* self)
+        explicit GameDrawFilter(const uint8_t* self, bool standIn = false)
         {
-            if (bPtGameImage != 0 || !s.main || s.depth != 1 || s.translucent || self != s.renderInterface)
+            if (standIn)
+            {
+                pt::Device::SetDrawFilter(&SkipAllDraws);
+                on = true;
+                return;
+            }
+            // PathTracingDev.RasterThroughSidecar: the game's image is the frame
+            if (bPtGameImage != 0 || pt::Backend::RasterThroughSidecar() || !s.main || s.depth != 1 || s.translucent ||
+                self != s.renderInterface)
                 return;
             const auto vision = pt::Capture::Current().camera.vision;
             if (vision != pt::VisionMode::Normal && vision != pt::VisionMode::Night)
@@ -2624,6 +2708,7 @@ namespace
             }
             return;
         }
+        const bool standIn = StandInDraw(self);
         {
             const bool sprite = SpriteDraw(self);
             if (sprite)
@@ -2631,15 +2716,19 @@ namespace
             const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || (sprite && DiagNoSprites()) ||
                 MirrorPass(self);
             SilencedDraw silenced(suppress ? Device(RenderDevice(self)) : nullptr);
-            GameDrawFilter filter(self);
+            GameDrawFilter filter(self, standIn);
             shDraw.thiscall<void>(self, type, firstVertex, primitives);
         }
 
-        if (s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
+        const pt::VolumeFog::Source* fogSource = pt::VolumeFog::DrawingSource();
+        if (fogSource && s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
+            CaptureFogSource(self, type, firstVertex, primitives, 0, 0, *fogSource);
+        else if (s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
         {
             DiagMirrorDraw(self, primitives, firstVertex, firstVertex, false);
             SurveyFogDraw(self, primitives, true);
-            RedrawRaster(self, type, { .start = static_cast<UINT>(firstVertex), .count = static_cast<UINT>(primitives) });
+            if (!standIn)
+                RedrawRaster(self, type, { .start = static_cast<UINT>(firstVertex), .count = static_cast<UINT>(primitives) });
             if (s.translucent || LooseTranslucent(self))
                 CaptureTranslucentDraw(self, type, firstVertex, primitives, 0, 0);
             else
@@ -2674,6 +2763,7 @@ namespace
             }
             return;
         }
+        const bool standIn = StandInDraw(self);
         {
             const bool sprite = SpriteDraw(self);
             if (sprite)
@@ -2681,15 +2771,20 @@ namespace
             const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || (sprite && DiagNoSprites()) ||
                 MirrorPass(self);
             SilencedDraw silenced(suppress ? Device(RenderDevice(self)) : nullptr);
-            GameDrawFilter filter(self);
+            GameDrawFilter filter(self, standIn);
             shDrawIndexed.thiscall<void>(self, type, firstIndex, primitives, minIndex, maxIndex);
         }
 
-        if (s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstIndex >= 0 && primitives > 0 && minIndex >= 0 && maxIndex >= minIndex)
+        const pt::VolumeFog::Source* fogSource = pt::VolumeFog::DrawingSource();
+        if (fogSource && s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstIndex >= 0 && primitives > 0 &&
+            minIndex >= 0 && maxIndex >= minIndex)
+            CaptureFogSource(self, type, firstIndex, primitives, minIndex, static_cast<uint32_t>(maxIndex) - minIndex + 1, *fogSource);
+        else if (s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstIndex >= 0 && primitives > 0 && minIndex >= 0 && maxIndex >= minIndex)
         {
             DiagMirrorDraw(self, primitives, minIndex, maxIndex, true);
             SurveyFogDraw(self, primitives, true);
-            RedrawRaster(self, type, { .indexed = true, .minIndex = static_cast<UINT>(minIndex),
+            if (!standIn)
+                RedrawRaster(self, type, { .indexed = true, .minIndex = static_cast<UINT>(minIndex),
                 .numVertices = static_cast<UINT>(maxIndex - minIndex + 1), .start = static_cast<UINT>(firstIndex),
                 .count = static_cast<UINT>(primitives) });
             if (s.translucent || LooseTranslucent(self))
@@ -2821,6 +2916,7 @@ namespace
         s.colourShaders.clear();
         s.gridShaders.clear();
         s.seenDraws.clear();
+        s.seenFogSources.clear();
         s.depthMasks.clear();
         s.seenTranslucentThisFrame.clear();
         s.dirty = false;
@@ -2890,7 +2986,8 @@ namespace
         pt::Capture::SetCamera(camera);
         pt::Lights::Collect(camera);
         // The view is drawn into the scene colour surface, which is set as render target after this point
-        const bool litView = vision == pt::VisionMode::Normal || vision == pt::VisionMode::Night;
+        // No raster layers where nothing is traced (PathTracingDev.RasterThroughSidecar): the game's image is the frame
+        const bool litView = (vision == pt::VisionMode::Normal || vision == pt::VisionMode::Night) && !pt::Backend::RasterThroughSidecar();
         pt::Raster::BeginFrame(Device(rd), litView ? Read<IDirect3DSurface9*>(rd, dev::SceneColor) : nullptr);
         return true;
     }
@@ -3107,7 +3204,7 @@ namespace
         *viewZone = 0;
         {
             const auto* model = Read<const uint8_t*>(sceneNode, node::Model);
-            surveyZones = model && scct::IsReadable(model + ModelNumZones, 4) ? std::clamp(Read<int>(model, ModelNumZones), 0, 64) : 0;
+            surveyZones = model && scct::IsReadable(model + ModelNumZones, 4) ? std::clamp(Read<int>(model, ModelNumZones), 0, 256) : 0;
         }
         // The level's sky (pt::Capture::LevelSky): the game draws its sky zone only while it thinks the sky is on screen,
         // and until it first did, nothing was there for the rays that leave the level (the bank's floor, looked down at
@@ -3244,7 +3341,10 @@ namespace
                 ++g_mirrorDiagFrames;
             s.mirrorSetup = false;
             if (s.main)
+            {
+                pt::Zones::OnMainView(sceneNode);
                 Survey(sceneNode, renderInterface, flags);
+            }
         }
         else
         {
@@ -3377,6 +3477,7 @@ void pt::Capture::OnDeviceReset()
     s.palette.reset();
     s.paletteOwner = nullptr;
     s.seenDraws.clear();
+    s.seenFogSources.clear();
     s.depthMasks.clear();
     s.nextTranslucentDraws.clear();
     s.tracedTranslucentKeys.clear();

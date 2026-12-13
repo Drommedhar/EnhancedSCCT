@@ -28,7 +28,7 @@ struct InstanceRecord
     float  envReflectivity;
     float  wetness;
     uint   specularChannel;
-    uint   materialType;
+    uint   materialType;      // bits 0-7; bit 8 INST_MATERIAL_UNDRAWN
     uint   heightTexture;
     float  heightScale;
     uint   flags;         // bit 0: signed normal map, bit 1: 2-channel normal map (reconstruct Z)
@@ -133,6 +133,9 @@ struct InstanceRecord
 #define INST_FLAG_GLOW_SRGB          1073741824u
 // ...whose light is times its vertex colour (a particle's, which fades it)
 #define INST_FLAG_GLOW_PARTICLE      2147483648u
+// In materialType (the flags are full): traced for the camera though the game did not draw it (PathTracing.WholeLevel):
+// the raster layers at its pixels hold another surface, or none
+#define INST_MATERIAL_UNDRAWN        256u
 #define NO_SLOT16                    0xFFFFu
 struct LightRecord
 {
@@ -152,7 +155,8 @@ struct LightRecord
     float  specularRadius;
     float  sourceRadius;
     uint   cookieTexture; // NO_TEXTURE: the spot cone shapes the light
-    uint   reserved;
+    float  fogScale;      // times its light in the volumetric fog (pt_fog.hlsl InjectCS), after FogLightMax: a lamp's
+                          // entry's "fog" (pt_emit_settings.hpp); 0 lights no fog
     float  pad;           // kind 3: how much its surface faces one way (0 a bulb .. 1 a flat panel)
     float4 cookieU;       // world position -> projective cookie coordinates (u/w, v/w); kind 3: x its near limit
                           // (pt_shared.hlsli SurfaceLightArriving), it has no cookie
@@ -292,6 +296,8 @@ cbuffer FrameConstants : register(b0)
     float4 emitGrid;          // the emitters' grid: xyz its first corner (world), w a cell's side (units)
     uint4  emitInfo;          // x the glowing meshes, y their triangles, z unused, w EMIT_* bits
     float4 emitLight;         // x the level's EmissiveScale, yzw unused
+    uint4  fogSourceInfo;     // the fog's sources (pt_fog.hlsl MediaCS): x their draws, y their triangles, z 1: the coarse
+                              // cells hold some (InjectCS reads them), w unused
 };
 
 // emitInfo.w

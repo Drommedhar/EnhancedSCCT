@@ -3,6 +3,7 @@
 #include "pt_scene.hpp"
 #include "pt_material.hpp"
 #include "pt_loose_assets.hpp"
+#include "pt_level_settings.hpp"
 #include "config.hpp"
 #include "feature.hpp"
 #include "pathtracing.hpp"
@@ -158,6 +159,7 @@ namespace
         Property rotation = FindProperty(actor, "Rotation", "StructProperty");
         Property base = FindProperty(actor, "Base", "ObjectProperty");
         Property regionZone = ue::FindMember(FindProperty(actor, "Region", "StructProperty"), "Zone", "ObjectProperty");
+        Property regionZoneNumber = ue::FindMember(FindProperty(actor, "Region", "StructProperty"), "ZoneNumber", "ByteProperty");
         Property deleting = FindProperty(actor, "bDeleteMe", "BoolProperty");
         Property pending = FindProperty(actor, "bPendingDelete", "BoolProperty");
 
@@ -237,6 +239,7 @@ namespace
         bool loggedSummary = false;
         std::unordered_map<const void*, Mount> mounts;
         std::shared_ptr<const MeshZones> meshZones;
+        std::string meshZonesSkip;   // the level's TraceSkip they were made with
         // The actors that place remembered meshes (ActorOf), and where a search found none, when to look again
         std::unordered_map<const void*, Float4x4> placers;   // with its pose this frame
         std::unordered_map<uint64_t, Clock::time_point> searchedAt;
@@ -684,6 +687,30 @@ namespace
             return zones;
         const Property staticMesh = FindProperty(meshActor, "StaticMesh", "ObjectProperty");
         std::vector<std::string> standInNames;
+        // The level's own stand-ins besides the MOCKUP rule (docs/PathTracing_Fog_Zones_Plan.md topic 4, Q11): TraceSkip =
+        // <mesh>, <mesh>, ... in its section, mesh names whole, case ignored
+        std::unordered_set<std::string> skip;
+        {
+            const std::string list = pt::LevelSettings::Key("TraceSkip").value_or("");
+            size_t at = 0;
+            while (at <= list.size())
+            {
+                size_t end = list.find_first_of(",;", at);
+                if (end == std::string::npos)
+                    end = list.size();
+                std::string n = list.substr(at, end - at);
+                const size_t b = n.find_first_not_of(" \t"), e = n.find_last_not_of(" \t");
+                if (b != std::string::npos)
+                {
+                    n = n.substr(b, e - b + 1);
+                    for (auto& c : n)
+                        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                    skip.insert(std::move(n));
+                }
+                at = end + 1;
+            }
+        }
+        std::unordered_set<std::string> skipFound;
         // Loose meshes (pt_loose_assets.cpp): each place's mesh by name, its replacement loaded from the start
         const bool looseMeshes = Loose::MeshesOn();
         std::unordered_set<std::string> meshNames;
@@ -710,8 +737,12 @@ namespace
                     std::string upper(name);
                     for (auto& c : upper)
                         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-                    if (upper.find("MOCKUP") != std::string::npos && zones->standIns.insert(MeshZones::Key(*position)).second)
-                        standInNames.emplace_back(name);
+                    const bool listed = skip.contains(upper);
+                    if (listed)
+                        skipFound.insert(upper);
+                    if ((listed || upper.find("MOCKUP") != std::string::npos) && zones->standIns.insert(MeshZones::Key(*position)).second)
+                        standInNames.emplace_back(std::format("{} at {:.0f} {:.0f} {:.0f} ({})", name, position->x, position->y,
+                            position->z, listed ? "TraceSkip" : "MOCKUP in its name"));
                 }
             }
             const auto zone = Read<const void*>(view, f.regionZone).value_or(nullptr);
@@ -732,8 +763,12 @@ namespace
             std::string list;
             for (const auto& n : standInNames)
                 list += (list.empty() ? "" : ", ") + n;
-            spdlog::info("PathTracing: {} stand-in meshes, traced only while the game draws them: {}", standInNames.size(), list);
+            spdlog::info("PathTracing: {} stand-in meshes, traced only while the game draws them (never with PathTracing.WholeLevel): {}",
+                standInNames.size(), list);
         }
+        for (const auto& n : skip)
+            if (!skipFound.contains(n))
+                spdlog::warn("PathTracing: TraceSkip names {}, which no static mesh of the level uses", n);
         return zones;
     }
 
@@ -929,6 +964,34 @@ std::vector<pt::Lights::SkyZone> pt::Lights::SkyZones()
         zones.push_back({ ue::IsA(zone, f.zone) ? zone : ref.address, *position });
     });
     return zones;
+}
+
+std::vector<pt::Lights::ZoneActor> pt::Lights::ZoneActors()
+{
+    std::vector<ZoneActor> actors;
+    static const ue::UClass* levelInfoClass = FindClass("Engine.LevelInfo");
+    if (!fields || !fields->zone || !scene.level.address)
+        return actors;
+    const Fields& f = *fields;
+    ForEachLevelActor(scene.level.address, f.zone, [&](ue::ObjectRef ref) {
+        // The LevelInfo stands for every zone that has no ZoneInfo of its own: it is no zone's own
+        if (ue::IsA(ref.address, levelInfoClass))
+            return;
+        const auto view = ref.Open();
+        if (!f.InLevel(view, scene.level.address))
+            return;
+        const auto number = Read<uint8_t>(view, f.regionZoneNumber);
+        if (!number)
+            return;
+        actors.push_back({ ref.address, *number, ue::ReadBool(view, f.interiorZone).value_or(false),
+            Read<Float3>(view, f.location).value_or(Float3{}) });
+    });
+    return actors;
+}
+
+const void* pt::Lights::LevelInfo()
+{
+    return scene.level.address ? scene.info.address : nullptr;
 }
 
 namespace
@@ -1748,8 +1811,11 @@ void pt::Lights::Collect(const Camera& camera)
     if (newLevel || now >= scene.nextScan)
         scene.Scan(*fields, active, now);
     ScanMovers(*fields, now);
-    if (newLevel || !scene.meshZones)
+    if (newLevel || !scene.meshZones || scene.meshZonesSkip != pt::LevelSettings::Key("TraceSkip").value_or(""))
+    {
+        scene.meshZonesSkip = pt::LevelSettings::Key("TraceSkip").value_or("");
         scene.meshZones = MapMeshZones(scene, *fields);
+    }
     auto lights = Nearest(scene, *fields, camera.position, distanceLimit, scale);
     auto env = CollectEnvironment(scene, *fields, camera.position, scale);
     env.meshZones = scene.meshZones;

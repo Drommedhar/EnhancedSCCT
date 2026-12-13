@@ -185,6 +185,12 @@ namespace pt
         bool     glow = false;
         bool     glowOnly = false;
         bool     glowParticle = false;
+        // A fog source (FogSource.<material>, pt_volume_fog.hpp): the game's hidden fog, mist or beam draw, which adds
+        // fogDensity (extinction per 1000 units, times its vertices' alpha) to the volumetric fog where it is; no ray
+        // meets it. fogThickness: a flat sheet's depth in units (0: its own shape)
+        bool     fogSource = false;
+        float    fogDensity = 0.0f;
+        float    fogThickness = 0.0f;
         bool     glowSideFade = false;   // SCX_glow_material.bSideFade: it fades where it is seen edge-on
         Float3   glowColour{ 0, 0, 0 };
         IDirect3DBaseTexture9* glowTexture = nullptr;
@@ -259,6 +265,9 @@ namespace pt
         // Surface: the square of the distance within which its light stops growing as the square of the distance has it
         // (a white surface beside the lamp shows no more than EmitNearLimit); 0: no limit
         float    nearSquared = 0.0f;
+        // How much it lights the volumetric fog, times what it would after FogLightMax (its entry's "fog"); 1 for every
+        // light but a glowing surface's with such an entry
+        float    fogScale = 1.0f;
     };
 
     // The zone each static mesh of the level stands in, by its StaticMeshActor's Location (an instance's world anchor)
@@ -461,12 +470,30 @@ namespace pt
             Float3      at{};
         };
         std::vector<SkyZone> SkyZones();
+        // The level's ZoneInfo actors (SkyZoneInfos among them, not the LevelInfo), each with the number of the BSP zone it
+        // stands in, which is the zone it is the actor of
+        struct ZoneActor
+        {
+            const void* actor = nullptr;
+            int         number = 0;
+            bool        interior = false;   // InteriorZone
+            Float3      at{};               // where it stands
+        };
+        std::vector<ZoneActor> ZoneActors();
+        // The level's LevelInfo: the actor of every zone without a ZoneInfo of its own (null before the level is read)
+        const void* LevelInfo();
     }
 
     // Backend side
     namespace Backend
     {
         bool Ready();
+        // PathTracingDev.RasterThroughSidecar (read at startup): nothing traced; the game draws its own image, which goes
+        // through the 64-bit reconstructor (its upscaler at native resolution: FSR's anti-aliasing) and back (raster_input.hlsl)
+        bool RasterThroughSidecar();
+        // PathTracing.WholeLevel (read at startup; docs/PathTracing_Fog_Zones_Plan.md topic 4): every remembered mesh of
+        // the zones joined by portals traced for the camera, the level's stand-ins never (nor drawn by the game)
+        bool WholeLevel();
         void OnLevelChanged();
         void OnDynamicDraw(IDirect3DDevice9* device, const DrawPacket& draw, uint32_t drawIndex, uint64_t frameIndexOverride = UINT64_MAX);
         // raster: SCCT's own surface layers (pt::Raster); a null layer leaves the traced surface data
@@ -493,6 +520,7 @@ namespace pt
             float       level = 1;     // its lamp's state now: 0 switched off or shot out .. 1 lit
             float       size = 0;      // its glowing surface's light (luminance times area), the most of its parts
             float       beam = 0;      // degrees across, 0: none
+            float       fog = 1;       // how much it lights the volumetric fog (its entry's "fog", 1 without)
             std::string parts;         // PathTracingDev.LogEmissiveLamps: its first lights, each where it stands and what it sends
             float       source = 0;    // its strongest light's radius as its shadows see it (units)
             Float3      colour{};      // its light's colour (luminance 1): its entry's, or its surface's made paler

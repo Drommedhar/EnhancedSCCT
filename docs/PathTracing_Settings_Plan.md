@@ -176,7 +176,7 @@ The peak, paper white, interface nits and highlights rows (`HDRPeakNits`, `HDRPa
 * **Lighting tuning:** `PlacedLightBrightness`, `PlacedLightRange`, `PlacedLightsFromGameLists`, and every `Emissive*` switch. Tuning goes per level and through the F9 editor.
 * **Surfaces:** `GameShadedSurfaces`, `GameDrawsWaterAndGlass` (End switches it in game), `ShadowsThroughGlass`, `TracedWater`, `WaterCaustics`, `WaterReflectedCaustics`, `PhysicalSky`.
 * **Relief tuning:** `ReliefTriangleBudget`, `ReliefRoundCurvedMeshes`, `ReliefCutCorners`.
-* **Other:** `TracedLightLevelScale`, `HDRGamma22`, `PrepareBehindLoadingScreen`.
+* **Other:** `TracedLightLevelScale`, `HDRGamma22`, `PrepareBehindLoadingScreen`, `WholeLevel` (added 2026-12-13, on by default; the page has no room for a 13th row).
 * **Everything in `[PathTracingDev]`.**
 
 ### Work per row

@@ -232,7 +232,10 @@ void VgResolve(inout Hit h, uint section)
     h.relief = true;
 }
 
-Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, uint instanceMask, bool markSeen = false)
+// rayFlags: the camera's ray adds RAY_FLAG_CULL_BACK_FACING_TRIANGLES, which only instances without
+// TRIANGLE_CULL_DISABLE heed (PathTracingDev.WholeLevelCullBack, pt_backend_scene.cpp WriteInstance)
+Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, uint instanceMask, bool markSeen = false,
+                      uint rayFlags = RAY_FLAG_NONE)
 {
     RayDesc ray;
     ray.Origin = origin;
@@ -244,10 +247,10 @@ Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, u
     // BoxReliefFree): the boxes skipped and their search compiled out, 64 registers fewer in pt_direct.hlsl
 #ifdef PT_NO_BOX_RELIEF
     RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
-    q.TraceRayInline(scene, RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, instanceMask, ray);
+    q.TraceRayInline(scene, rayFlags | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, instanceMask, ray);
 #else
     RayQuery<RAY_FLAG_NONE> q;
-    q.TraceRayInline(scene, RAY_FLAG_NONE, instanceMask, ray);
+    q.TraceRayInline(scene, rayFlags, instanceMask, ray);
 #endif
     ReliefHit relief = (ReliefHit)0;
     while (q.Proceed())

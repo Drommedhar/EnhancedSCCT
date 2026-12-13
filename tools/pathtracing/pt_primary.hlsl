@@ -1011,6 +1011,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     const bool looseSurface = (inst.flags & INST_FLAG_LOOSE) != 0u;
     const bool pbrSurface = (inst.flags & INST_FLAG_PBR) != 0u;
     const bool rasterSeen = !refracted && reliefRaster && (inst.flags & INST_FLAG_LOOSE_MESH) == 0u &&
+        (inst.materialType & INST_MATERIAL_UNDRAWN) == 0u &&
         RasterSurface(rasterPixel, inst.tint.rgb, raster, rasterRefl, rasterReflTint, rasterTexel);
     bool rasterHit = rasterSeen && !pbrSurface;
     if (rasterHit && h.relief && (lightGridSide & FLAG_RASTER_SURFACE) != 0u)
@@ -1236,7 +1237,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     }
 
     const float2 octNormal = NormalToOctahedronUv(n);
-    const float matFrac = float(min(inst.materialType, 3u)) / 3.0;
+    const float matFrac = float(min(inst.materialType & 255u, 3u)) / 3.0;
 
     screen[S_LINEAR_DEPTH][pixel]          = float4(linearDepth, 0, 0, 0);
     screen[S_DEVICE_DEPTH][pixel]          = float4(deviceDepth, 0, 0, 0);
@@ -1321,6 +1322,14 @@ void main(uint3 id : SV_DispatchThreadID)
     // lane shades and writes its surface before it waits. A lane leaving the loop would keep all it had shaded in
     // registers through the others' layers, their relief search (relief.hlsli) and mirror rays, and on RDNA4 a pass
     // that runs out of registers (spills to scratch) returns whole waves of garbage: blocks of 8x4 pixels.
+    // The back of a face the game culls is culled for the camera's ray (PathTracingDev.WholeLevelCullBack: only those
+    // instances heed it). Not in the variant with relief in its boxes: there it spills the pass to scratch (RGA: 672 bytes
+    // at 256 VGPRs), so without virtual geometry the camera still sees back faces
+#ifdef PT_NO_BOX_RELIEF
+    #define CAMERA_RAY_FLAGS RAY_FLAG_CULL_BACK_FACING_TRIANGLES
+#else
+    #define CAMERA_RAY_FLAGS RAY_FLAG_NONE
+#endif
     bool done = false;
     for (int layer = 0; layer <= GLASS_LAYERS && WaveActiveAnyTrue(!done); ++layer)
     {
@@ -1342,7 +1351,7 @@ void main(uint3 id : SV_DispatchThreadID)
             for (uint carve = 0u; ; ++carve)
             {
                 if (!retest)
-                    h = TraceClosestRange(rayOrig, rayDir, tStart, FAR_RAY, traceMask, true);
+                    h = TraceClosestRange(rayOrig, rayDir, tStart, FAR_RAY, traceMask, true, CAMERA_RAY_FLAGS);
                 Crossing c = (Crossing)0;
                 if (!retest && h.hit && h.relief && (lightGridSide & FLAG_NO_BOX_RELIEF) == 0u)
                     c = ReliefCrossing(rayOrig, rayDir, h);

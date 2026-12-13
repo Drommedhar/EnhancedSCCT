@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "pt_emit_editor.hpp"
 #include "pt_emit_settings.hpp"
+#include "pt_fog_editor.hpp"
 #include "pt_level_settings.hpp"
 #include "pt_material_overrides.hpp"
 #include "pt_scene.hpp"
@@ -36,6 +37,7 @@ namespace
     Clock::time_point lastFrame{};
     float fontHeight = 0.0f;
     char filter[64] = "";
+    bool fogTabShown = false;
     bool showSilent = true;
     std::string status;
     Clock::time_point statusUntil{};
@@ -89,7 +91,7 @@ namespace
     {
         if ((message == WM_KEYDOWN || message == WM_SYSKEYDOWN) && wParam == VK_F9)
         {
-            if (!(lParam & 0x40000000) && pt::Lights::EmissiveSurfaceLights())
+            if (!(lParam & 0x40000000) && (pt::Lights::EmissiveSurfaceLights() || pt::FogEditor::Enabled()))
                 SetOpen(!isOpen);
             return true;
         }
@@ -289,6 +291,27 @@ namespace
             ImGui::SameLine();
             ImGui::TextDisabled(shown.named && shown.surface.x + shown.surface.y + shown.surface.z <= 0.0f ? "(white)" : "(its surface's)");
         }
+        // How much it lights the volumetric fog (its entry's "fog"): times what it would, after FogLightMax and past it
+        float fog = value.fog ? *value.fog : 1.0f;
+        ImGui::SetNextItemWidth(width * 0.55f);
+        bool fogged = ImGui::SliderFloat("##fog", &fog, 0.0f, 10.0f, fog > 0.0f ? "x %.2f" : "none", ImGuiSliderFlags_Logarithmic);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(width * 0.2f);
+        fogged |= ImGui::InputFloat("in the fog", &fog, 0.0f, 0.0f, "%.2f");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("how much it lights the volumetric fog, times what it would:\n"
+                "0 leaves the fog around it dark, above 1 it may pass the level's FogLightMax.\n"
+                "Its light on surfaces stays as it is");
+        if (fogged)
+        {
+            value.fog = std::clamp(fog, 0.0f, 1000.0f);
+            changed = true;
+        }
+        if (!value.fog)
+        {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(default 1)");
+        }
         // A particle material's: its systems burn all the time, and light whether the game draws them or not
         if (shown.particle && !lampsOwn)
         {
@@ -352,18 +375,23 @@ namespace
 
         ImGui::SetNextWindowPos({ width * 0.015f, height * 0.03f }, ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSize({ std::max(width * 0.3f, fontHeight * 30.0f), height * 0.8f }, ImGuiCond_FirstUseEver);
-        if (!ImGui::Begin("Emissive lamps", nullptr, ImGuiWindowFlags_NoCollapse))
+        if (!ImGui::Begin("Path tracing (F9)", nullptr, ImGuiWindowFlags_NoCollapse))
         {
             ImGui::End();
             return;
         }
         const std::string& map = pt::LevelSettings::Map();
-        ImGui::Text("%s: %zu lamps of %zu materials", map.empty() ? "?" : map.c_str(), lamps.size(), byMaterial.size());
+        ImGui::Text("%s", map.empty() ? "?" : map.c_str());
         ImGui::TextDisabled("F9 closes. Hold the right mouse button to move and look.");
-        const bool unsaved = pt::EmitSettings::Unsaved();
+        // One save for both tabs: the lamps' entries and the fog's values
+        const bool unsaved = pt::EmitSettings::Unsaved() || pt::LevelSettings::HasUnsaved();
         ImGui::BeginDisabled(!unsaved);
         if (ImGui::Button(unsaved ? "Save to the level's ini" : "Saved"))
-            Say(pt::EmitSettings::Save() ? "saved into [" + map + "] of EnhancedSCCT_PathTracing.ini" : "not saved: see the log");
+        {
+            const bool lampsSaved = pt::EmitSettings::Save();
+            const bool fogSaved = pt::LevelSettings::SaveUnsaved();
+            Say(lampsSaved && fogSaved ? "saved into [" + map + "] of EnhancedSCCT_PathTracing.ini" : "not saved: see the log");
+        }
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::BeginDisabled(!pt::Lights::FlyingOn());
@@ -373,12 +401,35 @@ namespace
         ImGui::SameLine();
         if (ImGui::Button("Freeze / unfreeze the level"))
             Say(pt::Lights::FreezeLevel() ? "PlayersOnly switched" : "the game's player was not found");
+        if (Clock::now() < statusUntil)
+            ImGui::TextColored({ 1.0f, 0.85f, 0.4f, 1.0f }, "%s", status.c_str());
+        if (!ImGui::BeginTabBar("tabs"))
+        {
+            ImGui::End();
+            return;
+        }
+        if (pt::FogEditor::Enabled())
+        {
+            // The fog test shows its tab from the start
+            const ImGuiTabItemFlags select = pt::FogEditor::TestWantsTab() && !fogTabShown ? ImGuiTabItemFlags_SetSelected : 0;
+            if (ImGui::BeginTabItem("Fog", nullptr, select))
+            {
+                fogTabShown = true;
+                pt::FogEditor::Tab(eye, fontHeight, [](std::string text) { Say(std::move(text)); });
+                ImGui::EndTabItem();
+            }
+        }
+        if (!pt::Lights::EmissiveSurfaceLights() || !ImGui::BeginTabItem("Lamps"))
+        {
+            ImGui::EndTabBar();
+            ImGui::End();
+            return;
+        }
+        ImGui::Text("%zu lamps of %zu materials", lamps.size(), byMaterial.size());
         ImGui::SetNextItemWidth(fontHeight * 12.0f);
         ImGui::InputTextWithHint("##filter", "filter by name", filter, sizeof(filter));
         ImGui::SameLine();
         ImGui::Checkbox("lamps that are off", &showSilent);
-        if (Clock::now() < statusUntil)
-            ImGui::TextColored({ 1.0f, 0.85f, 0.4f, 1.0f }, "%s", status.c_str());
         // The surface at the screen's middle (the cross): a lamp the game lit with a light alone has no glowing
         // surface, and is made a lamp here by its material's name
         {
@@ -480,6 +531,8 @@ namespace
             ImGui::PopID();
         }
         ImGui::EndChild();
+        ImGui::EndTabItem();
+        ImGui::EndTabBar();
         ImGui::End();
     }
 
@@ -651,12 +704,15 @@ void pt::EmitEditor::Draw(IDirect3DDevice9* device)
         GameInput::SetTap(&Tap);
     }
     const bool lighting = Lights::EmissiveSurfaceLights();
-    if (isOpen && !lighting)
+    const bool fog = FogEditor::Enabled();
+    if (isOpen && !lighting && !fog)
         SetOpen(false);
     const auto& lamps = Backend::EmitLamps();
     const Float3 eye = Capture::Current().camera.position;
     if (lighting)
         Test(lamps, eye);
+    if (fog)
+        FogEditor::Test([](bool on) { SetOpen(on); });
     D3DVIEWPORT9 vp{};
     if (!isOpen || !device || FAILED(device->GetViewport(&vp)) || vp.Width < 320 || vp.Height < 200 ||
         !Bind(device, static_cast<float>(vp.Height)))

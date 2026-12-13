@@ -47,6 +47,7 @@ ini only.
 | `PathTracing.Sharpening` | `0.25` | Post-upscale sharpening strength (`0.0`–`1.0`) |
 | `PathTracing.Exposure` | `1.0` | Exposure multiplier |
 | `PathTracing.PlacedLightBrightness` | `1.0` | Level light intensity multiplier |
+| `PathTracing.WholeLevel` | `1` | read at startup (docs/PathTracing_Fog_Zones_Plan.md topic 4): every remembered mesh of the zones joined by portals to the camera's zone at level start is traced for the camera, not only what the game drew this frame (the OPSAT's zone and the like, which no portal joins, stay out). The level's stand-ins (`MOCKUP` in the name, and the level's `TraceSkip`) are never traced, and the game draws them neither, so they leave no depth or raster layer. A mesh traced though the game did not draw it takes nothing of the game's raster layers. `0`: only what the game draws, stand-ins included (as before 2026-12-13). In the ini only |
 | `PathTracingDev.DebugView` | `0` | `0` final, `1` albedo, `2` normals, `3` direct, `4` indirect GI/reflections, `5` split screen, `6` roughness/specular/metallic, `9` own water's caustics (dark grey: no water above; red: under water but no strongest light; orange: its share 0; magenta: light below the water or out of reach; green: the caustic factor, 0.5 none; blue: the light's share) |
 | `PathTracing.Relief` | `off` | `on`: trace surfaces with a height map as real relief; `triangles`: as diced triangles (virtual geometry, below) |
 | `PathTracing.ReliefTrianglePixels` | `2.0` | Screen pixels a diced triangle spans (at most one triangle a texel) |
@@ -77,6 +78,20 @@ ini only.
 | `PathTracing.EmissiveParticles`, `PathTracing.EmissiveGlowCards` | `0` | `1`: every additive particle, or every beam and halo card, lights too (otherwise particles only where the level names them, beams and fog cards never) |
 | `PathTracing.EmissiveLitSheets` | `1` | With the emissive lighting: a sheet the game draws with its glass shaders but no reflection pass (a paper note on a door, a label) is a lit surface, its texture's alpha its coverage: the lamps' and the bounce light reach it. `0`: a glass layer as without the emissive lighting, which only the lamps' direct light reaches (the bank washroom's notes were black) |
 | `PathTracingDev.LogEmissiveLamps` | `0` | `1`: the log lists the lamps nearest the camera with what each sends, and the game's lights that no glowing surface stands near (they stay dark) |
+| `PathTracingDev.FogPerLamp` | `1` | each lamp's `fog <factor>` in its `Emit.` entry scales how much it lights the volumetric fog, after `FogLightMax` and past it (0: the air around it stays dark); its light on surfaces is unchanged. The F9 editor sets it per material or lamp ("in the fog"). `0`: every lamp lights the fog as without an entry |
+| `PathTracingDev.FogPerZone` | `1` | the fog's `<key>@<zone>` values in the level's section (EnhancedSCCT_PathTracing.ini) are used. `0`: the level's values everywhere |
+| `PathTracingDev.FogZonesByPlace` | `1` | each point of the fog takes the values of the zone it is in (the level's BSP, walked on the GPU), so a zone seen from another keeps its own fog. `0`: the whole fog takes the camera's zone's values. Costs about 0.03 ms (bank, 2026-12-13) |
+| `PathTracingDev.FogZoneView` | `0` | debug: an even thin fog coloured by the zone each point of it is in, to see where the zones meet |
+| `PathTracingDev.FogEditor` | `1` | the Fog tab of the F9 editor (needs `PathTracing.Fog`): the fog's values for the whole level or one zone, each with where it comes from (this zone's, the level's, `[Default]`'s, the game's, built in); unsaved until Save |
+| `PathTracingDev.FogEditorTest` | `0` | test runs of the Fog tab without input: `1` opens it; `2` also sets `FogDensity` of the camera's zone to 0.5, unsaved; `3` also saves and logs the value read back |
+| `PathTracingDev.ZoneProbe` | `0` | logs the level's zone census (zones, BSP nodes, ZoneInfos and their keys) and the camera's zone, BSP against the game's |
+| `PathTracingDev.ZoneFly` | `-1` | test runs: once the level is ready, Sam flies (ghost) to this zone's ZoneInfo, `ZoneFlyUp` units above it |
+| `PathTracingDev.ZoneFlyAt` | `""` | test runs: the same to a place, `x y z` in world units (with `ZoneFlyUp`); the camera keeps looking the way it did |
+| `PathTracingDev.RasterThroughSidecar` | `0` | read at startup: nothing is traced. The game draws its own lit image (as with `GameImage = 1`, no raster layers), and `raster_input.hlsl` hands that image (linear, in the emissive input), its depth and the camera's motion (no jitter: the game's projection has none; no motion vectors for objects that move themselves) to the 64-bit reconstructor, whose upscaler runs on it as on the traced image; the composite writes the result back. With `UpscalerQuality = native` and `Denoiser = 0`: FSR's anti-aliasing alone, for measuring what the sidecar costs. Normal view only (sensor and night vision keep the game's image) |
+| `PathTracingDev.FogSources` | `1` | the level's `FogSource.<material>` entries (docs/PathTracing_Fog_Zones_Plan.md topic 3): each such draw is hidden, and where the game draws it its triangles add their density into the fog's cells (`pt_fog.hlsl` `MediaCS`, a few soft spheres per triangle along its longest edge, times its vertices' alpha), read once per cell by `InjectCS`. 0: those materials are hidden only, as `FogHide`'s |
+| `PathTracingDev.WholeLevelCullBack` | `1` | with `PathTracing.WholeLevel`: the camera's ray does not meet the back of a face the game culls (a room's inward walls seen from outside); shadow, bounce and reflection rays still do. Only in the primary pass's variant for virtual geometry (`Relief = triangles`): in the other one it spills to scratch, so there the camera still sees back faces |
+| `PathTracingDev.WholeLevelWinding` | `0` | which winding is a face's front for that culling, in its mesh's own space: 0 counter-clockwise (the game culls clockwise), 1 clockwise. A mirroring transform turns it |
+| `PathTracingDev.WholeLevelProbe` | `0` | measurement (docs/PathTracing_Fog_Zones_Plan.md topic 4, step 0): every remembered mesh the game did not draw this frame is traced for the camera too, as if drawn; stand-ins and the sky zone stay as they are. Logs how many |
 | `PathTracingDev.EmissiveEditorTest` | `0` | Test runs of the editor without input: `1` opens it, goes to the nearest lamp and triples its strength; `2` also saves; `3`, `4` log the view and close it, put Sam back; `5` has the game's own script switch the nearest lamp off and logs its level |
 | `PathTracingDev.ReflectionBuffer` | `1` | What glass, mirrors, a reflective floor coat and water reflect is traced as the scene is (`pt_reflection.hlsl`): the reflected surface lit by the lights with soft shadows and by the light from around it (its own bounces), gathered over neighbouring pixels on the same mirror and over frames, laid over as the game lays its reflection. Only a pixel's frontmost reflection; one behind it is lit as with `0`. `0`: each reflected surface lit where the camera pass meets it, by the game's ambient and a hard shadow ray to each light of its cell, with no light from around (a lamp beside Sam threw his sharp outline across a mirrored room) |
 | `PathTracingDev.LogLights` | `0` | Logs the 16 lights nearest the camera (colour, type, radius, position) every 5 seconds |
@@ -118,3 +133,25 @@ When Sam is not on screen (out of view, behind a wall, first person) or path tra
 ## Reproducing the gameplay check
 
 Run `splintercell3.exe 01_lighthouse -playtimedemo=01_lighthouse.dem` (or replace `01_lighthouse` with `03_Bank`, `04_Penthouse`, or `05_Displace01`) from the installed game's `System` directory. Both `System\plugins\EnhancedSCCT.log` and `System\plugins\EnhancedSCCT_Reconstruct64.log` report device selection, active FSR/DLSS providers, scene statistics, and composite status. Setting `PathTracingDev.DumpFrame = 120` under `[PathTracingDev]` saves the 120th composite to `System\plugins\pt_frame.bmp`.
+
+`01_lighthouse.dem` is the original release's timedemo (mouse and keys, recorded at about 100 fps). The game replays
+each recorded frame with its recorded frame time and skips its frame wait, so it ran as fast as the GPU draws; and the
+mod's mouse look (linear gain, sub-unit turns carried) and movement normalisation turned the recorded mouse and keys
+into another path, so Sam faced the wrong way from the start. While a timedemo plays (`-playtimedemo=` on the command
+line) both are the original game's. It still runs as fast as it draws, as a benchmark: the game steps by the recorded
+times, so the path stays right. `[General] TimeDemoRealTime = 1` holds each frame for the time it was recorded with
+(the demo at the speed it was played). The user's mouse sensitivity setting still scales the recorded turns.
+
+The same holds while a demo records (`-recordtimedemo=`), so a demo recorded with the mod plays back the same with it.
+`[General] TimeDemoInvincible = 1` (the default) makes Sam invincible in each level a demo plays or records (the game's
+`invincible` cheat, at the first input once he has his pawn), so nothing on the way ends a run early.
+`[General] TimeDemoTrace = N` logs where Sam stands every N replayed frames (`TimeDemoTrace: frame ...`): playback is
+deterministic, so two runs' traces match to the unit, and where a run's trace parts from another's it left the path.
+
+`01_lighthouse_full.dem` (2026-12-13) is a run through the level recorded with the mod, the benchmark's demo
+(`test_saves/tools/bench_demo.ps1`, results in `docs/PathTracing_Performance.md`). A recording needed two fixes:
+the game runs the menu uncapped while recording (about 119000 frames of no time before the level), whose clicks then
+miss on playback, so the original demo's first 237 frames (its menu clicks) stand in front of the recording from its
+level-load frame on; and Sam drifts off the recorded path at the rocks below the fort, so it is cut at frame 8700
+(158 s). A cut demo must end as a recording does, with a frame that presses Escape (`1b 01 00 00 80 3f`) before the
+stop record (a time, then `8a` and five zero bytes), or the game waits at its end.

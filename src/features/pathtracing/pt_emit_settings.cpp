@@ -62,7 +62,8 @@ namespace
         return name;
     }
 
-    // "off", "on", "<strength>", each with "beam <degrees>", "colour <r> <g> <b>", "inside" and "steady" after it
+    // "off", "on", "<strength>", each with "beam <degrees>", "colour <r> <g> <b>", "fog <factor>", "inside" and "steady"
+    // after it
     bool Parse(std::string_view text, Value& value)
     {
         value = {};
@@ -84,6 +85,13 @@ namespace
                 if (!(in >> degrees) || !std::isfinite(degrees))
                     return false;
                 value.beam = std::clamp(degrees, 0.0f, 180.0f);
+            }
+            else if (w == "fog")
+            {
+                float factor = 0.0f;
+                if (!(in >> factor) || !std::isfinite(factor))
+                    return false;
+                value.fog = std::clamp(factor, 0.0f, 1000.0f);
             }
             else if (w == "colour" || w == "color")
             {
@@ -268,6 +276,8 @@ std::string pt::EmitSettings::Text(const Value& value)
         text += " beam " + Number(value.beam);
     if (value.colour)
         text += " colour " + Number((*value.colour)[0]) + " " + Number((*value.colour)[1]) + " " + Number((*value.colour)[2]);
+    if (value.fog)
+        text += " fog " + Number(*value.fog);
     if (value.inside)
         text += " inside";
     if (value.steady)
@@ -346,130 +356,20 @@ bool pt::EmitSettings::Unsaved()
     return !unsaved.empty();
 }
 
-// Writes the unsaved entries into the map's section: an entry's line is replaced where it stands, a new one goes after
-// the section's last line, a removed one's line is taken out; every other line of the file stays as it is. A map
-// without a section gets one at the end.
+// Writes the unsaved entries into the map's section (LevelSettings::WriteSection): an entry's line is replaced where it
+// stands, a new one goes after the section's last line, a removed one's line is taken out; every other line of the file
+// stays as it is
 bool pt::EmitSettings::Save()
 {
     if (unsaved.empty())
         return true;
-    const std::string map = pt::LevelSettings::Map();
-    if (map.empty())
-    {
-        spdlog::warn("PtEmitSettings: no map known, nothing saved");
-        return false;
-    }
-    std::vector<std::string> lines;
-    std::string newline = "\r\n";
-    {
-        std::ifstream in(File(), std::ios::binary);
-        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        if (!text.empty() && text.find("\r\n") == std::string::npos)
-            newline = "\n";
-        size_t at = 0;
-        while (at < text.size())
-        {
-            size_t end = text.find('\n', at);
-            if (end == std::string::npos)
-                end = text.size();
-            std::string line = text.substr(at, end - at);
-            if (!line.empty() && line.back() == '\r')
-                line.pop_back();
-            lines.push_back(std::move(line));
-            at = end + 1;
-        }
-    }
-    // The map's section: its header's line, and the line after its last one that holds anything
-    const std::string wanted = Lower(map);
-    size_t header = lines.size(), last = lines.size();
-    for (size_t i = 0; i < lines.size(); ++i)
-    {
-        const auto line = Trim(lines[i]);
-        if (line.empty() || line.front() != '[')
-        {
-            if (header != lines.size() && !line.empty())
-                last = i + 1;
-            continue;
-        }
-        if (header != lines.size())
-            break;
-        const auto end = line.find(']');
-        if (end != std::string_view::npos && Lower(Trim(line.substr(1, end - 1))) == wanted)
-        {
-            header = i;
-            last = i + 1;
-        }
-    }
-    if (header == lines.size())
-    {
-        while (!lines.empty() && Trim(lines.back()).empty())
-            lines.pop_back();
-        lines.push_back("");
-        lines.push_back("[" + map + "]");
-        header = lines.size() - 1;
-        last = lines.size();
-    }
-    size_t written = 0, removed = 0;
+    std::vector<std::pair<std::string, std::optional<std::string>>> keys;
     for (const auto& [key, entry] : unsaved)
-    {
-        const std::string wantedKey = std::string(Prefix) + key;
-        size_t found = lines.size();
-        for (size_t i = header + 1; i < last; ++i)
-        {
-            const auto line = Trim(lines[i]);
-            const auto eq = line.find('=');
-            if (line.empty() || line.front() == ';' || eq == std::string_view::npos)
-                continue;
-            if (Lower(Trim(line.substr(0, eq))) == wantedKey)
-            {
-                found = i;
-                break;
-            }
-        }
-        if (entry.second.Given())
-        {
-            const std::string text = "Emit." + entry.first + " = " + Text(entry.second);
-            if (found != lines.size())
-                lines[found] = text;
-            else
-            {
-                lines.insert(lines.begin() + static_cast<ptrdiff_t>(last), text);
-                ++last;
-            }
-            ++written;
-        }
-        else if (found != lines.size())
-        {
-            lines.erase(lines.begin() + static_cast<ptrdiff_t>(found));
-            --last;
-            ++removed;
-        }
-    }
-    std::string out;
-    for (const auto& line : lines)
-        out += line + newline;
-    // Written beside the file, then put in its place: a failed write leaves the file as it was
-    const auto file = File();
-    auto temp = file;
-    temp += ".tmp";
-    {
-        std::ofstream o(temp, std::ios::binary | std::ios::trunc);
-        o.write(out.data(), static_cast<std::streamsize>(out.size()));
-        if (!o)
-        {
-            spdlog::warn("PtEmitSettings: {} could not be written", temp.string());
-            return false;
-        }
-    }
-    std::error_code ec;
-    std::filesystem::rename(temp, file, ec);
-    if (ec)
-    {
-        spdlog::warn("PtEmitSettings: {} could not be replaced: {}", file.string(), ec.message());
-        std::filesystem::remove(temp, ec);
+        keys.emplace_back("Emit." + entry.first, entry.second.Given() ? std::optional(Text(entry.second)) : std::nullopt);
+    size_t written = 0, removed = 0;
+    if (!pt::LevelSettings::WriteSection(keys, written, removed))
         return false;
-    }
-    spdlog::info("PtEmitSettings: [{}] of {}: {} entries written, {} removed", map, file.string(), written, removed);
+    spdlog::info("PtEmitSettings: [{}]: {} entries written, {} removed", pt::LevelSettings::Map(), written, removed);
     unsaved.clear();
     return true;
 }

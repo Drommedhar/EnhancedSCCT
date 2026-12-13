@@ -11,7 +11,7 @@
 
 #include "pt_shared.hlsli"
 
-#define SKY_RS PT_RS_BASE ", DescriptorTable(UAV(u0, space=5, numDescriptors=4, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE))"
+#define SKY_RS PT_RS_BASE ", DescriptorTable(UAV(u0, space=5, numDescriptors=6, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), SRV(t0, space=5), SRV(t1, space=5)"   // as pt_fog.hlsl FOG_RS
 
 RWTexture2D<float4> skyView : register(u3, space5);
 

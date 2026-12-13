@@ -3,6 +3,8 @@
 #include "pt_timing.hpp"
 #include "pt_level_settings.hpp"
 #include "pt_emit_settings.hpp"
+#include "config.hpp"
+#include "pt_zones.hpp"
 #include "pt_water.hpp"
 #include "pt_vg.hpp"
 
@@ -105,6 +107,9 @@ namespace
         bool                   glow = false;
         bool                   glowOnly = false;
         bool                   glowParticle = false;
+        bool                   fogSource = false;   // DrawPacket::fogSource: no ray meets it, it adds to the fog
+        float                  fogDensity = 0.0f;
+        float                  fogThickness = 0.0f;
         bool                   glowSideFade = false;
         Float3                 glowColour{};
         IDirect3DBaseTexture9* glowTexture = nullptr;
@@ -134,6 +139,7 @@ namespace
         bool                   decal = false;
         bool                   mirror = false;
         bool                   twoSided = false; // drawn without culling, not skinned: light comes through it
+        bool                   culled = false;   // the game culls its back faces (skinned too): WholeLevelCullBack
         bool                   sky = false;      // the sky zone: only rays that leave the world see it
         bool                   skyDome = false;  // its dome: the physical sky replaces it (pt_capture.cpp SkyDome)
         bool                   skyGlow = false;  // of its dome, a painted moon glow (pt_capture.cpp SkyGlow)
@@ -246,6 +252,8 @@ namespace
     std::vector<const Instance*> submittedInstances;
     // The emissive lighting's table of glowing meshes (PlanEmitters), and per submitted instance its first triangle in it
     Buffer emitTables[FramesInFlight];
+    Buffer fogSourceTables[FramesInFlight];   // PlanFogSources
+    struct { uint32_t sources = ~0u, triangles = 0, left = 0; } fogSourcesLogged;
     std::vector<uint32_t> emitFirstTriangle;
     uint32_t buildsSinceClear = 0;
     std::string roomNames;             // the rooms' materials last logged
@@ -1011,6 +1019,21 @@ namespace
     uint32_t reliefInstancesLogged = 0;
     uint64_t reliefLogFrame = 0;
     bool     reliefFullLogged = false;
+    // PathTracingDev.WholeLevelProbe: every remembered mesh traced for the camera, as if the game had drawn it (SceneBuild)
+    Config::Value bPtWholeLevelProbe("PathTracingDev", "WholeLevelProbe", 0);
+    // ...only the meshes standing in this zone (the level's BSP at their anchor); -1: every zone
+    Config::Value bPtWholeLevelProbeZone("PathTracingDev", "WholeLevelProbeZone", -1);
+    // PathTracing.WholeLevel (docs/PathTracing_Fog_Zones_Plan.md topic 4), a player's setting, on by default: the probe's
+    // rule as the feature, the level's stand-ins left out even where the game draws them (pt::Backend::WholeLevel)
+    Config::Value bPtWholeLevel("PathTracing", "WholeLevel", 1);
+    // ...its camera rays don't meet the back of a face the game culls (a room's inward walls seen from outside); shadow,
+    // bounce and reflection rays still do, so a one-sided wall still blocks light
+    Config::Value bPtWholeLevelCullBack("PathTracingDev", "WholeLevelCullBack", 1);
+    // ...which winding is a face's front, in its mesh's own space before a mirroring transform: 0 counter-clockwise (the
+    // game culls clockwise, D3DCULL_CW), 1 clockwise
+    Config::Value iPtWholeLevelWinding("PathTracingDev", "WholeLevelWinding", 0);
+    uint32_t probeLogged = ~0u;
+    uint64_t probeLogFrame = 0;
     std::unordered_set<std::string> noReliefLogged;
 
     void FreeReliefBlas(const BlasRange& range)
@@ -3723,6 +3746,9 @@ namespace
         inst.unlitColour = draw.unlitColour;
         inst.glow = draw.glow;
         inst.glowOnly = draw.glowOnly;
+        inst.fogSource = draw.fogSource;
+        inst.fogDensity = draw.fogDensity;
+        inst.fogThickness = draw.fogThickness;
         inst.glowParticle = draw.glowParticle;
         inst.glowSideFade = draw.glowSideFade;
         inst.glowColour = draw.glowColour;
@@ -3753,6 +3779,7 @@ namespace
         inst.decal = draw.blend == Blend::Decal;
         inst.mirror = draw.mirror;
         inst.twoSided = draw.twoSided && !draw.palette;
+        inst.culled = !draw.twoSided;
         inst.sky = draw.sky;
         inst.skyDome = draw.sky && draw.skyDome;
         inst.skyGlow = inst.skyDome && draw.skyGlow;
@@ -3805,8 +3832,9 @@ namespace
     // still casts shadows and shows in bounces and reflections, but camera rays pass it by.
     // elsewhere: a remembered stand-in the game is not drawing now, which no ray sees.
     // standIns: the TLAS entries after the frame's `count` instances, the flat meshes of those traced as relief
+    // promoted: traced for the camera though the game did not draw it (WholeLevel): the raster layers don't hold it
     void WriteInstance(uint32_t index, const Instance& inst, bool drawn, bool elsewhere, const GlassLayer& layer, uint32_t count,
-        uint32_t& standIns)
+        uint32_t& standIns, bool promoted = false)
     {
         // A mesh whose normal map shows depth traces that relief (UpdateRelief)
         const ReliefMesh* relief = standIns < MaxReliefStandIns ? ReliefFor(inst) : nullptr;
@@ -3898,7 +3926,7 @@ namespace
             desc.InstanceMask = isEmissiveMesh ? 0x01 : 0x03;
         // A glow alone (a glow card, a light beam, a particle, Sam's goggles' lights) only lights (emissive lighting): no
         // ray meets it
-        if (inst.glowOnly)
+        if (inst.glowOnly || inst.fogSource)
             desc.InstanceMask = 0;
         // Glass and water from the latest survey that the game has drawn before stay visible to the camera: the game's own
         // capture of them lags a frame, so a pane coming back into view would be missing for one (EvictGoneInstances drops
@@ -3922,6 +3950,18 @@ namespace
             desc.InstanceMask = 0;
         desc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE |
             ((masked || decal) ? D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_NON_OPAQUE : D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_OPAQUE);
+        // WholeLevel: a face the game culls is culled for the camera's rays too (pt_primary.hlsl asks for it, the others
+        // don't). The winding is the mesh's own: a mirroring transform turns it
+        if (pt::Backend::WholeLevel() && bPtWholeLevelCullBack != 0 && inst.culled && !translucent && !inst.sky && !inst.mirror)
+        {
+            const auto& m = inst.localToWorld.m;
+            const float det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+            const bool ccw = (iPtWholeLevelWinding == 0) != (det < 0.0f);
+            desc.Flags &= ~D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE;
+            if (ccw)
+                desc.Flags |= D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_FRONT_COUNTERCLOCKWISE;
+        }
         desc.AccelerationStructure = relief && !vgPlace ? relief->blas : geometry.blas;
         if (relief && !vgPlace && desc.InstanceMask != 0)
             ++boxReliefs;
@@ -4124,7 +4164,8 @@ namespace
         record.envReflectivity = envRefl;
         record.wetness = std::clamp(inst.wetness, 0.f, 1.f);
         record.specularChannel = inst.specularChannel;
-        record.materialType = matType;
+        // Bit 8 (common.hlsli INST_MATERIAL_UNDRAWN): promoted, the game's raster layers at its pixels are another surface's
+        record.materialType = matType | (promoted ? 256u : 0u);
         record.heightTexture = heightSlot;
         record.heightScale = heightScale;
         const bool isWater = translucent && inst.wetness >= 0.95f;
@@ -4410,6 +4451,13 @@ namespace
     // The frame's lamps (Backend::EmitLamps)
     std::vector<pt::Backend::EmitLamp> emitLamps;
 
+    // How much a lamp lights the volumetric fog: its entry's "fog", 1 without one or with PathTracingDev.FogPerLamp = 0
+    Config::Value bPtFogPerLamp("PathTracingDev", "FogPerLamp", 1);
+    float EmitFogScale(const EmitSettings::Value& value)
+    {
+        return value.fog && bPtFogPerLamp != 0 ? *value.fog : 1.0f;
+    }
+
     // A mesh's parts as lights, standing as toWorld places them. level: how much of its light its lamp sends now
     void AddSurfaceLights(const EmitShape& shape, const EmitSource& source, const Float4x4& toWorld, float level, bool passing,
         const Float3& eye, EmitCensus& census)
@@ -4429,6 +4477,7 @@ namespace
         lamp.level = level;
         lamp.size = shape.most;
         lamp.beam = value.beam > 0.0f ? value.beam : source.beam;
+        lamp.fog = EmitFogScale(value);
         lamp.own = !passing && EmitSettings::Own(source.material, lampName).Given();
         lamp.given = EmitSettings::Own(source.material).Given();
         lamp.silenced = (value.emits && !*value.emits) || (value.strength && *value.strength <= 0.0f);
@@ -4472,6 +4521,7 @@ namespace
                 continue;
             Light light;
             light.kind = LightKind::Surface;
+            light.fogScale = emitLamps[lampIndex].fog;
             light.position = TransformPoint(part.centre, toWorld);
             const Float3 colour = value.colour ? given : source.fixed > 0.0f ? part.colour : Float3{ 1.0f + (part.colour.x - 1.0f) * keep,
                 1.0f + (part.colour.y - 1.0f) * keep, 1.0f + (part.colour.z - 1.0f) * keep };
@@ -4596,6 +4646,7 @@ namespace
         lamp.fallback = defaults.lamp;
         lamp.strength = value.strength ? *value.strength : defaults.lamp;
         lamp.level = level;
+        lamp.fog = EmitFogScale(value);
         lamp.own = EmitSettings::Own(source.material, lamp.lamp).Given();
         lamp.given = EmitSettings::Own(source.material).Given();
         lamp.inside = kind == LampKind::Inside;
@@ -4632,6 +4683,7 @@ namespace
             return;
         Light light;
         light.kind = LightKind::Surface;
+        light.fogScale = emitLamps.back().fog;
         light.position = position;
         light.direction = { 0, 0, -1 };
         light.facing = 0.0f;
@@ -4984,11 +5036,11 @@ namespace
                 {
                     const auto& l = *nearest[i];
                     line += fmt::format("\n    {}@{} {} d{:.0f} at {:.0f} {:.0f} {:.0f}: strength {:.3f}{} (size {:.1f}), level {:.2f}, {} lights{}"
-                        ", surface {:.2f} {:.2f} {:.2f}, beam {:.0f}, source {:.1f}{}{}",
+                        ", surface {:.2f} {:.2f} {:.2f}, beam {:.0f}, source {:.1f}, fog x{:.2f}{}{}",
                         l.material, l.lamp, l.inside ? "inside" : l.named ? "named" : l.particle ? "particle" : l.unlit ? "unlit" : "glow", std::sqrt(DistSq(l.position, eye)),
                         l.position.x, l.position.y, l.position.z, l.strength, l.own ? " (its own)" : l.given ? " (its material's)" : "",
                         l.size, l.level, l.lights, l.silenced ? ", off by the level's values" : l.passing ? ", passing" : "",
-                        l.surface.x, l.surface.y, l.surface.z, l.beam, l.source, l.parts.empty() || l.lights < 2 ? "" : "; its lights:", l.lights < 2 ? std::string() : l.parts);
+                        l.surface.x, l.surface.y, l.surface.z, l.beam, l.source, l.fog, l.parts.empty() || l.lights < 2 ? "" : "; its lights:", l.lights < 2 ? std::string() : l.parts);
                 }
                 spdlog::info("PathTracing: emissive lighting's nearest lamps, from {:.0f} {:.0f} {:.0f}:{}", eye.x, eye.y, eye.z, line);
             }
@@ -4998,6 +5050,48 @@ namespace
     // The glowing meshes among the frame's instances into the slot's table, those standing together together (the GPU's
     // clusters run over them when there are too many to cluster each alone), each instance's first triangle for
     // WriteInstance
+    // The fog's sources this frame (docs/PathTracing_Fog_Zones_Plan.md topic 3): each hidden fog draw's triangles, for
+    // pt_fog_media.hlsl to add their density into the fog's cells
+    void PlanFogSources(uint32_t count, const std::vector<bool>& drawn, SceneBindings& out)
+    {
+        out.fogSourceTable = 0;
+        out.fogSources = out.fogSourceTriangles = 0;
+        if (!fogSourceTables[Slot()].mapped)
+            return;
+        auto* table = reinterpret_cast<FogSourceMesh*>(fogSourceTables[Slot()].mapped);
+        uint32_t sources = 0, triangles = 0, left = 0;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const Instance& inst = *submittedInstances[i];
+            if (!inst.fogSource || inst.fogDensity <= 0.0f || !drawn[i])   // only as the game drew it this frame
+                continue;
+            const uint32_t n = inst.geometry.indexCount / 3;
+            if (n == 0 || sources == MaxFogSources || triangles + n > MaxFogSourceTriangles)
+            {
+                ++left;
+                continue;
+            }
+            FogSourceMesh m{ i, triangles, n, inst.fogDensity / 1000.0f, inst.fogThickness, {}, {} };
+            for (int r = 0; r < 3; ++r)
+                for (int col = 0; col < 4; ++col)
+                    m.rows[r][col] = inst.localToWorld.m[col][r];   // as WriteInstance's transform
+            table[sources++] = m;
+            triangles += n;
+        }
+        if (sources != fogSourcesLogged.sources || (left != fogSourcesLogged.left))
+        {
+            fogSourcesLogged = { sources, triangles, left };
+            spdlog::info("PathTracing: fog sources: {} hidden fog draws, {} triangles add to the fog{}", sources, triangles,
+                left ? fmt::format(" ({} more left out: past {} draws or {} triangles)", left, MaxFogSources, MaxFogSourceTriangles)
+                     : std::string());
+        }
+        if (sources == 0)
+            return;
+        out.fogSourceTable = fogSourceTables[Slot()].Va();
+        out.fogSources = sources;
+        out.fogSourceTriangles = triangles;
+    }
+
     void PlanEmitters(uint32_t count, SceneBindings& out)
     {
         emitFirstTriangle.assign(count, NoEmitter);
@@ -5248,6 +5342,7 @@ namespace
             r.receiverMask = light.receiverMask;
             r.enableSpecular = light.enableSpecular ? 1 : 0;
             r.sourceRadius = light.sourceRadius > 0.f ? light.sourceRadius : 12.f;
+            r.fogScale = light.fogScale;
             if (light.kind == LightKind::Surface)
             {
                 // pt_shared.hlsli SurfaceLightArriving: a beam only with cosOuter > -1
@@ -5613,7 +5708,9 @@ bool pt::bk::SceneInit()
             !CreateBuffer(lightBuffers[i], MaxLights * sizeof(LightRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "lights") ||
             !CreateBuffer(lightGrids[i], (MaxGridWords + ReceiverWords + (vgOn ? VgTableWords : 0)) * sizeof(uint32_t), D3D12_HEAP_TYPE_UPLOAD,
                 D3D12_RESOURCE_FLAG_NONE, "spatial light index") ||
-            !CreateBuffer(emitTables[i], EmitTableBytes, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "glowing meshes"))
+            !CreateBuffer(emitTables[i], EmitTableBytes, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "glowing meshes") ||
+            !CreateBuffer(fogSourceTables[i], MaxFogSources * sizeof(FogSourceMesh), D3D12_HEAP_TYPE_UPLOAD,
+                D3D12_RESOURCE_FLAG_NONE, "fog sources"))
             return false;
     }
     if (relief)
@@ -5784,16 +5881,60 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
                 vgSpots.try_emplace(VgSpotKey(inst), i);
         }
     PlanEmitters(count, out);
+    PlanFogSources(count, drawn, out);
+    // Probe (docs/PathTracing_Fog_Zones_Plan.md topic 4, step 0): every remembered mesh the game did not draw this frame
+    // is traced for the camera too, as if drawn; nothing else changes
+    const bool wholeLevel = pt::Backend::WholeLevel();
+    const bool wholeLevelProbe = bPtWholeLevelProbe != 0 || wholeLevel;
+    uint32_t promoted = 0;
+    uint64_t promotedTriangles = 0;
+    struct ProbeZone { uint32_t meshes = 0; uint64_t triangles = 0; std::string examples; };
+    std::map<int, ProbeZone> probeZones;   // by zone; -2: drawn in world space (BSP, terrain), no anchor
     for (uint32_t i = 0; i < count; ++i)
     {
         const Instance& inst = *submittedInstances[i];
-        bool standIn = !drawn[i] && zones && !inst.sky && !inst.inWorldSpace && zones->StandIn(inst.worldAnchor);
+        // WholeLevel: a stand-in never, the real meshes it stands for are traced in its place
+        bool standIn = (!drawn[i] || wholeLevel) && zones && !inst.sky && !inst.inWorldSpace && zones->StandIn(inst.worldAnchor);
         if (!vgSpots.empty())
         {
             const auto spot = vgSpots.find(VgSpotKey(inst));
             standIn |= spot != vgSpots.end() && spot->second != i;
         }
-        WriteInstance(i, inst, drawn[i], standIn, layers[i], count, standIns);
+        bool promote = wholeLevelProbe && !drawn[i] && !standIn && !inst.sky;
+        if (promote)
+        {
+            const int zone = inst.inWorldSpace ? -2 : pt::Zones::At(inst.worldAnchor);
+            const pt::Zones::Zone* in = zone >= 0 ? pt::Zones::Find(zone) : nullptr;
+            // A zone no portal joins to the level (the OPSAT's): never seen by the camera
+            if (bPtWholeLevelProbeZone >= 0 ? zone != bPtWholeLevelProbeZone : in && !in->joined)
+                promote = false;
+            else
+            {
+                ++promoted;
+                promotedTriangles += inst.geometry.indexCount / 3;
+                ProbeZone& z = probeZones[zone];
+                ++z.meshes;
+                z.triangles += inst.geometry.indexCount / 3;
+                if (z.meshes <= 4)
+                    z.examples += std::format("{}{} at {:.0f} {:.0f} {:.0f}", z.meshes > 1 ? ", " : "", inst.materialName,
+                        inst.worldAnchor.x, inst.worldAnchor.y, inst.worldAnchor.z);
+            }
+        }
+        WriteInstance(i, inst, drawn[i] || promote, standIn, layers[i], count, standIns, promote);
+    }
+    if (wholeLevelProbe && promoted != probeLogged && frame.index >= probeLogFrame + 120)
+    {
+        probeLogged = promoted;
+        probeLogFrame = frame.index;
+        std::string list;
+        for (const auto& [zone, z] : probeZones)
+        {
+            const pt::Zones::Zone* known = zone >= 0 ? pt::Zones::Find(zone) : nullptr;
+            list += std::format("\n    zone {} ({}): {} meshes, {} triangles: {}", zone,
+                zone == -2 ? std::string("world space") : known ? known->key : std::string("?"), z.meshes, z.triangles, z.examples);
+        }
+        spdlog::info("PathTracing: {}: {} meshes the game did not draw traced for the camera too ({} triangles), {} drawn:{}",
+            wholeLevel ? "WholeLevel" : "WholeLevelProbe", promoted, promotedTriangles, count - promoted, list);
     }
     // Virtual geometry's sections after the stand-ins
     const auto vgCount = static_cast<uint32_t>(vgDraws.size());
@@ -6348,4 +6489,10 @@ void pt::bk::SceneEmitSummary(uint32_t slot, uint64_t recorded, const EmitBin* b
 const std::vector<pt::Backend::EmitLamp>& pt::Backend::EmitLamps()
 {
     return emitLamps;
+}
+
+bool pt::Backend::WholeLevel()
+{
+    static const bool on = bPtWholeLevel != 0;   // read once: the game's draws of the stand-ins follow it from the start
+    return on;
 }

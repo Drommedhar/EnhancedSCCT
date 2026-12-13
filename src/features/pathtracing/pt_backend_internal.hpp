@@ -17,9 +17,10 @@ namespace pt::bk
 
     // Shader-visible CBV/SRV/UAV heap: screen UAVs/SRVs first (0..13 shared with 64-bit reconstructor,
     // 14..16 local G-buffer, 17..24 the reflection buffer's, 25 native SceneColor copy SRV, 26..38 raster layer SRVs,
-    // 39..41 the fog's UAVs, 42 the physical sky's view, 43..48 the water's UAVs), then the bindless texture table
-    constexpr uint32_t ScreenCount    = 49;
-    constexpr uint32_t TextureBase    = 49;
+    // 39..41 the fog's UAVs, 42 the physical sky's view, 43..44 the fog's sources' cells, 45..50 the water's UAVs), then the
+    // bindless texture table
+    constexpr uint32_t ScreenCount    = 51;
+    constexpr uint32_t TextureBase    = 51;
     constexpr uint32_t MaxTextures    = 8192;
     // The last bindless slots are the water's ripples (pt_water.hlsli RippleField), its flow (WaterFlowField) and the
     // ripples' slope last frame (RippleSlopePrev), never handed out (AllocateTextureSlot stops at WaterFirstSlot).
@@ -81,6 +82,9 @@ namespace pt::bk
         S_FogHistoryA,
         S_FogHistoryB,
         S_SkyView,            // pt_sky.hlsl ViewCS: the physical sky where the camera sees it, the game's gamma space
+        S_FogMedia,           // pt_fog.hlsl: the fog's sources' extinction in its cells (MediaCS), R32_UINT, after S_SkyView in
+                              // the fog's table,
+        S_FogMediaCoarse,     // and of its spheres too big for those, in cells 8x8 of them across and 4 deep (pt_fog.hlsl)
         S_WaterHeightA,       // pt_water.hlsl: the ripples' heights, alternate steps writing one and reading the other,
         S_WaterHeightB,
         S_WaterMask,          // what stands in the water at each cell,
@@ -204,6 +208,17 @@ namespace pt::bk
     };
     static_assert(sizeof(EmitMesh) == 64);
     constexpr uint32_t EmitTableBytes = MaxEmitMeshes * sizeof(EmitMesh);
+    // The fog's sources (pt_fog_media.hlsl: FOG_SOURCE_BYTES): per hidden fog draw its record, first triangle,
+    // triangles, density (extinction per unit), thickness (units), its object-to-world rows
+    struct FogSourceMesh
+    {
+        uint32_t record, firstTriangle, triangles;
+        float    density, thickness, unused[3];
+        float    rows[3][4];
+    };
+    static_assert(sizeof(FogSourceMesh) == 80);
+    constexpr uint32_t MaxFogSources = 2048;
+    constexpr uint32_t MaxFogSourceTriangles = 65536;
     // The GPU's: header, triangles, emitters, their running sums, their clusters, clusters, cells (EMIT_HEADER..EMIT_BYTES)
     constexpr uint32_t EmitHeaderBytes = 64;
     constexpr uint64_t EmitClustersOffset = EmitHeaderBytes + uint64_t(MaxEmitTriangles) * 16 + uint64_t(MaxEmitters) * 64 +
@@ -246,7 +261,7 @@ namespace pt::bk
         float    specularRadius;
         float    sourceRadius;
         uint32_t cookieTexture;
-        uint32_t reserved;
+        float    fogScale;       // times its light in the volumetric fog (pt_fog.hlsl InjectCS), after FogLightMax
         float    pad;
         float    cookieU[4];
         float    cookieV[4];
@@ -483,6 +498,9 @@ namespace pt::bk
         // triangles; none without it
         D3D12_GPU_VIRTUAL_ADDRESS emitTable = 0;
         uint32_t emitMeshes = 0, emitTriangles = 0;
+        // The fog's sources (PlanFogSources, pt_fog_media.hlsl): their table, count and triangles; none without them
+        D3D12_GPU_VIRTUAL_ADDRESS fogSourceTable = 0;
+        uint32_t fogSources = 0, fogSourceTriangles = 0;
         // The emissive lighting is on this frame (Lights::EmissiveLighting): the glowing surfaces are the only lights, no
         // placed light is traced, the game's ambient is left out, the light is linear (EMIT_LIGHTING)
         bool emitLighting = false;
@@ -527,6 +545,10 @@ namespace pt::bk
     bool RenderTrace(List* list, const Frame& frame, const SceneBindings& scene, const Settings& settings, const Rect& rect,
         bool historyReset, const RasterSurface& raster);
     bool RenderReconstruct(ID3D12CommandQueue* queue);
+    // PathTracingDev.RasterThroughSidecar: the game's frame (colour: NON_PIXEL_SHADER_RESOURCE, depth: DEPTH_READ) into the
+    // reconstructor's inputs, and its frame parameters, in place of RenderTrace
+    bool RenderRasterInput(List* list, const Frame& frame, const Settings& settings, const Rect& rect, ID3D12Resource* color,
+        ID3D12Resource* depth, const Float4& depthProjection, bool historyReset);
     // What the composite reads besides the traced image
     struct CompositeSources
     {

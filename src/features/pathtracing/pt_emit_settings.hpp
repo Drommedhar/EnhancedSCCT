@@ -44,8 +44,11 @@ namespace pt::EmitSettings
         std::optional<std::array<float, 3>> colour;   // not given: its surface's, as pale as EmitSaturation makes it
         bool                 inside = false;   // one light inside its mesh, which shadows it
         bool                 steady = false;   // a particle system's: lit while the game runs the system, drawn or not
+        // How much it lights the volumetric fog, times what it would (after the fog's FogLightMax, which it may pass);
+        // 0: the fog around it stays dark. Not given: 1. Its light on surfaces is the same either way
+        std::optional<float> fog;
 
-        bool Given() const { return emits || strength || beam > 0.0f || colour || inside || steady; }
+        bool Given() const { return emits || strength || beam > 0.0f || colour || inside || steady || fog; }
         // It names its material a lamp: a material that does not glow sends light only with such an entry
         bool Lights() const { return emits ? *emits : strength ? *strength > 0.0f : inside; }
     };

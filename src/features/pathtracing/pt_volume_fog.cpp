@@ -4,6 +4,7 @@
 #include "pathtracing.hpp"
 #include "pt_level_settings.hpp"
 #include "pt_volume_fog.hpp"
+#include "pt_zones.hpp"
 #include "scct_globals.hpp"
 
 #include <algorithm>
@@ -38,6 +39,15 @@
 
 // The player's switch for the volumetric fog (the options' Graphics page); off, the traced image has no fog
 static Config::Value bPtFog("PathTracing", "VolumetricFog", 1);
+// A zone's own fog values (FogDensity@<zone> and so on in the level's section, pt_zones.hpp names the zones); 0: the
+// level's alone
+static Config::Value bPtFogPerZone("PathTracingDev", "FogPerZone", 1);
+// Each zone's fog where that zone is (the cells find their zone by the level's BSP, pt_fog.hlsl ZoneAt); 0: the camera's
+// zone's fog everywhere
+static Config::Value bPtFogZonesByPlace("PathTracingDev", "FogZonesByPlace", 1);
+// The level's fog sources (FogSource.<material>) add their density to the fog where the game drew them; 0: they are
+// only hidden, as FogHide's
+static Config::Value bPtFogSources("PathTracingDev", "FogSources", 1);
 
 bool PathTracing_Fog()
 {
@@ -75,15 +85,30 @@ namespace
         float noiseSize = 600.0f;
         float noiseSpeed = 40.0f;
         std::vector<std::string> hide;
+        std::vector<std::pair<std::string, pt::VolumeFog::Source>> sources;   // by material name, lower case
     };
 
     Level level;
-    // The level settings' generation the values were read at: read again when it changes (a new map, a changed file)
-    uint32_t loadedGeneration = 0;
+    pt::VolumeFog::Values last;
+    std::vector<pt::VolumeFog::ZoneRow> zoneRows;
+    float lastGameDensity = 0.0f;
+    pt::Float3 lastGameColour{};
+    // Each zone's (PathTracingDev.FogPerZone): read when first wanted, all dropped with the level's
+    std::unordered_map<int, Level> zoneLevels;
+    // The generations the values were read at: read again when one changes (a new map, a changed file, an unsaved
+    // value of the editor's, the level's zones named)
+    uint32_t loadedGeneration = 0, loadedUnsaved = 0, loadedZones = 0;
     // When the fog was last on (Resolve): the game's fake fog is hidden only while it is
     ULONGLONG fogOnTick = 0;
     // Materials by object, hidden or not (cleared when the level's values are read)
     std::unordered_map<const void*, bool> hiddenMaterials;
+    // ...and their source entries (null: none)
+    std::unordered_map<const void*, const pt::VolumeFog::Source*> sourceMaterials;
+    const pt::VolumeFog::Source* drawingSource = nullptr;   // the hooked draw's, where it adds to the fog
+    // Every material the hooked draws met in this level (SeenMaterials), and the map they were met on
+    std::unordered_map<const void*, bool> seenObjects;
+    std::vector<std::string> seenNames;
+    std::string seenMap;
     bool hiding = false;   // inside a draw of a hidden material
     const void* drawing = nullptr;   // the material of the hooked draw the game is in
 
@@ -93,12 +118,29 @@ namespace
         return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
     }
 
-    Level Load()
+    // A level's values (zone empty), or a zone's: each key the zone's own (key@zone) where the level gives it one, else
+    // the level's. FogRange and FogHide are the level's alone: a range of its own in a zone would start the fog's cells
+    // over at each portal
+    Level Load(const std::string& zone = {})
     {
         using namespace pt::LevelSettings;
         Level l;
         if (!Exists())
             return l;
+        const auto Float = [&](const char* key) -> std::optional<float>
+        {
+            if (!zone.empty())
+                if (auto v = ZoneFloat(key, zone))
+                    return v;
+            return pt::LevelSettings::Float(key);
+        };
+        const auto Key = [&](const char* key) -> std::optional<std::string>
+        {
+            if (!zone.empty())
+                if (auto v = ZoneKey(key, zone))
+                    return v;
+            return pt::LevelSettings::Key(key);
+        };
         if (auto v = Float("FogEnabled"))
             l.enabled = *v != 0.0f;
         if (auto v = Float("FogDensity"))
@@ -128,7 +170,7 @@ namespace
             l.lightMax = std::max(*v, 0.0f);
         if (auto v = Float("FogLightFalloff"))
             l.lightFalloff = std::max(*v, 0.0f);
-        if (auto v = Float("FogRange"))
+        if (auto v = pt::LevelSettings::Float("FogRange"))
             l.range = std::clamp(*v, 500.0f, 200000.0f);
         if (auto v = Float("FogNoiseAmount"))
             l.noiseAmount = std::clamp(*v, 0.0f, 1.0f);
@@ -136,7 +178,7 @@ namespace
             l.noiseSize = std::clamp(*v, 10.0f, 100000.0f);
         if (auto v = Float("FogNoiseSpeed"))
             l.noiseSpeed = std::clamp(*v, 0.0f, 10000.0f);
-        if (auto text = Key("FogHide"))
+        if (auto text = pt::LevelSettings::Key("FogHide"))
         {
             std::istringstream in(*text);
             std::string name;
@@ -148,6 +190,43 @@ namespace
                     l.hide.push_back(name);
             }
         }
+        // The fog sources, the level's alone (a zone's key would not say which draws it covers)
+        if (zone.empty())
+            for (const auto& [name, text] : pt::LevelSettings::KeysWith("FogSource."))
+            {
+                pt::VolumeFog::Source source;
+                std::istringstream in(text);
+                std::string word;
+                bool ok = false;
+                while (in >> word)
+                {
+                    std::string lower = word;
+                    for (auto& c : lower)
+                        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                    if (lower == "hide")
+                        ok = source.hideOnly = true;
+                    else if (lower == "thickness")
+                    {
+                        float t = 0.0f;
+                        if (in >> t && std::isfinite(t))
+                            source.thickness = std::clamp(t, 0.0f, 10000.0f);
+                    }
+                    else
+                    {
+                        char* end = nullptr;
+                        const float d = std::strtof(word.c_str(), &end);
+                        if (end != word.c_str() && std::isfinite(d))
+                        {
+                            source.density = std::clamp(d, 0.0f, 1000.0f);
+                            ok = true;
+                        }
+                    }
+                }
+                if (ok)
+                    l.sources.emplace_back(name, source);
+                else
+                    spdlog::warn("PtVolumeFog: FogSource.{} = {}: neither a density nor hide", name, text);
+            }
         return l;
     }
 }
@@ -164,15 +243,39 @@ namespace
         level.hide.size());
     }
 
-    // The level's values, read again after a map change or a change to the file
+    // The level's values, read again after a map change or a change to the file (logged), or an edit
     void Sync()
     {
-        if (loadedGeneration == pt::LevelSettings::Generation())
+        const bool file = loadedGeneration != pt::LevelSettings::Generation();
+        if (!file && loadedUnsaved == pt::LevelSettings::UnsavedGeneration() && loadedZones == pt::Zones::Generation())
             return;
         loadedGeneration = pt::LevelSettings::Generation();
+        loadedUnsaved = pt::LevelSettings::UnsavedGeneration();
+        loadedZones = pt::Zones::Generation();
         level = Load();
+        zoneLevels.clear();
         hiddenMaterials.clear();
-        LogLevel();
+        sourceMaterials.clear();
+        if (file)
+        {
+            LogLevel();
+            for (const auto& [name, source] : level.sources)
+                spdlog::info("PtVolumeFog: fog source {}: {}", name, source.hideOnly ? std::string("hidden only")
+                    : std::format("density {} thickness {}{}", source.density, source.thickness,
+                        bPtFogSources != 0 ? "" : " (hidden only: PathTracingDev.FogSources = 0)"));
+        }
+    }
+
+    // A zone's values: the level's, each key the zone gives over it
+    const Level& ZoneLevel(int zone)
+    {
+        const pt::Zones::Zone* z = pt::Zones::Find(zone);
+        if (!z || z->key.empty() || bPtFogPerZone == 0)
+            return level;
+        auto it = zoneLevels.find(zone);
+        if (it == zoneLevels.end())
+            it = zoneLevels.emplace(zone, Load(z->key)).first;
+        return it->second;
     }
 }
 
@@ -180,8 +283,11 @@ pt::VolumeFog::Values pt::VolumeFog::Resolve(const Raster::Fog& gameFog, const E
 {
     Sync();
     Values v;
-    if (!level.enabled || bPtFog == 0)
+    zoneRows.clear();
+    if (bPtFog == 0)
         return v;
+    // The camera's zone's values (its own keys over the level's)
+    const Level& level = ZoneLevel(pt::Zones::Camera());
 
     // The game's fog: as much light comes through as the game's fog leaves of a surface, where it is half way to its
     // colour, or where it stops thickening (its coordinate at 1) if it never gets there
@@ -202,13 +308,51 @@ pt::VolumeFog::Values pt::VolumeFog::Resolve(const Raster::Fog& gameFog, const E
         density = -std::log(1.0f - std::min(env.fogDensity, 0.95f)) / std::max(env.fogEnd, 100.0f);
         colour = env.fogColor;
     }
+    lastGameDensity = density;
+    lastGameColour = colour;
+    const float gameDensity = density;
+    const Float3 gameColour = colour;
     if (level.density)
         density = *level.density;
     density *= level.densityScale;
     if (level.colour)
         colour = *level.colour;
+    if (!level.enabled)
+        density = 0.0f;
 
     v.on = density > 0.0f;
+    // Each zone's row, where the zones differ by place: the fog is on where any zone has some
+    if (bPtFogPerZone != 0 && bPtFogZonesByPlace != 0 && !pt::Zones::Nodes().empty() && !pt::Zones::All().empty())
+    {
+        const auto& zones = pt::Zones::All();
+        zoneRows.resize(zones.size());
+        bool any = false;
+        for (size_t i = 0; i < zones.size(); ++i)
+        {
+            const Level& z = ZoneLevel(static_cast<int>(i));
+            float d = (z.density ? *z.density : gameDensity) * z.densityScale;
+            if (!z.enabled)
+                d = 0.0f;
+            const Float3 c = z.colour ? *z.colour : gameColour;
+            ZoneRow& row = zoneRows[i];
+            row = {};
+            row.shape[0] = d;
+            row.shape[1] = z.heightFalloff;
+            row.shape[2] = z.baseHeight;
+            row.shape[3] = z.anisotropy;
+            row.light[0] = c.x * z.ambient;
+            row.light[1] = c.y * z.ambient;
+            row.light[2] = c.z * z.ambient;
+            row.light[3] = z.lights;
+            row.noise[0] = z.noiseAmount;
+            row.noise[1] = 1.0f / std::max(z.noiseSize, 10.0f);
+            row.noise[2] = z.noiseSpeed;
+            row.noise[3] = z.lightFalloff;
+            row.extra[0] = z.lightMax;
+            any |= d > 0.0f;
+        }
+        v.on = any;
+    }
     v.density = density;
     v.heightFalloff = level.heightFalloff;
     v.baseHeight = level.baseHeight;
@@ -223,7 +367,28 @@ pt::VolumeFog::Values pt::VolumeFog::Resolve(const Raster::Fog& gameFog, const E
     v.noiseSpeed = level.noiseSpeed;
     if (v.on)
         fogOnTick = GetTickCount64();
+    last = v;
     return v;
+}
+
+const std::vector<pt::VolumeFog::ZoneRow>& pt::VolumeFog::ZoneRows()
+{
+    return zoneRows;
+}
+
+const pt::VolumeFog::Values& pt::VolumeFog::Last()
+{
+    return last;
+}
+
+float pt::VolumeFog::LastGameDensity()
+{
+    return lastGameDensity;
+}
+
+pt::Float3 pt::VolumeFog::LastGameColour()
+{
+    return lastGameColour;
 }
 
 namespace
@@ -235,7 +400,7 @@ namespace
     bool HiddenMaterial(const void* material)
     {
         Sync();
-        if (!material || level.hide.empty())
+        if (!material || (level.hide.empty() && level.sources.empty()))
             return false;
         auto [it, added] = hiddenMaterials.try_emplace(material, false);
         if (added && scct::IsReadable(material, 0x24))
@@ -254,12 +419,33 @@ namespace
     template <int I>
     uint32_t __fastcall DrawHidable(void* ri, void*, void* material, void* geometry)
     {
+        if (seenMap != pt::LevelSettings::Map())
+        {
+            seenMap = pt::LevelSettings::Map();
+            seenObjects.clear();
+            seenNames.clear();
+        }
+        if (material && seenObjects.try_emplace(material, true).second)
+            if (std::string name = pt::VolumeFog::MaterialName(material); !name.empty() &&
+                std::find(seenNames.begin(), seenNames.end(), name) == seenNames.end())
+                seenNames.push_back(std::move(name));
         const bool hide = GetTickCount64() - fogOnTick < 500 && HiddenMaterial(material);
         const bool before = std::exchange(hiding, hide);
+        const pt::VolumeFog::Source* source = nullptr;
+        if (hide && bPtFogSources != 0)
+        {
+            auto [it, added] = sourceMaterials.try_emplace(material, nullptr);
+            if (added)
+                if (const auto* s = pt::VolumeFog::SourceFor(pt::VolumeFog::MaterialName(material)); s && !s->hideOnly && s->density > 0.0f)
+                    it->second = s;
+            source = it->second;
+        }
+        const auto* sourceBefore = std::exchange(drawingSource, source);
         const void* drawingBefore = std::exchange(drawing, material);
         const auto result = hideHooks[I].thiscall<uint32_t>(ri, material, geometry);
         hiding = before;
         drawing = drawingBefore;
+        drawingSource = sourceBefore;
         return result;
     }
     using DrawFn = uint32_t(__fastcall*)(void*, void*, void*, void*);
@@ -306,5 +492,28 @@ bool pt::VolumeFog::Hides(std::string_view material)
         if (name.size() == material.size() &&
             std::equal(name.begin(), name.end(), material.begin(), [](char a, char b) { return std::tolower(a) == std::tolower(b); }))
             return true;
-    return false;
+    return SourceFor(material) != nullptr;
+}
+
+const pt::VolumeFog::Source* pt::VolumeFog::SourceFor(std::string_view material)
+{
+    if (material.empty() || !level.enabled)
+        return nullptr;
+    for (const auto& [name, source] : level.sources)
+        if (name.size() == material.size() &&
+            std::equal(name.begin(), name.end(), material.begin(), [](char a, char b) { return std::tolower(a) == std::tolower(b); }))
+            return &source;
+    return nullptr;
+}
+
+std::vector<std::string> pt::VolumeFog::SeenMaterials()
+{
+    auto names = seenNames;
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+const pt::VolumeFog::Source* pt::VolumeFog::DrawingSource()
+{
+    return hiding ? drawingSource : nullptr;
 }
