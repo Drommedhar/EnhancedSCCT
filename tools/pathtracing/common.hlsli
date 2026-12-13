@@ -136,6 +136,16 @@ struct InstanceRecord
 // In materialType (the flags are full): traced for the camera though the game did not draw it (PathTracing.WholeLevel):
 // the raster layers at its pixels hold another surface, or none
 #define INST_MATERIAL_UNDRAWN        256u
+// ...one-sided, and seen from behind by the camera it hides itself and everything behind it: the pixel shows what the
+// game shows there (PathTracingDev.WholeLevelCullBack = 1: a room the game left out, seen through a gap in a cliff)
+#define INST_MATERIAL_HIDES_BEHIND   512u
+// ...its front is counter-clockwise in its own space (as DXR's TRIANGLE_FRONT_COUNTERCLOCKWISE), else clockwise
+#define INST_MATERIAL_FRONT_CCW      1024u
+// ...bits 11-23: the group it is hidden with, + 1, of a mesh the game did not draw (0: none): its mesh, or its zone
+// (PathTracingDev.WholeLevelHideScope); the camera sees none of a group while it sees the back of a one-sided face of it
+// (pt_primary.hlsl ZONE_OUTSIDE)
+#define INST_MATERIAL_GROUP_SHIFT    11u
+#define INST_MATERIAL_GROUP_MASK     8191u
 #define NO_SLOT16                    0xFFFFu
 struct LightRecord
 {
@@ -298,6 +308,7 @@ cbuffer FrameConstants : register(b0)
     float4 emitLight;         // x the level's EmissiveScale, yzw unused
     uint4  fogSourceInfo;     // the fog's sources (pt_fog.hlsl MediaCS): x their draws, y their triangles, z 1: the coarse
                               // cells hold some (InjectCS reads them), w unused
+    uint4  pickInfo;          // x the pixel the material pick reads (x | y << 16), 0xFFFFFFFF the middle; yzw unused
 };
 
 // emitInfo.w

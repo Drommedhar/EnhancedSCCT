@@ -1093,6 +1093,7 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
         const uint3 c = uint3(round(LinearToGame(saturate(baseColor)) * 255.0));
         pickOut.Store4(16, uint4((pbrSurface ? 1u : 0u) | (looseSurface ? 2u : 0u) | (rasterHit ? 4u : 0u),
             c.r | (c.g << 8) | (c.b << 16), asuint(specMask), asuint(exponent)));
+        pickOut.Store4(48, uint4(asuint(hitPos), 1u));   // where it met it (PathTracingDev.PickAt)
     }
     const float3 albedo = rasterHit && !looseSurface ? raster : baseColor;
 
@@ -1290,7 +1291,8 @@ void main(uint3 id : SV_DispatchThreadID)
     // Apply inverse projection jitter offset so rays match FSR/DLSS projection jitter convention
     const float3 rayView = normalize(ViewRay(float2(pixel) - jitter));
     const float3 primaryDir = normalize(mul(float4(rayView, 0.0), viewToWorld).xyz);
-    const bool isCenterPixel = all(pixel == (renderSize / 2u));
+    // The pixel the material pick reads: the middle, or PathTracingDev.PickAt's
+    const bool isCenterPixel = all(pixel == (pickInfo.x == 0xFFFFFFFFu ? renderSize / 2u : uint2(pickInfo.x & 0xFFFFu, pickInfo.x >> 16)));
 
     float3 rayOrig = cameraPos;
     float3 rayDir  = primaryDir;
@@ -1370,6 +1372,38 @@ void main(uint3 id : SV_DispatchThreadID)
                 if (!retest)
                     tStart = h.t * (1.0 + 1e-4) + 0.01;
             }
+            // The back of a one-sided face the game did not draw (INST_MATERIAL_HIDES_BEHIND): it and all behind it are
+            // hidden, as the game hides that zone, and the pixel shows what the game shows there. Its side from its own
+            // triangle in its own space (a diced relief's hit is its mesh's triangle's): front where its vertices run
+            // clockwise seen from the ray's origin, counter-clockwise with INST_MATERIAL_FRONT_CCW (DXR's rule). Its
+            // group (its mesh, or its zone) is seen from outside then (ZONE_OUTSIDE): for this frame and the next two, the
+            // camera sees none of that group, the faces of it that face the camera too
+            if (h.hit)
+            {
+                const uint faceMaterial = instances[h.instance].materialType;
+                const uint faceZone = (faceMaterial >> INST_MATERIAL_GROUP_SHIFT) & INST_MATERIAL_GROUP_MASK;
+                if ((faceMaterial & INST_MATERIAL_HIDES_BEHIND) != 0u)
+                {
+                    const InstanceRecord face = instances[h.instance];
+                    const uint3 corner = indices.Load3((face.indexBase + h.primitive * 3u) * 4u) + face.vertexBase;
+                    const float3 v0 = asfloat(vertices.Load3(corner.x * VERTEX_STRIDE));
+                    const float3 v1 = asfloat(vertices.Load3(corner.y * VERTEX_STRIDE));
+                    const float3 v2 = asfloat(vertices.Load3(corner.z * VERTEX_STRIDE));
+                    const float facing = dot(cross(v1 - v0, v2 - v0), mul(h.worldToObject, rayDir));
+                    if ((faceMaterial & INST_MATERIAL_FRONT_CCW) != 0u ? facing < 0.0 : facing > 0.0)
+                    {
+                        h.hit = false;
+                        if (faceZone != 0u)
+                            pickOut.InterlockedMax(ZONE_OUTSIDE + (faceZone - 1u) * 4u, frameIndex);
+                    }
+                }
+                if (h.hit && faceZone != 0u)
+                {
+                    const uint outside = pickOut.Load(ZONE_OUTSIDE + (faceZone - 1u) * 4u);
+                    if (outside != 0u && outside <= frameIndex && outside + 2u >= frameIndex)
+                        h.hit = false;
+                }
+            }
             if (h.hit && (traceMask & 0x04u) != 0u && (instances[h.instance].flags & INST_FLAG_TRANSLUCENT) == 0u)
             {
                 const float window = COPLANAR_GLASS + h.t * 1e-3;
@@ -1398,6 +1432,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 {
                     pickOut.Store4(0, uint4(0xFFFFFFFFu, 0u, 0u, 0u));
                     pickOut.Store4(16, uint4(0u, 0u, 0u, 0u));
+                    pickOut.Store4(48, uint4(0u, 0u, 0u, 0u));
                 }
                 screen[S_LINEAR_DEPTH][pixel]          = float4(0, 0, 0, 0);
                 screen[S_DEVICE_DEPTH][pixel]          = float4(1, 0, 0, 0);
@@ -1468,6 +1503,7 @@ void main(uint3 id : SV_DispatchThreadID)
             {
                 pickOut.Store4(0, uint4(h.instance, asuint(0.02), asuint(0.0), asuint(inst.envReflectivity)));
                 pickOut.Store4(16, uint4(0u, 0u, 0u, 0u));
+                pickOut.Store4(48, uint4(asuint(hitPos), 1u));
             }
             const float3 frontView = mul(float4(hitPos, 1.0), worldToView).xyz;
             const float4 frontClip = mul(float4(frontView, 1.0), viewToClip);

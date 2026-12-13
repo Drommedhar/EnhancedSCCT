@@ -523,6 +523,11 @@ namespace pt::bk
     void SceneFreeTextureSlot(uint32_t slot);   // a deferred release reached its fence
     void ForgetTexture(void* texture);
     bool SceneDescribeInstance(uint32_t instanceIndex, PickedSurface& out);
+    // PathTracingDev.PickAt = "x y" (fractions of the screen): the material pick reads that pixel, and what it meets is
+    // logged (SceneLogPick) while it changes; for tests of what a pixel shows
+    bool PickAtPoint(float& x, float& y);
+    bool PickAtLogging();
+    void SceneLogPick(uint32_t instanceIndex, const float hit[4]);   // hit: where the ray met it, [3] != 0 when known
     // pt_backend_render.cpp: 3-pass ray tracing, 64-bit FSR/DLSS reconstruction, composite
     struct Rect { uint32_t x, y, width, height; };
     bool RenderInit();
@@ -607,6 +612,10 @@ namespace pt::bk
     // entry of the frame, its index + 1 where a primary ray met it. Read back a few frames later into VgSeen
     constexpr uint32_t VgSeenOffset = 256 + 128 * 64 * 16 + 32 * 16 * 16;
     constexpr uint32_t VgSeenWords  = 16384;
+    // Per mesh the game did not draw (or per zone: WholeLevelHideScope) the last frame the camera saw the back of one of
+    // its one-sided faces (pt_primary.hlsl ZONE_OUTSIDE): it is seen from outside, and the camera sees none of it
+    constexpr uint32_t ZoneOutsideOffset = VgSeenOffset + VgSeenWords * 4;
+    constexpr uint32_t ZoneOutsideWords  = 8192;
     void VgSeen(const uint32_t* words, uint64_t frame);   // pt_backend_scene.cpp: frame's words, as the primary rays left them
     bool  ReliefSeamFade();       // pt_backend.cpp: PathTracingDev.ReliefSeamFade, the relief faded at seams (off)
     bool  ReliefCarve();          // pt_backend.cpp: PathTracingDev.ReliefCarve, faces hanging from relief carved by it (off)

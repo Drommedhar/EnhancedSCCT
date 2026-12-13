@@ -88,8 +88,9 @@ namespace
         uint32_t emitInfo[4];        // the glowing meshes, their triangles, the clusters, EMIT_ON bits
         float    emitLight[4];       // the level's EmissiveScale, unused
         uint32_t fogSourceInfo[4];   // the fog's sources (pt_fog.hlsl MediaCS): their draws, their triangles
+        uint32_t pickInfo[4];        // the material pick's pixel (x | y << 16), 0xFFFFFFFF the middle
     };
-    static_assert(sizeof(FrameConstants) == 1072);
+    static_assert(sizeof(FrameConstants) == 1088);
     constexpr uint64_t ConstantsStride = 1280;
 
     constexpr uint32_t LocalScreenCount = 11; // S_HitPos, S_FaceNorm, S_F0, then the reflection buffer's
@@ -1064,6 +1065,11 @@ namespace
         c.fogSourceInfo[0] = scene.fogSources;
         c.fogSourceInfo[1] = scene.fogSourceTriangles;
         c.fogSourceInfo[2] = scene.fogSources > 0 && fogMediaClearPSO && fogMediaCoarse ? 1u : 0u;   // InjectCS reads the coarse cells
+        // The material pick's pixel: PathTracingDev.PickAt ("x y", fractions of the screen) or the middle
+        c.pickInfo[0] = 0xFFFFFFFFu;
+        if (float px = 0.0f, py = 0.0f; PickAtPoint(px, py))
+            c.pickInfo[0] = std::min<uint32_t>(static_cast<uint32_t>(px * static_cast<float>(renderWidth)), renderWidth - 1) |
+                (std::min<uint32_t>(static_cast<uint32_t>(py * static_cast<float>(renderHeight)), renderHeight - 1) << 16);
 
         const uint64_t offset = Slot() * ConstantsStride;
         memcpy(constants.mapped + offset, &c, sizeof(c));
@@ -1267,7 +1273,7 @@ bool pt::bk::RenderInit()
     // (pt_sky.hlsli SKY_STATS, SKY_MAP: 128 x 64 float4, SKY_GAME: 32 x 16 float4)
     // (pt_sky.hlsli SKY_STATS, SKY_MAP: 128 x 64 float4, SKY_GAME: 32 x 16 float4), then the sections the camera saw
     // (VgSeenOffset)
-    if (!CreateBuffer(pickGpu, VgSeenOffset + VgSeenWords * 4, D3D12_HEAP_TYPE_DEFAULT,
+    if (!CreateBuffer(pickGpu, ZoneOutsideOffset + ZoneOutsideWords * 4, D3D12_HEAP_TYPE_DEFAULT,
             D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, "material pick UAV", D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
         return false;
     for (uint32_t i = 0; i < FramesInFlight; ++i)
@@ -1362,17 +1368,23 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
 
     // Read back previous completed slot's center-pixel pick result (zero GPU stall) when F8 picker is active
     const uint32_t curSlot = Slot();
-    if (MaterialOverrides::PickerActive() && pickValid[curSlot] && pickReadback[curSlot].resource)
+    if ((MaterialOverrides::PickerActive() || PickAtLogging()) && pickValid[curSlot] && pickReadback[curSlot].resource)
     {
         void* mapped = nullptr;
-        D3D12_RANGE range{ 0, 32 };
+        D3D12_RANGE range{ 0, 64 };
         if (SUCCEEDED(pickReadback[curSlot].resource->Map(0, &range, &mapped)) && mapped)
         {
-            uint32_t words[8]{};
+            uint32_t words[16]{};
             std::memcpy(words, mapped, sizeof(words));
             D3D12_RANGE empty{ 0, 0 };
             pickReadback[curSlot].resource->Unmap(0, &empty);
             PickedSurface surf{};
+            if (PickAtLogging())
+            {
+                float hit[4];
+                std::memcpy(hit, &words[12], sizeof(hit));
+                SceneLogPick(words[0], hit);
+            }
             if (words[0] != 0xFFFFFFFFu && SceneDescribeInstance(words[0], surf))
             {
                 std::memcpy(&surf.liveRoughness, &words[1], sizeof(float));
@@ -1643,13 +1655,13 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     UavBarrier(list);
     TimeStamp(list, Stamp_Primary);
 
-    const bool pickCopy = MaterialOverrides::PickerActive() && pickGpu.resource && pickReadback[curSlot].resource;
+    const bool pickCopy = (MaterialOverrides::PickerActive() || PickAtLogging()) && pickGpu.resource && pickReadback[curSlot].resource;
     const bool vgSeenCopy = pickGpu.resource && vgSeenReadback[curSlot].resource;
     if (pickCopy || vgSeenCopy)
     {
         Transition(list, pickGpu, D3D12_RESOURCE_STATE_COPY_SOURCE);
         if (pickCopy)
-            list->CopyBufferRegion(pickReadback[curSlot].resource, 0, pickGpu.resource, 0, 32);
+            list->CopyBufferRegion(pickReadback[curSlot].resource, 0, pickGpu.resource, 0, 64);
         if (vgSeenCopy)
             list->CopyBufferRegion(vgSeenReadback[curSlot].resource, 0, pickGpu.resource, VgSeenOffset, VgSeenWords * 4);
         Transition(list, pickGpu, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);

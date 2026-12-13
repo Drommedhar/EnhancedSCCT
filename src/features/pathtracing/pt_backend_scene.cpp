@@ -1026,12 +1026,33 @@ namespace
     // PathTracing.WholeLevel (docs/PathTracing_Fog_Zones_Plan.md topic 4), a player's setting, on by default: the probe's
     // rule as the feature, the level's stand-ins left out even where the game draws them (pt::Backend::WholeLevel)
     Config::Value bPtWholeLevel("PathTracing", "WholeLevel", 1);
-    // ...its camera rays don't meet the back of a face the game culls (a room's inward walls seen from outside); shadow,
-    // bounce and reflection rays still do, so a one-sided wall still blocks light
-    Config::Value bPtWholeLevelCullBack("PathTracingDev", "WholeLevelCullBack", 1);
+    // ...the back of a face the game culls, of a mesh the game did not draw (a room's inward walls seen from outside), for
+    // the camera: 0 the camera sees it, as the wall's outside (two-sided: the room seen through a gap in a cliff is a
+    // closed block that hides the sky behind it, lighthouse_seen_from_outside); 1 it hides itself and everything behind
+    // it, the pixel shows what the game shows there (its sky, pt_primary.hlsl, INST_MATERIAL_HIDES_BEHIND: the faces
+    // behind that face the camera stay, black); 2 the camera's ray passes it (culled) and meets what lies behind. Shadow,
+    // bounce and reflection rays meet it either way, so a one-sided wall still blocks light
+    Config::Value bPtWholeLevelCullBack("PathTracingDev", "WholeLevelCullBack", 0);
     // ...which winding is a face's front, in its mesh's own space before a mirroring transform: 0 counter-clockwise (the
     // game culls clockwise, D3DCULL_CW), 1 clockwise
     Config::Value iPtWholeLevelWinding("PathTracingDev", "WholeLevelWinding", 0);
+    // ...with WholeLevelCullBack = 1, what the back of such a face hides from the camera besides itself and all behind it
+    // on that ray: 0 nothing more; 1 every part of its mesh (the faces of it that face the camera too: a fort's black
+    // filler faces behind walls seen from outside), 2 every mesh of its zone the game did not draw. 1 and 2 also remove
+    // buildings seen from above, whose ceilings show their backs (the lighthouse top's fort: runs\outside_20261213c, d)
+    Config::Value iPtWholeLevelHideScope("PathTracingDev", "WholeLevelHideScope", 0);
+    // ...the camera sees nothing the game did not draw of an interior zone (ZoneInfo.InteriorZone: a room, a cellar),
+    // as the game shows none of it from outside; shadow, bounce and reflection rays still meet it. 0: interiors as the
+    // rest, the default (its filler faces are not all of interior zones: runs\outside_20261213e)
+    Config::Value bPtWholeLevelHideInterior("PathTracingDev", "WholeLevelHideInterior", 0);
+    // The meshes' groups for it (scope 1), by where a mesh stands: 1.. in the order met, per level
+    std::unordered_map<uint64_t, uint32_t> hideGroups;
+    uint32_t hideGroupsGeneration = ~0u;
+    std::shared_ptr<const MeshZones> pickZones;   // the level's, as the last scene build had them (SceneLogPick)
+    // PathTracingDev.PickAt: "x y", fractions of the screen; the material pick reads that pixel and logs what it meets
+    Config::String sPtPickAt("PathTracingDev", "PickAt", "");
+    uint32_t pickLoggedInstance = ~0u;
+    uint64_t pickBuildFrame = 0;
     uint32_t probeLogged = ~0u;
     uint64_t probeLogFrame = 0;
     std::unordered_set<std::string> noReliefLogged;
@@ -3950,18 +3971,49 @@ namespace
             desc.InstanceMask = 0;
         desc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE |
             ((masked || decal) ? D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_NON_OPAQUE : D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_OPAQUE);
-        // WholeLevel: a face the game culls is culled for the camera's rays too (pt_primary.hlsl asks for it, the others
-        // don't). The winding is the mesh's own: a mirroring transform turns it
-        if (pt::Backend::WholeLevel() && bPtWholeLevelCullBack != 0 && inst.culled && !translucent && !inst.sky && !inst.mirror)
+        // WholeLevel: a face the game culls, seen from behind by the camera (WholeLevelCullBack). The winding is the mesh's
+        // own: a mirroring transform turns it. 2: culled for the camera's rays (pt_primary.hlsl asks for it, the others
+        // don't); 1: the record says which side is its front, for a mesh the game did not draw (promoted), and the camera
+        // hides what lies behind its back (pt_primary.hlsl)
+        const int cullBack = static_cast<int>(bPtWholeLevelCullBack);
+        const bool oneSided = pt::Backend::WholeLevel() && cullBack != 0 && inst.culled && !translucent && !inst.sky && !inst.mirror;
+        bool frontCcw = false;
+        if (oneSided)
         {
             const auto& m = inst.localToWorld.m;
             const float det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
                 m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-            const bool ccw = (iPtWholeLevelWinding == 0) != (det < 0.0f);
+            frontCcw = (iPtWholeLevelWinding == 0) != (det < 0.0f);
+        }
+        if (oneSided && cullBack == 2)
+        {
             desc.Flags &= ~D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE;
-            if (ccw)
+            if (frontCcw)
                 desc.Flags |= D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_FRONT_COUNTERCLOCKWISE;
         }
+        const bool hidesBehind = oneSided && cullBack == 1 && promoted;
+        // Its group, of a mesh the game did not draw (WholeLevelCullBack = 1, WholeLevelHideScope): the camera sees none
+        // of it while it sees the back of a one-sided face of it (pt_primary.hlsl ZONE_OUTSIDE)
+        uint32_t group = 0;
+        if (pt::Backend::WholeLevel() && cullBack == 1 && promoted)
+        {
+            if (iPtWholeLevelHideScope == 2)
+            {
+                const int zone = pt::Zones::At(inst.worldAnchor);
+                group = zone >= 0 && zone < 8191 ? static_cast<uint32_t>(zone + 1) : 0u;
+            }
+            else if (iPtWholeLevelHideScope == 1)
+            {
+                if (hideGroupsGeneration != pt::Zones::Generation())
+                {
+                    hideGroups.clear();
+                    hideGroupsGeneration = pt::Zones::Generation();
+                }
+                const auto [it, added] = hideGroups.try_emplace(MeshZones::Key(inst.worldAnchor), static_cast<uint32_t>(hideGroups.size() + 1));
+                group = it->second < 8192 ? it->second : 0u;
+            }
+        }
+        const uint32_t zoneBits = group << 11;
         desc.AccelerationStructure = relief && !vgPlace ? relief->blas : geometry.blas;
         if (relief && !vgPlace && desc.InstanceMask != 0)
             ++boxReliefs;
@@ -4165,7 +4217,10 @@ namespace
         record.wetness = std::clamp(inst.wetness, 0.f, 1.f);
         record.specularChannel = inst.specularChannel;
         // Bit 8 (common.hlsli INST_MATERIAL_UNDRAWN): promoted, the game's raster layers at its pixels are another surface's
-        record.materialType = matType | (promoted ? 256u : 0u);
+        // Bit 9 (INST_MATERIAL_HIDES_BEHIND): seen from behind by the camera, it hides itself and what lies behind it;
+        // bit 10 (INST_MATERIAL_FRONT_CCW): its front is counter-clockwise in its own space (WholeLevelCullBack = 1)
+        // Bits 11-23 (INST_MATERIAL_GROUP_SHIFT): its group (above)
+        record.materialType = matType | (promoted ? 256u : 0u) | (hidesBehind ? 512u : 0u) | (hidesBehind && frontCcw ? 1024u : 0u) | zoneBits;
         record.heightTexture = heightSlot;
         record.heightScale = heightScale;
         const bool isWater = translucent && inst.wetness >= 0.95f;
@@ -5865,6 +5920,8 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     // beach's SM_MOCKUP_Fort encloses the real fort) are traced only while the game draws them; every other remembered
     // mesh stays, in whatever zone, and casts its shadows
     const MeshZones* zones = frame.env.meshZones.get();
+    pickZones = frame.env.meshZones;   // SceneLogPick's mesh names
+    pickBuildFrame = frame.index;
     uint32_t standIns = 0;
     reliefKeys.clear();
     boxReliefs = 0;
@@ -5886,7 +5943,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     // is traced for the camera too, as if drawn; nothing else changes
     const bool wholeLevel = pt::Backend::WholeLevel();
     const bool wholeLevelProbe = bPtWholeLevelProbe != 0 || wholeLevel;
-    uint32_t promoted = 0;
+    uint32_t promoted = 0, interiorHidden = 0;
     uint64_t promotedTriangles = 0;
     struct ProbeZone { uint32_t meshes = 0; uint64_t triangles = 0; std::string examples; };
     std::map<int, ProbeZone> probeZones;   // by zone; -2: drawn in world space (BSP, terrain), no anchor
@@ -5905,9 +5962,15 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
         {
             const int zone = inst.inWorldSpace ? -2 : pt::Zones::At(inst.worldAnchor);
             const pt::Zones::Zone* in = zone >= 0 ? pt::Zones::Find(zone) : nullptr;
-            // A zone no portal joins to the level (the OPSAT's): never seen by the camera
+            // A zone no portal joins to the level (the OPSAT's): never seen by the camera; nor an interior zone the game
+            // did not draw this (WholeLevelHideInterior)
             if (bPtWholeLevelProbeZone >= 0 ? zone != bPtWholeLevelProbeZone : in && !in->joined)
                 promote = false;
+            else if (wholeLevel && bPtWholeLevelHideInterior != 0 && in && in->interior)
+            {
+                promote = false;
+                ++interiorHidden;
+            }
             else
             {
                 ++promoted;
@@ -5933,8 +5996,9 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
             list += std::format("\n    zone {} ({}): {} meshes, {} triangles: {}", zone,
                 zone == -2 ? std::string("world space") : known ? known->key : std::string("?"), z.meshes, z.triangles, z.examples);
         }
-        spdlog::info("PathTracing: {}: {} meshes the game did not draw traced for the camera too ({} triangles), {} drawn:{}",
-            wholeLevel ? "WholeLevel" : "WholeLevelProbe", promoted, promotedTriangles, count - promoted, list);
+        spdlog::info("PathTracing: {}: {} meshes the game did not draw traced for the camera too ({} triangles), {} drawn, {} of "
+            "interior zones left to the other rays:{}", wholeLevel ? "WholeLevel" : "WholeLevelProbe", promoted, promotedTriangles,
+            count - promoted, interiorHidden, list);
     }
     // Virtual geometry's sections after the stand-ins
     const auto vgCount = static_cast<uint32_t>(vgDraws.size());
@@ -6400,6 +6464,48 @@ void pt::bk::ForgetTexture(void* texture)
             instance.glowTexture = nullptr;
         return false;
     });
+}
+
+bool pt::bk::PickAtPoint(float& x, float& y)
+{
+    const std::string& text = sPtPickAt;
+    return !text.empty() && std::sscanf(text.c_str(), "%f %f", &x, &y) == 2 && x >= 0.0f && x <= 1.0f && y >= 0.0f && y <= 1.0f;
+}
+
+bool pt::bk::PickAtLogging()
+{
+    float x, y;
+    return PickAtPoint(x, y);
+}
+
+// What PickAt's pixel meets, logged when it changes: the material, the mesh (where the level names it), where it stands,
+// whether the game drew it this frame, and its sides
+void pt::bk::SceneLogPick(uint32_t instanceIndex, const float hit[4])
+{
+    if (instanceIndex == pickLoggedInstance)
+        return;
+    pickLoggedInstance = instanceIndex;
+    if (instanceIndex == 0xFFFFFFFFu || instanceIndex >= submittedInstances.size() || !submittedInstances[instanceIndex])
+    {
+        spdlog::info("PathTracing: PickAt {}: nothing (sky)", static_cast<const std::string&>(sPtPickAt));
+        return;
+    }
+    const Instance& inst = *submittedInstances[instanceIndex];
+    std::string mesh = "?";
+    if (pickZones)
+        if (const auto it = pickZones->meshNames.find(MeshZones::Key(inst.worldAnchor)); it != pickZones->meshNames.end())
+            mesh = it->second;
+    const Float3 at = inst.worldAnchor;
+    // Where the ray met it and that point's zone
+    const std::string met = hit[3] != 0.0f
+        ? fmt::format(", met at {:.1f},{:.1f},{:.1f} in zone {}", hit[0], hit[1], hit[2], pt::Zones::At(Float3{ hit[0], hit[1], hit[2] }))
+        : std::string();
+    const int anchorZone = inst.inWorldSpace ? -2 : pt::Zones::At(inst.worldAnchor);
+    spdlog::info("PathTracing: PickAt {}: instance {} material {} mesh {} at {:.0f},{:.0f},{:.0f} (zone {}){}, last drawn {}{}{}{}{}",
+        static_cast<const std::string&>(sPtPickAt), instanceIndex, inst.materialName, mesh, at.x, at.y, at.z, anchorZone, met,
+        inst.lastSeenFrame == 0 ? std::string("never") : fmt::format("{} frames before the last build", pickBuildFrame - std::min(pickBuildFrame, inst.lastSeenFrame)),
+        inst.twoSided ? ", two-sided" : "", inst.culled ? ", one-sided" : "",
+        pickZones && pickZones->StandIn(inst.worldAnchor) ? ", a stand-in" : "", inst.glowOnly ? ", glow only" : "");
 }
 
 bool pt::bk::SceneDescribeInstance(uint32_t instanceIndex, PickedSurface& out)

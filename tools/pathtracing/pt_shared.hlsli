@@ -196,6 +196,9 @@ struct Hit
 // The sections the camera sees: per section entry of the frame the frame's index + 1, stored by the primary rays
 // (pt_backend_internal.hpp VgSeenOffset; read back to dice what is seen finer than what is hidden)
 #define VG_SEEN         139520u
+// Per mesh (or zone) the last frame the camera saw it from outside (pt_backend_internal.hpp ZoneOutsideOffset; 8192 words;
+// pt_primary.hlsl)
+#define ZONE_OUTSIDE    205056u
 
 bool VgOn()
 {
