@@ -11,6 +11,8 @@
 
 static Config::Value bNormalizeMovement("Input", "NormalizeMovement", true);
 
+bool TimeDemoStockInput();   // fps_limit.cpp
+
 namespace
 {
     constexpr int       kNative        = 4000;         // 3973..4095 are unused by the exe and the script
@@ -67,7 +69,8 @@ namespace
             Natives()[EX_DebugInfo](At<void*>(stack, Frame_Object), stack, nullptr);
         }
 
-        *result = IsNetSession() ? g_sessionValue : bNormalizeMovement != 0;
+        // A timedemo replays keys the original game recorded, which did not normalize
+        *result = IsNetSession() ? g_sessionValue : bNormalizeMovement != 0 && !TimeDemoStockInput();
     }
 }
 

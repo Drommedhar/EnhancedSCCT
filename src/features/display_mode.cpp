@@ -11,6 +11,8 @@
 
 static Config::Value nDisplayMode("Display", "DisplayMode", 0);
 
+bool TimeDemoPlayback();   // fps_limit.cpp
+
 namespace
 {
     enum { Fullscreen, Borderless, Windowed };
@@ -329,6 +331,25 @@ FEATURE(PreInit, DisplayMode)
         }
         else
             spdlog::error("DisplayMode: -res= is not WIDTHxHEIGHT, ignored");
+    }
+
+    // A timedemo starts the client at 1024x768 (it loads no profile, where the game keeps its resolution): it takes the
+    // size SplinterCell3.ini gives, as -res= would
+    if (TimeDemoPlayback() && g_resX <= 0)
+    {
+        wchar_t exe[MAX_PATH]{};
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        std::wstring ini(exe);
+        ini = ini.substr(0, ini.find_last_of(L"\\/") + 1) + L"SplinterCell3.ini";
+        const bool windowed = mode == Windowed;
+        const int x = GetPrivateProfileIntW(L"WinDrv.WindowsClient", windowed ? L"WindowedViewportX" : L"FullscreenViewportX", 0, ini.c_str());
+        const int y = GetPrivateProfileIntW(L"WinDrv.WindowsClient", windowed ? L"WindowedViewportY" : L"FullscreenViewportY", 0, ini.c_str());
+        if (x > 0 && y > 0)
+        {
+            g_resX = x;
+            g_resY = y;
+            spdlog::info("DisplayMode: timedemo at {}x{} from SplinterCell3.ini", x, y);
+        }
     }
 
     if (mode != Fullscreen && mode != Borderless && mode != Windowed)

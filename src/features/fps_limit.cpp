@@ -11,12 +11,22 @@
 // page's FPS Limit can change it live.
 
 static Config::Value nFPSLimit("General", "FPSLimit", 100);
+// A timedemo (-playtimedemo=) replays each recorded frame with its recorded frame time and skips the frame wait, so it
+// runs as fast as the machine draws (Sam's path stays right: the game steps by the recorded times). 1: each frame takes
+// the time it was recorded with (the demo as it was played)
+static Config::Value bTimeDemoRealTime("General", "TimeDemoRealTime", false);
+
+void TimeDemoFrame();   // console_restore.cpp: each replayed frame
 
 namespace
 {
     // Leaves headroom for present jitter, so the cap never blocks on vsync or leaves the VRR range
     constexpr int32_t RefreshMargin = 3;
 
+    SafetyHookMid g_demoDelta{};
+    SafetyHookMid g_demoPace{};
+    bool          g_demoFrame = false;
+    int64_t       g_demoDue = 0;   // QPC ticks: when the next replayed frame may start
     SafetyHookMid g_loadMaxDelta{};
     SafetyHookMid g_frameWait{};
     int32_t       g_fps      = 100;
@@ -92,6 +102,45 @@ namespace
         ctx.edx = std::bit_cast<uint32_t>(minDelta);
     }
 
+    // The main loop's demo branch, about to take this frame's time from the recording
+    void DemoDelta_Hook(SafetyHookContext&)
+    {
+        g_demoFrame = true;
+        TimeDemoFrame();
+    }
+
+    // Where both branches meet, the frame's time at esp+0xC: a replayed frame is held until its recorded time has passed
+    // since the last one's (a frame that drew too slowly does not make the next ones faster than recorded)
+    void DemoPace_Hook(SafetyHookContext& ctx)
+    {
+        if (!g_demoFrame)
+            return;
+        g_demoFrame = false;
+        const float dt = *reinterpret_cast<const float*>(ctx.esp + 0xC);
+        static int64_t frequency = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f.QuadPart; }();
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        if (!(dt > 0.0f) || dt > 1.0f)
+        {
+            g_demoDue = now.QuadPart;
+            return;
+        }
+        if (g_demoDue == 0 || now.QuadPart > g_demoDue + frequency / 4)
+            g_demoDue = now.QuadPart;
+        g_demoDue += static_cast<int64_t>(static_cast<double>(dt) * static_cast<double>(frequency));
+        const double remaining = static_cast<double>(g_demoDue - now.QuadPart) / static_cast<double>(frequency) - g_margin;
+        if (remaining > 0.0)
+        {
+            LARGE_INTEGER due;
+            due.QuadPart = -static_cast<int64_t>(remaining * 1e7);
+            if (g_timer && SetWaitableTimer(g_timer, &due, 0, nullptr, nullptr, FALSE))
+                WaitForSingleObject(g_timer, INFINITE);
+        }
+        do
+            QueryPerformanceCounter(&now);
+        while (now.QuadPart < g_demoDue);
+    }
+
     // The stock wait yields with Sleep(0) until the frame is long enough, which holds a core for the whole
     // wait. Sleeping all but the margin leaves that loop only the end of the frame, still timed by its clock.
     void FrameWait_Hook(SafetyHookContext& ctx)
@@ -106,6 +155,32 @@ namespace
         if (SetWaitableTimer(g_timer, &due, 0, nullptr, nullptr, FALSE))
             WaitForSingleObject(g_timer, INFINITE);
     }
+}
+
+bool TimeDemoPlayback()
+{
+    static const bool playing = []
+    {
+        const wchar_t* cmd = GetCommandLineW();
+        std::wstring line(cmd ? cmd : L"");
+        std::transform(line.begin(), line.end(), line.begin(), ::towlower);
+        return line.find(L"playtimedemo=") != std::wstring::npos;
+    }();
+    return playing;
+}
+
+// A timedemo being played or recorded: both take the game's own input (mouse look and movement as the original game
+// handles them), so a demo recorded with the mod plays back the same with it, and the original release's demos play right
+bool TimeDemoStockInput()
+{
+    static const bool demo = []
+    {
+        const wchar_t* cmd = GetCommandLineW();
+        std::wstring line(cmd ? cmd : L"");
+        std::transform(line.begin(), line.end(), line.begin(), ::towlower);
+        return line.find(L"playtimedemo=") != std::wstring::npos || line.find(L"recordtimedemo=") != std::wstring::npos;
+    }();
+    return demo;
 }
 
 int32_t FPSLimit_Current()
@@ -184,6 +259,21 @@ FEATURE(PreInit, FPSLimit)
         spdlog::error("FPSLimit: frame wait hook at {:08X} failed, the cap keeps the stock busy wait", wait + 5);
     else
         spdlog::info("FPSLimit: frame wait sleeps until {:.1f} ms before the frame ends", g_margin * 1000.0);
+
+    if (TimeDemoPlayback())
+    {
+        // The demo branch: push eax; call [edx+0xC0] (the input's recorded frame time); and where it rejoins: mov eax,[esp+0xC]; mov edx,[edi]
+        // The first counts the replayed frames (General.TimeDemoTrace); with General.TimeDemoRealTime, the second holds each
+        auto delta = reinterpret_cast<uintptr_t>(pattern.get_first(0x40));
+        auto join = reinterpret_cast<uintptr_t>(pattern.get_first(0xB7));
+        if (!BytesAre(delta, { 0x50, 0xFF, 0x92, 0xC0, 0x00, 0x00, 0x00 }) || !BytesAre(join, { 0x8B, 0x44, 0x24, 0x0C, 0x8B, 0x17 }))
+            spdlog::error("FPSLimit: the timedemo branch is not as expected at {:08X} / {:08X}, the demo runs as fast as it draws", delta, join);
+        else if (!(g_demoDelta = safetyhook::create_mid(pattern.get_first(0x40), DemoDelta_Hook)) ||
+                 (bTimeDemoRealTime && !(g_demoPace = safetyhook::create_mid(pattern.get_first(0xB7), DemoPace_Hook))))
+            spdlog::error("FPSLimit: timedemo hooks failed, the demo runs as fast as it draws");
+        else if (bTimeDemoRealTime)
+            spdlog::info("FPSLimit: timedemo playback: each frame takes the time it was recorded with (General.TimeDemoRealTime)");
+    }
 
     if (editor)
         spdlog::info("FPSLimit: off under the editor, its Max FPS caps the frame rate");

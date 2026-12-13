@@ -4,6 +4,7 @@
 #include "feature.hpp"
 #include "scct_globals.hpp"
 #include "script_call.hpp"
+#include "ue_reflect.hpp"
 
 // Page Up switches between the cheats ghost (fly through walls) and walk, as if typed in the console.
 // SCCT removed the Console object but kept the class, so it is created on the first tilde and toggled
@@ -11,6 +12,13 @@
 // so the console is disabled to avoid consuming simulation input.
 
 static Config::Value bEnableConsole("Debug", "EnableConsole", false);
+// A timedemo, played or recorded, makes Sam invincible (the game's cheat) in each level it reaches: a demo recorded so
+// plays back the same, nothing on the way can kill him and end it early. Off: the demo as the game plays it
+static Config::Value bTimeDemoInvincible("General", "TimeDemoInvincible", true);
+bool TimeDemoStockInput();   // fps_limit.cpp
+// Every this many replayed frames of a timedemo, where Sam stands, in the log (TimeDemoTrace: ...): runs of one demo
+// compare by it, frame by frame, to tell where one left the recorded path. 0: off
+static Config::Value nTimeDemoTrace("General", "TimeDemoTrace", 0);
 
 namespace
 {
@@ -169,8 +177,53 @@ namespace
         return *reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(interaction) + Interaction_Flags);
     }
 
+    // The controller the timedemo made invincible last: each level has its own, and the cheat toggles
+    void* g_invincibleActor = nullptr;
+
+    // Sam's pawn on this controller, once he has one, and whether he is invincible (EPlayerController.bInvincible, the
+    // cheat's flag: the controller's, not the pawn's)
+    void* PawnOf(void* controller, std::optional<bool>& invincible)
+    {
+        invincible.reset();
+        if (!ue::Validate())
+            return nullptr;
+        static const ue::Property pawnOf = ue::FindProperty(ue::FindClass("Engine.Controller"), "Pawn", "ObjectProperty");
+        const auto pawn = ue::Read<void*>(ue::Reference(controller).Open(), pawnOf);
+        if (!pawn || !*pawn)
+            return nullptr;
+        const ue::ObjectRef ref = ue::Reference(controller);
+        invincible = ue::ReadBool(ref.Open(), ue::FindProperty(ref.type, "bInvincible", "BoolProperty"));
+        return *pawn;
+    }
+
+    // The player's controller the demo's input last went to
+    void* g_demoActor = nullptr;
+
+    // The demo's input in a level (played: the events it replays; recorded: the player's) makes Sam invincible there,
+    // at the first event once he has his pawn
+    void TimeDemoInvincible(void* viewport)
+    {
+        auto actor = FieldAt(viewport, Viewport_Actor);
+        g_demoActor = actor;
+        if (!bTimeDemoInvincible || !actor || actor == g_invincibleActor)
+            return;
+        std::optional<bool> invincible;
+        if (!PawnOf(actor, invincible))
+            return;
+        g_invincibleActor = actor;
+        if (invincible.value_or(false))
+            return;
+        ConsoleCommand(actor, L"invincible");
+        PawnOf(actor, invincible);
+        spdlog::info("ConsoleRestore: timedemo, Sam invincible (General.TimeDemoInvincible): {}",
+            invincible ? (*invincible ? "yes" : "no, the cheat did not set it") : "no bInvincible on his controller");
+    }
+
     int __fastcall MasterProcessKeyEvent_Hook(void* self, void*, int key, int action, float delta, void* viewport)
     {
+        if (viewport && TimeDemoStockInput())
+            TimeDemoInvincible(viewport);
+
         auto client = self ? FieldAt(self, IMaster_Client) : nullptr;
         auto console = self ? FieldAt(self, IMaster_Console) : nullptr;
 
@@ -190,7 +243,7 @@ namespace
             return result;
         }
 
-        if (static_cast<uint8_t>(key) == IK_PageUp && static_cast<uint8_t>(action) == IST_Press && viewport && !(console && (FlagsOf(console) & Interaction_bVisible)))
+        if (bEnableConsole && static_cast<uint8_t>(key) == IK_PageUp && static_cast<uint8_t>(action) == IST_Press && viewport && !(console && (FlagsOf(console) & Interaction_bVisible)))
         {
             if (auto actor = FieldAt(viewport, Viewport_Actor))
             {
@@ -200,7 +253,7 @@ namespace
             }
         }
 
-        if (static_cast<uint8_t>(key) == IK_Tilde && static_cast<uint8_t>(action) == IST_Press && self && viewport)
+        if (bEnableConsole && static_cast<uint8_t>(key) == IK_Tilde && static_cast<uint8_t>(action) == IST_Press && self && viewport)
         {
             if (!console)
                 CreateConsole(self, viewport);
@@ -215,6 +268,25 @@ namespace
 
         return g_masterProcessKeyEvent.unsafe_fastcall<int>(self, nullptr, key, action, delta, viewport);
     }
+}
+
+// Each frame a timedemo replays (fps_limit.cpp): every General.TimeDemoTrace frames, where Sam stands
+void TimeDemoFrame()
+{
+    static uint32_t frame = 0;
+    ++frame;
+    const int every = nTimeDemoTrace;
+    if (every <= 0 || frame % static_cast<uint32_t>(every) != 0 || !g_demoActor || !ue::Validate())
+        return;
+    static const ue::Property pawnOf = ue::FindProperty(ue::FindClass("Engine.Controller"), "Pawn", "ObjectProperty");
+    static const ue::Property location = ue::FindProperty(ue::FindClass("Engine.Actor"), "Location", "StructProperty");
+    const auto pawn = ue::Read<void*>(ue::Reference(g_demoActor).Open(), pawnOf);
+    struct Vector { float x, y, z; };
+    const auto at = pawn && *pawn ? ue::Read<Vector>(ue::Reference(*pawn).Open(), location) : std::nullopt;
+    if (at)
+        spdlog::info("TimeDemoTrace: frame {} Sam at {:.1f} {:.1f} {:.1f}", frame, at->x, at->y, at->z);
+    else
+        spdlog::info("TimeDemoTrace: frame {} no Sam", frame);
 }
 
 bool GameScript::Call(void* object, const wchar_t* function, void* parms)
@@ -241,7 +313,7 @@ bool GameScript::ConsoleCommand(void* actor, const wchar_t* command)
 
 FEATURE(PostInit, ConsoleRestore)
 {
-    if (!bEnableConsole)
+    if (!bEnableConsole && !((bTimeDemoInvincible || nTimeDemoTrace > 0) && TimeDemoStockInput()))
         return;
 
     auto masterProcessKeyEvent = hook::pattern("51 8A 44 24 08 56 57 8B 7C 24 18 57");

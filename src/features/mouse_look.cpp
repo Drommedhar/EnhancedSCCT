@@ -164,10 +164,18 @@ namespace
     }
 }
 
+bool TimeDemoStockInput();   // fps_limit.cpp
+
 FEATURE(PreInit, MouseLook)
 {
     if (!bMouseLook)
         return;
+    // A timedemo replays the mouse counts as recorded: they turn the camera as the original game does, played or recorded
+    if (TimeDemoStockInput())
+    {
+        spdlog::info("MouseLook: off while a timedemo plays or records (the original game's mouse look, as demos are recorded with)");
+        return;
+    }
 
     auto gain = hook::pattern("50 8B CE E8 ? ? ? ? 8B 8E 98 11 00 00 8B 91 88 04 00 00 8B 42 2C 50 D9 5C 24 28 E8 ? ? ? ? D8 4C 24 28 D9 44 24 14 83 C4 04 D8 C9 D9 5C 24 10");
     auto turn = hook::pattern("D8 8E 7C 12 00 00 D8 8F 5C 07 00 00 E8 ? ? ? ? D8 4C 24 14 8B D8 89 5C 24 24 D8 8E 80 12 00 00 D8 8F 5C 07 00 00 D9 E0 E8 ? ? ? ? D9 86 90 12 00 00 8B 7C 24 30 8B 54 24 2C");
