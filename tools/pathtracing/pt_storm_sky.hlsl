@@ -8,6 +8,8 @@ RWTexture2D<float4> stormSkyView : register(u3, space5);
 [numthreads(8, 8, 1)]
 void StormMapCS(uint3 id : SV_DispatchThreadID)
 {
+    if ((frameIndex & 3u) != 0u && stormFlash <= 0.001)
+        return;
     if (id.x >= SKY_MAP_W || id.y >= SKY_MAP_H)
         return;
     const float3 dir = SkyMapDirection((float2(id.xy) + 0.5) / float2(SKY_MAP_W, SKY_MAP_H));
