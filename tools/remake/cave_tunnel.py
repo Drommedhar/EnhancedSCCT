@@ -247,6 +247,22 @@ def main():
         hide.append(piece_rule(inst, len(T)))
         print(f"  {name} ({inst['material']}, zone {inst['zone']}): {len(T)} -> {len(T2)} triangles, "
               f"{int((~keep).sum())} cut out")
+    # A rule can name more than one piece (same material, anchor and size): the others go back as they were
+    written = {f.split("cut_")[-1].split(".")[0] for f in files}
+    for inst in level["instances"]:
+        v, idx = geos[inst["geometry"]]
+        if inst["key"] in written or piece_rule(inst, len(idx) // 3) not in hide:
+            continue
+        p, n = world_vertices(v, inst["rowMatrix"], "world" in inst["flags"])
+        T = idx.reshape(-1, 3).astype(np.int64)
+        name = f"cut_{inst['key']}"
+        w = GlbWriter()
+        gp, gn = ue_space.ue_to_gltf_points(p), ue_space.ue_to_gltf_dirs(n)
+        m = w.material(inst["material"], [0.5, 0.45, 0.4])
+        mi = w.mesh(name, gp, gn, v[:, 6:8], GlbWriter.orient(gp, gn, T.reshape(-1)), m)
+        w.write(out / f"{name}.glb", [w.node({"name": name, "mesh": mi})], {"scct_scale": 100, "remake": "cave"})
+        files.append(f"cave/{name}.glb")
+        print(f"  {name}: put back whole (its rule also names a cut piece)")
     # The zone-24 stand-in of the sea cliff is the same surface as the zone-6 piece cut above: hidden, not replaced
     for inst in level["instances"]:
         if inst["key"] in STAND_IN_DUPLICATES:
