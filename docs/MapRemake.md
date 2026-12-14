@@ -35,9 +35,9 @@ and diffuse/indirect light, but build the storm cloud field and its lighting ind
 The target is a low, layered cumulonimbus deck: a nearly black base, wind-driven scud, thin breaks with cold moonlit
 clouds, rain curtains above a spray-softened sea horizon, and sparse sheet lightning inside the cloud. Use ray-marched
 density and a small multiple-scattering approximation. Keep the unflashed night close to Lighthouse's current outdoor
-exposure, with readable silhouettes. Cache/reproject low-resolution sky work over frames; use stable world-space noise
-and the renderer's temporal accumulation to avoid shimmer and frame-time spikes. Sky-map radiance also shadows the moon
-on the scene as the cloud cover moves.
+exposure, with readable silhouettes. Keep procedural noise stable in world space; refresh the low-resolution ray sky
+every four frames (immediately during a flash) and evaluate the half-resolution camera view each frame. The moon's
+direct scene light follows the drifting cloud shadow; diffuse rays gather the cloud-attenuated sky map.
 
 The date's Moon was about 59% illuminated. At 22:30 local on 23 June 2007, place the authored moon roughly west-northwest
 (about 285 degrees azimuth and 48 degrees elevation at Talara), partly occluded by the cloud deck; this keeps the date's
