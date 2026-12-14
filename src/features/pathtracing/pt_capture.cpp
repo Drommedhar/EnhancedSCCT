@@ -12,6 +12,7 @@
 #include "pt_fog_survey.hpp"
 #include "pt_level_settings.hpp"
 #include "pt_volume_fog.hpp"
+#include "pt_ocean.hpp"
 #include "pt_material.hpp"
 #include "pt_material_overrides.hpp"
 #include "pt_emit_editor.hpp"
@@ -1366,6 +1367,166 @@ namespace
     }
 
 
+    // pt::Capture::RequestEffectPick: the click's point and what was found there
+    struct
+    {
+        int      state = 0;   // 0 none, 1 asked, 2 the frame after is being drawn, 3 done
+        uint64_t frame = 0;
+        float    x = 0.0f, y = 0.0f;
+        std::vector<pt::Capture::EffectHit> hits;
+    } effectPick;
+
+    // A draw of a glow, particle or unlit material (pt_volume_fog.hpp DrawingMaterial), drawn or hidden: where one of its
+    // triangles covers the click's point, its material is one of the click's hits. Its vertices are read on the CPU (a
+    // particle system's buffer too: slow, 2 ms a draw, so only in the one frame after a click)
+    void PickEffectDraw(const uint8_t* renderInterface, int engineType, uint32_t start, uint32_t primitives, uint32_t minIndex,
+                        uint32_t numVertices)
+    {
+        const auto& frame = pt::Capture::Current();
+        if (effectPick.state == 1 && frame.index != effectPick.frame)
+        {
+            effectPick.state = 2;
+            effectPick.frame = frame.index;
+        }
+        if (effectPick.state != 2)
+            return;
+        if (frame.index != effectPick.frame)
+        {
+            effectPick.state = 3;
+            return;
+        }
+        const void* material = pt::VolumeFog::DrawingMaterial();
+        if (!material || !frame.camera.valid || s.survey || primitives > 200000)
+            return;
+        auto rd = RenderDevice(renderInterface);
+        const auto primitive = static_cast<D3DPRIMITIVETYPE>(s.primitives[engineType]);
+        if (primitive != D3DPT_TRIANGLELIST && primitive != D3DPT_TRIANGLESTRIP && primitive != D3DPT_TRIANGLEFAN)
+            return;
+        auto declaration = Read<IDirect3DVertexDeclaration9*>(rd, dev::Declaration);
+        if (!declaration)
+            return;
+        const auto& attributes = Describe(declaration);
+        if ((attributes.position.type != D3DDECLTYPE_FLOAT3 && attributes.position.type != D3DDECLTYPE_FLOAT4) || attributes.skinned)
+            return;
+        pt::DrawPacket p;
+        p.position = attributes.position;
+        if (!ReadStreams(p, rd) || !ReadIndices(p, rd, minIndex, numVertices))
+            return;
+        const bool indexed = numVertices > 0 && p.indexBuffer;
+        const uint32_t corners = primitive == D3DPT_TRIANGLELIST ? primitives * 3 : primitives + 2;
+        const int64_t first = indexed ? static_cast<int64_t>(p.baseVertex) + minIndex : static_cast<int64_t>(start);
+        const uint32_t count = indexed ? numVertices : corners;
+        const auto& stream = p.streams[p.position.stream];
+        if (first < 0 || count == 0 || stream.stride < p.position.offset + 12u)
+            return;
+
+        // Local to clip, row vectors
+        pt::Float4x4 local{};
+        std::memcpy(&local, renderInterface + ri::LocalToWorld, sizeof(local));
+        const auto mul = [](const pt::Float4x4& a, const pt::Float4x4& b)
+        {
+            pt::Float4x4 out{};
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    out.m[r][c] = a.m[r][0] * b.m[0][c] + a.m[r][1] * b.m[1][c] + a.m[r][2] * b.m[2][c] + a.m[r][3] * b.m[3][c];
+            return out;
+        };
+        const pt::Float4x4 toClip = mul(mul(local, frame.camera.worldToView), frame.camera.viewToClip);
+        const float px = effectPick.x * 2.0f - 1.0f, py = 1.0f - effectPick.y * 2.0f;
+
+        D3DVERTEXBUFFER_DESC vertexDesc{};
+        stream.buffer->GetDesc(&vertexDesc);
+        void* vertexData = nullptr;
+        if (FAILED(stream.buffer->Lock(stream.offset + static_cast<UINT>(first) * stream.stride, count * stream.stride, &vertexData,
+                D3DLOCK_READONLY | ((vertexDesc.Usage & D3DUSAGE_DYNAMIC) ? D3DLOCK_NOOVERWRITE : 0))) || !vertexData)
+            return;
+        void* indexData = nullptr;
+        const uint32_t indexSize = p.indexFormat == D3DFMT_INDEX32 ? 4u : 2u;
+        if (indexed)
+        {
+            D3DINDEXBUFFER_DESC indexDesc{};
+            p.indexBuffer->GetDesc(&indexDesc);
+            if (FAILED(p.indexBuffer->Lock(start * indexSize, corners * indexSize, &indexData,
+                    D3DLOCK_READONLY | ((indexDesc.Usage & D3DUSAGE_DYNAMIC) ? D3DLOCK_NOOVERWRITE : 0))) || !indexData)
+            {
+                stream.buffer->Unlock();
+                return;
+            }
+        }
+        // A corner's vertex within the range read, past its end where it is not in it
+        const auto vertexOf = [&](uint32_t corner) -> uint32_t
+        {
+            if (!indexed)
+                return corner;
+            const uint32_t index = indexSize == 4 ? static_cast<const uint32_t*>(indexData)[corner]
+                                                  : static_cast<const uint16_t*>(indexData)[corner];
+            return index >= minIndex ? index - minIndex : ~0u;
+        };
+        float best = FLT_MAX;
+        float bestLocal[3]{};
+        for (uint32_t t = 0; t < primitives; ++t)
+        {
+            const uint32_t k[3]{ primitive == D3DPT_TRIANGLELIST ? t * 3 : primitive == D3DPT_TRIANGLESTRIP ? t : 0u,
+                                 primitive == D3DPT_TRIANGLELIST ? t * 3 + 1 : t + 1,
+                                 primitive == D3DPT_TRIANGLELIST ? t * 3 + 2 : t + 2 };
+            float q[3][3], clip[3][4];
+            bool inFront = true;
+            for (int j = 0; j < 3 && inFront; ++j)
+            {
+                const uint32_t v = vertexOf(k[j]);
+                if (v >= count)
+                {
+                    inFront = false;
+                    break;
+                }
+                std::memcpy(q[j], static_cast<const uint8_t*>(vertexData) + size_t(v) * stream.stride + p.position.offset, sizeof(q[j]));
+                for (int c = 0; c < 4; ++c)
+                    clip[j][c] = q[j][0] * toClip.m[0][c] + q[j][1] * toClip.m[1][c] + q[j][2] * toClip.m[2][c] + toClip.m[3][c];
+                inFront = clip[j][3] > 1e-3f;
+            }
+            if (!inFront)
+                continue;
+            const float ax = clip[0][0] / clip[0][3] - px, ay = clip[0][1] / clip[0][3] - py;
+            const float bx = clip[1][0] / clip[1][3] - px, by = clip[1][1] / clip[1][3] - py;
+            const float cx = clip[2][0] / clip[2][3] - px, cy = clip[2][1] / clip[2][3] - py;
+            const float area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+            if (std::abs(area) < 1e-12f)
+                continue;
+            const float wa = (bx * cy - by * cx) / area, wb = (cx * ay - cy * ax) / area, wc = (ax * by - ay * bx) / area;
+            if (wa < 0.0f || wb < 0.0f || wc < 0.0f)
+                continue;
+            const float depth = wa * clip[0][3] + wb * clip[1][3] + wc * clip[2][3];
+            if (depth < best)
+            {
+                best = depth;
+                for (int i = 0; i < 3; ++i)
+                    bestLocal[i] = wa * q[0][i] + wb * q[1][i] + wc * q[2][i];
+            }
+        }
+        if (indexed)
+            p.indexBuffer->Unlock();
+        stream.buffer->Unlock();
+        if (best == FLT_MAX)
+            return;
+        std::string name = pt::VolumeFog::MaterialName(material);
+        if (name.empty())
+            return;
+        const pt::Float3 at{ bestLocal[0] * local.m[0][0] + bestLocal[1] * local.m[1][0] + bestLocal[2] * local.m[2][0] + local.m[3][0],
+                             bestLocal[0] * local.m[0][1] + bestLocal[1] * local.m[1][1] + bestLocal[2] * local.m[2][1] + local.m[3][1],
+                             bestLocal[0] * local.m[0][2] + bestLocal[1] * local.m[1][2] + bestLocal[2] * local.m[2][2] + local.m[3][2] };
+        for (auto& hit : effectPick.hits)
+            if (hit.material == name)
+            {
+                if (best < hit.depth)
+                {
+                    hit.depth = best;
+                    hit.at = at;
+                }
+                return;
+            }
+        effectPick.hits.push_back({ std::move(name), at, best });
+    }
+
     // A draw of a fog source (pt_volume_fog.hpp DrawingSource), hidden from the game's image: its triangles as a packet no
     // ray meets, whose density pt_fog_media.hlsl adds to the fog where they are (docs/PathTracing_Fog_Zones_Plan.md
     // topic 3). Its position, indices and vertex colour (its alpha fades a particle) only. Drawn after the composite
@@ -2090,6 +2251,20 @@ namespace
             m.m[3][0], m.m[3][1], m.m[3][2]);
     }
 
+    // A draw of a material the ocean stands in for (pt::Ocean::HidingDraw): the level's sea and wave meshes, its splash
+    // sprites. A particle's place is its system's (the transform's translation), for the log that finds them.
+    // Not the sky zone's painted sea: the composite's ocean pass (pt_backend_render.cpp TransferOceanDepth) keeps it off
+    // the traced ocean with the stencil, and it fills the sliver between the traced horizon and its sky dome's lower edge
+    bool OceanHides(const uint8_t* self)
+    {
+        if (s.sky && s.depth == 2)
+            return false;
+        const pt::Material::Kind kind = pt::Material::ActiveKind(self);
+        pt::Float4x4 m;
+        std::memcpy(&m, self + ri::LocalToWorld, sizeof(m));
+        return pt::Ocean::HidingDraw(pt::Material::ActiveObject(self), kind == pt::Material::Kind::Particle, m.m[3][0], m.m[3][1], m.m[3][2]);
+    }
+
     // A draw of the main view's translucent list that is not glass or water
     bool SpriteDraw(const uint8_t* self)
     {
@@ -2713,12 +2888,15 @@ namespace
             const bool sprite = SpriteDraw(self);
             if (sprite)
                 DiagSpriteDraw(self, primitives);
-            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || (sprite && DiagNoSprites()) ||
+            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || OceanHides(self) || (sprite && DiagNoSprites()) ||
                 MirrorPass(self);
             SilencedDraw silenced(suppress ? Device(RenderDevice(self)) : nullptr);
             GameDrawFilter filter(self, standIn);
             shDraw.thiscall<void>(self, type, firstVertex, primitives);
         }
+        if (effectPick.state == 1 || effectPick.state == 2)
+            if (s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
+                PickEffectDraw(self, type, static_cast<uint32_t>(firstVertex), static_cast<uint32_t>(primitives), 0, 0);
 
         const pt::VolumeFog::Source* fogSource = pt::VolumeFog::DrawingSource();
         if (fogSource && s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstVertex >= 0 && primitives > 0)
@@ -2768,12 +2946,17 @@ namespace
             const bool sprite = SpriteDraw(self);
             if (sprite)
                 DiagSpriteDraw(self, primitives);
-            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || (sprite && DiagNoSprites()) ||
+            const bool suppress = ShouldSuppressTranslucentDraw(self) || pt::VolumeFog::HidingDraw() || OceanHides(self) || (sprite && DiagNoSprites()) ||
                 MirrorPass(self);
             SilencedDraw silenced(suppress ? Device(RenderDevice(self)) : nullptr);
             GameDrawFilter filter(self, standIn);
             shDrawIndexed.thiscall<void>(self, type, firstIndex, primitives, minIndex, maxIndex);
         }
+        if (effectPick.state == 1 || effectPick.state == 2)
+            if (s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstIndex >= 0 && primitives > 0 && minIndex >= 0 &&
+                maxIndex >= minIndex)
+                PickEffectDraw(self, type, static_cast<uint32_t>(firstIndex), static_cast<uint32_t>(primitives),
+                    static_cast<uint32_t>(minIndex), static_cast<uint32_t>(maxIndex) - static_cast<uint32_t>(minIndex) + 1);
 
         const pt::VolumeFog::Source* fogSource = pt::VolumeFog::DrawingSource();
         if (fogSource && s.main && s.depth == 1 && self == s.renderInterface && type >= 0 && firstIndex >= 0 && primitives > 0 &&
@@ -3591,4 +3774,26 @@ void PathTracing_SetLoadingHold(bool on)
 void PathTracing_DrawText(IDirect3DDevice9* device, float x, float y, float scale, uint32_t argb, const std::string& text)
 {
     pt::MaterialOverrides::DrawTextLine(device, x, y, scale, argb, text);
+}
+
+void pt::Capture::RequestEffectPick(float x, float y)
+{
+    effectPick.state = 1;
+    effectPick.frame = Current().index;
+    effectPick.x = x;
+    effectPick.y = y;
+    effectPick.hits.clear();
+}
+
+bool pt::Capture::EffectPick(std::vector<EffectHit>& hits)
+{
+    // The frame after the request has gone by (no effect drawn in it: none met)
+    const uint64_t now = Current().index;
+    if ((effectPick.state == 2 && now != effectPick.frame) || (effectPick.state == 1 && now > effectPick.frame + 2))
+        effectPick.state = 3;
+    if (effectPick.state != 3)
+        return false;
+    std::sort(effectPick.hits.begin(), effectPick.hits.end(), [](const EffectHit& a, const EffectHit& b) { return a.depth < b.depth; });
+    hits = effectPick.hits;
+    return true;
 }

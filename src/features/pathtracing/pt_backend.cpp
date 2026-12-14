@@ -1121,9 +1121,15 @@ bool pt::Backend::Preparing(float& progress, std::string& status)
         float vg = 0.0f;
         if (bk::VirtualGeometryPreparing(vg, status))
         {
-            progress = 0.25f + 0.75f * vg;
+            progress = 0.25f + 0.65f * vg;
             return true;
         }
+    }
+    float ocean = 0.0f;
+    if (bk::OceanPreparing(ocean, status))
+    {
+        progress = 0.9f + 0.1f * ocean;
+        return true;
     }
     progress = 1.0f;
     status.clear();

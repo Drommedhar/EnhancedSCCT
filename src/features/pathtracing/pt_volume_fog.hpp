@@ -35,12 +35,14 @@ namespace pt::VolumeFog
     // differ by place (PathTracingDev.FogZonesByPlace, with the level's BSP known); empty otherwise, and the camera's
     // values stand everywhere. Each row: extinction per unit (0 off), height falloff per unit, base height, anisotropy;
     // the light from everywhere (linear rgb), the lights' scale; noise amount, 1 / its size, its drift, the lights'
-    // falloff distance; one light's light at most, then zeros
+    // falloff distance; one light's light at most, how far the zone's fog blends into the next's (FogZoneBlend), zeros
     struct ZoneRow
     {
         float shape[4], light[4], noise[4], extra[4];
     };
     const std::vector<ZoneRow>& ZoneRows();
+    // Two of them differ: the fog blends between zones (FogZoneBlend) only then
+    bool ZoneRowsDiffer();
     // What Resolve gave last, and the game's fog it would fall back to there (the editor shows them where the level
     // gives no value)
     const Values& Last();

@@ -461,6 +461,11 @@ float3 MirrorRadiance(float3 pos, float3 n, float3 R)
 // from the water. Every light of the cell, no sampling: the overlay does not pass the denoiser. bathe: the same lights
 // reaching the water there (Lambert about its surface, linear), what lights its volume (WaterVolume).
 #define WATER_ROUGHNESS     0.08
+#define FOAM_SKY            0.2    // of the sky's mean light on the ocean's foam
+#define WATER_MIRROR_UP 1     // 0: own water's mirror ray as its slope sends it, into the water too (as before 2026-12-14)
+#define FILM_PROBE 0          // 1: the surf's thin sheet also fades by the ground the scene has under it (a ray down). Off:
+                              // built for the dark blotches, which were WATER_MIRROR_UP's; never seen to change a frame
+#define FOAM_OVER_LAND 0.35   // how much of the sand the foam of the swash over it hides
 #define WATER_GLINT_LIGHTS  8u
 float3 WaterGlints(float3 pos, float3 n, float3 V, uint receiverMask, out float3 bathe)
 {
@@ -1216,8 +1221,16 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     const float tFlat = reliefEntry >= 0.0 ? reliefEntry
                       : crossing < -1e-6 ? clamp(dot(flatPos - rayOrig, flatFace) / crossing, 0.0, h.t) : h.t;
     const float3 viewPos = mul(float4(hitPos, 1.0), worldToView).xyz;
-    const float3 depthView = waterAbove && ownWaterAbove ? mul(float4(rayOrig, 1.0), worldToView).xyz
-                           : h.relief ? mul(float4(rayOrig + rayDir * tFlat, 1.0), worldToView).xyz : viewPos;
+    float3 depthView = waterAbove && ownWaterAbove ? mul(float4(rayOrig, 1.0), worldToView).xyz
+                     : h.relief ? mul(float4(rayOrig + rayDir * tFlat, 1.0), worldToView).xyz : viewPos;
+    // The ocean out to the horizon, past the game's far plane (its projection's): there in depth just short of it, so the
+    // composite's depth test keeps it (the game drew nothing that far: its sky zone stands there)
+    if (waterAbove && ownWaterAbove && OceanOn() && viewToClip[2][2] > 1.0)
+    {
+        const float farZ = -viewToClip[3][2] / (viewToClip[2][2] - 1.0);
+        if (depthView.z > 0.98 * farZ)
+            depthView *= 0.98 * farZ / depthView.z;
+    }
     const float linearDepth = max(depthView.z, 1e-4);
     const float4 depthClip = mul(float4(depthView, 1.0), viewToClip);
     const float deviceDepth = saturate(depthClip.z / max(depthClip.w, 1e-6));
@@ -1458,7 +1471,10 @@ void main(uint3 id : SV_DispatchThreadID)
             screen[S_DIFFUSE_ALBEDO][pixel]        = float4(0, 0, 0, 1.0);
             screen[S_SPECULAR_ALBEDO][pixel]       = float4(0, 0, 0, 0);
             screen[S_EMISSIVE][pixel]              = float4(glassOverlay, gameSky ? 3.0 + glassT : 1.0);
-            screen[S_F0][pixel]                    = float4(0, 0, 0, reliefPassed ? 1.0 : 0.0);
+            // Under the ocean: -1, or 1.5 past a relief (composite.hlsl TransferOceanDepth); below OWN_WATER_DEPTH_BASE,
+            // no caustics for pt_direct.hlsl
+            const bool underOcean = waterAbove && ownWaterAbove && OceanOn();
+            screen[S_F0][pixel]                    = float4(0, 0, 0, underOcean ? (reliefPassed ? 1.5 : -1.0) : reliefPassed ? 1.0 : 0.0);
             screen[S_BOUNCE_LIFT][pixel]           = float4(0, 0, 0, 0);
             done = true;
             continue;
@@ -1466,6 +1482,15 @@ void main(uint3 id : SV_DispatchThreadID)
 
         // The surface the ray ends on; glass and water are shaded below and the ray goes on through them
         const InstanceRecord inst = instances[h.instance];
+        // The ocean over land the swash has not come to (pt_water.hlsli OceanDryAt): looked through, to the land
+        if (IsOcean(h.instance) && layer < GLASS_LAYERS && OceanDryAt((rayOrig + rayDir * h.t).xy))
+        {
+            travelled += h.t;
+            rayOrig += rayDir * (h.t + 0.05);
+            if (layer + 1 >= GLASS_LAYERS)
+                traceMask = 0x01;
+            continue;
+        }
         // Own water met from above under own water: one sea of two meshes, one over the other (the lighthouse's beach
         // water a little over its open sea, OceanWave_LGH: WaterMeshes). Its surface is the first one; the ray goes on.
         if (ownWaterAbove && (inst.flags & INST_FLAG_OWN_WATER) != 0u && rayDir.z < 0.0 && layer < GLASS_LAYERS)
@@ -1541,22 +1566,58 @@ void main(uint3 id : SV_DispatchThreadID)
             // GlassLayerAlpha). Its ripples are its normal map, already in n (the environment pass's, scrolling).
             const bool glassShaders = (inst.flags & INST_FLAG_GLASS_SHADERS) != 0u;
             // Own water (pt_water.hlsli): its surface is the waves and ripples over its flat plane, met where the ray
-            // crosses them, not the game's normal map; none of the game's layers. Only a level plane has them.
-            const bool ownWater = (inst.flags & INST_FLAG_OWN_WATER) != 0u && abs(vertexNormal.z) > 0.9;
+            // crosses them, not the game's normal map; none of the game's layers. Only a level plane has them, and the
+            // ocean (pt_water.hlsli OceanOn): its mesh is the sea's surface, met where the ray met it, the waves' fine
+            // slopes read where that point lies undisplaced (its uv); the ripples on its sea level
+            const bool ocean = IsOcean(h.instance);
+            const bool ownWater = (inst.flags & INST_FLAG_OWN_WATER) != 0u && (ocean || abs(vertexNormal.z) > 0.9);
             const bool gameLayers = glassShaders && !ownWater;
+            const float waterPlaneZ = ocean ? oceanLengths.w : hitPos.z;
             float3 surfN = n;
+            // The ocean's foam there (0..1, halved, in the fraction) and how much of the water's look its depth gives it
+            // (pt_water.hlsli oceanFilmLast, in fifteenths, the whole part): one value, a second one kept through this
+            // loop spilled the pass to scratch on RDNA4
+            float oceanFoamHere = 15.0;
             if (ownWater)
             {
-                const bool ripples = RipplesOn() && abs(hitPos.z - WaterGridPlane()) < WATER_PLANE_BAND;
+                const bool ripples = RipplesOn() && abs(waterPlaneZ - WaterGridPlane()) < WATER_PLANE_BAND;
                 float3 surface;
-                const float tWater = WaterMarch(rayOrig, rayDir, h.t, hitPos.z, ripples, surface);
-                waterPos = rayOrig + rayDir * tWater;
+                if (ocean)
+                {
+                    float3 displacement;
+                    float2 slope;
+                    OceanWavesAt(uv, coneWidth, displacement, slope);
+                    float filmHere = oceanFilmLast;
+#if FILM_PROBE
+                    // The surf's thin sheet: its depth by the ground the scene really has under it, where that is
+                    // nearer than the coast map's (its texels are 14 units, and know nothing of the sand's relief): the
+                    // sand's bumps stood through the sheet as dark blotches with hard edges, the sheet's mirror at
+                    // full strength up to them (the user's save of 2026-12-14, lighthouse_shore_artifact)
+                    if (filmHere < 1.0)
+                    {
+                        const Hit under = TraceTrianglesRange(hitPos, float3(0.0, 0.0, -1.0), 0.0, SURF_FILM,
+                            MASK_SECONDARY | (VgOn() ? 0u : 0x80u));
+                        if (under.hit)
+                            filmHere = min(filmHere, under.t / SURF_FILM);
+                    }
+#endif
+                    oceanFoamHere = floor(filmHere * 15.0 + 0.5) + 0.5 * OceanFoamCover(oceanFoamLast, uv, coneWidth);
+                    if (ripples)
+                        slope += RippleField(hitPos.xy).yz;
+                    surface = float3(0.0, slope);
+                    waterPos = hitPos;
+                }
+                else
+                {
+                    const float tWater = WaterMarch(rayOrig, rayDir, h.t, hitPos.z, ripples, surface);
+                    waterPos = rayOrig + rayDir * tWater;
+                }
                 surfN = normalize(float3(-surface.yz, 1.0));
                 if (dot(surfN, V) < 0.0)
                     surfN = -surfN;   // seen from under it
                 // The nearest deep water the camera sees, for the ripples' grid (pt_water.hlsl PlaneCS): one atomic a wave
                 const uint key = (min(uint((travelled + h.t) / 32.0), 4095u) << 20) |
-                    uint(clamp(hitPos.z * 4.0 + 524288.0, 1.0, 1048575.0));
+                    uint(clamp(waterPlaneZ * 4.0 + 524288.0, 1.0, 1048575.0));
                 const uint nearest = WaveActiveMin(key);
                 if (WaveIsFirstLane())
                 {
@@ -1611,16 +1672,41 @@ void main(uint3 id : SV_DispatchThreadID)
             else
             {
                 // Fresnel of water (IOR 1.333): where the game shows it wet, or scaled by the SCX material's environment brightness
+                const float film = floor(oceanFoamHere) / 15.0;
                 const float F = FresnelSchlick(0.02, saturate(dot(surfN, V))).x *
-                    (ownWater ? 1.0 : glassShaders ? wet : lerp(0.6, 1.0, saturate(inst.envReflectivity)));
+                    (ownWater ? film : glassShaders ? wet : lerp(0.6, 1.0, saturate(inst.envReflectivity)));
                 if (glassT * F > 0.002)
                 {
                     mirrorWeight = glassT * F;
                     mirrorN = surfN;
                 }
                 if (ownWater)
-                    glassOverlay += glassT * LinearToGame(WaterGlints(waterPos, surfN, V, inst.receiverMask, waterLight));
+                    glassOverlay += glassT * film * LinearToGame(WaterGlints(waterPos, surfN, V, inst.receiverMask, waterLight));
                 glassT *= 1.0 - F;
+                // The ocean's foam: white and rough, lit by the zone's ambient, the sky (the game's own, measured: pt_sky.hlsl
+                // StatsCS, its mean over the upper half; else the fog's light from everywhere) and the lights reaching the
+                // water (WaterGlints' bathe), over what the water shows of the rest and in place of its share of the mirror
+                const float foamShown = 2.0 * frac(oceanFoamHere) * saturate(3.0 * film);   // the sheet's edge is foam first
+                if (foamShown > 0.002)
+                {
+                    const float4 skyMean = asfloat(pickOut.Load4(SKY_STATS));
+                    // The sky's share: FOAM_SKY of its mean (as much of it as the level's bounces take: skyLight). In
+                    // full the foam was "way to bright" (the user, 2026-12-14): the mean is a bright patch of cloud's,
+                    // and the foam stood 14 times over the rock beside it, which the same sky lights through its
+                    // bounces; white next to grey rock is 2 to 3 times it
+                    // ...and the fog's light (oceanDrift.w, OceanFoamFog): the sky the sea mirrors is seen through the fog's
+                    // whole depth (FogSkyRay), and under a black dome that fog is all its light: the cargo ship's foam,
+                    // lit by its sky alone, lay on the sea as a black matte patch, at any albedo (2026-12-14)
+                    const float3 foamSky = FOAM_SKY * (oceanFoam.w > 0.5 && skyMean.w > 0.9 ? skyMean.rgb * skyLight : volumeLight.rgb)
+                        + oceanDrift.w * volumeLight.rgb;
+                    // On the surf's thin sheet it hides only FOAM_OVER_LAND of the sand and of the sheet's mirror: lit by
+                    // this guess of the light and not by the light the sand under it gets, it lay on the sand as dark
+                    // veins, darker than what it covered (2026-12-14)
+                    const float foamHides = foamShown * lerp(FOAM_OVER_LAND, 1.0, film);
+                    mirrorWeight *= 1.0 - foamHides;
+                    glassOverlay += glassT * foamShown * LinearToGame(oceanFoam.z * (ambient + waterLight + foamSky));
+                    glassT *= 1.0 - foamHides;
+                }
             }
             if (gameLayers)
             {
@@ -1667,7 +1753,7 @@ void main(uint3 id : SV_DispatchThreadID)
             {
                 puddleGround = 0.0;
                 float3 prevN = normalize(float3(-WaterSlopePrev(waterPos.xy,
-                    RipplesOn() && abs(hitPos.z - WaterGridPlane()) < WATER_PLANE_BAND), 1.0));
+                    RipplesOn() && abs(waterPlaneZ - WaterGridPlane()) < WATER_PLANE_BAND), 1.0));
                 if (dot(prevN, V) < 0.0)
                     prevN = -prevN;
                 const float3 prevRefr = refract(inDir, prevN, 1.0 / 1.333);
@@ -1740,7 +1826,16 @@ void main(uint3 id : SV_DispatchThreadID)
         {
             // The reflection buffer (pt_reflection.hlsl) takes the first mirror ray in front of the pixel: traced as the
             // scene is, gathered over frames. One behind it, or all without the buffer: lit here (MirrorRadiance)
-            const float3 R = reflect(inDir, mirrorN);
+            float3 R = reflect(inDir, mirrorN);
+#if WATER_MIRROR_UP
+            // Own water: a ripple's far side, seen low over the water, sends the mirror ray down into the water beside
+            // it, which is dark: dark blotches with hard edges all over the sea near the camera (the user's save of
+            // 2026-12-14, lighthouse_shore_artifact: "some strange artifact near the shore"). Real water mirrors the
+            // next ripple there, which mirrors the sky: the ray goes on as if it had bounced off the level water once
+            // more (from under the water: down again)
+            if (isWater && ownWaterAbove && R.z * inDir.z > 0.0)
+                R.z = -R.z;
+#endif
             if ((reflectionMode & REFL_ON) != 0u && screen[S_REFL_WEIGHT][pixel].a < 0.5)
             {
                 screen[S_REFL_ORIGIN][pixel] = float4(RayOffset(waterPos, mirrorN), 0.0);

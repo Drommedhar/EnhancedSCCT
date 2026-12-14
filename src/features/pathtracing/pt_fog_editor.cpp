@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <format>
 #include <sstream>
@@ -56,6 +57,8 @@ namespace
         { "FogNoiseAmount", "noise", Kind::Number, 0, 1, 0, false, "%.2f", false, "how much the density varies about its mean, 0..1" },
         { "FogNoiseSize", "noise size", Kind::Number, 10, 20000, 600, true, "%.0f", false, "the patches' size, units" },
         { "FogNoiseSpeed", "noise speed", Kind::Number, 0, 1000, 40, true, "%.0f", false, "how fast they drift, units a second" },
+        { "FogZoneBlend", "zone blend", Kind::Number, 0, 2000, 200, true, "%.0f", false,
+          "how far this zone's fog and the next zone's blend into each other at a portal, units each side; 0: a hard cut" },
     };
 
     // The scope: -1 the whole level, else a zone's number; followCamera keeps it on the camera's zone
@@ -170,6 +173,10 @@ namespace
         ImGui::PopID();
     }
 
+    // pt::FogEditor::Focus
+    std::string focusSource;
+    bool focusScroll = false;
+
     // The fog's sources (docs/PathTracing_Fog_Zones_Plan.md topic 3): every glow, particle and unlit material the game
     // drew in this level, each a source (FogSource.<material> = <density> [thickness <units>]), hidden only (FogHide or
     // FogSource. ... = hide) or drawn. The level's alone, as FogHide
@@ -178,6 +185,8 @@ namespace
         ImGui::Separator();
         if (fogEditorTest != 0)
             ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+        if (focusScroll)
+            ImGui::SetNextItemOpen(true);
         if (!ImGui::CollapsingHeader("Fog sources: the game's beams, mist and smoke as fog"))
             return;
         const auto names = pt::VolumeFog::SeenMaterials();
@@ -196,7 +205,19 @@ namespace
                 ImGui::SetTooltip("a fog source: hidden, and where the game draws it its density adds to the fog");
             ImGui::SameLine();
             const bool hidden = pt::VolumeFog::Hides(name);
-            ImGui::Text("%s", name.c_str());
+            // The row a click in the view showed (Focus): scrolled to once, marked until the next
+            const bool focused = !focusSource.empty() && name.size() == focusSource.size() &&
+                std::equal(name.begin(), name.end(), focusSource.begin(), [](char a, char b)
+                    { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); });
+            if (focused && focusScroll)
+            {
+                ImGui::SetScrollHereY(0.3f);
+                focusScroll = false;
+            }
+            if (focused)
+                ImGui::TextColored({ 1.0f, 0.85f, 0.4f, 1.0f }, "%s", name.c_str());
+            else
+                ImGui::Text("%s", name.c_str());
             ImGui::SameLine();
             ImGui::TextDisabled("%s%s", !source ? (hidden ? "hidden (FogHide)" : "drawn") : source->hideOnly ? "hidden only" : "source",
                 pt::LevelSettings::IsUnsaved(key) ? " *" : "");
@@ -233,6 +254,12 @@ bool pt::FogEditor::Enabled()
 bool pt::FogEditor::TestWantsTab()
 {
     return fogEditorTest != 0;
+}
+
+void pt::FogEditor::Focus(const std::string& material)
+{
+    focusSource = material;
+    focusScroll = true;
 }
 
 void pt::FogEditor::Tab(const Float3& eye, float fontHeight, const std::function<void(std::string)>& say)

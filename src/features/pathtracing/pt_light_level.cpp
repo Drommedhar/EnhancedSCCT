@@ -24,6 +24,13 @@ static Config::Value bPtLightLevel("PathTracing", "TracedLightLevel", 0);
 static Config::Float fPtLightLevelScale("PathTracing", "TracedLightLevelScale", 0.65f);
 // Logs the game's value next to the traced one once a second (to fit the scale)
 static Config::Value bPtLightLevelLog("PathTracingDev", "LogLightLevel", 0);
+// While a timedemo plays or is recorded the guards see Sam by the game's own light level, so a demo plays the same way
+// under every lighting mode: with the traced one the guards reacted differently and Sam left the recorded path at frame
+// 5200 of the lighthouse demo (the user, 2026-12-14: "for timedemo dont use the new detection"). The traced value is
+// still measured, at its cost, and logged; it is not handed to the game. 1: it is used in timedemos too
+static Config::Value bPtLightLevelInDemo("PathTracingDev", "TimeDemoLightLevel", 0);
+
+bool TimeDemoStockInput();   // fps_limit.cpp
 
 namespace
 {
@@ -89,6 +96,12 @@ namespace
     bool Fresh()
     {
         return haveTraced && Wanted() && PathTracing_Enabled() && GetTickCount64() - tracedAt < FreshMs;
+    }
+
+    // The traced value goes to the game: not in a timedemo (TimeDemoLightLevel)
+    bool Applied()
+    {
+        return Fresh() && (bPtLightLevelInDemo || !TimeDemoStockInput());
     }
 
     float HalfToFloat(uint16_t h)
@@ -161,7 +174,7 @@ namespace
         if (!pawn || pawn != playerPawn)
             return;
         lastGame = Field<float>(pawn, Pawn_Luminosity);
-        if (Fresh())
+        if (Applied())
             *reinterpret_cast<float*>(pawn + Pawn_Luminosity) = traced;
         LogNow();
     }
@@ -170,7 +183,7 @@ namespace
     float __fastcall Get_Hook(uint8_t* pawn, void*, int full)
     {
         const float game = getHook.thiscall<float>(pawn, full);
-        if (pawn && pawn == playerPawn && Fresh())
+        if (pawn && pawn == playerPawn && Applied())
             return traced;
         return game;
     }
@@ -388,6 +401,9 @@ FEATURE(PreInit, PathTracingLightLevel)
     installed = true;
     spdlog::info("LightLevel: the player's light level comes from the traced lighting (scale {:.3f})",
         float(fPtLightLevelScale));
+    if (TimeDemoStockInput() && !bPtLightLevelInDemo)
+        spdlog::info("LightLevel: a timedemo: the guards see Sam by the game's own light level, as recorded; the traced one is "
+            "measured, not used (PathTracingDev.TimeDemoLightLevel = 1 uses it)");
 }
 
 bool PathTracing_LightLevel()

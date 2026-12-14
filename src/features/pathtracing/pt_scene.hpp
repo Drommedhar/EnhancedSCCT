@@ -378,6 +378,18 @@ namespace pt
         // in the level, in every frame, whether or not the game draws the zone in this one. Off: only the frames that draw it
         bool LevelSky();
         const Frame& Current();
+        // The F9 editor's click (pt_emit_editor.cpp): the game's effect draws (its glow, particle and unlit materials:
+        // light beams, halo cards, mist, sparks; drawn, or hidden for the fog) whose triangles cover a point of the
+        // view. Found on the CPU from their vertices as the game draws the frame after the request, one entry a
+        // material, the nearest first
+        struct EffectHit
+        {
+            std::string material;
+            Float3      at{};          // where the view's ray meets it
+            float       depth = 0.0f;  // along the view
+        };
+        void RequestEffectPick(float x, float y);        // fractions of the view, from its top left
+        bool EffectPick(std::vector<EffectHit>& hits);   // false until that frame was drawn
     }
 
     namespace Lights

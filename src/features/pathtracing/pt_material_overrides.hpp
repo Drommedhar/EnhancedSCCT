@@ -40,6 +40,8 @@ namespace pt
         uint32_t    liveBaseColour = 0;   // sRGB bytes, r in the low byte
         float       liveSpecMask = 0.0f;  // the SCX specular mask and exponent a derived roughness comes from
         float       liveSpecExponent = 0.0f;
+        float       at[3]{};              // where the pick's ray met it (met), world
+        bool        met = false;
         bool        valid = false;
     };
 

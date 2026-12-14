@@ -18,7 +18,9 @@ cbuffer Params : register(b0)
     uint   visionResponse;  // 10: 0 normal, 1 thermal/EMF sensor, 2 night vision
     uint   transferMode;    // 11: bits 0..7 = 0 raw, 1 SCCT gamma-HDR, 2 ACES+sRGB;
                             //     bit 9 (0x200) = add the raster effects layer, bit 10 (0x400) = show unlit surfaces,
-                            //     bit 13 (0x2000) = the relief depth pass, bit 14 (0x4000) its draw for the sky (PSMain)
+                            //     bit 13 (0x2000) = the relief depth pass, bit 14 (0x4000) its draw for the sky (PSMain),
+                            //     bit 15 (0x8000) = the ocean's depth pass, bit 16 (0x10000) the ocean up to the sky
+                            //     zone's dome (PSMain)
     float3 fogPad0;         // 12..14
     uint   fogOn;           // 15: fog the image with the volumetric fog (fogVolume); | 2: the reconstructor fogged its
                             //     surfaces already, before upscaling (pt_fog.hlsl ScreenCS): only the sky is fogged here
@@ -177,14 +179,44 @@ float4 VSMain(uint id : SV_VertexID) : SV_Position
     return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
 }
 
+// The camera's first water is the ocean (pt_primary.hlsl S_F0.a: under own water +-(2 + its depth), its miss -1 or, past
+// a relief, 1.5)
+bool OceanMark(int2 rp)
+{
+    const float mark = reliefPassed[rp].a;
+    return mark <= -0.5 || mark >= 1.25;
+}
+
+// The sky zone's dome ends about the true horizon in dark rows, which the game's own far sea covered. A pixel where the
+// trace sees the sky with the ocean up to 3 rows under it, past the game's far plane: the ocean there (q, its render
+// pixel qr), reaching up to the dome
+bool OceanUnderSky(int2 p, out int2 q, out int2 qr)
+{
+    q = p;
+    qr = 0;
+    [loop]
+    for (int k = 1; k <= 3; ++k)
+    {
+        q = int2(p.x, min(p.y + k, int(displaySize.y) - 1));
+        if (image[q].a <= 0.01)
+            continue;
+        const float2 qu = (float2(q) + 0.5) / float2(displaySize);
+        qr = clamp(int2(qu * float2(renderSize)), int2(0, 0), int2(renderSize) - 1);
+        const float z = viewDepth[qr];
+        return image[q].a > 0.5 && OceanMark(qr) && z > 0.0 &&
+               (z * depthProjection.x + depthProjection.y) >= (z * depthProjection.z + depthProjection.w);
+    }
+    return false;
+}
+
 [RootSignature(RS)]
 float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Target
 {
-    const int2 p = clamp(int2(position.xy) - origin, int2(0, 0), int2(displaySize) - 1);
-    const float2 uv = (float2(p) + 0.5) / float2(displaySize);
-    const int2 rp = clamp(int2(uv * float2(renderSize)), int2(0, 0), int2(renderSize) - 1);
+    int2 p = clamp(int2(position.xy) - origin, int2(0, 0), int2(displaySize) - 1);
+    float2 uv = (float2(p) + 0.5) / float2(displaySize);
+    int2 rp = clamp(int2(uv * float2(renderSize)), int2(0, 0), int2(renderSize) - 1);
 
-    const float linearZ = viewDepth[rp];
+    float linearZ = viewDepth[rp];
 
     // TransferReliefDepth (0x2000), the pass before the composite, its depth written and not tested: where the trace went
     // past a relief's flat surface (a silhouette the relief cuts into), the game's depth holds that surface. The traced
@@ -219,6 +251,48 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
         return float4(0, 0, 0, 0);   // the composite lays the traced colour, its depth test now passing
     }
 
+    // The ocean up to the sky zone's dome (OceanUnderSky): this pixel shows it, in this pass and the composite after it
+    // (TransferOceanHorizon, 0x10000)
+    if ((transferMode & 0x10000u) != 0u && image[p].a <= 0.01)
+    {
+        int2 q, qr;
+        if (OceanUnderSky(p, q, qr))
+        {
+            p = q;
+            uv = (float2(q) + 0.5) / float2(displaySize);
+            rp = qr;
+            linearZ = viewDepth[qr];
+        }
+    }
+
+    // TransferOceanDepth (0x8000), after those: where the camera's first water is the ocean (OceanMark), its depth,
+    // tested less and written, with stencil bit 0 (the pipeline's). Past the game's far plane the ocean goes on to the
+    // horizon where the world drew nothing, and the sky zone would draw over it; just inside the far plane there.
+    if ((transferMode & 0x8000u) != 0u)
+    {
+        if (image[p].a <= 0.5 || !(linearZ > 0.0))
+            discard;
+        // ...and where the trace shows a solid surface with no such mark: the ocean under its foam (a white sheet, nothing
+        // seen under it), or a mesh of the level the game does not draw (the cargo ship's hull plates under its white
+        // band). Past the world the game drew, the sky zone's painted sea covered them: the wake's foam beside the ship
+        // did not show at all, the plates were a cream or black patch (2026-12-14). Its depth a little behind the
+        // surface, so it passes only where the game drew nothing in front of that: what the game drew keeps its depth
+        // Not where glass stands before the sky (the sky is to show through it); glass or a sprite before a surface
+        // counts as the surface (left out, each traced raindrop's quad was a square of the painted sea on the hull)
+        if (!OceanMark(rp))
+        {
+            if (image[p].a > 2.5)
+                discard;
+            const float behind = linearZ * 1.05 + 16.0;
+            depth = min(saturate((behind * depthProjection.x + depthProjection.y) / (behind * depthProjection.z + depthProjection.w)),
+                        1.0 - 1.0 / 65536.0);
+            return float4(0, 0, 0, 0);
+        }
+        depth = min(saturate((linearZ * depthProjection.x + depthProjection.y) / (linearZ * depthProjection.z + depthProjection.w)),
+                    1.0 - 1.0 / 65536.0);
+        return float4(0, 0, 0, 0);
+    }
+
     // Use closest traced surface in the 3x3 render-res neighborhood so jittered upscaled silhouettes
     // never fail the display-res raster depth test and flicker black, while untraced render-target screens pass through.
     float minZ = linearZ > 0.0 ? linearZ : 1e30;
@@ -236,6 +310,9 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
     }
     const float z = minZ < 1e29 ? max(minZ * 0.985 - 2.0, 1e-4) : 1e6;
     depth = saturate((z * depthProjection.x + depthProjection.y) / (z * depthProjection.z + depthProjection.w));
+    // The ocean's depth pass wrote the ocean past the far plane just inside it
+    if ((transferMode & 0x10000u) != 0u && minZ < 1e29)
+        depth = min(depth, 1.0 - 1.0 / 65536.0);
 
     float4 traced = image[p];
     if (traced.a <= 0.01)

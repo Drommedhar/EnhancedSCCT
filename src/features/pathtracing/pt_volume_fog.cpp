@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <optional>
 #include <sstream>
 #include <unordered_map>
@@ -84,6 +85,7 @@ namespace
         float noiseAmount = 0.0f;
         float noiseSize = 600.0f;
         float noiseSpeed = 40.0f;
+        float zoneBlend = 200.0f;   // how far this zone's fog and the next's blend into each other at a portal, units
         std::vector<std::string> hide;
         std::vector<std::pair<std::string, pt::VolumeFog::Source>> sources;   // by material name, lower case
     };
@@ -91,6 +93,7 @@ namespace
     Level level;
     pt::VolumeFog::Values last;
     std::vector<pt::VolumeFog::ZoneRow> zoneRows;
+    bool zoneRowsDiffer = false;
     float lastGameDensity = 0.0f;
     pt::Float3 lastGameColour{};
     // Each zone's (PathTracingDev.FogPerZone): read when first wanted, all dropped with the level's
@@ -178,6 +181,8 @@ namespace
             l.noiseSize = std::clamp(*v, 10.0f, 100000.0f);
         if (auto v = Float("FogNoiseSpeed"))
             l.noiseSpeed = std::clamp(*v, 0.0f, 10000.0f);
+        if (auto v = Float("FogZoneBlend"))
+            l.zoneBlend = std::clamp(*v, 0.0f, 5000.0f);
         if (auto text = pt::LevelSettings::Key("FogHide"))
         {
             std::istringstream in(*text);
@@ -284,6 +289,7 @@ pt::VolumeFog::Values pt::VolumeFog::Resolve(const Raster::Fog& gameFog, const E
     Sync();
     Values v;
     zoneRows.clear();
+    zoneRowsDiffer = false;
     if (bPtFog == 0)
         return v;
     // The camera's zone's values (its own keys over the level's)
@@ -349,7 +355,13 @@ pt::VolumeFog::Values pt::VolumeFog::Resolve(const Raster::Fog& gameFog, const E
             row.noise[2] = z.noiseSpeed;
             row.noise[3] = z.lightFalloff;
             row.extra[0] = z.lightMax;
+            row.extra[1] = z.zoneBlend;
             any |= d > 0.0f;
+            // Zones blend where any two differ (the blend's distance apart): the same everywhere, there is nothing to
+            // blend and the cells look no further than their own point
+            ZoneRow a = row, b = zoneRows[0];
+            a.extra[1] = b.extra[1] = 0.0f;
+            zoneRowsDiffer |= std::memcmp(&a, &b, sizeof(a)) != 0;
         }
         v.on = any;
     }
@@ -374,6 +386,11 @@ pt::VolumeFog::Values pt::VolumeFog::Resolve(const Raster::Fog& gameFog, const E
 const std::vector<pt::VolumeFog::ZoneRow>& pt::VolumeFog::ZoneRows()
 {
     return zoneRows;
+}
+
+bool pt::VolumeFog::ZoneRowsDiffer()
+{
+    return zoneRowsDiffer;
 }
 
 const pt::VolumeFog::Values& pt::VolumeFog::Last()

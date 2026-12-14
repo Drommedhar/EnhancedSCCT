@@ -22,9 +22,9 @@ RWTexture3D<float4> fogIntegrated : register(u0, space5);
 RWTexture3D<float4> fogCellsA     : register(u1, space5);
 RWTexture3D<float4> fogCellsB     : register(u2, space5);
 
-// The fog's zones by place (pt_backend_render.cpp WriteZoneFog): a header (zones, BSP nodes; 0 zones: the constants'
-// values stand everywhere), a row of 4 float4 per zone (pt::VolumeFog::ZoneRow), then the level's BSP nodes (plane,
-// back, front, the zone behind | the zone in front << 8)
+// The fog's zones by place (pt_backend_render.cpp WriteZoneFog): a header (zones, BSP nodes, not 0 where the zones
+// blend into each other: their rows differ; 0 zones: the constants' values stand everywhere), a row of 4 float4 per
+// zone (pt::VolumeFog::ZoneRow), then the level's BSP nodes (plane, back, front, the zone behind | the zone in front << 8)
 ByteAddressBuffer zoneFog : register(t0, space5);
 // The fog's sources (docs/PathTracing_Fog_Zones_Plan.md topic 3): what the game's hidden fog, mist and beam draws add to
 // each cell's extinction, fixed point (MEDIA_SCALE per unit), summed by MediaCS and read and cleared by InjectCS
@@ -70,24 +70,88 @@ struct FogHere
     float4 light;   // volumeLight
     float4 noise;   // volumeNoise
     float  lightMax;
+    float3 tint;    // the zone's colour in the test view (PathTracingDev.FogZoneView)
 };
 
-FogHere FogAt(float3 p)
+// A zone's row as it stands at a point: its density there (the height falloff applied, so two zones' rows can be mixed)
+FogHere ZoneRowAt(uint zone, float3 p)
+{
+    const uint at = ZONE_FOG_ROWS + zone * 64u;
+    FogHere f;
+    f.shape = asfloat(zoneFog.Load4(at));
+    if (f.shape.y > 0.0)
+        f.shape.x *= exp(-max(p.z - f.shape.z, 0.0) * f.shape.y);
+    f.shape.y = 0.0;
+    f.light = asfloat(zoneFog.Load4(at + 16u));
+    f.noise = asfloat(zoneFog.Load4(at + 32u));
+    f.lightMax = asfloat(zoneFog.Load(at + 48u));
+    const uint h = Hash(zone * 2654435761u + 17u);
+    f.tint = float3(h & 0xFFu, (h >> 8) & 0xFFu, (h >> 16) & 0xFFu) / 255.0;
+    return f;
+}
+
+// Adjacent zones blend into each other (FogZoneBlend, the row's extra.y: how far, units): the values are taken at
+// points up to that far from the cell's, moved each frame, each where the way to it is open (a wall, a shut door, a
+// pane or water in between: the cell's own zone's), so the fog passes from one zone's to the next's through a portal
+// over that distance each side of it, and not through walls. The cells' history gathers the frames' points, which
+// follow a sequence that fills the ball evenly over the frames (R3, started at the cell's own place in it), so one
+// point a frame is enough: two cost 0.25 to 0.4 ms at the lighthouse (2026-12-14), each a walk down the BSP.
+#define ZONE_BLEND_TAPS 1u
+
+FogHere FogAt(float3 p, uint cell)
 {
     FogHere f;
     f.shape = volumeShape;
     f.light = volumeLight;
     f.noise = volumeNoise;
     f.lightMax = volumeRange.w;
-    const uint2 header = zoneFog.Load2(0u);
+    f.tint = 0.5;
+    const uint3 header = zoneFog.Load3(0u);
     if (header.x > 0u && header.y > 0u)
     {
         const uint zone = min(ZoneAt(p, header.y), header.x - 1u);
-        const uint at = ZONE_FOG_ROWS + zone * 64u;
-        f.shape = asfloat(zoneFog.Load4(at));
-        f.light = asfloat(zoneFog.Load4(at + 16u));
-        f.noise = asfloat(zoneFog.Load4(at + 32u));
-        f.lightMax = asfloat(zoneFog.Load(at + 48u));
+        f = ZoneRowAt(zone, p);
+        const float reach = asfloat(zoneFog.Load(ZONE_FOG_ROWS + zone * 64u + 52u));
+        if (reach > 0.0 && header.z != 0u)
+        {
+            const FogHere mine = f;
+            // What mixes as it is: the density, the anisotropy, the light and the lights' scale, the noise's amount,
+            // the tint. The rest (the noise's size and drift, the lights' falloff and limit) is one point's, so the
+            // frames mix what it gives
+            float4 sum = 0.0, sumLight = 0.0;
+            float3 sumTint = 0.0;
+            uint own = Hash(cell);
+            const float3 start = float3(Random(own), Random(own), Random(own));
+            [loop]
+            for (uint tap = 0u; tap < ZONE_BLEND_TAPS; ++tap)
+            {
+                const float3 u = frac(start + float((frameIndex * ZONE_BLEND_TAPS + tap) & 1023u) * float3(0.8191725, 0.6710436, 0.5497005));
+                const float up = 1.0 - 2.0 * u.x;
+                const float turn = 2.0 * PI * u.y;
+                const float3 way = float3(sqrt(max(1.0 - up * up, 0.0)) * float2(cos(turn), sin(turn)), up);
+                const float far = reach * pow(u.z, 1.0 / 3.0);
+                const uint other = min(ZoneAt(p + way * far, header.y), header.x - 1u);
+                FogHere there = mine;
+                if (other != zone)
+                {
+                    // Its rays only where the other zone's fog is another (most neighbours have the level's)
+                    const FogHere next = ZoneRowAt(other, p);
+                    const bool another = (volumeSize.w & 2u) != 0u || any(next.shape != mine.shape) || any(next.light != mine.light) ||
+                        any(next.noise != mine.noise) || next.lightMax != mine.lightMax;
+                    if (another && VisibleFlat(p, way, far, 0.0) && all(GlassTransmit(p, way, 0.0, far, 0.0) > 0.999))
+                        there = next;
+                }
+                sum += float4(there.shape.x, there.shape.w, there.noise.x, 1.0);
+                sumLight += there.light;
+                sumTint += there.tint;
+                f = there;
+            }
+            f.shape.x = sum.x / sum.w;
+            f.shape.w = sum.y / sum.w;
+            f.noise.x = sum.z / sum.w;
+            f.light = sumLight / sum.w;
+            f.tint = sumTint / sum.w;
+        }
     }
     return f;
 }
@@ -237,13 +301,13 @@ void InjectCS(uint3 id : SV_DispatchThreadID)
     const float3 p = mul(float4(rayView * depth, 1.0), viewToWorld).xyz;
     const float3 dir = normalize(p - cameraPos);
     // This point's zone's values (where the zones differ by place)
-    const FogHere here = FogAt(p);
+    const FogHere here = FogAt(p, id.x * 7919u + id.y * 104729u + id.z * 15485863u);
     // The fog's sources add theirs (MediaCS), softly capped where many stack; the cell is cleared for the next frame
     float media = float(fogMedia[id]) / MEDIA_SCALE;
     fogMedia[id] = 0u;
     if (fogSourceInfo.z != 0u)
         media += CoarseMedia((float3(id) + offset) / float3(MEDIA_COARSE_XY, MEDIA_COARSE_XY, MEDIA_COARSE_Z));
-    const float sigma = Density(p, here) + media / (1.0 + media / MEDIA_CAP);
+    const float sigma = Density(p, here) + media / (1.0 + media / MEDIA_CAP) + OceanSpray(p);
 
     float3 light = 0.0;
     if (sigma > 0.0)
@@ -310,19 +374,16 @@ void InjectCS(uint3 id : SV_DispatchThreadID)
         }
     }
     float4 cellValue = float4(sigma * light, sigma);
-    // Test (PathTracingDev.FogZoneView, bit 1 of volumeSize.w): an even thin fog coloured by each cell's zone
+    // Test (PathTracingDev.FogZoneView, bit 1 of volumeSize.w): an even thin fog coloured by each cell's zone, the
+    // zones' colours blended as their fog is
     if ((volumeSize.w & 2u) != 0u)
     {
-        const uint2 header = zoneFog.Load2(0u);
-        const uint zone = header.x > 0u && header.y > 0u ? ZoneAt(p, header.y) : 0u;
-        const uint h = Hash(zone * 2654435761u + 17u);
-        const float3 colour = float3(h & 0xFFu, (h >> 8) & 0xFFu, (h >> 16) & 0xFFu) / 255.0;
-        cellValue = float4(0.0004 * colour * 0.5, 0.0004);
+        cellValue = float4(0.0004 * here.tint * 0.5, 0.0004);
     }
 
     // With what the cell held last frame, where the same point was
     const bool even = (frameIndex & 1u) == 0u;
-    if ((volumeSize.w & 1u) != 0u && (volumeSize.w & 2u) == 0u)
+    if ((volumeSize.w & 1u) != 0u)
     {
         const float3 prevView = mul(float4(p, 1.0), prevWorldToView).xyz;
         const float4 prevClip = mul(float4(prevView, 1.0), prevViewToClip);

@@ -6,6 +6,7 @@
 #include "config.hpp"
 #include "pt_zones.hpp"
 #include "pt_water.hpp"
+#include "pt_ocean.hpp"
 #include "pt_vg.hpp"
 
 #include <atomic>
@@ -202,6 +203,23 @@ namespace
     } logged{};
 
     Buffer vertexArena, indexArena;
+    // The ocean's mesh (pt_backend_ocean.cpp): its vertices per frame slot after everything else in the vertex arena, its
+    // indices (written once) after everything else in the index arena, its acceleration structure per slot; the scene's
+    // instance for it (MakeOceanInstance)
+    uint32_t oceanVertexBase = 0;       // vertex units: slot 0's, slot i's OceanGridVertices * i on
+    uint32_t oceanIndexBase = 0;        // words
+    bool     oceanIndicesWritten = false;
+    bool     oceanFits = false;         // its regions lie within 32-bit byte offsets
+    Buffer   oceanBlas[FramesInFlight];
+    uint64_t oceanBlasScratch = 0;
+    // Its seabed (pt_backend_ocean.cpp OceanSeabed): after the ocean's regions, made and built once per coast map
+    uint32_t seabedVertexBase = 0;      // vertex units
+    uint32_t seabedIndexBase = 0;       // words
+    Buffer   seabedBlas;
+    uint64_t seabedBlasScratch = 0;
+    bool     seabedMade = false;
+    float    seabedCorner[2]{};         // the coast map's it was made from
+    float    seabedTexel = 0.0f;
     uint32_t staticVertexUsed = 0, staticIndexUsed = 0;
     uint32_t dynamicVertexUsed = 0, dynamicIndexUsed = 0;
     uint64_t dynamicFrame = UINT64_MAX;
@@ -660,6 +678,43 @@ namespace
         return desc;
     }
 
+    // The ocean's mesh as an instance of the scene: own deep water (INST_FLAG_OWN_WATER), placed in world space; the
+    // tracing passes know it by its record (pt_water.hlsli IsOcean) and read its surface from the waves' textures
+    Instance MakeOceanInstance()
+    {
+        Instance inst;
+        inst.instanceKey = 0x0CEA0CEA0CEA0001ull;
+        inst.materialHash = 0x0CEA0CEA0CEA0001ull;
+        inst.materialName = "PtOcean";
+        inst.inWorldSpace = true;
+        for (int i = 0; i < 4; ++i)
+            inst.localToWorld.m[i][i] = inst.prevLocalToWorld.m[i][i] = inst.placedLocalToWorld.m[i][i] = 1.0f;
+        inst.tint = { 1.0f, 1.0f, 1.0f, 1.0f };
+        inst.translucent = true;
+        inst.wetness = 1.0f;
+        inst.deepWater = true;
+        inst.envReflectivity = 1.0f;
+        inst.receiverMask = WorldReceiver;
+        return inst;
+    }
+    Instance oceanInstance = MakeOceanInstance();
+
+    // The ocean's seabed as an instance: opaque sand in world space, lit as the level's surfaces are
+    Instance MakeSeabedInstance()
+    {
+        Instance inst;
+        inst.instanceKey = 0x0CEA0CEA0CEA0002ull;
+        inst.materialHash = 0x0CEA0CEA0CEA0002ull;
+        inst.materialName = "PtOceanSeabed";
+        inst.inWorldSpace = true;
+        for (int i = 0; i < 4; ++i)
+            inst.localToWorld.m[i][i] = inst.prevLocalToWorld.m[i][i] = inst.placedLocalToWorld.m[i][i] = 1.0f;
+        inst.tint = { 0.30f, 0.27f, 0.21f, 1.0f };   // wet sand
+        inst.receiverMask = WorldReceiver;
+        return inst;
+    }
+    Instance seabedInstance = MakeSeabedInstance();
+
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS BlasInputs(const D3D12_RAYTRACING_GEOMETRY_DESC* geometry, bool dynamic)
     {
         D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS inputs{};
@@ -1023,6 +1078,20 @@ namespace
     Config::Value bPtWholeLevelProbe("PathTracingDev", "WholeLevelProbe", 0);
     // ...only the meshes standing in this zone (the level's BSP at their anchor); -1: every zone
     Config::Value bPtWholeLevelProbeZone("PathTracingDev", "WholeLevelProbeZone", -1);
+    // 0 (default): a mesh of a zone apart from the level (no portal joins it: the OPSAT's 3D map, a model of the level
+    // hung far out of the way) that the game does not draw is met by no ray. 1: by the rays that meet undrawn meshes, as
+    // before 2026-12-14: the lighthouse's map model hangs 2000 units over the sea north of the beach, the ocean's coast
+    // map took it for an island and the ocean's sheet stood up round it at the horizon (the user: "some strange
+    // artifact near the shore")
+    Config::Value bPtTraceApartZones("PathTracingDev", "TraceApartZones", 0);
+
+    // The point stands in a zone of its own ZoneInfo that no portal joins to the level
+    bool StandsApart(const Float3& p)
+    {
+        const int zone = pt::Zones::At(p);
+        const pt::Zones::Zone* in = zone >= 0 ? pt::Zones::Find(zone) : nullptr;
+        return in && !in->joined && in->placed;
+    }
     // PathTracing.WholeLevel (docs/PathTracing_Fog_Zones_Plan.md topic 4), a player's setting, on by default: the probe's
     // rule as the feature, the level's stand-ins left out even where the game draws them (pt::Backend::WholeLevel)
     Config::Value bPtWholeLevel("PathTracing", "WholeLevel", 1);
@@ -3969,6 +4038,12 @@ namespace
             desc.InstanceMask = desc.InstanceMask ? (inst.skyDome ? 0x40 : 0x20) : 0;
         if (layer.under || elsewhere)
             desc.InstanceMask = 0;
+        // A sea or wave mesh of the level while the ocean stands in its place (docs/PathTracing_Ocean_Plan.md, OceanHide)
+        if (pt::Ocean::HidesMesh(inst.materialName))
+            desc.InstanceMask = 0;
+        // A mesh of a zone apart from the level that the game does not draw (TraceApartZones)
+        if (!drawn && desc.InstanceMask != 0 && !inst.sky && !inst.inWorldSpace && bPtTraceApartZones == 0 && StandsApart(inst.worldAnchor))
+            desc.InstanceMask = 0;
         desc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE |
             ((masked || decal) ? D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_NON_OPAQUE : D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_OPAQUE);
         // WholeLevel: a face the game culls, seen from behind by the camera (WholeLevelCullBack). The winding is the mesh's
@@ -5719,9 +5794,23 @@ bool pt::bk::SceneInit()
     // Virtual geometry's regions after those, its sections after the stand-ins and its table after the receivers
     const bool vgOn = VirtualGeometryEnabled();
     const uint32_t tlasEntries = MaxInstances + (relief ? MaxReliefStandIns : 0) + (vgOn ? MaxVgSections : 0);
-    const uint64_t vertexBytes = vgOn ? VgVertexStart + static_cast<uint64_t>(VgVertexCapacity()) * VgVertexBytes
-                                      : static_cast<uint64_t>(ReliefBase + (relief ? ReliefUnits : 0)) * VertexStride;
-    const uint64_t indexWords = static_cast<uint64_t>(VgIndexStart) + (vgOn ? VgIndexCapacity() : 0);
+    uint64_t vertexBytes = vgOn ? VgVertexStart + static_cast<uint64_t>(VgVertexCapacity()) * VgVertexBytes
+                                : static_cast<uint64_t>(ReliefBase + (relief ? ReliefUnits : 0)) * VertexStride;
+    uint64_t indexWords = static_cast<uint64_t>(VgIndexStart) + (vgOn ? VgIndexCapacity() : 0);
+    // The ocean's regions at the ends of both
+    oceanVertexBase = static_cast<uint32_t>((vertexBytes + VertexStride - 1) / VertexStride);
+    vertexBytes = (static_cast<uint64_t>(oceanVertexBase) + static_cast<uint64_t>(OceanGridVertices) * FramesInFlight) * VertexStride;
+    oceanIndexBase = static_cast<uint32_t>(indexWords);
+    indexWords += OceanGridIndices;
+    seabedVertexBase = static_cast<uint32_t>(vertexBytes / VertexStride);
+    vertexBytes += static_cast<uint64_t>(OceanSeabedVertices) * VertexStride;
+    seabedIndexBase = static_cast<uint32_t>(indexWords);
+    indexWords += OceanSeabedIndices;
+    seabedMade = false;
+    oceanFits = vertexBytes < (1ull << 32) && indexWords * 4 < (1ull << 32);
+    oceanIndicesWritten = false;
+    if (!oceanFits)
+        spdlog::warn("PathTracing: the ocean's mesh does not fit the arenas' 32-bit offsets: no ocean");
     if (!CreateBuffer(vertexArena, vertexBytes, D3D12_HEAP_TYPE_DEFAULT, uav, "vertex arena") ||
         !CreateBuffer(indexArena, indexWords * 4, D3D12_HEAP_TYPE_DEFAULT, uav, "index arena") ||
         !CreateBuffer(scratch, ScratchSize, D3D12_HEAP_TYPE_DEFAULT, uav, "BLAS scratch", D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
@@ -5753,6 +5842,28 @@ bool pt::bk::SceneInit()
         spdlog::info("PathTracing: virtual geometry's flat markers in their own acceleration structure");
     }
 
+    if (oceanFits)
+    {
+        Geometry g{ oceanVertexBase, OceanGridVertices, oceanIndexBase, OceanGridIndices };
+        const D3D12_RAYTRACING_GEOMETRY_DESC ocean = TriangleDesc(g);
+        const auto inputs = BlasInputs(&ocean, true);
+        D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO info{};
+        Dev()->GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &info);
+        oceanBlasScratch = Align(info.ScratchDataSizeInBytes, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT);
+        for (uint32_t i = 0; i < FramesInFlight; i++)
+            if (!CreateBuffer(oceanBlas[i], Align(info.ResultDataMaxSizeInBytes, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT),
+                    D3D12_HEAP_TYPE_DEFAULT, uav, "ocean BLAS", D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE))
+                return false;
+        Geometry s{ seabedVertexBase, OceanSeabedVertices, seabedIndexBase, OceanSeabedIndices };
+        const D3D12_RAYTRACING_GEOMETRY_DESC seabed = TriangleDesc(s);
+        const auto seabedInputs = BlasInputs(&seabed, false);
+        D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO seabedInfo{};
+        Dev()->GetRaytracingAccelerationStructurePrebuildInfo(&seabedInputs, &seabedInfo);
+        seabedBlasScratch = Align(seabedInfo.ScratchDataSizeInBytes, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT);
+        if (!CreateBuffer(seabedBlas, Align(seabedInfo.ResultDataMaxSizeInBytes, D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT),
+                D3D12_HEAP_TYPE_DEFAULT, uav, "ocean seabed BLAS", D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE))
+            return false;
+    }
     for (uint32_t i = 0; i < FramesInFlight; i++)
     {
         if (!CreateBuffer(dynamicBlas[i], DynamicBlasSize, D3D12_HEAP_TYPE_DEFAULT, uav, "dynamic BLAS",
@@ -5889,6 +6000,44 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     AddFrameDraws(list, unwrapper, frame);
     FollowActors(frame);
     UpdateRelief(list, frameInstances);
+    // The ocean's mesh, made for this frame (pt_backend_ocean.cpp) and built with the frame's meshes
+    bool ocean = false;
+    if (oceanFits && oceanBlas[Slot()].resource && (scratch.size >= oceanBlasScratch || GrowScratch(oceanBlasScratch)))
+    {
+        const uint32_t base = oceanVertexBase + OceanGridVertices * Slot();
+        Transition(list, vertexArena, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        Transition(list, indexArena, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        UavBarrier(list);
+        const float camera[3]{ frame.camera.position.x, frame.camera.position.y, frame.camera.position.z };
+        if (OceanSurface(list, vertexArena.Va(), base * VertexStride, indexArena.Va(), oceanIndexBase * 4, !oceanIndicesWritten, camera))
+        {
+            oceanIndicesWritten = true;
+            Geometry& g = oceanInstance.geometry;
+            g = Geometry{ base, OceanGridVertices, oceanIndexBase, OceanGridIndices };
+            g.blas = oceanBlas[Slot()].Va();
+            pending.push_back(PendingBuild{ TriangleDesc(g), true, g.blas, oceanBlasScratch });
+            oceanInstance.lastSeenFrame = frame.index;
+            ocean = true;
+        }
+        // Its seabed, once per coast map (a new level's map: made again)
+        float corner[2]{};
+        float texel = 0.0f;
+        // (a coast map being made again, for a new sea level or seabed of the editor's: its seabed with it)
+        if (ocean && !OceanCoastMade(corner, texel))
+            seabedMade = false;
+        if (ocean && seabedBlas.resource && OceanCoastMade(corner, texel) &&
+            (!seabedMade || corner[0] != seabedCorner[0] || corner[1] != seabedCorner[1] || texel != seabedTexel) &&
+            (scratch.size >= oceanBlasScratch + seabedBlasScratch || GrowScratch(oceanBlasScratch + seabedBlasScratch)) &&
+            OceanSeabed(list, vertexArena.Va(), seabedVertexBase * VertexStride, indexArena.Va(), seabedIndexBase * 4,
+                seabedCorner, seabedTexel))
+        {
+            Geometry& g = seabedInstance.geometry;
+            g = Geometry{ seabedVertexBase, OceanSeabedVertices, seabedIndexBase, OceanSeabedIndices };
+            g.blas = seabedBlas.Va();
+            pending.push_back(PendingBuild{ TriangleDesc(g), false, g.blas, seabedBlasScratch });
+            seabedMade = true;
+        }
+    }
     FlushBuilds(list);
     submittedInstances.clear();
     std::vector<bool> drawn;
@@ -5908,6 +6057,26 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
             submittedInstances.push_back(&inst);
             drawn.push_back(inst.lastSeenFrame >= frame.index);
         }
+    }
+    uint32_t oceanRecord = ~0u;
+    if (ocean && seabedMade && submittedInstances.size() + 1 < MaxInstances)
+    {
+        seabedInstance.lastSeenFrame = frame.index;
+        // A ship at sea (OceanVessel): the bed is far under it and shows only where the sea is left out inside the
+        // ship's outline and the ship has nothing there (it has no outer shell): black, as deep water is at night, not
+        // sand lit by the sky
+        if (pt::Ocean::Level().vessel)
+            seabedInstance.tint = { 0.0f, 0.0f, 0.0f, 1.0f };
+        else
+            seabedInstance.tint = { 0.30f, 0.27f, 0.21f, 1.0f };   // wet sand
+        submittedInstances.push_back(&seabedInstance);
+        drawn.push_back(true);
+    }
+    if (ocean && submittedInstances.size() < MaxInstances)
+    {
+        oceanRecord = static_cast<uint32_t>(submittedInstances.size());
+        submittedInstances.push_back(&oceanInstance);
+        drawn.push_back(true);
     }
     const auto layers = LinkGlassLayers();
     const auto count = static_cast<uint32_t>(submittedInstances.size());
@@ -6015,13 +6184,31 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     }
     out.skyGlow = false;
     out.ownWater = false;
+    out.oceanRecord = oceanRecord;
     out.boxRelief = boxReliefs > 0;
     out.reliefDepth = reliefDepth > 0.0f ? reliefDepth : 1.0f;
+    // The level's extent (the ocean's coast map, pt_ocean.hlsl): where its meshes stand, the sky zone's and the dynamic
+    // draws' left out. Meshes whose vertices are made each frame (characters, cloth) too: soldiers coming into view
+    // raised the count from 1666 to 1706, the coast map took the level for grown and was made again, and the surf
+    // started over under the player (the user, 2026-12-14: "1 or 2 rebuild of the shore line when moving around")
+    float bounds[4]{ 1e30f, 1e30f, -1e30f, -1e30f };
+    uint32_t placed = 0;
     for (const Instance* inst : submittedInstances)
     {
         out.skyGlow = out.skyGlow || inst->skyGlow;
         out.ownWater = out.ownWater || (inst->deepWater && inst->translucent && inst->wetness >= 0.95f && Water::On());
+        const bool madeEachFrame = inst->geometry.vertexBase >= StaticVertices && inst->geometry.vertexBase < ReliefBase;
+        if (!inst->sky && !inst->inWorldSpace && !inst->glowOnly && !madeEachFrame)
+        {
+            bounds[0] = std::min(bounds[0], inst->worldAnchor.x);
+            bounds[1] = std::min(bounds[1], inst->worldAnchor.y);
+            bounds[2] = std::max(bounds[2], inst->worldAnchor.x);
+            bounds[3] = std::max(bounds[3], inst->worldAnchor.y);
+            ++placed;
+        }
     }
+    std::copy(std::begin(bounds), std::end(bounds), out.levelBounds);
+    out.placedInstances = placed;
 
     // The rooms' surfaces: of each kind the textured material first by name, so the choice holds from frame to frame
     {

@@ -4,6 +4,7 @@
 #include "pt_emit_editor.hpp"
 #include "pt_emit_settings.hpp"
 #include "pt_fog_editor.hpp"
+#include "pt_ocean_editor.hpp"
 #include "pt_level_settings.hpp"
 #include "pt_material_overrides.hpp"
 #include "pt_scene.hpp"
@@ -13,10 +14,13 @@
 #include <backends/imgui_impl_dx9.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cfloat>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <map>
+#include <utility>
 
 namespace
 {
@@ -41,6 +45,25 @@ namespace
     bool showSilent = true;
     std::string status;
     Clock::time_point statusUntil{};
+
+    // A left click on the view, off the editor's windows: the point the surface pick reads from then on (the screen's
+    // middle without one), what stands there (the traced surface, and the game's glow, beam and particle draws that
+    // cover the point), and the row of a list it showed
+    struct Hit
+    {
+        std::string material;
+        pt::Float3  at{};
+        float       away = 0.0f;
+        bool        effect = false;   // one of the game's effect draws; else the traced surface
+    };
+    bool marked = false;
+    float markX = 0.5f, markY = 0.5f;
+    int markFrames = 0;
+    bool markOpen = false;            // its answers are still on their way (the pick's a few frames, the draws' one)
+    std::vector<Hit> markHits;        // nearest first
+    std::string focusMaterial, focusLamp;   // the Lamps tab's row the click showed
+    bool focusScroll = false;
+    int selectTab = 0;                // 1 Lamps, 2 Fog: selected once
 
     ImGuiKey KeyOf(WPARAM vk)
     {
@@ -82,6 +105,9 @@ namespace
     {
         isOpen = on;
         flying = false;
+        marked = false;
+        markOpen = false;
+        markHits.clear();
         spdlog::info("PtEmitEditor: {}", on ? "opened" : "closed");
     }
 
@@ -91,7 +117,7 @@ namespace
     {
         if ((message == WM_KEYDOWN || message == WM_SYSKEYDOWN) && wParam == VK_F9)
         {
-            if (!(lParam & 0x40000000) && (pt::Lights::EmissiveSurfaceLights() || pt::FogEditor::Enabled()))
+            if (!(lParam & 0x40000000) && (pt::Lights::EmissiveSurfaceLights() || pt::FogEditor::Enabled() || pt::OceanEditor::Enabled()))
                 SetOpen(!isOpen);
             return true;
         }
@@ -339,6 +365,121 @@ namespace
         float nearest = 1e30f;
     };
 
+    // Names, whatever their case
+    bool Same(const std::string& a, const std::string& b)
+    {
+        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y)
+            { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); });
+    }
+
+    float Between(const pt::Float3& a, const pt::Float3& b)
+    {
+        const float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+        return std::sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    void Mark(float x, float y)
+    {
+        marked = true;
+        markX = std::clamp(x, 0.0f, 1.0f);
+        markY = std::clamp(y, 0.0f, 1.0f);
+        markFrames = 0;
+        markOpen = true;
+        markHits.clear();
+        pt::Capture::RequestEffectPick(markX, markY);
+    }
+
+    // A material's lamp nearest a point; null: the material has no lamp
+    const EmitLamp* LampAt(const std::vector<EmitLamp>& lamps, const std::string& material, const pt::Float3& at)
+    {
+        const EmitLamp* found = nullptr;
+        float best = FLT_MAX;
+        for (const auto& lamp : lamps)
+            if (Same(lamp.material, material))
+                if (const float d = Between(lamp.position, at); d < best)
+                {
+                    best = d;
+                    found = &lamp;
+                }
+        return found;
+    }
+
+    void ShowLamp(const EmitLamp& lamp)
+    {
+        focusMaterial = lamp.material;
+        focusLamp = lamp.lamp;
+        focusScroll = true;
+        selectTab = 1;
+        filter[0] = 0;
+        showSilent = true;
+    }
+
+    void ShowSource(const std::string& material)
+    {
+        pt::FogEditor::Focus(material);
+        selectTab = 2;
+    }
+
+    // The click's answers are in: its hits, the nearest first, and the row of the nearest that has one
+    void Resolve(const std::vector<EmitLamp>& lamps, const pt::Float3& eye)
+    {
+        std::vector<pt::Capture::EffectHit> effects;
+        if (!pt::Capture::EffectPick(effects))
+            return;
+        markOpen = false;
+        markHits.clear();
+        const pt::PickedSurface& picked = pt::MaterialOverrides::Picked();
+        if (picked.valid && !picked.materialName.empty())
+        {
+            Hit hit;
+            hit.material = picked.materialName;
+            hit.at = { picked.at[0], picked.at[1], picked.at[2] };
+            hit.away = picked.met ? Between(eye, hit.at) : FLT_MAX;
+            markHits.push_back(std::move(hit));
+        }
+        for (const auto& e : effects)
+        {
+            // An unlit surface is traced too: the surface's hit stands for it
+            if (!markHits.empty() && !markHits.front().effect && Same(markHits.front().material, e.material))
+                continue;
+            markHits.push_back({ e.material, e.at, Between(eye, e.at), true });
+        }
+        std::stable_sort(markHits.begin(), markHits.end(), [](const Hit& a, const Hit& b) { return a.away < b.away; });
+        std::string list;
+        for (const Hit& hit : markHits)
+            list += fmt::format("\n    {} ({}), {:.0f} away at {:.0f} {:.0f} {:.0f}", hit.material, hit.effect ? "effect draw" : "surface",
+                hit.away, hit.at.x, hit.at.y, hit.at.z);
+        spdlog::info("PtEmitEditor: click at {:.3f} {:.3f}:{}", markX, markY, list.empty() ? std::string(" nothing") : list);
+
+        const bool lighting = pt::Lights::EmissiveSurfaceLights();
+        if (lighting)
+            for (const Hit& hit : markHits)
+                if (const EmitLamp* lamp = LampAt(lamps, hit.material, hit.at))
+                {
+                    ShowLamp(*lamp);
+                    spdlog::info("PtEmitEditor: click shows lamp {}@{}", lamp->material, lamp->lamp);
+                    Say("clicked " + lamp->material + ": its lamp " + lamp->lamp + " is marked below");
+                    return;
+                }
+        if (pt::FogEditor::Enabled())
+            for (const Hit& hit : markHits)
+                if (hit.effect)
+                {
+                    ShowSource(hit.material);
+                    spdlog::info("PtEmitEditor: click shows fog source {}", hit.material);
+                    Say("clicked " + hit.material + ": marked in the Fog tab's sources");
+                    return;
+                }
+        if (markHits.empty())
+            Say("nothing there");
+        else
+        {
+            if (lighting)
+                selectTab = 1;
+            Say("clicked " + markHits.front().material + (lighting ? ": no lamp yet (make it one on the Lamps tab)" : ": no entry of its own"));
+        }
+    }
+
     void Window(const std::vector<EmitLamp>& lamps, const pt::Float3& eye, float width, float height)
     {
         const auto distance = [&](const EmitLamp& l)
@@ -383,6 +524,7 @@ namespace
         const std::string& map = pt::LevelSettings::Map();
         ImGui::Text("%s", map.empty() ? "?" : map.c_str());
         ImGui::TextDisabled("F9 closes. Hold the right mouse button to move and look.");
+        ImGui::TextDisabled("Click a lamp, a beam or a glow in the view to find its entry.");
         // One save for both tabs: the lamps' entries and the fog's values
         const bool unsaved = pt::EmitSettings::Unsaved() || pt::LevelSettings::HasUnsaved();
         ImGui::BeginDisabled(!unsaved);
@@ -403,15 +545,56 @@ namespace
             Say(pt::Lights::FreezeLevel() ? "PlayersOnly switched" : "the game's player was not found");
         if (Clock::now() < statusUntil)
             ImGui::TextColored({ 1.0f, 0.85f, 0.4f, 1.0f }, "%s", status.c_str());
+        // The click's mark on the view, and what stands there: each with the lists it has a row in
+        if (marked)
+        {
+            const ImVec2 at{ markX * width, markY * height };
+            ImGui::GetForegroundDrawList()->AddCircle(at, 8.0f, 0xC0FFFFFF);
+            ImGui::GetForegroundDrawList()->AddLine({ at.x - 12.0f, at.y }, { at.x + 12.0f, at.y }, 0xC0FFFFFF);
+            ImGui::GetForegroundDrawList()->AddLine({ at.x, at.y - 12.0f }, { at.x, at.y + 12.0f }, 0xC0FFFFFF);
+            ImGui::Separator();
+            if (markOpen)
+                ImGui::TextDisabled("At your click: ...");
+            else if (markHits.empty())
+                ImGui::TextDisabled("At your click: nothing");
+            else
+            {
+                ImGui::TextDisabled("At your click, the nearest first:");
+                for (size_t i = 0; i < markHits.size(); ++i)
+                {
+                    const Hit& hit = markHits[i];
+                    ImGui::PushID(static_cast<int>(i));
+                    ImGui::Text("%s", hit.material.c_str());
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("%s", hit.effect ? "glow, beam or particle" : "surface");
+                    if (pt::Lights::EmissiveSurfaceLights())
+                        if (const EmitLamp* lamp = LampAt(lamps, hit.material, hit.at))
+                        {
+                            ImGui::SameLine();
+                            if (ImGui::SmallButton("in Lamps"))
+                                ShowLamp(*lamp);
+                        }
+                    if (hit.effect && pt::FogEditor::Enabled())
+                    {
+                        ImGui::SameLine();
+                        if (ImGui::SmallButton("in Fog sources"))
+                            ShowSource(hit.material);
+                    }
+                    ImGui::PopID();
+                }
+            }
+        }
         if (!ImGui::BeginTabBar("tabs"))
         {
             ImGui::End();
             return;
         }
+        // The tab a click asked for, shown once
+        const int wanted = std::exchange(selectTab, 0);
         if (pt::FogEditor::Enabled())
         {
             // The fog test shows its tab from the start
-            const ImGuiTabItemFlags select = pt::FogEditor::TestWantsTab() && !fogTabShown ? ImGuiTabItemFlags_SetSelected : 0;
+            const ImGuiTabItemFlags select = (pt::FogEditor::TestWantsTab() && !fogTabShown) || wanted == 2 ? ImGuiTabItemFlags_SetSelected : 0;
             if (ImGui::BeginTabItem("Fog", nullptr, select))
             {
                 fogTabShown = true;
@@ -419,7 +602,12 @@ namespace
                 ImGui::EndTabItem();
             }
         }
-        if (!pt::Lights::EmissiveSurfaceLights() || !ImGui::BeginTabItem("Lamps"))
+        if (pt::OceanEditor::Enabled() && ImGui::BeginTabItem("Ocean"))
+        {
+            pt::OceanEditor::Tab(fontHeight);
+            ImGui::EndTabItem();
+        }
+        if (!pt::Lights::EmissiveSurfaceLights() || !ImGui::BeginTabItem("Lamps", nullptr, wanted == 1 ? ImGuiTabItemFlags_SetSelected : 0))
         {
             ImGui::EndTabBar();
             ImGui::End();
@@ -430,19 +618,23 @@ namespace
         ImGui::InputTextWithHint("##filter", "filter by name", filter, sizeof(filter));
         ImGui::SameLine();
         ImGui::Checkbox("lamps that are off", &showSilent);
-        // The surface at the screen's middle (the cross): a lamp the game lit with a light alone has no glowing
-        // surface, and is made a lamp here by its material's name
+        // The surface at the screen's middle (the cross), or at the click's mark: a lamp the game lit with a light alone
+        // has no glowing surface, and is made a lamp here by its material's name
         {
-            ImGui::GetForegroundDrawList()->AddLine({ width * 0.5f - 9.0f, height * 0.5f }, { width * 0.5f + 9.0f, height * 0.5f }, 0xC0FFFFFF);
-            ImGui::GetForegroundDrawList()->AddLine({ width * 0.5f, height * 0.5f - 9.0f }, { width * 0.5f, height * 0.5f + 9.0f }, 0xC0FFFFFF);
+            if (!marked)
+            {
+                ImGui::GetForegroundDrawList()->AddLine({ width * 0.5f - 9.0f, height * 0.5f }, { width * 0.5f + 9.0f, height * 0.5f }, 0xC0FFFFFF);
+                ImGui::GetForegroundDrawList()->AddLine({ width * 0.5f, height * 0.5f - 9.0f }, { width * 0.5f, height * 0.5f + 9.0f }, 0xC0FFFFFF);
+            }
+            const char* where = marked ? "At your click" : "At the cross";
             const pt::PickedSurface& picked = pt::MaterialOverrides::Picked();
             ImGui::Separator();
             if (!picked.valid || picked.materialName.empty())
-                ImGui::TextDisabled("At the cross: nothing (look at a lamp that sends no light to make it one)");
+                ImGui::TextDisabled("%s: nothing (look at or click a lamp that sends no light to make it one)", where);
             else
             {
                 const Value entry = pt::EmitSettings::Own(picked.materialName);
-                ImGui::Text("At the cross: %s%s", picked.materialName.c_str(), entry.Given() ? "   *" : "");
+                ImGui::Text("%s: %s%s", where, picked.materialName.c_str(), entry.Given() ? "   *" : "");
                 ImGui::BeginDisabled(entry.Lights());
                 if (ImGui::SmallButton("make it a lamp"))
                 {
@@ -476,6 +668,10 @@ namespace
             ImGui::ColorButton("##swatch", { swatch[0], swatch[1], swatch[2], 1.0f },
                 ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoPicker, { fontHeight * 0.8f, fontHeight * 0.8f });
             ImGui::SameLine();
+            // The group of the row a click showed opens, and is scrolled to
+            const bool focusGroup = !focusMaterial.empty() && *material == focusMaterial;
+            if (focusGroup && focusScroll)
+                ImGui::SetNextItemOpen(true);
             // The nearest material's lamps are shown from the start
             const bool opened = ImGui::TreeNodeEx("##group",
                 ImGuiTreeNodeFlags_SpanAvailWidth | (material == groups.front().first ? ImGuiTreeNodeFlags_DefaultOpen : 0),
@@ -497,8 +693,21 @@ namespace
                     const char* state = lamp->silenced ? "off by its value" : lamp->level <= 0.0f ? "switched off" :
                         lamp->level < 1.0f ? "flickers" : "lit";
                     bool own = lamp->own;
+                    // The lamp a click showed: scrolled to once, its line marked until the next click
+                    const bool focusRow = focusGroup && lamp->lamp == focusLamp;
+                    if (focusRow && focusScroll)
+                    {
+                        ImGui::SetScrollHereY(0.3f);
+                        focusScroll = false;
+                    }
+                    if (focusRow)
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 1.0f, 0.85f, 0.4f, 1.0f });
                     if (lamp->passing)
+                    {
                         ImGui::Text("%s   %.0f away, %s, sends %.3f", lamp->lamp.c_str(), distance(*lamp), state, lamp->strength);
+                        if (focusRow)
+                            ImGui::PopStyleColor();
+                    }
                     else
                     {
                         if (ImGui::Checkbox("##own", &own))
@@ -515,6 +724,8 @@ namespace
                             ImGui::SetTooltip("a value of this lamp's own");
                         ImGui::SameLine();
                         ImGui::Text("%s   %.0f away, %s, sends %.3f", lamp->lamp.c_str(), distance(*lamp), state, lamp->strength);
+                        if (focusRow)
+                            ImGui::PopStyleColor();
                         if (lamp->own)
                         {
                             ImGui::Indent();
@@ -678,11 +889,32 @@ namespace
 
         ImGui_ImplDX9_NewFrame();
         ImGui::NewFrame();
+        // Flying, the pick is back at the screen's middle; a left click on the view marks its point
+        if (flying)
+        {
+            marked = false;
+            markOpen = false;
+            markHits.clear();
+        }
+        else if (focused && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.WantCaptureMouse && io.DisplaySize.x > 0.0f && io.DisplaySize.y > 0.0f)
+            Mark(io.MousePos.x / io.DisplaySize.x, io.MousePos.y / io.DisplaySize.y);
+        // The surface pick's answer is a few frames behind its point
+        if (markOpen && ++markFrames >= 8)
+            Resolve(lamps, eye);
         Window(lamps, eye, static_cast<float>(vp.Width), static_cast<float>(vp.Height));
         ImGui::EndFrame();
         ImGui::Render();
         ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
     }
+}
+
+bool pt::EmitEditor::PickPoint(float& x, float& y)
+{
+    if (!isOpen || !marked)
+        return false;
+    x = markX;
+    y = markY;
+    return true;
 }
 
 bool pt::EmitEditor::Open()
@@ -705,7 +937,7 @@ void pt::EmitEditor::Draw(IDirect3DDevice9* device)
     }
     const bool lighting = Lights::EmissiveSurfaceLights();
     const bool fog = FogEditor::Enabled();
-    if (isOpen && !lighting && !fog)
+    if (isOpen && !lighting && !fog && !OceanEditor::Enabled())
         SetOpen(false);
     const auto& lamps = Backend::EmitLamps();
     const Float3 eye = Capture::Current().camera.position;

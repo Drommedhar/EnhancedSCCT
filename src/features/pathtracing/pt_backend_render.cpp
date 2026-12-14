@@ -1,12 +1,15 @@
 #include "stdafx.h"
 #include "config.hpp"
 #include "pt_backend_internal.hpp"
+#include "pt_emit_editor.hpp"
 #include "pt_level_settings.hpp"
 #include "pt_light_level.hpp"
 #include "pt_raster.hpp"
 #include "pt_volume_fog.hpp"
 #include "pt_zones.hpp"
 #include "pt_water.hpp"
+#include "pt_ocean.hpp"
+#include "common.hpp"
 
 #include "pt_shaders.h"
 
@@ -89,8 +92,17 @@ namespace
         float    emitLight[4];       // the level's EmissiveScale, unused
         uint32_t fogSourceInfo[4];   // the fog's sources (pt_fog.hlsl MediaCS): their draws, their triangles
         uint32_t pickInfo[4];        // the material pick's pixel (x | y << 16), 0xFFFFFFFF the middle
+        // The ocean (pt_water.hlsli Ocean*)
+        uint32_t oceanInfo[4];       // its mesh's record (~0: none), its waves' first texture slot, the coast map's
+        float    oceanLengths[4];    // the cascades' squares (units), the sea level
+        float    oceanLongest[4];    // each cascade's longest wave (units), the depth the waves die away over
+        float    oceanCoast[4];      // the coast map's corner, a texel's side, 1 once it is made
+        float    oceanShape[4];      // how high the waves reach (units)
+        float    oceanFoam[4];       // its foam (pt_water.hlsli OceanFoam)
+        float    oceanSpray[4];      // its spray (pt_water.hlsli OceanSpray)
+        float    oceanDrift[4];      // how far the sea has moved past the level (a ship under way), units
     };
-    static_assert(sizeof(FrameConstants) == 1088);
+    static_assert(sizeof(FrameConstants) == 1216);
     constexpr uint64_t ConstantsStride = 1280;
 
     constexpr uint32_t LocalScreenCount = 11; // S_HitPos, S_FaceNorm, S_F0, then the reflection buffer's
@@ -123,8 +135,10 @@ namespace
     // The composite's use of the game's depth: Test it (less-equal, not written); None: the physical sky's pass
     // (TransferPhysicalSky), over the sky zone, whose depth would hide the sky; Write it, not tested (TransferReliefDepth);
     // WriteSky: that and the stencil cleared, as where the game drew nothing (its sky zone draws only where the world left
-    // stencil bits 0 and 2 clear)
-    enum class CompositeDepth { Test, None, Write, WriteSky };
+    // stencil bits 0 and 2 clear); WriteOcean: the traced ocean's depth where it lies before the game's (tested less,
+    // written) and stencil bit 0 set, as where the world drew, so the sky zone does not draw over the far ocean
+    // (TransferOceanDepth)
+    enum class CompositeDepth { Test, None, Write, WriteSky, WriteOcean };
 
     struct GraphicsPipeline
     {
@@ -162,6 +176,8 @@ namespace
         bool     any = false;
     } emitGpuLogged;
     bool skyActive = false;   // this frame's: the physical sky replaces the game's (skyMode), the composite shows S_SkyView
+    bool skyMeasured = false; // this frame's: the game's sky is measured (pt_sky.hlsl StatsCS): for the physical sky, or the
+                              // ocean's foam, which its mean lights (pt_primary.hlsl)
     LARGE_INTEGER skyEpoch{};
     ID3D12PipelineState* gatherPSO = nullptr;
     // displace.hlsl (PathTracing.Relief): its passes in DisplacePass order
@@ -209,6 +225,7 @@ namespace
     uint32_t fogCells[3]{};   // the volumes' size
     bool fogRan = false;   // the fog pass ran last frame: its cells hold that frame
     bool fogActive = false;   // this frame's: the fog pass runs and the composite fogs the image with it
+    bool oceanTraced = false; // the last traced frame had the ocean's mesh (pt_backend_ocean.cpp)
     float fogRange[2]{};      // the cells' nearest view depth, log(farthest / nearest)
     ID3D12PipelineState* fogIntegratePSO = nullptr;
     ID3D12PipelineState* fogScreenPSO = nullptr;
@@ -237,6 +254,62 @@ namespace
     uint32_t waterSteps = 0;              // this frame's steps
     uint32_t waterRead = 0;               // the heights the next step reads (the last one written)
     int32_t  waterOrigin[2]{};            // the grid's first cell, as of the last step
+    // pt_ocean.hlsl: the ocean's coast map (docs/PathTracing_Ocean_Plan.md step 1), once per level, over the frames after
+    // its meshes stop coming in: rows of rays down (ColumnCS); the seeds read back and filled on the CPU from the map's edge
+    // through the water, the water it does not reach (shut off from the sea) sent back as land (SealCS); how open the water
+    // is (ShelterCS); then the jump flood and the shore's distance in one frame
+    constexpr uint32_t OceanCoastSize = 2048;     // OCEAN_COAST in pt_ocean.hlsl
+    constexpr uint32_t OceanColumnRows = 64;      // rows a frame
+    constexpr uint32_t OceanShelterRows = 16;
+    constexpr float    OceanMargin = 4000.0f;     // units around the level's meshes
+    ID3D12RootSignature* oceanRS = nullptr;
+    ID3D12PipelineState* oceanColumnPSO = nullptr;
+    ID3D12PipelineState* oceanSealPSO = nullptr;
+    ID3D12PipelineState* oceanShelterPSO = nullptr;
+    ID3D12PipelineState* oceanJumpPSO = nullptr;
+    ID3D12PipelineState* oceanShorePSO = nullptr;
+    ID3D12Resource* oceanTextures[3]{};           // S_OceanCoast, S_OceanSeedA, S_OceanSeedB
+    struct OceanCoastBuild
+    {
+        std::string map;              // the level it is of
+        uint32_t generation = ~0u;    // of the level's settings it was made with
+        uint32_t placed = 0;          // the level's meshes when last looked at, and the frames since that changed
+        uint32_t steady = 0;
+        int      phase = -1;          // -1 waiting for the level, 0 columns, 1 the fill (read back), 2 shelter, 3 the shore,
+                                      // 4 done
+        uint32_t row = 0;
+        uint32_t builtPlaced = 0;     // the meshes it was made with: a level that gets more than 2% more makes it again
+        float    corner[2]{}, texel = 0.0f, level = 0.0f, seabed = 0.0f, slope = 0.0f;
+        // A ship at sea (OceanVessel; pt_ocean.hlsl): the way its bow points when the map was made, and from the fill
+        // its bow and stern on its middle line (world) and half its beam
+        bool     vessel = false;
+        float    heading = 0.0f;
+        float    bow[2]{}, stern[2]{}, halfBeam = 0.0f;
+        // ...and its outline at the water's line, a bit a texel (the fill's: 1 inside the ship), for the camera
+        std::vector<uint8_t> inside;
+        uint64_t started = 0;
+        uint64_t readFrame = 0;       // the frame the seeds' copy for the fill was recorded in
+    } oceanCoast;
+    // Whether a world point lies inside a ship's outline at the water's line (the coast map's fill); false without one
+    bool OceanVesselInside(float x, float y)
+    {
+        const OceanCoastBuild& b = oceanCoast;
+        if (b.phase != 4 || !b.vessel || b.inside.empty() || !(b.texel > 0.0f))
+            return false;
+        const float u = (x - b.corner[0]) / b.texel, v = (y - b.corner[1]) / b.texel;
+        if (u < 0.0f || v < 0.0f || u >= static_cast<float>(OceanCoastSize) || v >= static_cast<float>(OceanCoastSize))
+            return false;
+        const size_t i = static_cast<size_t>(v) * OceanCoastSize + static_cast<size_t>(u);
+        return (b.inside[i >> 3] >> (i & 7)) & 1u;
+    }
+    Buffer   oceanFillRead;           // the seeds after the columns, for the fill
+    bool     oceanCoastFailed = false; // its textures could not be made (logged): no coast map, nothing waits for one
+    // The map's state: written (UAV) while it is made, read by the ocean's passes once it is (pt_ocean_grid.hlsl,
+    // pt_water.hlsli)
+    D3D12_RESOURCE_STATES oceanCoastState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    Config::Value bOceanCoastDump("PathTracingDev", "OceanCoastDump", 0);
+    Buffer   oceanDump;               // PathTracingDev.OceanCoastDump: the map read back into plugins\pt_ocean_coast.bin
+    uint64_t oceanDumpFrame = 0;      // the frame its copy was recorded in; 0 none waiting
     bool     waterOriginValid = false;
     double   waterClock = 0.0;            // seconds not yet stepped
     LARGE_INTEGER waterLast{};
@@ -273,6 +346,8 @@ namespace
         {
             header[0] = static_cast<uint32_t>(rows.size());
             header[1] = static_cast<uint32_t>(nodes.size());
+            // The zones blend where their rows differ (and in the zone view, which shows where they would)
+            header[2] = VolumeFog::ZoneRowsDiffer() || fogZoneView != 0 ? 1u : 0u;
             std::memcpy(part + ZoneFogRowsOffset, rows.data(), rows.size() * ZoneFogRowBytes);
             if (zoneFogNodesWritten[Slot()] != Zones::Generation())
             {
@@ -420,9 +495,11 @@ namespace
         desc.SampleDesc = samples;
         desc.DSVFormat = depthFormat;
         const bool write = depthMode == CompositeDepth::Write || depthMode == CompositeDepth::WriteSky;
+        const bool ocean = depthMode == CompositeDepth::WriteOcean;
         desc.DepthStencilState.DepthEnable = depthFormat != DXGI_FORMAT_UNKNOWN && depthMode != CompositeDepth::None;
-        desc.DepthStencilState.DepthFunc = write ? D3D12_COMPARISON_FUNC_ALWAYS : D3D12_COMPARISON_FUNC_LESS_EQUAL;
-        desc.DepthStencilState.DepthWriteMask = write ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
+        desc.DepthStencilState.DepthFunc = write ? D3D12_COMPARISON_FUNC_ALWAYS
+                                         : ocean ? D3D12_COMPARISON_FUNC_LESS : D3D12_COMPARISON_FUNC_LESS_EQUAL;
+        desc.DepthStencilState.DepthWriteMask = write || ocean ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
         if (depthMode == CompositeDepth::WriteSky &&
             (depthFormat == DXGI_FORMAT_D24_UNORM_S8_UINT || depthFormat == DXGI_FORMAT_D32_FLOAT_S8X24_UINT))
         {
@@ -431,6 +508,16 @@ namespace
             stencil.StencilReadMask = 0xFF;
             stencil.StencilWriteMask = 0xFF;
             stencil.FrontFace = { D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_ZERO, D3D12_COMPARISON_FUNC_ALWAYS };
+            stencil.BackFace = stencil.FrontFace;
+        }
+        // The ocean's: bit 0 set (the reference, OMSetStencilRef 1), the others kept
+        if (ocean && (depthFormat == DXGI_FORMAT_D24_UNORM_S8_UINT || depthFormat == DXGI_FORMAT_D32_FLOAT_S8X24_UINT))
+        {
+            auto& stencil = desc.DepthStencilState;
+            stencil.StencilEnable = TRUE;
+            stencil.StencilReadMask = 0xFF;
+            stencil.StencilWriteMask = 0x01;
+            stencil.FrontFace = { D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_REPLACE, D3D12_COMPARISON_FUNC_ALWAYS };
             stencil.BackFace = stencil.FrontFace;
         }
 
@@ -637,6 +724,405 @@ namespace
         return true;
     }
 
+    // The ocean's coast map and its seeds (pt_ocean.hlsl), once
+    bool EnsureOceanCoast()
+    {
+        if (oceanTextures[0])
+            return true;
+        constexpr DXGI_FORMAT formats[3]{ DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R32_UINT, DXGI_FORMAT_R32_UINT };
+        D3D12_HEAP_PROPERTIES props{ D3D12_HEAP_TYPE_DEFAULT };
+        for (uint32_t i = 0; i < 3; ++i)
+        {
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            desc.Width = OceanCoastSize;
+            desc.Height = OceanCoastSize;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = 1;
+            desc.Format = formats[i];
+            desc.SampleDesc.Count = 1;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            if (Fail(Dev()->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                    __uuidof(ID3D12Resource), reinterpret_cast<void**>(&oceanTextures[i])), "ocean coast map"))
+                return false;
+            D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};
+            uav.Format = formats[i];
+            uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+            Dev()->CreateUnorderedAccessView(oceanTextures[i], nullptr, &uav, CpuHandle(S_OceanCoast + i));
+        }
+        D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+        srv.Format = formats[0];
+        srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        srv.Texture2D.MipLevels = 1;
+        Dev()->CreateShaderResourceView(oceanTextures[0], &srv, CpuHandle(TextureBase + OceanCoastSlot));
+        oceanCoast = {};
+        oceanCoastState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        return true;
+    }
+
+    void OceanCoastTo(List* list, D3D12_RESOURCE_STATES state)
+    {
+        if (oceanCoastState != state && oceanTextures[0])
+            Transition(list, oceanTextures[0], oceanCoastState, state);
+        oceanCoastState = state;
+    }
+
+    // The coast map's work this frame (pt_ocean.hlsl), with the scene bound as the water's passes have it
+    void OceanCoastStep(List* list, const Frame& frame, const SceneBindings& scene, D3D12_GPU_VIRTUAL_ADDRESS cb)
+    {
+        // A dump whose copy has finished: the map into plugins\pt_ocean_coast.bin (a header of 8 floats: corner x, y, a
+        // texel's side, the sea level, the size, then RGBA16F rows)
+        if (oceanDumpFrame != 0 && frame.index >= oceanDumpFrame + FramesInFlight && oceanDump.resource)
+        {
+            void* mapped = nullptr;
+            D3D12_RANGE range{ 0, static_cast<SIZE_T>(oceanDump.size) };
+            if (SUCCEEDED(oceanDump.resource->Map(0, &range, &mapped)) && mapped)
+            {
+                const auto path = sAsiPath / "pt_ocean_coast.bin";
+                if (FILE* f = _wfopen(path.c_str(), L"wb"))
+                {
+                    const float header[8]{ oceanCoast.corner[0], oceanCoast.corner[1], oceanCoast.texel, oceanCoast.level,
+                                           static_cast<float>(OceanCoastSize), 0, 0, 0 };
+                    fwrite(header, sizeof(header), 1, f);
+                    fwrite(mapped, 1, static_cast<size_t>(oceanDump.size), f);
+                    fclose(f);
+                    spdlog::info("PtOcean: the coast map written to {}", path.string());
+                }
+                D3D12_RANGE empty{ 0, 0 };
+                oceanDump.resource->Unmap(0, &empty);
+            }
+            oceanDumpFrame = 0;
+            Release(oceanDump);
+        }
+        if (!Ocean::On() || !oceanRS || !oceanColumnPSO || oceanCoastFailed)
+            return;
+        if (!EnsureOceanCoast())
+        {
+            oceanCoastFailed = true;
+            return;
+        }
+        const Ocean::Values& values = Ocean::Level();
+        OceanCoastBuild& b = oceanCoast;
+        // A new level, new values, or a level whose meshes grew past the ones the map was made of: it starts over
+        const uint32_t placed = scene.placedInstances;
+        const bool grown = b.phase == 4 && placed > b.builtPlaced + b.builtPlaced / 50;
+        // (or the sea level or the seabed changed: the editor's values, pt_ocean_editor.cpp)
+        const bool moved = b.phase >= 0 && (b.level != (values.levelGiven ? values.level : 0.0f) || b.seabed != values.seabedDepth ||
+            b.slope != values.shelfSlope || b.vessel != values.vessel || (values.vessel && b.heading != values.shipHeading));
+        if (b.map != LevelSettings::Map() || b.generation != LevelSettings::Generation() || grown || moved)
+        {
+            if (grown)
+                spdlog::info("PtOcean: the level has {} meshes now, the coast map was made of {}: it is made again", placed, b.builtPlaced);
+            b = {};
+            Release(oceanFillRead);
+            b.map = LevelSettings::Map();
+            b.generation = LevelSettings::Generation();
+        }
+        b.steady = placed == b.placed ? b.steady + 1 : 0;
+        b.placed = placed;
+        if (b.phase == 4)
+            return;
+        if (b.phase < 0)
+        {
+            // The level's meshes have stopped coming in (90 frames without a new one)
+            if (b.steady < 90 || placed == 0 || scene.levelBounds[0] > scene.levelBounds[2])
+                return;
+            const float w = scene.levelBounds[2] - scene.levelBounds[0], h = scene.levelBounds[3] - scene.levelBounds[1];
+            const float side = std::max(w, h) + 2.0f * OceanMargin;
+            b.texel = side / OceanCoastSize;
+            b.corner[0] = 0.5f * (scene.levelBounds[0] + scene.levelBounds[2]) - 0.5f * side;
+            b.corner[1] = 0.5f * (scene.levelBounds[1] + scene.levelBounds[3]) - 0.5f * side;
+            b.level = values.levelGiven ? values.level : 0.0f;
+            b.seabed = values.seabedDepth;
+            b.slope = values.shelfSlope;
+            b.vessel = values.vessel;
+            b.heading = values.shipHeading;
+            b.builtPlaced = placed;
+            b.phase = 0;
+            b.row = 0;
+            b.started = frame.index;
+            spdlog::info("PtOcean: the coast map of {}: {:.0f} units square from {:.0f} {:.0f}, {:.1f} units a texel, sea level {:.1f}, "
+                "{} meshes", b.map, side, b.corner[0], b.corner[1], b.texel, b.level, placed);
+        }
+        OceanCoastTo(list, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        list->SetComputeRootSignature(oceanRS);
+        list->SetComputeRootConstantBufferView(0, cb);
+        list->SetComputeRootShaderResourceView(1, scene.tlas);
+        list->SetComputeRootShaderResourceView(2, scene.vertices);
+        list->SetComputeRootShaderResourceView(3, scene.indices);
+        list->SetComputeRootShaderResourceView(4, scene.instances);
+        list->SetComputeRootShaderResourceView(5, scene.lights);
+        list->SetComputeRootShaderResourceView(6, scene.lightGrid);
+        list->SetComputeRootDescriptorTable(7, GpuHandle(0));
+        list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
+        list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
+        list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
+        list->SetComputeRootDescriptorTable(11, GpuHandle(S_OceanCoast));
+        const auto constants = [&](uint32_t x, uint32_t y)
+        {
+            uint32_t v[8];
+            std::memcpy(&v[0], &b.corner[0], 4);
+            std::memcpy(&v[1], &b.corner[1], 4);
+            std::memcpy(&v[2], &b.texel, 4);
+            std::memcpy(&v[3], &b.level, 4);
+            v[4] = x;
+            v[5] = y;
+            v[6] = static_cast<uint32_t>(b.seabed) | (b.vessel ? 0x80000000u : 0u);   // VESSEL_BIT
+            std::memcpy(&v[7], &b.slope, 4);
+            list->SetComputeRoot32BitConstants(12, 8, v, 0);
+        };
+        constexpr uint32_t groups = OceanCoastSize / 8;
+        constexpr uint64_t seedRowBytes = OceanCoastSize * 4;   // R32_UINT, a multiple of 256
+        const D3D12_PLACED_SUBRESOURCE_FOOTPRINT seedFootprint{ 0, { DXGI_FORMAT_R32_UINT, OceanCoastSize, OceanCoastSize, 1,
+                                                                     static_cast<UINT>(seedRowBytes) } };
+        if (b.phase == 0 || b.phase == 2)
+        {
+            const uint32_t rows = b.phase == 0 ? OceanColumnRows : OceanShelterRows;
+            constants(b.row, rows);
+            list->SetPipelineState(b.phase == 0 ? oceanColumnPSO : oceanShelterPSO);
+            list->Dispatch(groups, (rows + 7) / 8, 1);
+            UavBarrier(list);
+            b.row += rows;
+            if (b.row < OceanCoastSize)
+                return;
+            b.row = 0;
+            ++b.phase;
+            if (b.phase == 1)
+            {
+                // The seeds to the CPU for the fill
+                if (!CreateBuffer(oceanFillRead, seedRowBytes * OceanCoastSize, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE,
+                        "ocean fill readback"))
+                {
+                    b.phase = 2;   // logged; the map keeps water shut off from the sea
+                    return;
+                }
+                Transition(list, oceanTextures[1], D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                D3D12_TEXTURE_COPY_LOCATION dst{ oceanFillRead.resource, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
+                dst.PlacedFootprint = seedFootprint;
+                D3D12_TEXTURE_COPY_LOCATION src{ oceanTextures[1], D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
+                src.SubresourceIndex = 0;
+                list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+                Transition(list, oceanTextures[1], D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                b.readFrame = frame.index;
+            }
+            return;
+        }
+        if (b.phase == 1)
+        {
+            // The fill: from the map's edge through the water (4 neighbours); water it does not reach is land
+            if (frame.index < b.readFrame + FramesInFlight)
+                return;
+            LARGE_INTEGER t0{}, t1{}, freq{};
+            QueryPerformanceCounter(&t0);
+            constexpr uint32_t n = OceanCoastSize;
+            constexpr uint32_t noSeed = 0xFFFFFFFFu;
+            std::vector<uint32_t> seeds(size_t(n) * n);
+            void* mapped = nullptr;
+            D3D12_RANGE range{ 0, static_cast<SIZE_T>(oceanFillRead.size) };
+            if (FAILED(oceanFillRead.resource->Map(0, &range, &mapped)) || !mapped)
+            {
+                spdlog::warn("PtOcean: the seeds for the coast map's fill cannot be read: water shut off from the sea stays water");
+                Release(oceanFillRead);
+                b.phase = 2;
+                return;
+            }
+            std::memcpy(seeds.data(), mapped, seeds.size() * 4);
+            D3D12_RANGE empty{ 0, 0 };
+            oceanFillRead.resource->Unmap(0, &empty);
+            Release(oceanFillRead);
+
+            // (a ship's water texels: VESSEL_WATER | 1 a wall to the texel east, | 2 north; the fill does not cross them)
+            constexpr uint32_t vesselWater = 0xFFFFFFF0u;
+            const auto water = [&](size_t i) { return seeds[i] >= vesselWater; };
+            const auto walls = [&](size_t i) { return seeds[i] == noSeed ? 0u : seeds[i] & 3u; };
+            std::vector<uint8_t> reached(seeds.size(), 0);
+            std::vector<uint32_t> open;
+            open.reserve(size_t(n) * 4);
+            const auto reach = [&](uint32_t x, uint32_t y)
+            {
+                const size_t i = size_t(y) * n + x;
+                if (reached[i] || !water(i))
+                    return;
+                reached[i] = 1;
+                open.push_back(x | (y << 16));
+            };
+            for (uint32_t i = 0; i < n; ++i)
+            {
+                reach(i, 0);
+                reach(i, n - 1);
+                reach(0, i);
+                reach(n - 1, i);
+            }
+            while (!open.empty())
+            {
+                const uint32_t at = open.back();
+                open.pop_back();
+                const uint32_t x = at & 0xFFFFu, y = at >> 16;
+                const size_t i = size_t(y) * n + x;
+                if (x > 0 && !(walls(i - 1) & 1u)) reach(x - 1, y);
+                if (x + 1 < n && !(walls(i) & 1u)) reach(x + 1, y);
+                if (y > 0 && !(walls(i - n) & 2u)) reach(x, y - 1);
+                if (y + 1 < n && !(walls(i) & 2u)) reach(x, y + 1);
+            }
+            // A ship: water with the ship on both sides of it across the map and along it is inside the ship, though the
+            // sea reaches it (the cargo ship is blocks of rooms with open gaps between them, no hull round them: the gaps
+            // were channels of sea through the ship). A bay open to one side stays sea; a gap of up to Slit texels
+            // between two parts of the ship does not, wherever it leads (the joints between the blocks)
+            if (b.vessel)
+            {
+                constexpr uint32_t Slit = 6;
+                const auto ship = [&](uint32_t x, uint32_t y) { const size_t i = size_t(y) * n + x; return !water(i) || !reached[i]; };
+                std::vector<uint8_t> joint(seeds.size(), 0);
+                for (uint32_t pass = 0; pass < 2; ++pass)
+                    for (uint32_t u = 0; u < n; ++u)
+                    {
+                        uint32_t last = n;   // the last texel of ship along this line
+                        for (uint32_t v = 0; v < n; ++v)
+                        {
+                            if (!(pass == 0 ? ship(v, u) : ship(u, v)))
+                                continue;
+                            if (last < n && v - last > 1 && v - last <= Slit + 1)
+                                for (uint32_t k = last + 1; k < v; ++k)
+                                    joint[pass == 0 ? size_t(u) * n + k : size_t(k) * n + u] = 1;
+                            last = v;
+                        }
+                    }
+                for (size_t i = 0; i < joint.size(); ++i)
+                    if (joint[i])
+                        reached[i] = 0;
+                std::vector<uint32_t> rowMin(n, n), rowMax(n, 0), colMin(n, n), colMax(n, 0);
+                for (uint32_t y = 0; y < n; ++y)
+                    for (uint32_t x = 0; x < n; ++x)
+                    {
+                        if (!ship(x, y))
+                            continue;
+                        rowMin[y] = std::min(rowMin[y], x);
+                        rowMax[y] = std::max(rowMax[y], x);
+                        colMin[x] = std::min(colMin[x], y);
+                        colMax[x] = std::max(colMax[x], y);
+                    }
+                for (uint32_t y = 0; y < n; ++y)
+                    for (uint32_t x = rowMin[y]; x < rowMax[y]; ++x)
+                        if (y > colMin[x] && y < colMax[x])
+                            reached[size_t(y) * n + x] = 0;
+            }
+            size_t land = 0, sea = 0, shut = 0;
+            // A ship: its ends along its heading and its sides across it
+            constexpr float Degrees = 3.14159265f / 180.0f;
+            const float ahead[2]{ std::cos(b.heading * Degrees), std::sin(b.heading * Degrees) };
+            float along[2]{ 1e30f, -1e30f }, across[2]{ 1e30f, -1e30f };
+            for (uint32_t y = 0; y < n; ++y)
+                for (uint32_t x = 0; x < n; ++x)
+                {
+                    const size_t i = size_t(y) * n + x;
+                    if (!water(i))
+                        ++land;
+                    else if (reached[i])
+                    {
+                        seeds[i] = noSeed;
+                        ++sea;
+                        continue;
+                    }
+                    else
+                    {
+                        seeds[i] = x | (y << 16);
+                        ++shut;
+                    }
+                    if (b.vessel)
+                    {
+                        const float px = b.corner[0] + (x + 0.5f) * b.texel, py = b.corner[1] + (y + 0.5f) * b.texel;
+                        const float s = px * ahead[0] + py * ahead[1], l = py * ahead[0] - px * ahead[1];
+                        along[0] = std::min(along[0], s);
+                        along[1] = std::max(along[1], s);
+                        across[0] = std::min(across[0], l);
+                        across[1] = std::max(across[1], l);
+                    }
+                }
+            b.inside.clear();
+            if (b.vessel)
+            {
+                b.inside.assign((seeds.size() + 7) / 8, 0);
+                for (size_t i = 0; i < seeds.size(); ++i)
+                    if (seeds[i] != noSeed)
+                        b.inside[i >> 3] |= static_cast<uint8_t>(1u << (i & 7));
+            }
+            if (b.vessel && along[0] <= along[1])
+            {
+                const float mid = 0.5f * (across[0] + across[1]);
+                b.bow[0] = along[1] * ahead[0] - mid * ahead[1];
+                b.bow[1] = along[1] * ahead[1] + mid * ahead[0];
+                b.stern[0] = along[0] * ahead[0] - mid * ahead[1];
+                b.stern[1] = along[0] * ahead[1] + mid * ahead[0];
+                b.halfBeam = 0.5f * (across[1] - across[0]);
+                spdlog::info("PtOcean: the ship of {}: {:.0f} units long, {:.0f} wide at the water's line, its bow at {:.0f} {:.0f}, "
+                    "its stern at {:.0f} {:.0f}", b.map, along[1] - along[0], 2.0f * b.halfBeam, b.bow[0], b.bow[1], b.stern[0], b.stern[1]);
+            }
+            if (shut != 0 || b.vessel)
+            {
+                Buffer upload;
+                if (CreateBuffer(upload, seedRowBytes * n, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "ocean fill upload")
+                    && SUCCEEDED(upload.resource->Map(0, &empty, &mapped)) && mapped)
+                {
+                    std::memcpy(mapped, seeds.data(), seeds.size() * 4);
+                    upload.resource->Unmap(0, nullptr);
+                    Transition(list, oceanTextures[1], D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
+                    D3D12_TEXTURE_COPY_LOCATION dst{ oceanTextures[1], D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
+                    dst.SubresourceIndex = 0;
+                    D3D12_TEXTURE_COPY_LOCATION src{ upload.resource, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
+                    src.PlacedFootprint = seedFootprint;
+                    list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+                    Transition(list, oceanTextures[1], D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                    constants(0, 0);
+                    list->SetPipelineState(oceanSealPSO);
+                    list->Dispatch(groups, groups, 1);
+                    UavBarrier(list);
+                }
+                else
+                    spdlog::warn("PtOcean: the coast map's fill cannot be sent back: water shut off from the sea stays water");
+                Release(upload);
+            }
+            QueryPerformanceCounter(&t1);
+            QueryPerformanceFrequency(&freq);
+            spdlog::info("PtOcean: the coast map's fill: {} texels land, {} open sea, {} water shut off from it{} made land ({:.1f} ms)",
+                land, sea, shut, b.vessel ? " or inside the ship" : "", 1000.0 * double(t1.QuadPart - t0.QuadPart) / double(freq.QuadPart));
+            b.phase = 2;
+            return;
+        }
+        // The jump flood (steps 1024 .. 1), then the shore
+        uint32_t read = 0;
+        list->SetPipelineState(oceanJumpPSO);
+        for (uint32_t step = OceanCoastSize / 2; step >= 1; step /= 2)
+        {
+            constants(step, read);
+            list->Dispatch(groups, groups, 1);
+            UavBarrier(list);
+            read ^= 1u;
+        }
+        constants(0, read);
+        list->SetPipelineState(oceanShorePSO);
+        list->Dispatch(groups, groups, 1);
+        UavBarrier(list);
+        b.phase = 4;
+        spdlog::info("PtOcean: the coast map of {} is made ({} frames)", b.map, frame.index - b.started);
+        if (bOceanCoastDump != 0 && oceanDumpFrame == 0)
+        {
+            constexpr uint64_t rowBytes = OceanCoastSize * 8;   // RGBA16F, a multiple of 256
+            if (CreateBuffer(oceanDump, rowBytes * OceanCoastSize, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, "ocean coast dump"))
+            {
+                Transition(list, oceanTextures[0], D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                D3D12_TEXTURE_COPY_LOCATION dst{ oceanDump.resource, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT };
+                dst.PlacedFootprint.Footprint = { DXGI_FORMAT_R16G16B16A16_FLOAT, OceanCoastSize, OceanCoastSize, 1, static_cast<UINT>(rowBytes) };
+                D3D12_TEXTURE_COPY_LOCATION src{ oceanTextures[0], D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX };
+                src.SubresourceIndex = 0;
+                list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+                Transition(list, oceanTextures[0], D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                oceanDumpFrame = frame.index;
+            }
+        }
+        OceanCoastTo(list, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    }
+
     // This frame's water: whether the grid steps and how often, where it lies, the level's values and the splashes
     void WriteWaterConstants(FrameConstants& c, const SceneBindings& scene, const Settings& settings)
     {
@@ -841,6 +1327,11 @@ namespace
     // (CompositeDepth::Write); with TransferReliefSky its draw for where the trace sees the sky (CompositeDepth::WriteSky)
     constexpr uint32_t TransferReliefDepth = 0x2000u;
     constexpr uint32_t TransferReliefSky   = 0x4000u;
+    // The pass after those where the camera's first water is the ocean (pt_primary.hlsl S_F0.a): its depth and stencil
+    // bit 0 (CompositeDepth::WriteOcean)
+    constexpr uint32_t TransferOceanDepth  = 0x8000u;
+    // With it and the composite after it: the ocean up to the sky zone's dome, over the dark rows its edge ends in
+    constexpr uint32_t TransferOceanHorizon = 0x10000u;
 
     void WriteNullRasterViews()
     {
@@ -984,6 +1475,7 @@ namespace
         skyActive = (settings.sky || skyViewDiag) && camera.sky.valid && fogScreen[3] && !Capture::GameDrawsTranslucency() &&
             (settings.debugView == Debug_Final || settings.debugView == Debug_Split);
         c.skyMode = !skyActive ? 0u : skyViewDiag && !settings.sky ? 4u : scene.skyGlow ? 3u : 1u;
+        skyMeasured = skyActive || (scene.oceanRecord != ~0u && camera.sky.valid && fogScreen[3]);
         {
             static int loggedSky = -1;
             if (loggedSky != static_cast<int>(skyActive))
@@ -1047,6 +1539,17 @@ namespace
         }
 
         WriteWaterConstants(c, scene, settings);
+        OceanConstants(scene.oceanRecord, c.oceanInfo, c.oceanLengths, c.oceanLongest, c.oceanCoast, c.oceanShape, c.oceanFoam, &c.oceanSpray[1], c.oceanDrift);
+        c.oceanFoam[3] = skyMeasured ? 1.0f : 0.0f;
+        // The fog's share of the foam's light (OceanFoamFog): as much of the fog's light as a sky ray takes through its
+        // whole depth (pt_shared.hlsli FogSkyRay), which is what the sea beside the foam mirrors
+        // A ship seen from outside it: its sea is whole up to its hull (pt_water.hlsli OceanDryAt). From inside it (on
+        // its decks, in its rooms) the sea is looked through inside its outline, as it was
+        if (c.oceanDrift[2] > 0.5f && oceanCoast.phase == 4 && !OceanVesselInside(c.cameraPos[0], c.cameraPos[1]))
+            c.oceanDrift[2] = 2.0f;
+        c.oceanDrift[3] = c.volumeShape[0] > 0.0f ? Ocean::Level().foamFog * (1.0f - std::exp(-c.volumeShape[0] * c.volumeRange[1])) : 0.0f;
+        c.oceanSpray[0] = Ocean::Level().spray;
+        oceanTraced = scene.oceanRecord != ~0u;
 
         // The emitters' grid around the camera, on whole cells: a cell keeps its place while the camera moves within one
         for (int i = 0; i < 3; ++i)
@@ -1065,9 +1568,10 @@ namespace
         c.fogSourceInfo[0] = scene.fogSources;
         c.fogSourceInfo[1] = scene.fogSourceTriangles;
         c.fogSourceInfo[2] = scene.fogSources > 0 && fogMediaClearPSO && fogMediaCoarse ? 1u : 0u;   // InjectCS reads the coarse cells
-        // The material pick's pixel: PathTracingDev.PickAt ("x y", fractions of the screen) or the middle
+        // The material pick's pixel: PathTracingDev.PickAt ("x y", fractions of the screen), the F9 editor's click, or
+        // the middle
         c.pickInfo[0] = 0xFFFFFFFFu;
-        if (float px = 0.0f, py = 0.0f; PickAtPoint(px, py))
+        if (float px = 0.0f, py = 0.0f; PickAtPoint(px, py) || EmitEditor::PickPoint(px, py))
             c.pickInfo[0] = std::min<uint32_t>(static_cast<uint32_t>(px * static_cast<float>(renderWidth)), renderWidth - 1) |
                 (std::min<uint32_t>(static_cast<uint32_t>(py * static_cast<float>(renderHeight)), renderHeight - 1) << 16);
 
@@ -1172,6 +1676,50 @@ namespace
     }
 }
 
+bool pt::bk::OceanVesselHull(float bow[2], float stern[2], float& halfBeam)
+{
+    const OceanCoastBuild& b = oceanCoast;
+    if (b.phase != 4 || !b.vessel || b.map != LevelSettings::Map())
+        return false;
+    bow[0] = b.bow[0];
+    bow[1] = b.bow[1];
+    stern[0] = b.stern[0];
+    stern[1] = b.stern[1];
+    halfBeam = b.halfBeam;
+    return true;
+}
+
+bool pt::bk::OceanCoastMade(float corner[2], float& texel)
+{
+    const OceanCoastBuild& b = oceanCoast;
+    if (b.phase != 4 || b.map != LevelSettings::Map() || !oceanTextures[0])
+        return false;
+    corner[0] = b.corner[0];
+    corner[1] = b.corner[1];
+    texel = b.texel;
+    return true;
+}
+
+bool pt::bk::OceanPreparing(float& progress, std::string& status)
+{
+    if (!Ocean::On() || !oceanRS || !oceanColumnPSO || oceanCoastFailed)
+        return false;
+    const OceanCoastBuild& b = oceanCoast;
+    if (b.map == LevelSettings::Map() && b.generation == LevelSettings::Generation() && b.phase == 4)
+        return false;
+    const bool current = b.map == LevelSettings::Map() && b.generation == LevelSettings::Generation();
+    const int phase = current ? b.phase : -1;
+    const float rows = static_cast<float>(b.row) / OceanCoastSize;
+    switch (phase)
+    {
+    case -1: progress = 0.0f;                status = "Mapping the coast: waiting for the level"; break;
+    case 0:  progress = 0.1f + 0.4f * rows;  status = "Mapping the coast"; break;
+    case 1:  progress = 0.5f;                status = "Mapping the coast: the open sea"; break;
+    default: progress = 0.55f + 0.45f * (phase == 2 ? rows : 1.0f); status = "Mapping the coast: shelter"; break;
+    }
+    return true;
+}
+
 bool pt::bk::RenderInit()
 {
     QueryPerformanceFrequency(&qpcFreq);
@@ -1184,6 +1732,19 @@ bool pt::bk::RenderInit()
     fogRS = RootSignature(PtFogInjectCS, "fog root signature");
     displaceRS = RootSignature(PtDisplaceClearCS, "displace root signature");
     waterRS = RootSignature(PtWaterPlaneCS, "water root signature");
+    OceanInit();
+    // The ocean's coast map: without it the ocean has no coast (logged), the rest runs
+    oceanRS = RootSignature(PtOceanColumnCS, "ocean root signature");
+    if (oceanRS)
+    {
+        oceanColumnPSO = ComputePipeline(oceanRS, PtOceanColumnCS, "ocean columns pipeline");
+        oceanSealPSO = ComputePipeline(oceanRS, PtOceanSealCS, "ocean seal pipeline");
+        oceanShelterPSO = ComputePipeline(oceanRS, PtOceanShelterCS, "ocean shelter pipeline");
+        oceanJumpPSO = ComputePipeline(oceanRS, PtOceanJumpCS, "ocean jump flood pipeline");
+        oceanShorePSO = ComputePipeline(oceanRS, PtOceanShoreCS, "ocean shore pipeline");
+        if (!oceanColumnPSO || !oceanSealPSO || !oceanShelterPSO || !oceanJumpPSO || !oceanShorePSO)
+            oceanColumnPSO = nullptr;
+    }
     if (!gatherRS || !ptRS || !compositeRS || !fogRS || !displaceRS || !waterRS)
         return false;
     waterPlanePSO = ComputePipeline(waterRS, PtWaterPlaneCS, "water plane pipeline");
@@ -1394,6 +1955,8 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
                 surf.liveBaseColour = words[5];
                 std::memcpy(&surf.liveSpecMask, &words[6], sizeof(float));
                 std::memcpy(&surf.liveSpecExponent, &words[7], sizeof(float));
+                std::memcpy(surf.at, &words[12], sizeof(surf.at));
+                surf.met = words[15] != 0u;
                 MaterialOverrides::UpdatePicked(surf);
             }
             else
@@ -1555,7 +2118,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
 
     // Pass 0: the physical sky: the game's sky measured (its light, the moon's direction, its clouds), then the map of the
     // physical sky every ray that leaves the world reads (pt_sky.hlsl)
-    if (skyActive)
+    if (skyMeasured)
     {
         bindFogSignature();
         list->SetPipelineState(skyGameMapPSO);
@@ -1564,6 +2127,9 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         list->SetPipelineState(skyStatsPSO);
         list->Dispatch(1, 1, 1);
         UavBarrier(list);
+    }
+    if (skyActive)
+    {
         list->SetPipelineState(skyMapPSO);
         list->Dispatch(128 / 8, 64 / 8, 1);
         UavBarrier(list);
@@ -1627,6 +2193,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         waterSurfaceState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         waterSurfaceValid = true;
     }
+    OceanCoastStep(list, frame, scene, cb);
     TimeStamp(list, Stamp_Water);
 
     list->SetComputeRootSignature(ptRS);
@@ -2116,20 +2683,42 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
         reliefPso = CompositePipeline(format, depthFormat, desc.SampleDesc, false, CompositeDepth::Write);
         reliefSkyPso = CompositePipeline(format, depthFormat, desc.SampleDesc, false, CompositeDepth::WriteSky);
     }
-    if (reliefPso && reliefSkyPso)
+    // The traced ocean reaches to the horizon, past all the game drew: there the world left depth and stencil clear, and
+    // the game's sky zone, drawn after the composite, would cover it (with its painted sea, which the ocean hides: black).
+    // Where the camera's first water is the ocean, its depth goes in where it lies before the game's, and stencil bit 0
+    // as where the world drew (composite.hlsl TransferOceanDepth).
+    ID3D12PipelineState* oceanPso = nullptr;
+    if (depth && oceanTraced && !glassOverSky && !modulateSensor && !rasterInputFrame &&
+        (depthFormat == DXGI_FORMAT_D24_UNORM_S8_UINT || depthFormat == DXGI_FORMAT_D32_FLOAT_S8X24_UINT))
+        oceanPso = CompositePipeline(format, depthFormat, desc.SampleDesc, false, CompositeDepth::WriteOcean);
+    if ((reliefPso && reliefSkyPso) || oceanPso)
     {
         Transition(list, depth, D3D12_RESOURCE_STATE_DEPTH_READ, D3D12_RESOURCE_STATE_DEPTH_WRITE);
         D3D12_DEPTH_STENCIL_VIEW_DESC write = dsv;
         write.Flags = D3D12_DSV_FLAG_NONE;
         Dev()->CreateDepthStencilView(depth, &write, depthHandle);
         list->OMSetRenderTargets(1, &handle, FALSE, &depthHandle);
-        for (const bool sky : { false, true })
+        if (reliefPso && reliefSkyPso)
         {
-            list->SetPipelineState(sky ? reliefSkyPso : reliefPso);
-            CompositeParams rp = cp;
-            rp.transferMode |= TransferReliefDepth | (sky ? TransferReliefSky : 0u);
-            list->SetGraphicsRoot32BitConstants(0, sizeof(CompositeParams) / 4, &rp, 0);
+            for (const bool sky : { false, true })
+            {
+                list->SetPipelineState(sky ? reliefSkyPso : reliefPso);
+                CompositeParams rp = cp;
+                rp.transferMode |= TransferReliefDepth | (sky ? TransferReliefSky : 0u);
+                list->SetGraphicsRoot32BitConstants(0, sizeof(CompositeParams) / 4, &rp, 0);
+                list->DrawInstanced(3, 1, 0, 0);
+            }
+        }
+        if (oceanPso)
+        {
+            list->SetPipelineState(oceanPso);
+            list->OMSetStencilRef(1);
+            CompositeParams op = cp;
+            op.transferMode |= TransferOceanDepth | TransferOceanHorizon;
+            list->SetGraphicsRoot32BitConstants(0, sizeof(CompositeParams) / 4, &op, 0);
             list->DrawInstanced(3, 1, 0, 0);
+            list->OMSetStencilRef(0);
+            cp.transferMode |= TransferOceanHorizon;
         }
         Transition(list, depth, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_DEPTH_READ);
         Dev()->CreateDepthStencilView(depth, &dsv, depthHandle);   // read-only again (the descriptor was read when set)
@@ -2181,6 +2770,16 @@ void pt::bk::RenderReleaseScreen()
     }
     waterSurfaceValid = false;
     waterOriginValid = false;
+    for (auto& texture : oceanTextures)
+    {
+        DeferRelease(texture);
+        texture = nullptr;
+    }
+    oceanCoast = {};
+    Release(oceanFillRead);
+    oceanCoastFailed = false;
+    oceanCoastState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    OceanRelease();
     DeferRelease(sceneColorCopy);
     sceneColorCopy = nullptr;
     sceneCopyW = sceneCopyH = 0;

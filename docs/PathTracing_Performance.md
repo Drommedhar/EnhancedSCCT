@@ -37,7 +37,12 @@ Mean of 3 runs. Average is the game's own (frames / time); the lows are percenti
 | placed | 25.1 | 39.9 ms | 25.8 | 19.1 | 19.8 |
 | emissive | 23.3 | 42.9 ms | 24.2 | 14.8 | 16.7 |
 
-## Results: the part every configuration plays the same way
+## Results: the part every configuration plays the same way
+
+Since 2026-12-14 the traced light level is not handed to the game while a timedemo plays (`PathTracingDev.TimeDemoLightLevel`,
+docs/PathTracing.md): the emissive configuration now plays the same path as the others, to the unit against the placed
+run over all 8700 frames (`test_saves/runs/bench_emissive_sync_20261214/`: 22.3 fps average, with the ocean, which the
+tables here predate). The numbers below are from before that: emissive on its own path from frame 5200.
 
 Emissive lighting sets how visible Sam is to the guards from the traced light (the traced light level), so the guards
 react differently and from frame 5200 (about 94 s) Sam's path in it leaves the others' (by up to 4300 units at the

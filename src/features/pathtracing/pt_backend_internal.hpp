@@ -17,10 +17,11 @@ namespace pt::bk
 
     // Shader-visible CBV/SRV/UAV heap: screen UAVs/SRVs first (0..13 shared with 64-bit reconstructor,
     // 14..16 local G-buffer, 17..24 the reflection buffer's, 25 native SceneColor copy SRV, 26..38 raster layer SRVs,
-    // 39..41 the fog's UAVs, 42 the physical sky's view, 43..44 the fog's sources' cells, 45..50 the water's UAVs), then the
-    // bindless texture table
-    constexpr uint32_t ScreenCount    = 51;
-    constexpr uint32_t TextureBase    = 51;
+    // 39..41 the fog's UAVs, 42 the physical sky's view, 43..44 the fog's sources' cells, 45..50 the water's UAVs, 51..53 the
+    // ocean's coast map and its seeds, 54..68 its waves' FFT, 69..72 its surf: the shore's simulation, its shown surface
+    // and the foam's pattern), then the bindless texture table
+    constexpr uint32_t ScreenCount    = 73;
+    constexpr uint32_t TextureBase    = 73;
     constexpr uint32_t MaxTextures    = 8192;
     // The last bindless slots are the water's ripples (pt_water.hlsli RippleField), its flow (WaterFlowField) and the
     // ripples' slope last frame (RippleSlopePrev), never handed out (AllocateTextureSlot stops at WaterFirstSlot).
@@ -28,7 +29,17 @@ namespace pt::bk
     constexpr uint32_t WaterSurfaceSlot = MaxTextures - 1;
     constexpr uint32_t WaterFlowSlot  = MaxTextures - 2;
     constexpr uint32_t WaterPrevSlot  = MaxTextures - 3;
-    constexpr uint32_t WaterFirstSlot = WaterPrevSlot;
+    // ...and before them the ocean's coast map (pt_ocean.hlsl), for the passes that read it, and before that its waves
+    // (pt_ocean_fft.hlsl: the cascades' displacement, then their derivatives), and between the two the surf's shown surface
+    // (pt_ocean_surf.hlsl ResolveCS): the eight together, in that order, are the grid's table (pt_ocean_grid.hlsl). Before
+    // them the foam's pattern (PatternCS) and the surf's two states (read by its own passes only)
+    constexpr uint32_t OceanCoastSlot = MaxTextures - 4;
+    constexpr uint32_t OceanShowSlot  = OceanCoastSlot - 1;
+    constexpr uint32_t OceanCascades  = 3;
+    constexpr uint32_t OceanWaveSlot  = OceanShowSlot - 2 * OceanCascades;
+    constexpr uint32_t OceanPatternSlot = OceanWaveSlot - 1;
+    constexpr uint32_t OceanSurfSlot  = OceanPatternSlot - 2;
+    constexpr uint32_t WaterFirstSlot = OceanSurfSlot;   // the first slot never handed out
     constexpr uint32_t HeapSize       = TextureBase + MaxTextures;
 
     constexpr uint32_t MaxInstances   = 16384;
@@ -91,8 +102,19 @@ namespace pt::bk
         S_WaterSurface,       // and each cell's height and slope (also a texture: WaterSurfaceSlot),
         S_WaterFlow,          // and how the water there moves and how far it has moved (also a texture: WaterFlowSlot),
         S_WaterSurfacePrev,   // and each cell's slope last frame (also a texture: WaterPrevSlot)
+        S_OceanCoast,         // pt_ocean.hlsl: the coast map (also a texture: OceanCoastSlot),
+        S_OceanSeedA,         // and the nearest land texel of each, alternate steps of the jump flood
+        S_OceanSeedB,
+        S_OceanFft,           // pt_ocean_fft.hlsl: per cascade its spectrum at time 0, the two packed fields of the FFT,
+                              // the displacement and the derivatives (5 x OceanCascades)
+        S_OceanFftEnd = S_OceanFft + 5 * OceanCascades,
+        S_OceanSurfA = S_OceanFftEnd,   // pt_ocean_surf.hlsl: the shore's simulation, its two states (also textures:
+        S_OceanSurfB,                   // OceanSurfSlot),
+        S_OceanShow,                    // the surface shown of it (also a texture: OceanShowSlot)
+        S_OceanPattern,                 // and the foam's pattern (also a texture: OceanPatternSlot)
+        S_OceanEnd,
     };
-    static_assert(S_WaterSurfacePrev + 1 == ScreenCount && ScreenCount <= TextureBase, "the screens end where the textures begin");
+    static_assert(S_OceanEnd == ScreenCount && ScreenCount <= TextureBase, "the screens end where the textures begin");
 
     enum DebugView : uint32_t
     {
@@ -508,6 +530,11 @@ namespace pt::bk
         // of the meshes' parts the GPU summed up a ring of frames ago (SceneEmitSummary); otherwise each pixel picks
         // points on them (EMIT_ON)
         bool emitSurfaceLights = false;
+        // The level's extent: where its meshes stand (their anchors), min x, min y, max x, max y, and how many meshes that
+        // is (the ocean's coast map waits until it stops growing)
+        float levelBounds[4]{};
+        uint32_t placedInstances = 0;
+        uint32_t oceanRecord = ~0u;   // the ocean's mesh (pt_backend_ocean.cpp): its instance record, ~0u none this frame
     };
     // The glowing meshes' parts of the frame recorded in this slot a ring of frames ago, read back (meshes: as that
     // frame's emitMeshes): what the scene's surface lights are made of from now on
@@ -608,6 +635,41 @@ namespace pt::bk
     bool VirtualGeometryHolding(float& progress, std::string& status);
     // The level's virtual geometry not ready yet: relief being read, baked, uploaded, or sections in view not diced
     bool VirtualGeometryPreparing(float& progress, std::string& status);
+    // pt_backend_render.cpp: the ocean's coast map of the level not made yet (its one-off CPU fill drops a frame: the
+    // loading screen holds the game over it)
+    bool OceanPreparing(float& progress, std::string& status);
+    // ...the coast map once it is made: its corner (world), a texel's side
+    bool OceanCoastMade(float corner[2], float& texel);
+    // ...of a ship at sea (OceanVessel), once made: its bow and stern on its middle line (world xy), half its beam
+    bool OceanVesselHull(float bow[2], float stern[2], float& halfBeam);
+
+    // pt_backend_ocean.cpp: the ocean's waves (pt_ocean_fft.hlsl) and its surface's mesh (pt_ocean_grid.hlsl), made each
+    // frame while it is on, recorded in the scene's build (pt_backend_scene.cpp) before its acceleration structures
+    constexpr uint32_t OceanGridHalf     = 48;   // OCEAN_HALF
+    constexpr uint32_t OceanGridSide     = 2 * OceanGridHalf + 1;
+    constexpr uint32_t OceanGridLevels   = 11;
+    constexpr uint32_t OceanGridVertices = OceanGridSide * OceanGridSide * OceanGridLevels;
+    constexpr uint32_t OceanGridIndices  = 4 * OceanGridHalf * OceanGridHalf * 6 * OceanGridLevels;
+    // The ocean's seabed (pt_ocean_grid.hlsl SeabedCS): a grid over the coast map and a ring out to the horizon
+    constexpr uint32_t OceanSeabedCells    = 512;   // SEABED_CELLS
+    constexpr uint32_t OceanSeabedSide     = OceanSeabedCells + 3;
+    constexpr uint32_t OceanSeabedVertices = OceanSeabedSide * OceanSeabedSide;
+    constexpr uint32_t OceanSeabedIndices  = (OceanSeabedSide - 1) * (OceanSeabedSide - 1) * 6;
+    bool OceanInit();
+    void OceanRelease();
+    // The seabed's vertices and indices (the arenas' bytes from vertexByte, indexByte), once the coast map is made: corner
+    // and texel the map's it was made from. The arenas in UAV state. False: not made (nothing recorded)
+    bool OceanSeabed(List* list, D3D12_GPU_VIRTUAL_ADDRESS vertexArena, uint32_t vertexByte, D3D12_GPU_VIRTUAL_ADDRESS indexArena,
+        uint32_t indexByte, float corner[2], float& texel);
+    // The waves at this frame's time and the grid's vertices (the arena's bytes from vertexByte, 32 a vertex); its indices
+    // too (from indexByte) with writeIndices. The arenas in UAV state. False: no ocean this frame (nothing recorded)
+    bool OceanSurface(List* list, D3D12_GPU_VIRTUAL_ADDRESS vertexArena, uint32_t vertexByte, D3D12_GPU_VIRTUAL_ADDRESS indexArena,
+        uint32_t indexByte, bool writeIndices, const float camera[3]);
+    // The tracing passes' constants of the ocean (FrameConstants oceanInfo ..)
+    // surf: the shore's simulation as the tracing passes read it: its first cell's corner (xy, world), a cell's side (0: none)
+    // (drift: how far the sea has moved past the level, units: a ship under way)
+    void OceanConstants(uint32_t record, uint32_t info[4], float lengths[4], float longest[4], float coast[4], float shape[4],
+        float foam[4], float surf[3], float drift[4]);
     // The sections the camera saw (pt_shared.hlsli VG_SEEN): in the pick buffer past the sky's maps, a word per section
     // entry of the frame, its index + 1 where a primary ray met it. Read back a few frames later into VgSeen
     constexpr uint32_t VgSeenOffset = 256 + 128 * 64 * 16 + 32 * 16 * 16;

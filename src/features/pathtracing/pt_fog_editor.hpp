@@ -21,4 +21,6 @@ namespace pt::FogEditor
     void Test(const std::function<void(bool)>& open);
     // The tab the test wants shown (1..3), so that its frame shows the tab
     bool TestWantsTab();
+    // The sources list opens at this material's row and marks it (a click on it in the view, pt_emit_editor.cpp)
+    void Focus(const std::string& material);
 }

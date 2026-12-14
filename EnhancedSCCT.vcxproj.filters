@@ -99,7 +99,16 @@
     <ClCompile Include="src\features\pathtracing\pt_fog_editor.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_ocean_editor.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\pathtracing\pt_water.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_ocean.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
+    <ClCompile Include="src\features\pathtracing\pt_backend_ocean.cpp">
       <Filter>features</Filter>
     </ClCompile>
     <ClCompile Include="src\features\pathtracing\pt_hdr_output.cpp">
@@ -575,7 +584,13 @@
     <ClInclude Include="src\features\pathtracing\pt_fog_editor.hpp">
       <Filter>features</Filter>
     </ClInclude>
+    <ClInclude Include="src\features\pathtracing\pt_ocean_editor.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_water.hpp">
+      <Filter>features</Filter>
+    </ClInclude>
+    <ClInclude Include="src\features\pathtracing\pt_ocean.hpp">
       <Filter>features</Filter>
     </ClInclude>
     <ClInclude Include="src\features\pathtracing\pt_hdr_output.hpp">

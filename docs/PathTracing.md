@@ -48,6 +48,11 @@ ini only.
 | `PathTracing.Exposure` | `1.0` | Exposure multiplier |
 | `PathTracing.PlacedLightBrightness` | `1.0` | Level light intensity multiplier |
 | `PathTracing.WholeLevel` | `1` | read at startup (docs/PathTracing_Fog_Zones_Plan.md topic 4): every remembered mesh of the zones joined by portals to the camera's zone at level start is traced for the camera, not only what the game drew this frame (the OPSAT's zone and the like, which no portal joins, stay out). The level's stand-ins (`MOCKUP` in the name, and the level's `TraceSkip`) are never traced, and the game draws them neither, so they leave no depth or raster layer. A mesh traced though the game did not draw it takes nothing of the game's raster layers. `0`: only what the game draws, stand-ins included (as before 2026-12-13). In the ini only |
+| `PathTracing.Ocean` | `1` | A level whose section of EnhancedSCCT_PathTracing.ini turns the ocean on (`Ocean = 1`: the lighthouse) gets the stormy traced ocean in place of its sea and wave meshes and their splash sprites. See [Ocean](#ocean). `0`: the level's own sea. In the ini only |
+| `PathTracingDev.TraceApartZones` | `0` | A mesh of a zone no portal joins to the level (the OPSAT's 3D map, a model of the level hung far out of the way) that the game does not draw is met by no ray. `1`: by the rays that meet undrawn meshes, as before (the ocean's coast map took the lighthouse's map model for an island) |
+| `PathTracingDev.OceanSurf` | `1` | `0`: no simulated surf near the camera; the shore's water is the formula's everywhere |
+| `PathTracingDev.OceanSurfDump` | `0` | N: every N seconds the surf's surface is read back into `plugins\pt_ocean_surf.bin` (an 8 float header: corner x y, cell, sea level, cells, time; then 1024 x 1024 RGBA16F: height over the sea level, slope x y, foam) |
+| `PathTracingDev.OceanCoastDump` | `0` | `1`: the ocean's coast map is read back into `plugins\pt_ocean_coast.bin` (2048 x 2048 RGBA16F: depth, land height, openness, shore distance) once it is made |
 | `PathTracingDev.DebugView` | `0` | `0` final, `1` albedo, `2` normals, `3` direct, `4` indirect GI/reflections, `5` split screen, `6` roughness/specular/metallic, `9` own water's caustics (dark grey: no water above; red: under water but no strongest light; orange: its share 0; magenta: light below the water or out of reach; green: the caustic factor, 0.5 none; blue: the light's share) |
 | `PathTracing.Relief` | `off` | `on`: trace surfaces with a height map as real relief; `triangles`: as diced triangles (virtual geometry, below) |
 | `PathTracing.ReliefTrianglePixels` | `2.0` | Screen pixels a diced triangle spans (at most one triangle a texel) |
@@ -73,6 +78,7 @@ ini only.
 | `PathTracing.TracedLightLevel` | `0` | `1`: the player's light level (the guards' sight, the light meter) comes from the traced lighting. Changes gameplay; read at start. `PathTracing.LightingMode = emissive` runs it whatever this says. See [Traced light level](#traced-light-level) |
 | `PathTracing.TracedLightLevelScale` | `0.65` | Scales the traced light level to the game's 0-255 range |
 | `PathTracingDev.LogLightLevel` | `0` | Logs the game's light level next to the traced one once a second |
+| `PathTracingDev.TimeDemoLightLevel` | `0` | While a timedemo plays or records, the guards see Sam by the game's own light level, so a demo plays the same way under every lighting mode; the traced value is still measured (its cost stays in a benchmark) and logged. `1`: the traced light level is used in timedemos too |
 | `PathTracing.LightingMode` | `placed` | `emissive`: the level is lit by its glowing surfaces alone (lamp glass, bulbs and tubes, screens, LEDs, declared fire and spark particles, a flashlight's lens, a flare), not by the lights the game placed and not by its ambient. Each lamp follows its fixture in the game: switched off, shot out, flickering, moved. Strengths and colours per level: the `Emit.` keys of `EnhancedSCCT_PathTracing.ini`; F9 opens the in-game editor for them. A small glow (a lock's LED, a button, a screen) gets less than a lamp by the root of its light (`EmitSmallLight`, `EmitSmallCurve`), so it still lights what is near it. A lamp's light stops growing close to it (`EmitNearLimit`: a white wall beside a lamp shows no more than that, 1 by default), and a lamp's small flat face that looks one way sends a cone about that way (`EmitSpotBeam`, 80 degrees by default; `beam 180` in a lamp's entry: all around). A sheet of glow with no surface of its own (glowing moss on a cave wall) glows to both sides: its lights stand off the sheet by `EmitSheetLift` times their size (1.5 by default) and go all around, so the wall it lies on is lit by it; `0`: to its front only, and the wall under it stays dark. A lamp the game lit with a light alone has no glowing surface: its material can be named (`Emit.<Material> = <strength>`, in the editor: look at it and press "make it a lamp"), and each of its meshes sends one light from its middle; `inside` makes that a small point which the mesh itself shadows, so a cut-out shell casts its shapes. `Emit.<Beginning>* = ...` covers every material whose name begins so (`Emit.Sam* = off` by default: Sam's goggles and radio show and light nothing). A particle material marked `steady` (candle, fire) lights while the game runs its system, in view or not; other particles only while they are drawn. The game's sky lights the scene as the game's sky view lights its own layers (their lights and vertex colours), so a night sky is dark; `PT_DIAG_SKYVIEW=1` in the environment shows the sky as the tracer reads it |
 | `PathTracing.EmissiveLightList` | `1` | With the emissive lighting: `1` the glowing surfaces are lights of the direct pass's light list (bounces, fog and glass get them as any light); `0` the earlier lighting from points picked on them (`EmissiveScale`), kept |
 | `PathTracing.EmissiveParticles`, `PathTracing.EmissiveGlowCards` | `0` | `1`: every additive particle, or every beam and halo card, lights too (otherwise particles only where the level names them, beams and fog cards never) |
@@ -81,8 +87,10 @@ ini only.
 | `PathTracingDev.FogPerLamp` | `1` | each lamp's `fog <factor>` in its `Emit.` entry scales how much it lights the volumetric fog, after `FogLightMax` and past it (0: the air around it stays dark); its light on surfaces is unchanged. The F9 editor sets it per material or lamp ("in the fog"). `0`: every lamp lights the fog as without an entry |
 | `PathTracingDev.FogPerZone` | `1` | the fog's `<key>@<zone>` values in the level's section (EnhancedSCCT_PathTracing.ini) are used. `0`: the level's values everywhere |
 | `PathTracingDev.FogZonesByPlace` | `1` | each point of the fog takes the values of the zone it is in (the level's BSP, walked on the GPU), so a zone seen from another keeps its own fog. `0`: the whole fog takes the camera's zone's values. Costs about 0.03 ms (bank, 2026-12-13) |
-| `PathTracingDev.FogZoneView` | `0` | debug: an even thin fog coloured by the zone each point of it is in, to see where the zones meet |
+| `PathTracingDev.FogZoneView` | `0` | debug: an even thin fog coloured by the zone each point of it is in, to see where the zones meet; the colours blend as the fog does (`FogZoneBlend`) |
+| `FogZoneBlend` (a level's key, also `@<zone>`) | `200` | units: how far a zone's fog and the next zone's blend into each other at a portal, each side of it. Each fog cell takes its values at two points up to that far from its own, moved each frame, each only where the way there is open (a ray: a wall, a shut door, a pane or water keeps the cell's own zone's), and the cells' history gathers them: at the portal the fog is half of each. The density (after its height falloff), the colour, the lights' scale, the anisotropy and the noise amount mix; the noise's size and drift and the lights' falloff and limit are one point's, mixed by the frames. Only where two zones' values differ: a level with the same fog everywhere looks no further than each cell's own point. `0`: a hard cut at the zone's border |
 | `PathTracingDev.FogEditor` | `1` | the Fog tab of the F9 editor (needs `PathTracing.Fog`): the fog's values for the whole level or one zone, each with where it comes from (this zone's, the level's, `[Default]`'s, the game's, built in); unsaved until Save |
+| F9 editor: a click on the view | | a left click on the view, off the editor's window, finds what stands there and shows its entry, so a lamp or a beam need not be searched for in the lists. Two things are looked at: the traced surface at the click (the material pick, read at that pixel from then on instead of the screen's middle; `pt_backend_render.cpp` `pickInfo`), and the game's own glow, particle and unlit draws whose triangles cover the point (light beams, halo cards, mist, sparks: no ray meets those, so their vertices are tested on the CPU in the one frame after the click, drawn or hidden for the fog; `pt_capture.cpp` `PickEffectDraw`). The hits are listed above the tabs, the nearest first, each with a button for the list it has a row in. The nearest that is a lamp opens its group on the Lamps tab with the lamp nearest the click marked; otherwise the nearest effect draw is marked in the Fog tab's sources list. A circle marks the click; flying (the right mouse button) puts the pick back at the middle's cross. Checked on 2026-12-14 with lighthouse_fog_lamp's `click` variants (`test_saves/README.md`) |
 | `PathTracingDev.FogEditorTest` | `0` | test runs of the Fog tab without input: `1` opens it; `2` also sets `FogDensity` of the camera's zone to 0.5, unsaved; `3` also saves and logs the value read back |
 | `PathTracingDev.ZoneProbe` | `0` | logs the level's zone census (zones, BSP nodes, ZoneInfos and their keys) and the camera's zone, BSP against the game's |
 | `PathTracingDev.ZoneFly` | `-1` | test runs: once the level is ready, Sam flies (ghost) to this zone's ZoneInfo, `ZoneFlyUp` units above it |
@@ -99,6 +107,119 @@ ini only.
 | `PathTracingDev.ReflectionBuffer` | `1` | What glass, mirrors, a reflective floor coat and water reflect is traced as the scene is (`pt_reflection.hlsl`): the reflected surface lit by the lights with soft shadows and by the light from around it (its own bounces), gathered over neighbouring pixels on the same mirror and over frames, laid over as the game lays its reflection. Only a pixel's frontmost reflection; one behind it is lit as with `0`. `0`: each reflected surface lit where the camera pass meets it, by the game's ambient and a hard shadow ray to each light of its cell, with no light from around (a lamp beside Sam threw his sharp outline across a mirrored room) |
 | `PathTracingDev.LogLights` | `0` | Logs the 16 lights nearest the camera (colour, type, radius, position) every 5 seconds |
 | `PathTracingDev.Dred` | `1` | D3D12's device removed extended data (DRED). When the GPU removes the device, the log gets the reason, the operation each unfinished command list stopped at, and the allocations at a page fault's address. Costs about 0.07 ms a frame (lighthouse start: the game's GPU work 0.1 ms longer, the tracer's unchanged). Read at start-up. Whether on or off, a lost device closes the game with a message instead of a crash |
+
+## Ocean
+
+The plan and its history: docs/PathTracing_Ocean_Plan.md. Where a level's section turns it on, a stormy ocean is traced in
+place of the level's sea:
+
+* **Open sea** (`pt_ocean_fft.hlsl`): three FFT cascades of 256 x 256 (250 m, 37 m and 6.3 m squares) from a JONSWAP
+  spectrum with the level's wind, fetch and swell, on a grid of 11 rings round the camera out to the horizon
+  (`pt_ocean_grid.hlsl`, one acceleration structure rebuilt each frame). It is shaded by the own water's code: refraction,
+  absorption, caustics, Fresnel reflections through the reflection buffer, the ripple grid, the rain's rings.
+* **Coast map** (`pt_ocean.hlsl`): once per level, spread over about 160 frames, rays down into the level give for each
+  spot the water's depth, the land's height, how open the water is to the sea (a cave's water is calm) and the distance to
+  the shore. Water shut off from the open sea (a cellar under the sea level) gets no sea.
+* **Seabed**: its own mesh under the water, 10 units under the level's own ground where there is some (so that stays what
+  is seen), else falling from the shore at `OceanShelfSlope` to `OceanSeabedDepth`, out to the horizon. Under land it lies
+  as deep as the water beside it, so the storm's troughs at a rock's foot never meet it.
+* **Surf** (`pt_ocean_surf.hlsl`, `PathTracingDev.OceanSurf`): within about 120 m of the camera the water at the shore is
+  simulated: the shallow-water equations on 1024 x 1024 cells of 12 units that follow the camera, up to four steps of
+  12 ms a frame. Its bed is its own, by the distance from the shore alone (`ShoreDepth`: the beach's slope down to 3 m,
+  then a gentle shelf; not the drawn seabed and not the level's ground, which off the lighthouse's beach is half a metre
+  to a metre and a half deep and let no wave through). Further than 2.2 times `OceanSurfWidth` from the shore the water
+  is held to the swell, nearer than `OceanSurfWidth` (20 m) it is its own, in between less and less held: the swell
+  comes to the surf whole and breaks there, where left to itself from the grid's edge it had worn down to a hand's
+  height at the sand. A front carries its speed onto dry ground (a dry cell takes the speed of the wet face behind it,
+  up a step no higher than a cell is wide), so a high wave runs far up the beach and drains back. The ocean's mesh and
+  the tracing passes take the surface's height, slope and foam from it; where the sheet is thinner than 6 units
+  (`SURF_FILM`) its reflection, glints and foam fade with its depth, so its edge on the sand is soft, and it counts as
+  dry where the surface is within 0.3 units of the ground.
+* **Shore past the surf** (`pt_ocean_shore.hlsli`): the same swell from a formula over the same bed: it grows as the
+  water gets shallow, with foam where it would break, and a sheet that washes up the sand (the swash). The open sea's
+  long waves fade evenly over the last 100 m to the shore, down to three tenths of their height (`SHORE_FADE`,
+  `SHORE_KEEP`), and die in its last 5 m; the wind's short chop keeps seven tenths up to it.
+* **Foam**: made where a front breaks (the surface rises faster than 0.45 of the waves' speed there) and where a thin
+  sheet runs fast, carried with the water, gone after about 6 s; whitecaps where the open sea's surface folds. It is
+  drawn through a lace pattern (`PatternCS`): a broken wave's front is a white sheet with a ragged edge, behind it the
+  foam opens into a net of lines that thins out, and thin foam lets the water show through. Rough, as white as
+  `OceanFoamColour`, lit by the zone's ambient, the lights reaching the water and a fifth of the sky's mean light
+  (`FOAM_SKY`: in full it stood four times as bright on screen as the rock beside it), times `OceanFoamLight`. With
+  `OceanFoamFog` the fog's light from everywhere lights it too, as much of it as a sky ray takes through the fog's
+  whole depth, which is what the sea beside the foam mirrors. Under a black dome with a bright fog (the cargo ship)
+  that is all the light there is: lit by the sky alone its foam was a black matte patch on the sea, at any albedo.
+* **The sheet at steep ground**: a vertex of the ocean's mesh on land is put a little over the land, so the water's
+  edge is the per-pixel water line and not the grid's triangles. Beside water it is put no higher than a little over
+  that water (the highest of the wet vertices round it): up a rock's face it stood as high as the swash may run, and
+  the triangle between it and the water was a shard of water standing against the rock. A beach rises less than that
+  in a cell and is as it was.
+* **Spray**: where waves strike steep ground (land standing high just in from deep water), each wave throws a burst of
+  mist into the volumetric fog that rises and thins over the cycle. It shows only where light reaches the fog.
+* The game's sky zone no longer draws over far ocean pixels: the ocean writes its depth and a stencil bit after the
+  composite (`composite.hlsl` `TransferOceanDepth`, `TransferOceanHorizon`), and the sky zone's painted sea shows past the
+  traced ocean's horizon only. The same pass covers every traced solid surface where the game drew nothing in front: the
+  ocean under a closed sheet of foam, and meshes of the level the game does not draw (the cargo ship's lower hull
+  plates), which the painted sea covered before.
+* **A ship at sea** (`OceanVessel = 1`: the cargo ship). No shore: the open sea's waves come whole to the hull, and no
+  shore swell, surf or spray bursts are made.
+  * Seen from outside the ship (the camera outside its outline at the water's line, `oceanDrift.z` 2) the ocean's
+    sheet is whole: the hull ends it where the ship has one. Looked through inside the outline, as it is from inside
+    the ship, the sea had holes down to the seabed under the bow's flare and between the ship's blocks.
+  * Within 300 units of the hull the mesh has the long waves only, moved up and down only (`VESSEL_CALM`): the chop
+    and the crests' sideways pull are in the slopes the water is shaded by, not in the water's line on the plates.
+  * The coast map marks the ship's outline at the sea level instead of land: a spot is inside the ship where the level
+    has geometry from 40 units under the sea level to 60 over it, where fewer than 4 of 16 level rays get away from it,
+    where the sea cannot reach it, or where the ship lies on both sides of it across the map and along it (the cargo
+    ship is blocks of rooms with open gaps between them and no hull round them; gaps up to 6 texels wide between two
+    parts count as ship wherever they lead). Inside the outline the ocean's sheet is looked through, so holds under the
+    water's line stay dry. What lies wholly under the sea level outside it is under the sea, and the waves flatten over
+    it.
+  * The sea streams aft: the spectrum's phases are shifted by the way made good (`OceanShipSpeed` along
+    `OceanShipHeading`), and the foam's pattern moves with it.
+  * The wake (`pt_ocean_surf.hlsl` `WakeCS`, `WakeResolveCS`, in the surf's grid round the camera). Foam: made round
+    the bow, in a band along the plates that widens aft, and behind the stern, up to a fullness that varies through the
+    water; carried aft with the water and pushed out from the bow; a closed sheet dies ten times as fast as lace, so
+    the sheet is the bow's wave and the hull's edge and what streams aft of them is lace, over `OceanWakeLife` seconds.
+    The surface: the water piled at the stem (`WAKE_BOW_HIGH`) and the bow's wave, one uneven ridge thrown out along
+    the ship's first third (`WAKE_RIDGE`), both by where a point lies by the ship (by the hull's plates' directions
+    the water stood in steps, a row of teeth on the water's line). The standing waves a ship leaves (Kelvin's trains,
+    `WAKE_KELVIN`) are off: on a storm's sea they were a fan of ruled ridges.
+  * Spray (`pt_water.hlsli` `OceanSpray`, in the volumetric fog): over the piled water and the bow's wave, in bursts
+    as rough patches of the sea meet the hull, thinning upwards to about the bow deck in a strong one (`WAKE_SPRAY`); a
+    quarter of the surf's haze over the rest of the wake's foam (`WAKE_HAZE`).
+  * The level's own water (what stands in a hold) keeps its own small waves; on other levels own water planes take the
+    ocean's.
+  * The seabed lies flat at `OceanSeabedDepth` under the ship too, black.
+  * Not done: the ship has no hull under the water's line amidships and the sea runs under its rooms there; from
+    outside, low over the water, the outline's dry area shows the fog's colour or what the level has under it.
+
+Per level, in its section of `EnhancedSCCT_PathTracing.ini`. The F9 editor's Ocean tab (there where the level has the
+ocean) sets them in the game: the sea level by steps of 5 (25 with Ctrl), the rest by sliders, each with where its value
+comes from (the level's, `[Default]`'s, built in); nothing is written until "Save to the level's ini". The sea level and
+the seabed's two keys start the coast map over when they change (a few seconds, and the surf starts again); the storm's
+keys make the open sea's spectrum again; the others take effect at once.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `Ocean` | `0` | `1`: the ocean on this level |
+| `OceanLevel` | `0` | the sea level (world units, 50 a metre; set it per level: the lighthouse's is -890.3). On the lighthouse's beach (slope 0.35) a unit up moves the water's edge about 3 units up the sand |
+| `OceanWind`, `OceanWindDirection` | `18`, `0` | the wind (m/s) and the way it blows (degrees) |
+| `OceanFetch` | `80` | km of open sea the wind has blown over |
+| `OceanWaveHeight`, `OceanChoppiness` | `1`, `1` | scale of the waves' height; how sharp their crests are |
+| `OceanSwell`, `OceanSwellDirection`, `OceanSpread` | `0.5`, the wind's, `4` | the long swell's share, its direction, how narrow its spread |
+| `OceanShoreWaves`, `OceanShorePeriod` | `1`, `6.5` | how high the breakers at the shore are (scale; higher ones run further up the beach); seconds between them |
+| `OceanSurfWidth` | `1000` | units off the shore within which the simulated water is its own (held to the swell past 2.2 times it). Narrower: the waves reach the beach whole and run high up it; wider: they break further out and arrive lower |
+| `OceanFoam`, `OceanWhitecaps`, `OceanFoamColour` | `1`, `0.45`, `0.6` | how much foam; how readily the open sea's crests foam; how white it is |
+| `OceanFoamLight` | `1` | times the light the foam is lit by (0 to 16) |
+| `OceanFoamFog` | `0` | how much of the fog's light lights the foam too (0 to 4; 1: as much as the sea mirrors of it). The cargo ship: `1` |
+| `OceanFoamLife` | `6` | seconds the surf's foam lasts on the water |
+| `OceanSpray` | `1` | how thick the mist where waves strike rock (`0`: none) |
+| `OceanSeabedDepth`, `OceanShelfSlope` | `3000`, `1` | how deep the seabed falls outside the level; how steeply it falls from the shore where the level has no ground under the water |
+| `OceanHide`, `OceanHideParticles` | | the level's sea and wave meshes, and splash particle materials, the ocean replaces |
+| `OceanVessel` | `0` | `1`: the level is a ship at sea (the cargo ship: `OceanLevel = -3580`, `OceanHide = WaterOcean-01_CAR`, `OceanHideParticles = BoatSmoke_CAR`, `OceanFoamFog = 1`) |
+| `OceanShipHeading` | `0` | the way the bow points, degrees (0 along +x, 90 along +y; the cargo ship: -90) |
+| `OceanShipSpeed` | `6` | m/s through the water (0 to 30); 0: no wake, the sea does not stream past |
+| `OceanWake`, `OceanWakeLife` | `1`, `30` | how much wake: its foam and the bow's wave (0 to 4); the seconds its foam lasts |
 
 ## Virtual geometry
 
@@ -148,6 +269,9 @@ times, so the path stays right. `[General] TimeDemoRealTime = 1` holds each fram
 The same holds while a demo records (`-recordtimedemo=`), so a demo recorded with the mod plays back the same with it.
 `[General] TimeDemoInvincible = 1` (the default) makes Sam invincible in each level a demo plays or records (the game's
 `invincible` cheat, at the first input once he has his pawn), so nothing on the way ends a run early.
+The traced light level (`PathTracing.TracedLightLevel`, always on with emissive lighting) is not handed to the game
+while a demo plays or records (`PathTracingDev.TimeDemoLightLevel`): with it the guards reacted differently and Sam
+left the recorded path (the lighthouse demo, from frame 5200).
 `[General] TimeDemoTrace = N` logs where Sam stands every N replayed frames (`TimeDemoTrace: frame ...`): playback is
 deterministic, so two runs' traces match to the unit, and where a run's trace parts from another's it left the path.
 

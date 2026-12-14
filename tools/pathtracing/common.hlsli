@@ -309,6 +309,27 @@ cbuffer FrameConstants : register(b0)
     uint4  fogSourceInfo;     // the fog's sources (pt_fog.hlsl MediaCS): x their draws, y their triangles, z 1: the coarse
                               // cells hold some (InjectCS reads them), w unused
     uint4  pickInfo;          // x the pixel the material pick reads (x | y << 16), 0xFFFFFFFF the middle; yzw unused
+    // The ocean (pt_water.hlsli Ocean*, docs/PathTracing_Ocean_Plan.md)
+    uint4  oceanInfo;         // x its mesh's instance record (OCEAN_NONE: no ocean), y the first of its waves' textures
+                              // (pt_ocean_fft.hlsl: the cascades' displacement, then their derivatives), z the coast
+                              // map's (pt_ocean.hlsl), w the level's time for the shore's waves (asfloat, seconds)
+    float4 oceanLengths;      // the cascades' squares (units), w the sea level
+    float4 oceanLongest;      // each cascade's longest wave (units), w the depth over which the waves die away at the shore
+    float4 oceanCoast;        // the coast map's corner (xy, world), a texel's side, 1 once it is made
+    float4 oceanShape;        // x how high the waves reach over the sea level and under it (units), yzw the swell at the
+                              // shore (pt_ocean_shore.hlsli: its height, period, the swash's reach)
+    float4 oceanFoam;         // x how much foam (OceanFoam), y where whitecaps begin (OceanWhitecaps), z its albedo, w 1: the game's sky
+                              // measured this frame (pt_sky.hlsl StatsCS: its mean lights the foam)
+    float4 oceanSpray;        // x how much spray where the waves strike rock (OceanSpray, pt_ocean_shore.hlsli); yzw the
+                              // surf's grid (pt_ocean_surf.hlsl): its first cell's corner (world), a cell's side (0:
+                              // none). Its shown surface is the texture before the coast map's, the foam's pattern the
+                              // one before the waves'
+    float4 oceanDrift;        // xy how far the sea has moved past the level (units; a ship under way, OceanVessel): the
+                              // foam's pattern lies in the sea, not in the level; z: 1 where the level's own water
+                              // keeps its own waves (a ship: pt_water.hlsli OceanWavesOwnWater), 2 that and the
+                              // camera outside the ship (OceanDryAt); w: how much of the
+                              // fog's light (volumeLight) lights the foam (OceanFoamFog, times the share of a sky ray the
+                              // fog's depth takes)
 };
 
 // emitInfo.w
