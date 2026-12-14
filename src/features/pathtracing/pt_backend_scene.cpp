@@ -4,6 +4,7 @@
 #include "pt_level_settings.hpp"
 #include "pt_emit_settings.hpp"
 #include "config.hpp"
+#include "common.hpp"
 #include "pt_zones.hpp"
 #include "pt_water.hpp"
 #include "pt_ocean.hpp"
@@ -2022,6 +2023,243 @@ namespace
         }
         vgReadbackFrame = frame.index;
         spdlog::info("PathTracing: virtual geometry reads back {} relief meshes ({} KB)", vgRequests.size(), total >> 10);
+    }
+
+    void VgUnpackNormal(uint32_t p, float* n);
+
+    // ---- Level dump (PathTracingDev.LevelDump, docs/MapRemake.md)
+    // The traced level as it stands, once per level: every static mesh and BSP piece the tracer keeps (drawn or only
+    // surveyed), each geometry once, read back from the static arena, with every instance's transform, material and
+    // flags, into plugins\LevelDump\<map>\ (level.json and geometry.bin). The remake's layout cage and walkable space
+    // come from it. Written when the static arena has stood still for LevelDumpQuietFrames, so the
+    // level's survey is in it.
+    Config::Value levelDump("PathTracingDev", "LevelDump", 0);
+    constexpr uint64_t LevelDumpQuietFrames = 300;
+    struct DumpGeometry
+    {
+        uint32_t vertexBase = 0, vertexCount = 0, indexBase = 0, indexCount = 0;
+        bool     packed = false;   // vertex-coloured glass: its normal packed at +12 (RecordGather)
+        uint64_t vertexAt = 0, indexAt = 0;
+    };
+    struct DumpInstance
+    {
+        uint64_t    key = 0, materialHash = 0;
+        uint32_t    geometry = 0;
+        std::string material, mesh;
+        Float4x4    localToWorld{};
+        Float3      anchor{};
+        bool        drawn = false, inWorldSpace = false, translucent = false, masked = false, decal = false, water = false,
+                    mirror = false, twoSided = false, sky = false, skyDome = false, glow = false, glowOnly = false,
+                    fogSource = false, unlit = false, facade = false, standIn = false;
+    };
+    Buffer                    dumpReadback;
+    uint64_t                  dumpFrame = 0;          // the frame its copies were recorded in
+    std::string               dumpedMap;              // the level dumped (once per level)
+    size_t                    dumpLastCount = 0;
+    uint64_t                  dumpQuietSince = 0;
+    std::vector<DumpGeometry> dumpGeometries;
+    std::vector<DumpInstance> dumpInstances;
+
+    std::string JsonEscape(const std::string& s)
+    {
+        std::string out;
+        out.reserve(s.size() + 2);
+        for (const char c : s)
+        {
+            if (c == '"' || c == '\\')
+                out += '\\', out += c;
+            else if (static_cast<unsigned char>(c) < 0x20)
+                out += fmt::format("\\u{:04x}", static_cast<unsigned>(static_cast<unsigned char>(c)));
+            else
+                out += c;
+        }
+        return out;
+    }
+
+    void LevelDumpWrite(std::vector<uint8_t> bytes, std::vector<DumpGeometry> geometries, std::vector<DumpInstance> instances,
+        std::string map)
+    {
+        std::thread([bytes = std::move(bytes), geometries = std::move(geometries), instances = std::move(instances),
+            map = std::move(map)]() {
+            std::error_code ec;
+            const auto dir = sAsiPath / "LevelDump" / map;
+            std::filesystem::create_directories(dir, ec);
+            // geometry.bin: per geometry its vertices (position, normal, uv: 8 floats) then its indices (uint32)
+            std::vector<uint64_t> offsets;
+            uint64_t written = 0;
+            if (FILE* f = _wfopen((dir / "geometry.bin").c_str(), L"wb"))
+            {
+                std::vector<float> v;
+                for (const DumpGeometry& g : geometries)
+                {
+                    offsets.push_back(written);
+                    v.assign(static_cast<size_t>(g.vertexCount) * 8, 0.0f);
+                    for (uint32_t i = 0; i < g.vertexCount; ++i)
+                    {
+                        const uint8_t* at = bytes.data() + g.vertexAt + static_cast<uint64_t>(i) * VertexStride;
+                        float* out = &v[static_cast<size_t>(i) * 8];
+                        std::memcpy(out, at, 12);
+                        if (g.packed)
+                        {
+                            uint32_t word;
+                            std::memcpy(&word, at + 12, 4);
+                            VgUnpackNormal(word, out + 3);
+                        }
+                        else
+                            std::memcpy(out + 3, at + 12, 12);
+                        std::memcpy(out + 6, at + 24, 8);
+                    }
+                    fwrite(v.data(), sizeof(float), v.size(), f);
+                    fwrite(bytes.data() + g.indexAt, 4, g.indexCount, f);
+                    written += v.size() * sizeof(float) + static_cast<uint64_t>(g.indexCount) * 4;
+                }
+                fclose(f);
+            }
+            std::string json = fmt::format("{{\n\"map\": \"{}\",\n\"vertexFloats\": 8,\n\"geometries\": [\n", JsonEscape(map));
+            for (size_t i = 0; i < geometries.size(); ++i)
+                json += fmt::format("{{\"id\":{},\"offset\":{},\"vertices\":{},\"indices\":{}}}{}\n", i,
+                    i < offsets.size() ? offsets[i] : 0, geometries[i].vertexCount, geometries[i].indexCount,
+                    i + 1 < geometries.size() ? "," : "");
+            json += "],\n\"instances\": [\n";
+            for (size_t i = 0; i < instances.size(); ++i)
+            {
+                const DumpInstance& d = instances[i];
+                std::string m;
+                for (int r = 0; r < 4; ++r)
+                    for (int c = 0; c < 4; ++c)
+                        m += fmt::format("{}{:.6g}", (r | c) ? "," : "", d.localToWorld.m[r][c]);
+                std::string flags;
+                const auto flag = [&](bool on, const char* name) { if (on) flags += fmt::format("{}\"{}\"", flags.empty() ? "" : ",", name); };
+                flag(d.drawn, "drawn"); flag(d.inWorldSpace, "world"); flag(d.translucent, "translucent"); flag(d.masked, "masked");
+                flag(d.decal, "decal"); flag(d.water, "water"); flag(d.mirror, "mirror"); flag(d.twoSided, "twoSided");
+                flag(d.sky, "sky"); flag(d.skyDome, "skyDome"); flag(d.glow, "glow"); flag(d.glowOnly, "glowOnly");
+                flag(d.fogSource, "fogSource"); flag(d.unlit, "unlit"); flag(d.facade, "facade"); flag(d.standIn, "standIn");
+                json += fmt::format("{{\"key\":\"{:016X}\",\"geometry\":{},\"material\":\"{}\",\"materialHash\":\"{:016X}\",\"mesh\":\"{}\","
+                    "\"anchor\":[{:.2f},{:.2f},{:.2f}],\"zone\":{},\"rowMatrix\":[{}],\"flags\":[{}]}}{}\n",
+                    d.key, d.geometry, JsonEscape(d.material), d.materialHash, JsonEscape(d.mesh), d.anchor.x, d.anchor.y, d.anchor.z,
+                    d.inWorldSpace ? -2 : pt::Zones::At(d.anchor), m, flags, i + 1 < instances.size() ? "," : "");
+            }
+            json += "]\n}\n";
+            if (FILE* f = _wfopen((dir / "level.json").c_str(), L"wb"))
+            {
+                fwrite(json.data(), 1, json.size(), f);
+                fclose(f);
+            }
+            spdlog::info("PathTracing: level dump of {} written to {}: {} geometries, {} instances, {} MB", map, dir.string(),
+                geometries.size(), instances.size(), written >> 20);
+        }).detach();
+    }
+
+    void LevelDumpStep(List* list, const Frame& frame, const MeshZones* zones)
+    {
+        // The copy made: read it, hand it to the writer
+        if (dumpReadback.resource && frame.index >= dumpFrame + FramesInFlight + 1)
+        {
+            void* mapped = nullptr;
+            const D3D12_RANGE range{ 0, static_cast<SIZE_T>(dumpReadback.size) };
+            if (SUCCEEDED(dumpReadback.resource->Map(0, &range, &mapped)) && mapped)
+            {
+                std::vector<uint8_t> bytes(static_cast<const uint8_t*>(mapped), static_cast<const uint8_t*>(mapped) + dumpReadback.size);
+                const D3D12_RANGE none{ 0, 0 };
+                dumpReadback.resource->Unmap(0, &none);
+                LevelDumpWrite(std::move(bytes), std::move(dumpGeometries), std::move(dumpInstances), dumpedMap);
+            }
+            Release(dumpReadback);
+            dumpGeometries.clear();
+            dumpInstances.clear();
+            return;
+        }
+        if (levelDump == 0 || dumpReadback.resource || dumpedMap == LevelSettings::Map())
+            return;
+        // The static arena only grows: once it stands still, every mesh the survey found is gathered (the remembered
+        // instances themselves come and go with the camera)
+        if (staticVertexUsed != dumpLastCount)
+        {
+            dumpLastCount = staticVertexUsed;
+            dumpQuietSince = frame.index;
+            return;
+        }
+        if (worldInstances.empty() || frame.index < dumpQuietSince + LevelDumpQuietFrames)
+            return;
+
+        std::unordered_map<uint32_t, uint32_t> byBase;   // a geometry by its vertex base: instances share it
+        std::unordered_set<uint64_t> keys;
+        uint64_t total = 0;
+        const auto take = [&](uint64_t bytes)
+        {
+            const uint64_t at = total;
+            total += (bytes + 15) & ~15ull;
+            return at;
+        };
+        const auto visit = [&](const Instance& inst, bool drawn)
+        {
+            const Geometry& g = inst.geometry;
+            if (!g.blas || g.vertexBase >= StaticVertices || g.indexCount < 3 || !keys.insert(inst.instanceKey).second)
+                return;
+            auto [it, added] = byBase.try_emplace(g.vertexBase, static_cast<uint32_t>(dumpGeometries.size()));
+            if (added)
+            {
+                DumpGeometry d;
+                d.vertexBase = g.vertexBase;
+                d.vertexCount = g.vertexCount;
+                d.indexBase = g.indexBase;
+                d.indexCount = g.indexCount;
+                d.packed = inst.vertexColour;
+                d.vertexAt = take(static_cast<uint64_t>(g.vertexCount) * VertexStride);
+                d.indexAt = take(static_cast<uint64_t>(g.indexCount) * 4);
+                dumpGeometries.push_back(d);
+            }
+            DumpInstance d;
+            d.key = inst.instanceKey;
+            d.materialHash = inst.materialHash;
+            d.geometry = it->second;
+            d.material = inst.materialName;
+            if (zones)
+                if (const auto m = zones->meshNames.find(MeshZones::Key(inst.worldAnchor)); m != zones->meshNames.end())
+                    d.mesh = m->second;
+            d.localToWorld = inst.localToWorld;
+            d.anchor = inst.worldAnchor;
+            d.drawn = drawn;
+            d.inWorldSpace = inst.inWorldSpace;
+            d.translucent = inst.translucent;
+            d.masked = inst.masked;
+            d.decal = inst.decal;
+            d.water = inst.translucent && inst.wetness >= 0.95f;
+            d.mirror = inst.mirror;
+            d.twoSided = inst.twoSided;
+            d.sky = inst.sky;
+            d.skyDome = inst.skyDome;
+            d.glow = inst.glow;
+            d.glowOnly = inst.glowOnly;
+            d.fogSource = inst.fogSource;
+            d.unlit = inst.unlit;
+            d.facade = inst.facade;
+            d.standIn = zones && zones->StandIn(inst.worldAnchor);
+            dumpInstances.push_back(std::move(d));
+        };
+        for (const auto& inst : frameInstances)
+            visit(inst, true);
+        for (const auto& inst : worldInstances)
+            visit(inst, inst.lastSeenFrame >= frame.index);
+        dumpedMap = LevelSettings::Map();
+        if (dumpGeometries.empty() || !CreateBuffer(dumpReadback, total, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, "level dump"))
+        {
+            dumpGeometries.clear();
+            dumpInstances.clear();
+            return;
+        }
+        Transition(list, vertexArena, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        Transition(list, indexArena, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        for (const DumpGeometry& d : dumpGeometries)
+        {
+            list->CopyBufferRegion(dumpReadback.resource, d.vertexAt, vertexArena.resource,
+                static_cast<uint64_t>(d.vertexBase) * VertexStride, static_cast<uint64_t>(d.vertexCount) * VertexStride);
+            list->CopyBufferRegion(dumpReadback.resource, d.indexAt, indexArena.resource, static_cast<uint64_t>(d.indexBase) * 4,
+                static_cast<uint64_t>(d.indexCount) * 4);
+        }
+        dumpFrame = frame.index;
+        spdlog::info("PathTracing: level dump of {} reads back {} geometries of {} instances ({} MB)", dumpedMap,
+            dumpGeometries.size(), dumpInstances.size(), total >> 20);
     }
 
     // As displace.hlsl UnpackNormal
@@ -6689,6 +6927,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     // beach's SM_MOCKUP_Fort encloses the real fort) are traced only while the game draws them; every other remembered
     // mesh stays, in whatever zone, and casts its shadows
     const MeshZones* zones = frame.env.meshZones.get();
+    LevelDumpStep(list, frame, zones);
     pickZones = frame.env.meshZones;   // SceneLogPick's mesh names
     pickBuildFrame = frame.index;
     uint32_t standIns = 0;

@@ -5,6 +5,7 @@
 #include "pt_loose_assets.hpp"
 #include "pt_level_settings.hpp"
 #include "config.hpp"
+#include "common.hpp"
 #include "feature.hpp"
 #include "pathtracing.hpp"
 #include "scct_globals.hpp"
@@ -1787,6 +1788,159 @@ bool pt::Lights::EmissiveLighting()
     return on;
 }
 
+namespace
+{
+    // ---- Level dump, its actors (PathTracingDev.LevelDump, docs/MapRemake.md; the geometry: pt_backend_scene.cpp)
+    // Every actor of the level, once per level a while after it starts: its class, name, and every property of its class
+    // with its value (static mesh actors, the level's bulk, with their place, mesh and collision only), into
+    // plugins\LevelDump\<map>\actors.json. The remake reads the walkable space, the navigation points and what the
+    // game's logic stands on from it.
+    Config::Value actorDump("PathTracingDev", "LevelDump", 0);
+    std::string actorsDumpedMap;
+    Clock::time_point actorDumpAt{};
+
+    std::string DumpEscape(std::string_view s)
+    {
+        std::string out;
+        for (const char c : s)
+        {
+            if (c == '"' || c == '\\')
+                out += '\\', out += c;
+            else if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) >= 0x7F)
+                out += '?';
+            else
+                out += c;
+        }
+        return out;
+    }
+
+    std::string DumpObjectName(const void* object)
+    {
+        if (!object)
+            return "None";
+        const std::string path = Loose::ObjectPath(object);
+        if (!path.empty())
+            return path;
+        const char* name = scct::NameAnsi(ue::Reference(object).name);
+        return name && scct::IsReadable(name, 1) ? std::string(name) : std::string("?");
+    }
+
+    std::string DumpValue(ue::View view, std::string_view propertyClass, const ue::Property& field)
+    {
+        const auto raw = [&](void* out, size_t bytes, unsigned element) {
+            const uint64_t at = uint64_t(field.offset) + uint64_t(element) * field.elementSize;
+            if (field.offset < 0 || at + bytes > view.size())
+                return false;
+            std::memcpy(out, view.data() + size_t(at), bytes);
+            return true;
+        };
+        const auto one = [&](unsigned element) -> std::string {
+            if (propertyClass == "BoolProperty")
+            {
+                uint32_t word = 0;
+                return raw(&word, 4, element) ? ((word & field.mask) ? "true" : "false") : "null";
+            }
+            if (propertyClass == "FloatProperty")
+            {
+                float v = 0;
+                return raw(&v, 4, element) && std::isfinite(v) ? std::format("{:.6g}", v) : "null";
+            }
+            if (propertyClass == "IntProperty")
+            {
+                int32_t v = 0;
+                return raw(&v, 4, element) ? std::format("{}", v) : "null";
+            }
+            if (propertyClass == "ByteProperty")
+            {
+                uint8_t v = 0;
+                return raw(&v, 1, element) ? std::format("{}", v) : "null";
+            }
+            if (propertyClass == "NameProperty")
+            {
+                int32_t v = 0;
+                if (!raw(&v, 4, element))
+                    return "null";
+                const char* n = scct::NameAnsi(v);
+                return std::format("\"{}\"", n && scct::IsReadable(n, 1) ? DumpEscape(n) : "?");
+            }
+            if (propertyClass == "ObjectProperty" || propertyClass == "ClassProperty")
+            {
+                const void* v = nullptr;
+                if (!raw(&v, sizeof(v), element))
+                    return "null";
+                return std::format("\"{}\"", DumpEscape(DumpObjectName(v)));
+            }
+            if (propertyClass == "ArrayProperty")
+            {
+                struct { const void* data; int32_t count; int32_t max; } a{};
+                return raw(&a, sizeof(a), element) ? std::format("{{\"count\":{}}}", a.count) : "null";
+            }
+            if (propertyClass == "StructProperty" && field.elementSize <= 64 && field.elementSize % 4 == 0)
+            {
+                uint32_t words[16]{};
+                if (!raw(words, field.elementSize, element))
+                    return "null";
+                std::string f, i;
+                for (unsigned w = 0; w < field.elementSize / 4u; ++w)
+                {
+                    float x;
+                    std::memcpy(&x, &words[w], 4);
+                    f += std::format("{}{:.6g}", w ? "," : "", std::isfinite(x) ? x : 0.0f);
+                    i += std::format("{}{}", w ? "," : "", static_cast<int32_t>(words[w]));
+                }
+                const char* sn = field.structure ? scct::NameAnsi(ue::Reference(field.structure).name) : nullptr;
+                return std::format("{{\"struct\":\"{}\",\"f\":[{}],\"i\":[{}]}}", sn && scct::IsReadable(sn, 1) ? DumpEscape(sn) : "?", f, i);
+            }
+            return std::format("\"<{}>\"", DumpEscape(propertyClass));
+        };
+        if (field.arrayDim <= 1)
+            return one(0);
+        std::string all = "[";
+        for (unsigned e = 0; e < field.arrayDim && e < 64; ++e)
+            all += (e ? "," : "") + one(e);
+        return all + "]";
+    }
+
+    void DumpActors(const void* level)
+    {
+        const auto* meshActorClass = ue::FindClass("Engine.StaticMeshActor");
+        static const std::unordered_set<std::string_view> meshCore = { "Location", "Rotation", "DrawScale", "DrawScale3D",
+            "StaticMesh", "CollisionRadius", "CollisionHeight", "bCollideActors", "bBlockActors", "bBlockPlayers",
+            "bBlockZeroExtentTraces", "bBlockNonZeroExtentTraces", "bHidden", "bStatic", "bMovable", "Tag", "Group", "Skins",
+            "UseSimpleCollision", "bUseSimpleCollision" };
+        std::string json = std::format("{{\n\"map\": \"{}\",\n\"actors\": [\n", DumpEscape(pt::LevelSettings::Map()));
+        size_t count = 0;
+        WalkLevelActors(level, [&](const void* actor, const ue::UClass* type) {
+            const ue::ObjectRef ref = ue::Reference(actor);
+            const ue::View view = ref.Open();
+            if (view.empty())
+                return;
+            const char* cn = scct::NameAnsi(ue::Reference(type).name);
+            const char* an = scct::NameAnsi(ref.name);
+            const bool meshActor = meshActorClass && ue::IsA(actor, meshActorClass);
+            std::string props;
+            ue::ForEachProperty(actor, [&](std::string_view name, std::string_view propertyClass, ue::Property field) {
+                if (meshActor && !meshCore.contains(name))
+                    return;
+                props += std::format("{}\"{}\":{}", props.empty() ? "" : ",", DumpEscape(name), DumpValue(view, propertyClass, field));
+            });
+            json += std::format("{}{{\"class\":\"{}\",\"name\":\"{}\",\"props\":{{{}}}}}\n", count ? "," : "",
+                cn && scct::IsReadable(cn, 1) ? DumpEscape(cn) : "?", an && scct::IsReadable(an, 1) ? DumpEscape(an) : "?", props);
+            ++count;
+        });
+        json += "]\n}\n";
+        std::error_code ec;
+        const auto dir = sAsiPath / "LevelDump" / pt::LevelSettings::Map();
+        std::filesystem::create_directories(dir, ec);
+        if (FILE* f = _wfopen((dir / "actors.json").c_str(), L"wb"))
+        {
+            fwrite(json.data(), 1, json.size(), f);
+            fclose(f);
+        }
+        spdlog::info("PathTracing: level dump: {} actors written to {}", count, (dir / "actors.json").string());
+    }
+}
+
 void pt::Lights::Collect(const Camera& camera)
 {
     static Clock::time_point nextBind;
@@ -1811,6 +1965,18 @@ void pt::Lights::Collect(const Camera& camera)
     if (newLevel || now >= scene.nextScan)
         scene.Scan(*fields, active, now);
     ScanMovers(*fields, now);
+    // The level dump's actors (PathTracingDev.LevelDump), ten seconds into a level: its spawned actors are there by then
+    if (actorDump != 0 && active.address && actorsDumpedMap != pt::LevelSettings::Map())
+    {
+        if (newLevel || actorDumpAt == Clock::time_point{})
+            actorDumpAt = now + std::chrono::seconds(10);
+        else if (now >= actorDumpAt)
+        {
+            actorsDumpedMap = pt::LevelSettings::Map();
+            actorDumpAt = {};
+            DumpActors(active.address);
+        }
+    }
     if (newLevel || !scene.meshZones || scene.meshZonesSkip != pt::LevelSettings::Key("TraceSkip").value_or(""))
     {
         scene.meshZonesSkip = pt::LevelSettings::Key("TraceSkip").value_or("");
