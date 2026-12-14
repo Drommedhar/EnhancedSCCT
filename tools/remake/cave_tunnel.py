@@ -34,6 +34,16 @@ STAND_IN_DUPLICATES = ["3390D1892EADCE84"]
 SKIP_FLAGS = {"water", "translucent", "fogSource", "glowOnly", "sky", "skyDome", "decal", "mirror", "standIn"}
 
 
+def piece_rule(inst, triangles):
+    """A hide rule that finds the piece again in another session: instance keys hash buffer ids and change, so the
+    piece is named by its material, the anchor of its draw and its triangle count (piece:<material>@x,y,z#n); a
+    static mesh by its path and place."""
+    a = inst["anchor"]
+    if inst["mesh"]:
+        return f"mesh:{inst['mesh']}@{a[0]:.0f},{a[1]:.0f},{a[2]:.0f}"
+    return f"piece:{inst['material']}@{a[0]:.0f},{a[1]:.0f},{a[2]:.0f}#{triangles}"
+
+
 def centreline():
     seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(PATH, axis=0), axis=1))]
     s = np.arange(0, seg[-1], STEP)
@@ -234,16 +244,13 @@ def main():
             node["extras"] = {"twoSided": True}
         w.write(out / f"{name}.glb", [w.node(node)], {"scct_scale": 100, "remake": "cave"})
         files.append(f"cave/{name}.glb")
-        if "world" in inst["flags"] or not inst["mesh"]:
-            hide.append(f"key:{inst['key']}")
-        else:
-            a = inst["anchor"]
-            hide.append(f"mesh:{inst['mesh']}@{a[0]:.0f},{a[1]:.0f},{a[2]:.0f}")
+        hide.append(piece_rule(inst, len(T)))
         print(f"  {name} ({inst['material']}, zone {inst['zone']}): {len(T)} -> {len(T2)} triangles, "
               f"{int((~keep).sum())} cut out")
     # The zone-24 stand-in of the sea cliff is the same surface as the zone-6 piece cut above: hidden, not replaced
-    for key in STAND_IN_DUPLICATES:
-        hide.append(f"key:{key}")
+    for inst in level["instances"]:
+        if inst["key"] in STAND_IN_DUPLICATES:
+            hide.append(piece_rule(inst, len(geos[inst["geometry"]][1]) // 3))
     (out / "scene_part.json").write_text(json.dumps({"meshes": files, "hide": hide}, indent=1))
     print(f"{len(files)} files, {len(hide)} hidden -> {out}")
 
