@@ -36,9 +36,9 @@ namespace
     using namespace pt::bk;
 
     constexpr uint32_t VertexStride     = 32;
-    constexpr uint32_t StaticVertices   = 1536 * 1024;   // 48 MB
+    constexpr uint32_t StaticVertices   = 1536 * 1024 + 6 * 1024 * 1024;   // 48 MB base + 192 MB remake reserve
     constexpr uint32_t DynamicVertices  = 512 * 1024;    // per slot: about 4x the busiest level's frames (92K on 06_Hokkaido)
-    constexpr uint32_t StaticIndices    = 6 * 1024 * 1024;
+    constexpr uint32_t StaticIndices    = 6 * 1024 * 1024 + 24 * 1024 * 1024;
     constexpr uint32_t DynamicIndices   = 2 * 1024 * 1024;   // per slot: about 4x the busiest level's frames (542K on 06_Hokkaido)
     constexpr uint32_t MaxDrawVertices  = 1 << 20;
     constexpr uint32_t MaxDrawTriangles = 1 << 20;
@@ -148,6 +148,7 @@ namespace
         bool                   skyFog = false;   // the game fogs it (SkyCamera::fog)
         bool                   facade = false;   // a building's outside wall, rooms behind its window panes (IsFacade)
         bool                   vertexColour = false;   // glass gathered with its vertex colour (RecordGather)
+        bool                   remake = false;
         float                  alphaRef = 0.5f;
         uint64_t               layerGroup = 0;   // glass layered over the same surface (LinkGlassLayers)
         uint32_t               layerOrder = 0;
@@ -259,6 +260,10 @@ namespace
 
     std::unordered_map<GeoKey, Geometry, GeoKeyHash> geometries;
     std::list<Instance> worldInstances;
+    std::list<Instance> remakeInstances;
+    std::unordered_set<uint64_t> remakeKeys;
+    std::unordered_map<std::string, std::unordered_set<uint64_t>> remakeHideHits;
+    bool remakeHideSummaryLogged = false;
     std::unordered_map<uint64_t, std::list<Instance>::iterator> worldByKey;
     std::unordered_set<uint64_t> skyKeys;   // the sky zone's draws: kept out of the world when the survey draws them too
     // The level's sky zone (Capture::LevelSky): each static mesh of it as the game last drew it, traced in every frame
@@ -933,6 +938,75 @@ namespace
         staticVertexUsed += vertices;
         staticIndexUsed += indices;
         return true;
+    }
+
+    uint64_t RemakeInstanceKey(const RemakePart& part)
+    {
+        uint64_t key = static_cast<uint64_t>(std::hash<std::string>{}(part.source));
+        key ^= (static_cast<uint64_t>(part.partIndex) + 1) * 0x9E3779B97F4A7C15ull;
+        key |= 0x8000000000000000ull;
+        return key;
+    }
+
+    void AddRemakeInstances(List* list, uint64_t frameIndex)
+    {
+        const uint32_t firstVertex = staticVertexUsed;
+        const uint32_t firstIndex = staticIndexUsed;
+        uint32_t added = 0;
+        for (const RemakePart& part : RemakeParts())
+        {
+            if (!part.vertices || !part.indices)
+                continue;
+            const uint64_t key = RemakeInstanceKey(part);
+            if (remakeKeys.contains(key))
+                continue;
+            LooseMeshPart source{ part.vertices, part.indices, part.material };
+            Geometry geometry;
+            if (!GatherLooseMesh(list, source, geometry))
+                continue;
+            geometry.looseMesh = true;
+            geometry.looseMaterial = part.material;
+            Instance& instance = remakeInstances.emplace_back();
+            instance.instanceKey = key;
+            instance.lastSeenFrame = frameIndex;
+            instance.materialHash = std::hash<std::string>{}(part.materialName);
+            instance.materialName = part.materialName;
+            instance.geometry = geometry;
+            instance.inWorldSpace = true;
+            instance.remake = true;
+            instance.receiverMask = WorldReceiver;
+            instance.masked = part.masked;
+            instance.twoSided = part.twoSided;
+            instance.culled = !part.twoSided;
+            instance.alphaRef = 0.5f;
+            instance.tint = { 1, 1, 1, 1 };
+            instance.localToWorld.m[0][0] = instance.localToWorld.m[1][1] =
+                instance.localToWorld.m[2][2] = instance.localToWorld.m[3][3] = 1.0f;
+            instance.prevLocalToWorld = instance.localToWorld;
+            instance.worldAnchor = {};
+            const size_t vertices = part.vertices->size() / 8;
+            for (size_t i = 0; i < vertices; ++i)
+            {
+                const float* v = part.vertices->data() + i * 8;
+                instance.worldAnchor.x += v[0];
+                instance.worldAnchor.y += v[1];
+                instance.worldAnchor.z += v[2];
+            }
+            if (vertices)
+            {
+                const float inverse = 1.0f / static_cast<float>(vertices);
+                instance.worldAnchor.x *= inverse;
+                instance.worldAnchor.y *= inverse;
+                instance.worldAnchor.z *= inverse;
+            }
+            remakeKeys.insert(key);
+            ++added;
+        }
+        if (added)
+            spdlog::info("PathTracing: remake scene added {} static parts ({} vertices, {} indices; {:.1f} MB vertex/index arena)",
+                added, staticVertexUsed - firstVertex, staticIndexUsed - firstIndex,
+                (static_cast<double>(staticVertexUsed - firstVertex) * VertexStride +
+                    static_cast<double>(staticIndexUsed - firstIndex) * sizeof(uint32_t)) / 1048576.0);
     }
 
     // ---- Real relief (PathTracing.Relief, relief.hlsli, displace.hlsl)
@@ -6456,6 +6530,81 @@ namespace
             dynamics.size());
     }
 
+    std::string LowerAscii(std::string value)
+    {
+        for (char& c : value)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return value;
+    }
+
+    bool HideByRemakeRule(const DrawPacket& draw, const MeshZones* zones)
+    {
+        if (draw.dynamic || draw.palette || draw.sky)
+            return false;
+        const Float3 anchor{ draw.localToWorld.m[3][0], draw.localToWorld.m[3][1], draw.localToWorld.m[3][2] };
+        const bool bsp = InWorldSpace(draw.localToWorld);
+        const std::string* mesh = !bsp && zones ? zones->MeshAt(anchor) : nullptr;
+        bool hidden = false;
+        for (const std::string& raw : RemakeHideRules())
+        {
+            const size_t colon = raw.find(':');
+            if (colon == std::string::npos)
+                continue;
+            const std::string kind = LowerAscii(raw.substr(0, colon));
+            const std::string value = raw.substr(colon + 1);
+            bool matches = false;
+            if (kind == "material" && !bsp)
+                matches = LowerAscii(draw.materialName) == LowerAscii(value);
+            else if (kind == "bsp" && bsp)
+                matches = LowerAscii(draw.materialName) == LowerAscii(value);
+            else if (kind == "mesh" && mesh && !mesh->empty())
+            {
+                const size_t at = value.rfind('@');
+                const std::string path = value.substr(0, at);
+                matches = *mesh == path;
+                if (matches && at != std::string::npos)
+                {
+                    float x = 0, y = 0, z = 0;
+                    if (std::sscanf(value.c_str() + at + 1, "%f,%f,%f", &x, &y, &z) != 3)
+                        matches = false;
+                    else
+                    {
+                        const float dx = anchor.x - x, dy = anchor.y - y, dz = anchor.z - z;
+                        matches = dx * dx + dy * dy + dz * dz <= 16.0f;
+                    }
+                }
+            }
+            else if (kind == "key")
+            {
+                char* end = nullptr;
+                const uint64_t key = _strtoui64(value.c_str(), &end, 16);
+                matches = end && *end == '\0' && key == draw.instanceKey;
+            }
+            if (matches)
+            {
+                remakeHideHits[raw].insert(draw.instanceKey);
+                hidden = true;
+            }
+        }
+        return hidden;
+    }
+
+    void LogRemakeHideSummary(uint64_t frameIndex)
+    {
+        if (remakeHideSummaryLogged || !RemakeOn() || frameIndex < 120)
+            return;
+        remakeHideSummaryLogged = true;
+        for (const std::string& rule : RemakeHideRules())
+        {
+            const auto found = remakeHideHits.find(rule);
+            const size_t count = found == remakeHideHits.end() ? 0 : found->second.size();
+            if (count)
+                spdlog::info("PathTracing: remake hide rule '{}' hid {} original instances", rule, count);
+            else
+                spdlog::warn("PathTracing: remake hide rule '{}' matched no original instances", rule);
+        }
+    }
+
     void AddFrameDraws(List* list, Unwrapper& unwrapper, const Frame& frame)
     {
         // This frame's gathers: the next frame's glass and water can be among them (SceneDynamicDraw)
@@ -6471,6 +6620,8 @@ namespace
         {
             const DrawPacket& draw = frame.draws[i];
             if (!Traced(draw))
+                continue;
+            if (HideByRemakeRule(draw, frame.env.meshZones.get()))
                 continue;
 
             if (draw.dynamic)
@@ -6618,6 +6769,7 @@ namespace
                     worldInstances.size(),
                     std::count_if(worldInstances.begin(), worldInstances.end(), [&](const Instance& i) { return i.lastSeenFrame < frame.index; }));
         }
+        AddRemakeInstances(list, frame.index);
         prevFramePoses.swap(curFramePoses);
         prevPosesSlot = Slot();
     }
@@ -6836,6 +6988,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
 
     frameInstances.clear();
     AddFrameDraws(list, unwrapper, frame);
+    LogRemakeHideSummary(frame.index);
     FollowActors(frame);
     UpdateRelief(list, frameInstances);
     // The ocean's mesh, made for this frame (pt_backend_ocean.cpp) and built with the frame's meshes
@@ -6895,6 +7048,13 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
             submittedInstances.push_back(&inst);
             drawn.push_back(inst.lastSeenFrame >= frame.index);
         }
+    }
+    for (const Instance& inst : remakeInstances)
+    {
+        if (submittedInstances.size() == MaxInstances)
+            break;
+        submittedInstances.push_back(&inst);
+        drawn.push_back(true);
     }
     uint32_t oceanRecord = ~0u;
     if (ocean && seabedMade && submittedInstances.size() + 1 < MaxInstances)
@@ -7327,6 +7487,10 @@ void pt::bk::SceneClear()
     geometries.clear();
     worldByKey.clear();
     worldInstances.clear();
+    remakeInstances.clear();
+    remakeKeys.clear();
+    remakeHideHits.clear();
+    remakeHideSummaryLogged = false;
     skyKeys.clear();
     levelSky.clear();
     lastSurvey = 0;

@@ -177,23 +177,28 @@ namespace
     struct Builder
     {
         float scale = 1.0f;
-        std::unordered_map<const cgltf_material*, size_t> partOf;
         GltfMesh* mesh = nullptr;
         const cgltf_data* data = nullptr;
         uint32_t skipped = 0;
+        bool twoSided = false;
+        bool masked = false;
         std::string problem;
 
         MeshPart& Part(const cgltf_material* material)
         {
-            const auto [it, added] = partOf.try_emplace(material, mesh->parts.size());
-            if (added)
-            {
-                MeshPart part;
-                part.material = material && material->name ? material->name : "";
-                part.materialIndex = material ? static_cast<int>(cgltf_material_index(data, material)) : -1;
-                mesh->parts.push_back(std::move(part));
-            }
-            return mesh->parts[it->second];
+            const int materialIndex = material ? static_cast<int>(cgltf_material_index(data, material)) : -1;
+            const auto found = std::find_if(mesh->parts.begin(), mesh->parts.end(), [&](const MeshPart& part) {
+                return part.materialIndex == materialIndex && part.twoSided == twoSided && part.masked == masked;
+            });
+            if (found != mesh->parts.end())
+                return *found;
+            MeshPart part;
+            part.material = material && material->name ? material->name : "";
+            part.materialIndex = materialIndex;
+            part.twoSided = twoSided;
+            part.masked = masked;
+            mesh->parts.push_back(std::move(part));
+            return mesh->parts.back();
         }
 
         void Primitive(const cgltf_primitive& prim, const Matrix& world, const Matrix& normalWorld)
@@ -313,6 +318,18 @@ namespace
         {
             if (!node || depth > 64 || !problem.empty())
                 return;
+            const bool savedTwoSided = twoSided;
+            const bool savedMasked = masked;
+            if (node->extras.data)
+            {
+                Json extras;
+                std::string ignored;
+                if (ParseJson(node->extras.data, extras, ignored))
+                {
+                    twoSided = extras.Bool("twoSided").value_or(twoSided);
+                    masked = extras.Bool("masked").value_or(masked);
+                }
+            }
             if (node->mesh)
             {
                 Matrix world{};
@@ -323,6 +340,8 @@ namespace
             }
             for (size_t c = 0; c < node->children_count; ++c)
                 Node(node->children[c], depth + 1);
+            twoSided = savedTwoSided;
+            masked = savedMasked;
         }
     };
 }
