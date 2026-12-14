@@ -899,7 +899,10 @@ namespace
                 }
                 set.material.name = gm.name;
                 asset.materials[m] = id;
-                gm = {};
+                gm.albedo = {};
+                gm.normal = {};
+                gm.roughness = {};
+                gm.metalness = {};
             }
             asset.state = State::Ready;
             asset.gltf.cpuBytes += 0;
