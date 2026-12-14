@@ -6591,7 +6591,7 @@ namespace
 
     void LogRemakeHideSummary(uint64_t frameIndex)
     {
-        if (remakeHideSummaryLogged || !RemakeOn() || frameIndex < 300)
+        if (remakeHideSummaryLogged || !RemakeOn() || frameIndex < 120)
             return;
         remakeHideSummaryLogged = true;
         for (const std::string& rule : RemakeHideRules())
