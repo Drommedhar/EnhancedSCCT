@@ -51,6 +51,7 @@ namespace
         bool     meshes = false;            // LooseMeshes
         bool     relief = true;             // LooseRelief
         std::filesystem::path root;         // LoosePath
+        std::filesystem::path remakeRoot;   // Remake: relative to System\\plugins
         float    heightScale = 0.03f;       // LooseHeightScale
         float    reliefDepth = 0.003f;      // LooseReliefDepth: a set's relief depth where its .pbr.json gives none
         uint64_t budget = 2048ull << 20;    // LooseBudgetMB
@@ -102,6 +103,11 @@ namespace
         }
         else
             s.root = GameDir() / "EnhancedSCCT" / "PBR";
+        if (const auto path = LevelSettings::Key("Remake"); path && !path->empty())
+        {
+            const std::filesystem::path remake = std::filesystem::u8path(*path);
+            s.remakeRoot = remake.is_absolute() ? remake : sAsiPath / remake;
+        }
         std::error_code ec;
         const bool exists = std::filesystem::is_directory(s.root, ec);
         s.enabled = Switch("LooseAssets").value_or(exists) && exists;
@@ -256,6 +262,8 @@ namespace
         uint32_t generation = 0;
         uint32_t id = 0;
         bool     mesh = false;
+        bool     remake = false;
+        std::filesystem::path file;
         std::vector<std::string> candidates;   // names to look under, in order
         Settings settings;
     };
@@ -267,6 +275,7 @@ namespace
         uint32_t generation = 0;
         uint32_t id = 0;
         bool     mesh = false;
+        bool     remake = false;
         Outcome  outcome = Outcome::Missing;
         uint32_t aliasOf = 0;
         std::string found;                        // the name it was found under
@@ -369,6 +378,7 @@ namespace
                     ++inFlight;
                 }
                 Result result = job.mesh ? LoadMesh(job) : LoadSet(job);
+                result.remake = job.remake;
                 std::lock_guard lock(mutex);
                 if (job.generation != generation)
                 {
@@ -564,15 +574,16 @@ namespace
         r.id = job.id;
         r.mesh = true;
         const Settings& s = job.settings;
-        const std::string& name = job.candidates.front();
-        const std::filesystem::path base = BasePath(s.root, name);
-        std::filesystem::path file;
-        for (const char* ext : { ".glb", ".gltf" })
-            if (FileExists(WithSuffix(base, ext)))
-            {
-                file = WithSuffix(base, ext);
-                break;
-            }
+        const std::string name = job.remake ? job.file.generic_string() : job.candidates.front();
+        const std::filesystem::path base = job.remake ? job.file.parent_path() : BasePath(s.root, name);
+        std::filesystem::path file = job.remake ? job.file : std::filesystem::path{};
+        if (!job.remake)
+            for (const char* ext : { ".glb", ".gltf" })
+                if (FileExists(WithSuffix(base, ext)))
+                {
+                    file = WithSuffix(base, ext);
+                    break;
+                }
         if (file.empty())
             return r;
         r.found = name;
@@ -584,7 +595,7 @@ namespace
             return r;
         }
         std::string error;
-        if (!LoadGltf(file, s.meshScale, s.maxSize, r.gltf, error))
+        if (!LoadGltf(file, job.remake ? 1.0f : s.meshScale, s.maxSize, r.gltf, error))
         {
             r.outcome = Outcome::Failed;
             r.why = fmt::format("{}: {}", file.filename().string(), error);
@@ -630,6 +641,17 @@ namespace
     };
     std::unordered_map<std::string, Mesh> meshes;
     std::vector<std::string> meshNames;   // a mesh job's id - 1 -> its mesh's name
+
+    struct RemakeAsset
+    {
+        std::string source;
+        State state = State::Queued;
+        GltfMesh gltf;
+        std::vector<uint32_t> materials;
+    };
+    std::vector<RemakeAsset> remakeAssets;
+    std::vector<std::string> remakeHideRules;
+    std::filesystem::path remakeLoadedRoot;
 
     Set* SetById(uint32_t id)
     {
@@ -837,6 +859,55 @@ namespace
             return;
         }
         const Settings& s = Current();
+        if (r.remake)
+        {
+            if (r.id == 0 || r.id > remakeAssets.size())
+            {
+                ++stats.staleAccept;
+                return;
+            }
+            RemakeAsset& asset = remakeAssets[r.id - 1];
+            if (r.outcome != Outcome::Found)
+            {
+                asset.state = r.outcome == Outcome::Missing ? State::Missing : State::Failed;
+                spdlog::warn("PathTracing: remake mesh {} is not used: {}", asset.source,
+                    r.why.empty() ? "file is missing" : r.why);
+                return;
+            }
+            asset.gltf = std::move(r.gltf);
+            asset.materials.assign(asset.gltf.materials.size(), 0);
+            for (size_t m = 0; m < asset.gltf.materials.size(); ++m)
+            {
+                GltfMaterial& gm = asset.gltf.materials[m];
+                const bool used = std::any_of(asset.gltf.parts.begin(), asset.gltf.parts.end(),
+                    [&](const MeshPart& part) { return part.materialIndex == static_cast<int>(m); });
+                if (!used)
+                    continue;
+                const uint32_t id = NewSet(asset.source + ":" + gm.name);
+                Set& set = *SetById(id);
+                Result images;
+                images.images[size_t(MapKind::Albedo)] = std::move(gm.albedo);
+                images.images[size_t(MapKind::Normal)] = std::move(gm.normal);
+                images.images[size_t(MapKind::Roughness)] = std::move(gm.roughness);
+                images.images[size_t(MapKind::Metalness)] = std::move(gm.metalness);
+                UploadSet(list, set, images, "remake material");
+                set.material.fromMesh = true;
+                if (!gm.hasMetallicRoughness)
+                {
+                    set.material.roughnessFactor = std::clamp(gm.roughnessFactor, 0.0f, 1.0f);
+                    set.material.metallicFactor = std::clamp(gm.metallicFactor, 0.0f, 1.0f);
+                }
+                set.material.name = gm.name;
+                asset.materials[m] = id;
+                gm = {};
+            }
+            asset.state = State::Ready;
+            asset.gltf.cpuBytes += 0;
+            meshCpuBytes += asset.gltf.cpuBytes;
+            spdlog::info("PathTracing: remake mesh {} ready: {} parts, {:.1f} MB CPU", asset.source,
+                asset.gltf.parts.size(), asset.gltf.cpuBytes / 1048576.0);
+            return;
+        }
         if (r.mesh)
         {
             if (r.id == 0 || r.id > meshNames.size())
@@ -954,6 +1025,60 @@ namespace
         job.settings = Current();
         Workers().Ask(std::move(job));
         return id;
+    }
+
+    void QueueRemakeScene(const Settings& s)
+    {
+        if (s.remakeRoot.empty() || s.remakeRoot == remakeLoadedRoot)
+            return;
+        remakeLoadedRoot = s.remakeRoot;
+        remakeHideRules.clear();
+        const auto sceneFile = s.remakeRoot / "scene.json";
+        Json document;
+        std::string error;
+        const std::string text = ReadText(sceneFile);
+        if (text.empty() || !ParseJson(text, document, error))
+        {
+            spdlog::warn("PathTracing: remake scene {} is not used: {}", sceneFile.string(),
+                error.empty() ? "scene.json is missing or empty" : error);
+            return;
+        }
+        if (const Json* rules = document.Find("hide"); rules && rules->type == Json::Type::Array)
+            for (const Json& rule : rules->items)
+                if (rule.type == Json::Type::String && !rule.string.empty())
+                    remakeHideRules.push_back(rule.string);
+        const Json* meshes = document.Find("meshes");
+        if (!meshes || meshes->type != Json::Type::Array)
+        {
+            spdlog::warn("PathTracing: remake scene {} has no meshes array", sceneFile.string());
+            return;
+        }
+        size_t queued = 0;
+        for (const Json& item : meshes->items)
+        {
+            if (item.type != Json::Type::String || item.string.empty())
+                continue;
+            const std::filesystem::path relative = std::filesystem::u8path(item.string);
+            const std::filesystem::path file = (s.remakeRoot / relative).lexically_normal();
+            if (file.extension() != L".glb" && file.extension() != L".gltf")
+            {
+                spdlog::warn("PathTracing: remake mesh {} is not a .glb or .gltf", item.string);
+                continue;
+            }
+            RemakeAsset& asset = remakeAssets.emplace_back();
+            asset.source = item.string;
+            Job job;
+            job.generation = generation;
+            job.id = static_cast<uint32_t>(remakeAssets.size());
+            job.mesh = true;
+            job.remake = true;
+            job.file = file;
+            job.settings = s;
+            Workers().Ask(std::move(job));
+            ++queued;
+        }
+        spdlog::info("PathTracing: remake scene {}: queued {} meshes and {} hide rules", sceneFile.string(), queued,
+            remakeHideRules.size());
     }
 }
 
@@ -1074,6 +1199,7 @@ namespace
 void pt::bk::LooseUpdate(List* list)
 {
     const auto& s = Current();
+    QueueRemakeScene(s);
     if (pool)
     {
         std::vector<Result> results = pool->Take(UploadBytesFrame);
@@ -1081,7 +1207,7 @@ void pt::bk::LooseUpdate(List* list)
             Accept(list, r);
     }
     // Once a level: 10 s in; then again whenever the queue drains after more was asked (at most every 5 s)
-    if (!s.enabled)
+    if (!s.enabled && s.remakeRoot.empty())
         return;
     const auto now = std::chrono::steady_clock::now();
     const uint32_t resolved = stats.found + stats.missing + stats.failed + stats.alias + stats.meshFound + stats.meshMissing +
@@ -1127,7 +1253,7 @@ const pt::bk::LooseMaterial* pt::bk::LooseByTexture(IDirect3DBaseTexture9* baseT
 
 const pt::bk::LooseMaterial* pt::bk::LooseById(uint32_t id)
 {
-    if (!settings.enabled)
+    if (!settings.enabled && settings.remakeRoot.empty())
         return nullptr;
     const Set* s = Resolve(id);
     return s && s->state == State::Ready ? &s->material : nullptr;
@@ -1177,6 +1303,38 @@ bool pt::bk::LooseMeshesOn()
     return settings.meshes;
 }
 
+bool pt::bk::RemakeOn()
+{
+    return !settings.remakeRoot.empty();
+}
+
+const std::vector<std::string>& pt::bk::RemakeHideRules()
+{
+    return remakeHideRules;
+}
+
+std::vector<pt::bk::RemakePart> pt::bk::RemakeParts()
+{
+    std::vector<RemakePart> parts;
+    for (const RemakeAsset& asset : remakeAssets)
+    {
+        if (asset.state != State::Ready)
+            continue;
+        for (size_t p = 0; p < asset.gltf.parts.size(); ++p)
+        {
+            const MeshPart& part = asset.gltf.parts[p];
+            const uint32_t material = part.materialIndex >= 0 && static_cast<size_t>(part.materialIndex) < asset.materials.size()
+                ? asset.materials[part.materialIndex] : 0;
+            const std::string materialName = part.materialIndex >= 0 &&
+                static_cast<size_t>(part.materialIndex) < asset.gltf.materials.size()
+                ? asset.gltf.materials[part.materialIndex].name : part.material;
+            parts.push_back({ &part.vertices, &part.indices, material, materialName, asset.source,
+                static_cast<uint32_t>(p), part.twoSided, part.masked });
+        }
+    }
+    return parts;
+}
+
 pt::bk::LooseShadingMode pt::bk::LooseShading()
 {
     LooseShadingMode m;
@@ -1216,6 +1374,9 @@ void pt::bk::LooseReset()
     setByTexture.clear();
     meshes.clear();
     meshNames.clear();
+    remakeAssets.clear();
+    remakeHideRules.clear();
+    remakeLoadedRoot.clear();
     gpuBytes = 0;
     meshCpuBytes = 0;
 }

@@ -89,6 +89,8 @@ namespace pt::loose
         std::vector<float> vertices;     // 8 floats a vertex: position, normal, uv
         std::vector<uint32_t> indices;   // triangle list
         int materialIndex = -1;          // into GltfMesh::materials
+        bool twoSided = false;
+        bool masked = false;
     };
 
     struct GltfMaterial

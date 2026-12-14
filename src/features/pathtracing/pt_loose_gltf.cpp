@@ -181,6 +181,8 @@ namespace
         GltfMesh* mesh = nullptr;
         const cgltf_data* data = nullptr;
         uint32_t skipped = 0;
+        bool twoSided = false;
+        bool masked = false;
         std::string problem;
 
         MeshPart& Part(const cgltf_material* material)
@@ -226,6 +228,8 @@ namespace
             if (indexCount < 3)
                 return;
             MeshPart& part = Part(prim.material);
+            part.twoSided = part.twoSided || twoSided;
+            part.masked = part.masked || masked;
             const size_t base = part.vertices.size() / 8;
             if (base + count > MaxPartVertices || part.indices.size() / 3 + indexCount / 3 > MaxPartTriangles)
             {
@@ -315,11 +319,25 @@ namespace
                 return;
             if (node->mesh)
             {
+                const bool savedTwoSided = twoSided;
+                const bool savedMasked = masked;
+                if (node->extras.data)
+                {
+                    Json extras;
+                    std::string ignored;
+                    if (ParseJson(node->extras.data, extras, ignored))
+                    {
+                        twoSided = extras.Bool("twoSided").value_or(twoSided);
+                        masked = extras.Bool("masked").value_or(masked);
+                    }
+                }
                 Matrix world{};
                 cgltf_node_transform_world(node, world.m);
                 const Matrix normalWorld = NormalMatrix(world);
                 for (size_t p = 0; p < node->mesh->primitives_count && problem.empty(); ++p)
                     Primitive(node->mesh->primitives[p], world, normalWorld);
+                twoSided = savedTwoSided;
+                masked = savedMasked;
             }
             for (size_t c = 0; c < node->children_count; ++c)
                 Node(node->children[c], depth + 1);

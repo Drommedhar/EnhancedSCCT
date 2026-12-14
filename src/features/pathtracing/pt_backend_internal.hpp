@@ -471,6 +471,20 @@ namespace pt::bk
         const std::vector<uint32_t>* indices = nullptr;    // triangle list
         uint32_t material = 0;                             // LooseById
     };
+    struct RemakePart
+    {
+        const std::vector<float>* vertices = nullptr;
+        const std::vector<uint32_t>* indices = nullptr;
+        uint32_t material = 0;
+        std::string materialName;
+        std::string source;
+        uint32_t partIndex = 0;
+        bool twoSided = false;
+        bool masked = false;
+    };
+    std::vector<RemakePart> RemakeParts();
+    const std::vector<std::string>& RemakeHideRules();
+    bool RemakeOn();
     enum class LooseMeshUse { Original, Wait, Replace, Drop };
     // How a static mesh draw is traced: its own geometry, not yet (its replacement loads), a replacement part, or not at all
     // (its mesh is replaced by parts for other sections)
