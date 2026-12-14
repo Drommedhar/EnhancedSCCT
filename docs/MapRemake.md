@@ -52,6 +52,32 @@ lichen only where water stays. The cave opens to the sea, so the ocean enters it
 6. **Checks**: clearance of new geometry against the walkable space (navigation points, collision, camera), frame
    comparisons at fixed spots, performance.
 
+## Map file
+
+The map stays named `01_Lighthouse.scl`, so mission localization, sound banks, loadout and per-level path tracing
+settings continue to use the stock package name. With `[MapRemake] Enabled=1`, the game redirects any `.scl` file
+opened from `Data\Maps` to the same filename under the configured subfolder. `Folder=Remake` means
+`Data\Maps\Remake\01_Lighthouse.scl`; change `Folder` to another relative subfolder under `Data\Maps` as needed.
+An existing candidate is required; when it is absent, the original path is opened. The redirect hooks the game's
+`CreateFileA` and `CreateFileW` imports, and `EnhancedSCCT.log` records each redirected path once. The appended Havok
+block is part of that same file open, so the engine reads the redirected package and its Havok data together. Old
+saves remain full level snapshots and do not depend on this source file redirect.
+
+**Implementation evidence (2026-12-14):** the Release Win32 build completed and produced
+`bin\Release\EnhancedSCCT.asi`. No runtime redirect test has yet been recorded. The next check is to copy the stock map unchanged into the configured
+folder, enable the setting, and verify the log names the copy while loading, walking, quicksaving and reloading.
+Then make a harmless visible edit to the copied map and confirm it in game. The editor round trip and a real colliding
+mesh edit are also not yet proven.
+
+**Editor automation:** none has been implemented or verified yet. `editor_launch.cpp` starts the editor DLL in the
+game process when `[Editor] Enabled=1`; the editor currently needs to be driven through its UI/console until a reliable
+in-process command mechanism is identified. Do not treat a successful editor launch as proof that a save is valid.
+
+**Risks and validation still required:** an editor save may rebuild or omit Havok collision and navigation data;
+inspect the saved file and test collision, AI patrol and old-save reload before relying on it. A map redirect alone
+does not prove a changed map loads. Install-side editor binaries have not been copied, and no install files were
+changed for this implementation step.
+
 ## Materials
 
 A material is a file `<Name>.ptmat` (JSON) in a material folder, optionally with `<Name>.hlsl`.

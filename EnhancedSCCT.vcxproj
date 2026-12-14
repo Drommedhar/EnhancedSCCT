@@ -200,6 +200,7 @@
     <ClCompile Include="src\features\umd_extract.cpp" />
     <ClCompile Include="src\features\umd_extracted_files.cpp" />
     <ClCompile Include="src\features\umd_loose_first.cpp" />
+    <ClCompile Include="src\features\map_file_remake.cpp" />
     <ClCompile Include="src\features\unlock_all_missions.cpp" />
     <ClCompile Include="src\features\upnp.cpp" />
     <ClCompile Include="src\features\video_skip.cpp" />
