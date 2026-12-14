@@ -79,6 +79,17 @@ class GlbWriter:
                                    "metallicFactor": 0.0, "roughnessFactor": 0.9}, "doubleSided": True})
         return self.material_index[name]
 
+    @staticmethod
+    def orient(pos, nrm, idx):
+        """Triangles (n, 3) wound counter-clockwise about their vertices' normals, as glTF expects (front = CCW)."""
+        t = idx.reshape(-1, 3)
+        a, b, c = pos[t[:, 0]], pos[t[:, 1]], pos[t[:, 2]]
+        face = np.cross(b - a, c - a)
+        flip = np.einsum("ij,ij->i", face, nrm[t[:, 0]] + nrm[t[:, 1]] + nrm[t[:, 2]]) < 0
+        t = t.copy()
+        t[flip] = t[flip][:, ::-1]
+        return t.reshape(-1)
+
     def mesh(self, name, pos, nrm, uv, idx, material):
         prim = {"attributes": {
             "POSITION": self._accessor(pos.astype(np.float32), 5126, "VEC3", 34962, minmax=True),

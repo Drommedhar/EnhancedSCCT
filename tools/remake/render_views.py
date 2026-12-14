@@ -1,6 +1,6 @@
 """Renders review views of a glTF scene with Blender's workbench (headless).
 
-    blender -b --factory-startup --python tools/remake/render_views.py -- <scene.glb> <out_prefix> [views.json]
+    blender -b --factory-startup --python tools/remake/render_views.py -- <scene.glb[;more.glb;dir/*.glb]> <out_prefix> [views.json]
 
 views.json (optional): [{"name": "top"}, {"name": "cave", "eye": [x, y, z], "target": [x, y, z], "lens": 24}], positions in
 the GAME's space (cm); without it a top view and four oblique views of the whole scene are made. Collections named
@@ -15,10 +15,13 @@ from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 scene_path, prefix = argv[0], argv[1]
-views = json.load(open(argv[2])) if len(argv) > 2 else None
+views = json.load(open(argv[2])) if len(argv) > 2 and argv[2].endswith(".json") else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=scene_path)
+import glob
+for part in scene_path.split(";"):
+    for f in sorted(glob.glob(part)):
+        bpy.ops.import_scene.gltf(filepath=f)
 for ob in bpy.data.objects:
     hidden = ("GEO_sky", "GEO_water", "GEO_translucent", "GEO_standin", "GEO_fx")
     if ob.name.startswith(hidden) or (ob.parent and ob.parent.name.startswith(hidden)):
@@ -37,10 +40,20 @@ for o in meshes:
 centre = (lo + hi) / 2
 size = hi - lo
 
+# --sea <game z>: an opaque sea plane (the ocean hides what is under it in the game)
+if "--sea" in sys.argv:
+    z = float(sys.argv[sys.argv.index("--sea") + 1]) * 0.01
+    bpy.ops.mesh.primitive_plane_add(size=6000, location=(centre.x, centre.y, z))
+    sea = bpy.context.active_object
+    mat = bpy.data.materials.new("sea")
+    mat.diffuse_color = (0.05, 0.12, 0.16, 1.0)
+    sea.data.materials.append(mat)
+    sea.color = (0.05, 0.12, 0.16, 1.0)
+
 sc = bpy.context.scene
 sc.render.engine = "BLENDER_WORKBENCH"
 sc.display.shading.light = "MATCAP"
-sc.display.shading.color_type = "RANDOM"
+sc.display.shading.color_type = (sys.argv[sys.argv.index("--color")+1] if "--color" in sys.argv else "RANDOM")
 sc.display.shading.show_cavity = True
 sc.display.shading.show_shadows = True
 sc.render.resolution_x, sc.render.resolution_y = 1600, 1000
@@ -48,7 +61,7 @@ cam_data = bpy.data.cameras.new("cam")
 cam = bpy.data.objects.new("cam", cam_data)
 sc.collection.objects.link(cam)
 sc.camera = cam
-cam_data.clip_end = 5000
+cam_data.clip_end = 50000
 
 
 def game_to_blender(p):
