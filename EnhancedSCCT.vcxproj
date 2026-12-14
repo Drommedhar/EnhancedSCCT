@@ -92,6 +92,7 @@
     <ClCompile Include="src\features\pathtracing\pt_light_level.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_vg_bake.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_level_settings.cpp" />
+    <ClCompile Include="src\features\pathtracing\pt_storm_sky.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_emit_settings.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_emit_editor.cpp" />
     <ClCompile Include="src\features\pathtracing\pt_runtime_files.cpp" />

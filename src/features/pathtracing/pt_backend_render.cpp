@@ -5,6 +5,7 @@
 #include "pt_level_settings.hpp"
 #include "pt_light_level.hpp"
 #include "pt_raster.hpp"
+#include "pt_storm_sky.hpp"
 #include "pt_volume_fog.hpp"
 #include "pt_zones.hpp"
 #include "pt_water.hpp"
@@ -96,6 +97,9 @@ namespace
         float    skyTime;            // seconds, the clouds' drift
         float    skyLight;           // how much of the sky's light a diffuse bounce gathers, the level's SkyLight
         float    reliefShadow;       // the relief's own shadow rays steeper by this (ReliefDepth / ReliefShadowDepth, 1: as made)
+        float    skyWeather;         // 0..1, the authored storm amount
+        float    stormFlash;         // reserved for the captured cloud flash
+        float    stormPadding[2]{};
         float    skyFogShape[4];     // SkyCamera::fog: distance's weight, u at the sky camera, scale, bias
         float    skyFogColour[4];    // its colour (gamma), w = 1 with fog
         // The volumetric fog (pt_fog.hlsl), pt::VolumeFog::Values
@@ -131,7 +135,7 @@ namespace
         float    oceanSpray[4];      // its spray (pt_water.hlsli OceanSpray)
         float    oceanDrift[4];      // how far the sea has moved past the level (a ship under way), units
     };
-    static_assert(sizeof(FrameConstants) == 1216);
+    static_assert(sizeof(FrameConstants) == 1232);
     constexpr uint64_t ConstantsStride = 1280;
 
     constexpr uint32_t LocalScreenCount = 11; // S_HitPos, S_FaceNorm, S_F0, then the reflection buffer's
@@ -1499,20 +1503,25 @@ namespace
 
         std::memcpy(c.roomTextures, scene.roomTextures, sizeof(c.roomTextures));
 
-        // The physical sky, where there is a sky zone to measure (pt_sky.hlsl StatsCS) and the final image shows it
+        LevelSettings::Poll();
+        const auto* weatherZone = Zones::Find(Zones::Camera());
+        const float skyWeather = StormSky::Weather(weatherZone ? weatherZone->key : std::string{});
+        const bool stormSky = StormSky::Enabled();
+        // The authored storm sky or physical sky, where there is a sky zone and the final image shows it
         // With traced glass: the pass that lays it over the game's sky runs only then (CompositeGlassOverSky)
         // Diagnostics (PT_DIAG_SKYVIEW=1): the game's sky as the tracer reads it (SkyLayersFull: what a ray that leaves
         // the world gets) shown in place of the game's own sky, to compare the two (skyMode 4, pt_sky.hlsl ViewCS)
         static const bool skyViewDiag = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG_SKYVIEW", b, sizeof(b)) > 0 && b[0] == '1'; }();
-        skyActive = (settings.sky || skyViewDiag) && camera.sky.valid && fogScreen[3] && !Capture::GameDrawsTranslucency() &&
+        skyActive = (settings.sky || stormSky || skyViewDiag) && camera.sky.valid && fogScreen[3] && !Capture::GameDrawsTranslucency() &&
             (settings.debugView == Debug_Final || settings.debugView == Debug_Split);
-        c.skyMode = !skyActive ? 0u : skyViewDiag && !settings.sky ? 4u : scene.skyGlow ? 3u : 1u;
+        c.skyMode = !skyActive ? 0u : stormSky ? 8u : skyViewDiag && !settings.sky ? 4u : scene.skyGlow ? 3u : 1u;
+        c.skyWeather = skyWeather;
         skyMeasured = skyActive || (scene.oceanRecord != ~0u && camera.sky.valid && fogScreen[3]);
         {
             static int loggedSky = -1;
             if (loggedSky != static_cast<int>(skyActive))
-                spdlog::info("PathTracing: physical sky {} (setting {}, sky zone {}, view {}, debug view {}, game translucency {})",
-                    skyActive ? "on" : "off", settings.sky, camera.sky.valid, fogScreen[3] != nullptr, settings.debugView,
+                spdlog::info("PathTracing: {} sky {} (physical setting {}, storm setting {}, weather {:.2f}, sky zone {}, view {}, debug view {}, game translucency {})",
+                    stormSky ? "storm" : "physical", skyActive ? "on" : "off", settings.sky, stormSky, skyWeather, camera.sky.valid, fogScreen[3] != nullptr, settings.debugView,
                     Capture::GameDrawsTranslucency());
             loggedSky = static_cast<int>(skyActive);
         }
@@ -1522,7 +1531,6 @@ namespace
             const double seconds = qpcFreq.QuadPart > 0 ? static_cast<double>(now.QuadPart - skyEpoch.QuadPart) / static_cast<double>(qpcFreq.QuadPart) : 0.0;
             c.skyTime = static_cast<float>(std::fmod(seconds, 20000.0));
         }
-        LevelSettings::Poll();
         c.skyLight = LevelSettings::SkyLight();
         {
             const float shadowDepth = LevelSettings::ReliefShadowDepth();
