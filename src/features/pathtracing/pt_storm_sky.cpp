@@ -14,11 +14,22 @@ namespace
 
 bool pt::StormSky::Enabled()
 {
+    static uint32_t cachedGeneration = ~uint32_t{};
+    static bool enabled = false;
+    const uint32_t generation = LevelSettings::Generation();
+    if (generation == cachedGeneration)
+        return enabled;
+
     auto mode = LevelSettings::Key("Sky");
-    if (!mode)
-        return false;
-    std::transform(mode->begin(), mode->end(), mode->begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return *mode == "storm";
+    if (mode)
+    {
+        std::transform(mode->begin(), mode->end(), mode->begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        enabled = *mode == "storm";
+    }
+    else
+        enabled = false;
+    cachedGeneration = generation;
+    return enabled;
 }
 
 float pt::StormSky::Weather(const std::string& zone)

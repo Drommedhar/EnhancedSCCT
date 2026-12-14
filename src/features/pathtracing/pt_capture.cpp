@@ -2264,10 +2264,19 @@ namespace
         const void* material = pt::Material::ActiveObject(self);
         pt::Float4x4 m;
         std::memcpy(&m, self + ri::LocalToWorld, sizeof(m));
-        const std::string name = kind == pt::Material::Kind::Particle && pt::StormSky::Enabled()
-            ? pt::VolumeFog::MaterialName(material) : std::string{};
-        if (_stricmp(name.c_str(), "GFX_CloudFlash_Add") == 0)
-            pt::StormSky::ObserveCloudFlash(m.m[3][0], m.m[3][1], m.m[3][2]);
+        if (kind == pt::Material::Kind::Particle && pt::StormSky::Enabled())
+        {
+            static const void* lastMaterial = nullptr;
+            static bool lastMaterialIsFlash = false;
+            if (material != lastMaterial)
+            {
+                lastMaterial = material;
+                const std::string name = pt::VolumeFog::MaterialName(material);
+                lastMaterialIsFlash = _stricmp(name.c_str(), "GFX_CloudFlash_Add") == 0;
+            }
+            if (lastMaterialIsFlash)
+                pt::StormSky::ObserveCloudFlash(m.m[3][0], m.m[3][1], m.m[3][2]);
+        }
         return pt::Ocean::HidingDraw(material, kind == pt::Material::Kind::Particle, m.m[3][0], m.m[3][1], m.m[3][2]);
     }
 
