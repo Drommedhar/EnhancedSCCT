@@ -64,19 +64,29 @@ block is part of that same file open, so the engine reads the redirected package
 saves remain full level snapshots and do not depend on this source file redirect.
 
 **Implementation evidence (2026-12-14):** the Release Win32 build completed and produced
-`bin\Release\EnhancedSCCT.asi`. No runtime redirect test has yet been recorded. The next check is to copy the stock map unchanged into the configured
-folder, enable the setting, and verify the log names the copy while loading, walking, quicksaving and reloading.
-Then make a harmless visible edit to the copied map and confirm it in game. The editor round trip and a real colliding
-mesh edit are also not yet proven.
+`bin\Release\EnhancedSCCT.asi`. The game loaded the unmodified stock map copy from `Data\Maps\Remake`; the captured
+log records `MapRemake: ...Data\Maps\01_lighthouse.scl -> ...Data\Maps\Remake\01_lighthouse.scl`, and the game
+captured a level frame. This proves file selection and loading with the original Havok block present. Walking,
+quicksave/reload, a visibly changed map, and an editor saved map have not been tested. The test harness printed a
+missing `quicksave_map.ps1` warning because its temporary copy was run outside the harness directory; it nevertheless
+started the game, captured the frame and wrote the redirect log.
 
-**Editor automation:** none has been implemented or verified yet. `editor_launch.cpp` starts the editor DLL in the
-game process when `[Editor] Enabled=1`; the editor currently needs to be driven through its UI/console until a reliable
-in-process command mechanism is identified. Do not treat a successful editor launch as proof that a save is valid.
+**Editor automation:** no reusable command-file automation has been implemented. `editor_launch.cpp` starts the editor
+DLL in the game process when `[Editor] Enabled=1`. The editor launched, `SCCTEd_Register()` returned a non-null class,
+and its report showed editor ticks advancing. Sending a console command did not produce a logged map load, so the
+round trip stopped before saving. Do not treat a successful editor launch as proof that a save is valid.
 
 **Risks and validation still required:** an editor save may rebuild or omit Havok collision and navigation data;
-inspect the saved file and test collision, AI patrol and old-save reload before relying on it. A map redirect alone
-does not prove a changed map loads. Install-side editor binaries have not been copied, and no install files were
-changed for this implementation step.
+inspect the saved file and test collision, AI patrol and old-save reload before relying on it. The redirect test only
+proves that an unchanged copy loads. A harmless visible edit and a colliding imported mesh remain unproven.
+
+**Files added to the game install for the editor:** `System\UnrealEd.exe`, `System\EdSplash.bmp`,
+`System\plugins\SCCTEd.dll`, and `System\plugins\SCCTUcc.dll`, copied from `build\game-validation\System`.
+Remove these four files to undo the editor installation. The original `System\plugins\EnhancedSCCT.asi` and
+`EnhancedSCCT.ini` were backed up and restored after testing. The temporary `Data\Maps\Remake\01_Lighthouse.scl`
+copy was removed, so the redirect currently falls back to the original until a remake map is placed there.
+The verification run also replaced `System\plugins\EnhancedSCCT.log`; its original contents were not backed up, so that
+generated log could not be restored. All other modified install configuration and plugin files were restored.
 
 ## Materials
 
