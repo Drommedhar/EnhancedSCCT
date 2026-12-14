@@ -38,7 +38,7 @@ M = {
 
 # The game's materials (by area, the top of 168) and the remake's own glTF material names -> the .ptmat
 BIND = {
-    "BeachRock01_LGH": "LGH_CoastRock", "SmallRock_LGH": "LGH_CoastRock", "Remake_Cliff": "LGH_CoastRock",
+    "BeachRock01_LGH": "LGH_CoastRock", "SmallRock_LGH": "LGH_CoastRock", "Remake_Cliff": "LGH_CoastRock", "Remake_Cave": "LGH_CoastRock",
     "FortConcrete_LGH": "LGH_Plaster", "FortConcrete02_LGH": "LGH_Plaster", "FortConcreteBrick2_LGH": "LGH_Plaster",
     "FortConc_JustBrick_LGH": "LGH_Plaster",
     "oldcement_01_LGH": "LGH_Concrete", "Cement01_LGH": "LGH_Concrete", "FortConcrete03Black_LGH": "LGH_Concrete",
