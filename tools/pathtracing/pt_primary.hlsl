@@ -1100,6 +1100,12 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
             c.r | (c.g << 8) | (c.b << 16), asuint(specMask), asuint(exponent)));
         pickOut.Store4(48, uint4(asuint(hitPos), 1u));   // where it met it (PathTracingDev.PickAt)
     }
+    if (inFront && isCenterPixel)
+    {
+        pickOut.Store4(PICK_BEHIND_POS, uint4(asuint(hitPos), 1u));
+        pickOut.Store4(PICK_BEHIND, uint4(h.instance, asuint(glassT), (waterAbove ? 1u : 0u) | (waterPuddle ? 2u : 0u) |
+            (refracted ? 4u : 0u) | (rasterHit ? 8u : 0u) | (ownWaterAbove ? 16u : 0u) | (pbrSurface ? 32u : 0u), asuint(h.t)));
+    }
     const float3 albedo = rasterHit && !looseSurface ? raster : baseColor;
 
     float3 diffuseAlbedo = albedo * (1.0 - metallic);
@@ -1221,7 +1227,12 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     const float tFlat = reliefEntry >= 0.0 ? reliefEntry
                       : crossing < -1e-6 ? clamp(dot(flatPos - rayOrig, flatFace) / crossing, 0.0, h.t) : h.t;
     const float3 viewPos = mul(float4(hitPos, 1.0), worldToView).xyz;
-    float3 depthView = waterAbove && ownWaterAbove ? mul(float4(rayOrig, 1.0), worldToView).xyz
+    // Behind water that bent the ray (refracted: not a puddle, whose ground is the game's), the same: the last surface the
+    // ray passed (the water, or glass behind it). The bent ray's hit lies where the game's depth holds its own unbent view
+    // (another surface, nearer or farther); the composite kept the game's frame wherever it was nearer: the lobby seen
+    // from behind Kokubo's water wall (WaterFall01_KKS) black in patches, and the glass behind that water black
+    // (kokubo_glass_rain_black, 2026-12-14)
+    float3 depthView = (waterAbove && ownWaterAbove) || refracted ? mul(float4(rayOrig, 1.0), worldToView).xyz
                      : h.relief ? mul(float4(rayOrig + rayDir * tFlat, 1.0), worldToView).xyz : viewPos;
     // The ocean out to the horizon, past the game's far plane (its projection's): there in depth just short of it, so the
     // composite's depth test keeps it (the game drew nothing that far: its sky zone stands there)
@@ -1305,7 +1316,9 @@ void main(uint3 id : SV_DispatchThreadID)
     const float3 rayView = normalize(ViewRay(float2(pixel) - jitter));
     const float3 primaryDir = normalize(mul(float4(rayView, 0.0), viewToWorld).xyz);
     // The pixel the material pick reads: the middle, or PathTracingDev.PickAt's
-    const bool isCenterPixel = all(pixel == (pickInfo.x == 0xFFFFFFFFu ? renderSize / 2u : uint2(pickInfo.x & 0xFFFFu, pickInfo.x >> 16)));
+    const bool isCenterPixel = all(pixel == PickPixel());
+    if (isCenterPixel)
+        pickOut.Store4(PICK_BEHIND, uint4(0xFFFFFFFFu, 0u, 0u, 0u));   // nothing behind glass at the pick pixel yet
 
     float3 rayOrig = cameraPos;
     float3 rayDir  = primaryDir;

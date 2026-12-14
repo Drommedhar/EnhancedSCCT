@@ -27,6 +27,8 @@ namespace pt::Water
         float rippleMax = 1.5f;      // WaterRippleMax: the highest a ripple gets, units
         float splash = 1.0f;         // WaterSplash: times the game's splashes' rings
         float caustics = 1.0f;       // WaterCaustics: times the caustics' contrast
+        float sheetCaustics = 1.0f;  // WaterSheetCaustics: times the contrast of the caustics a standing sheet of the game's water
+                                     // (water running down a wall or a pane) casts behind it; 0 none (pt_direct.hlsl)
         float reflection = 1.0f;     // WaterReflection: times the light it reflects onto what stands over it (its Fresnel share)
         float depth = 200.0f;        // WaterDepth: the depth (units) at which 60% of the water's colour gets through
         bool  colourGiven = false;   // WaterColour R G B 0..255: the hue deep water keeps; left out, the base texture's

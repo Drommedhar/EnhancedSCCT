@@ -155,6 +155,7 @@ const pt::Water::Values& pt::Water::Level()
     values.rippleMax = LevelFloat("WaterRippleMax", defaults.rippleMax, 0.1f, 20.0f);
     values.splash = LevelFloat("WaterSplash", defaults.splash, 0.0f, 10.0f);
     values.caustics = LevelFloat("WaterCaustics", defaults.caustics, 0.0f, 10.0f);
+    values.sheetCaustics = LevelFloat("WaterSheetCaustics", defaults.sheetCaustics, 0.0f, 10.0f);
     values.reflection = LevelFloat("WaterReflection", defaults.reflection, 0.0f, 50.0f);
     values.depth = LevelFloat("WaterDepth", defaults.depth, 1.0f, 100000.0f);
     values.colourGiven = false;
@@ -200,10 +201,11 @@ const pt::Water::Values& pt::Water::Level()
             LevelSettings::Map().empty() ? "?" : LevelSettings::Map(), values.meshes.size());
     }
     spdlog::info("PtLevelSettings: map {}: water waves {:.2f} high, {:.0f} long, wind {:.0f} deg; ripples {:.0f}/s, damping {:.2f}, "
-        "push {:.2f}, max {:.1f}, splashes x{:.1f}; caustics x{:.1f}, reflected {}; depth {:.0f}, colour {}; absorption {}, turbidity {:.2f}, "
-        "particles {:.2f} of {:.2f}",
+        "push {:.2f}, max {:.1f}, splashes x{:.1f}; caustics x{:.1f}, of sheets x{:.1f}, reflected {}; depth {:.0f}, colour {}; absorption {}, "
+        "turbidity {:.2f}, particles {:.2f} of {:.2f}",
         LevelSettings::Map().empty() ? "?" : LevelSettings::Map(), values.waveHeight, values.waveLength, values.wind,
-        values.rippleSpeed, values.rippleDamping, values.ripplePush, values.rippleMax, values.splash, values.caustics, ReflectionOn() ? fmt::format("x{:.1f}", values.reflection) : std::string("off"), values.depth,
+        values.rippleSpeed, values.rippleDamping, values.ripplePush, values.rippleMax, values.splash, values.caustics, values.sheetCaustics,
+        ReflectionOn() ? fmt::format("x{:.1f}", values.reflection) : std::string("off"), values.depth,
         values.colourGiven ? "given" : "the texture's",
         values.absorptionGiven ? fmt::format("{:.2f} {:.2f} {:.2f}", values.absorption.x, values.absorption.y, values.absorption.z)
                                : std::string("from the colour"),

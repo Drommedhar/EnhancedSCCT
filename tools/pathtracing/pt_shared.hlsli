@@ -196,6 +196,13 @@ struct Hit
 // The sections the camera sees: per section entry of the frame the frame's index + 1, stored by the primary rays
 // (pt_backend_internal.hpp VgSeenOffset; read back to dice what is seen finer than what is hidden)
 #define VG_SEEN         139520u
+// PathTracingDev.PickAt, behind glass and water (pt_backend_render.cpp logs them): the last surface the camera's ray shaded
+// at the pick pixel behind them (its point; instance, the share they let through, flags, distance past the last of them),
+// and the direct pass's light there (lights in its cell, the strongest one's weight before shadows, the light after them)
+#define PICK_BEHIND_POS 208u
+#define PICK_BEHIND     224u
+#define PICK_DIRECT     240u
+uint2 PickPixel() { return pickInfo.x == 0xFFFFFFFFu ? renderSize / 2u : uint2(pickInfo.x & 0xFFFFu, pickInfo.x >> 16); }
 // Per mesh (or zone) the last frame the camera saw it from outside (pt_backend_internal.hpp ZoneOutsideOffset; 8192 words;
 // pt_primary.hlsl)
 #define ZONE_OUTSIDE    205056u

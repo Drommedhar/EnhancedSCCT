@@ -514,6 +514,7 @@ namespace pt::bk
         uint32_t roomTextures[4]{ NoTexture, NoTexture, NoTexture, 0 };
         bool skyGlow = false;   // the sky zone has a moon glow painted on its own card (pt_capture.cpp SkyGlow)
         bool ownWater = false;  // the scene has the tracer's own water (INST_FLAG_OWN_WATER): its ripples run (pt_water.hlsl)
+        bool gameWater = false; // the scene has water that is no puddle: a sheet of it may cast caustics (pt_direct.hlsl SheetCaustic)
         bool boxRelief = false; // relief traced in its boxes (relief.hlsli), not as virtual geometry: ReliefCrossing meets it
         float reliefDepth = 1.0f; // the level's ReliefDepth its relief was made with (1 before its first relief)
         // The emissive lighting (pt_emitters.hlsli): the table of glowing meshes (PlanEmitters), the meshes and their
@@ -622,6 +623,7 @@ namespace pt::bk
     bool     VirtualGeometrySmooth();     // ...Smooth: PN triangles where the normals are smooth
     bool     GameLightLists();            // PathTracing.PlacedLightsFromGameLists: the game's per-object light lists (pt_direct.hlsl)
     bool     VirtualGeometryJoin();       // ...Join: a seam another relief meets becomes a joining strip (vg.hlsl Partner)
+    bool     VirtualGeometryJoinFaces();  // PathTracingDev.ReliefJoinFaces: ...also where the seam lies on another relief's face
     bool     VirtualGeometryCorners();    // ...Corners: outside corners trimmed by each other's relief (vg.hlsl Trim)
     bool     VirtualGeometryOutOfViewCoarse();   // ...OutOfViewCoarse: seen patches out of the cone diced coarser (VgOutPatch)
     bool     VirtualGeometryNoBoxPasses();    // ...NoBoxPasses: the passes' variants without box relief, where none is traced
@@ -681,6 +683,7 @@ namespace pt::bk
     void VgSeen(const uint32_t* words, uint64_t frame);   // pt_backend_scene.cpp: frame's words, as the primary rays left them
     bool  ReliefSeamFade();       // pt_backend.cpp: PathTracingDev.ReliefSeamFade, the relief faded at seams (off)
     bool  ReliefCarve();          // pt_backend.cpp: PathTracingDev.ReliefCarve, faces hanging from relief carved by it (off)
+    bool  ReliefSeamProbe();      // pt_backend.cpp: PathTracingDev.ReliefSeamProbe, a log of what unjoined relief seams lie beside (off)
     bool  GlassShadows();         // pt_backend.cpp: PathTracing.ShadowsThroughGlass, light through glass and water (on)
     float DisplacementPixels();   // pt_backend.cpp: PathTracing.ReliefStepPixels, screen pixels a cell of relief spans
     uint32_t RenderHeight();      // pt_backend_render.cpp: the traced image's height in pixels, 0 before the first frame

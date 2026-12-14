@@ -35,6 +35,8 @@ static Config::Float  fPtDisplacementPixels("PathTracing", "ReliefStepPixels", 1
 static Config::Value  bPtReliefSeamFade("PathTracingDev", "ReliefSeamFade", 0);
 // Faces without relief that hang from a relief's edge are carved away above its surface (pt_shared.hlsli ReliefCarved)
 static Config::Value  bPtReliefCarve("PathTracingDev", "ReliefCarve", 0);
+// A test's log: what the relief seams that hang a curtain and are joined to no relief lie beside (VgSeamProbe)
+static Config::Value  bPtReliefSeamProbe("PathTracingDev", "ReliefSeamProbe", 0);
 // Relief traced as triangles diced as fine as their distance asks (pt_vg.hpp), in place of its boxes: with
 // PathTracing.Relief = triangles, read once. Pixels: how wide a diced triangle is on screen at most; Smooth: smooth meshes
 // bulge as their normals say (PN triangles); Triangles: millions of diced triangles the scene holds at most
@@ -43,6 +45,9 @@ static Config::Value  bPtVgSmooth("PathTracing", "ReliefRoundCurvedMeshes", 0); 
 // Outside corners: each face taken back where it stands out of the other's relief, so the corner's outline shows it
 static Config::Value  bPtVgCorners("PathTracing", "ReliefCutCorners", 1);
 static Config::Value  bPtVgJoin("PathTracingDev", "ReliefJoin", 1);
+// A seam whose edge lies on another relief's face (not along its edge) joins that face's relief too (VgFacePartners).
+// Off: at the user's relief gap save (2026-12-14) it closed nothing seen there and added lit slivers at a rock seam
+static Config::Value  bPtVgJoinFaces("PathTracingDev", "ReliefJoinFaces", 0);
 // Off: the tracer lights every surface with the light grid's lights, not the lists the game lit each object with
 static Config::Value  bPtGameLightLists("PathTracing", "PlacedLightsFromGameLists", 0);
 static Config::Value  iPtVgTriangles("PathTracing", "ReliefTriangleBudget", 8);
@@ -1453,6 +1458,11 @@ bool pt::bk::VirtualGeometryJoin()
     return bPtVgJoin != 0;
 }
 
+bool pt::bk::VirtualGeometryJoinFaces()
+{
+    return bPtVgJoinFaces != 0;
+}
+
 uint32_t pt::bk::VirtualGeometryTriangles()
 {
     // Read once, as the arenas are sized for it
@@ -1494,6 +1504,11 @@ bool pt::bk::ReliefSeamFade()
 bool pt::bk::ReliefCarve()
 {
     return bPtReliefCarve != 0;
+}
+
+bool pt::bk::ReliefSeamProbe()
+{
+    return bPtReliefSeamProbe != 0;
 }
 
 bool pt::bk::GlassShadows()

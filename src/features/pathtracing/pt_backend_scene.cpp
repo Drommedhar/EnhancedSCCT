@@ -1620,6 +1620,7 @@ namespace
         struct OpenEdge { uint32_t parent; uint32_t lo, hi, third; uint8_t k; bool curtain; };
         std::vector<OpenEdge> openEdges;
         std::unordered_map<uint32_t, std::vector<uint32_t>> cornerParents;   // corner -> the relief parents on it
+        std::unordered_map<uint32_t, std::array<uint32_t, 3>> parentCorners; // a relief parent (not flat) -> its corners
         bool                  openEdgesBuilt = false;
         std::vector<uint8_t>  bytes;          // its corners then its patches, until uploaded
         uint32_t first = 0, units = 0;        // its range of vgData, in VgDataUnit
@@ -1680,9 +1681,14 @@ namespace
             uint8_t  k;
             bool     curtain;
             mutable uint32_t stamp = 0;   // VgPartners: met already for this edge
+            mutable float    joined = 0.0f;   // VgPartners: the share of it a joining strip holds
         };
         std::vector<WorldEdge> worldEdges;
         std::vector<uint64_t>  gridCells;
+        std::vector<uint64_t>  faceCells;     // the face grid's cells its relief faces are in (VgIndexFaces)
+        std::vector<uint32_t>  faceIds;       // its records in vgFaces
+        uint32_t reliefSlot = 0;              // its relief map, and that map's size
+        float    mapWidth = 0.0f, mapHeight = 0.0f;
         bool     indexed = false;
         uint64_t indexKey = 0;        // the mesh (ReliefKey) it was indexed with
         bool     partnersDirty = false;
@@ -1695,6 +1701,21 @@ namespace
         bool Complete() const { return !sections.empty() && built == sections.size(); }
     };
     std::unordered_map<uint64_t, std::vector<std::pair<uint64_t, uint32_t>>> vgEdgeGrid;   // cell -> (place, world edge)
+    // The places' relief faces in world space (VgIndexFaces), for the seams that end on a face; the grid: cell -> face ids
+    struct VgFaceRec
+    {
+        uint64_t place = 0;
+        uint32_t parent = 0;
+        std::array<uint32_t, 3> c{};   // its corners in its mesh
+        Float3   p[3]{}, n{}, centre{};  // world; n to its displacement's side
+        float    radius = 0.0f, depth = 0.0f;   // its bounding sphere; its relief's depth, world
+        mutable uint32_t stamp = 0;
+        bool     alive = false;
+    };
+    std::vector<VgFaceRec> vgFaces;
+    std::vector<uint32_t>  vgFaceFree;
+    uint32_t vgFaceStamp = 0;
+    std::unordered_map<uint64_t, std::vector<uint32_t>> vgFaceGrid;
     // A moved place's old keys -> its key and the frame it moved, for the seen words read back a few frames late (VgSeen)
     std::unordered_map<uint64_t, std::pair<uint64_t, uint64_t>> vgMovedTo;
     constexpr uint64_t VgStillFrames = 60;
@@ -2245,6 +2266,7 @@ namespace
     constexpr uint32_t VgMaxPartners    = 8;         // a parent's, vg.hlsl MAX_PARTNERS
     constexpr uint32_t VgPartnerStrip   = 1;         // vg.hlsl PARTNER_STRIP: a curtain here becomes a joining strip
     constexpr uint32_t VgPartnerCorner  = 2;         // vg.hlsl PARTNER_CORNER: an outside corner, trimmed (PartnerTrim)
+    constexpr uint32_t VgPartnerFace    = 4;         // vg.hlsl PARTNER_FACE: the other relief is a face the edge lies on
 
     Float3 VgSub(const Float3& a, const Float3& b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
     Float3 VgAdd(const Float3& a, const Float3& b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
@@ -2355,6 +2377,9 @@ namespace
                     ++uses[pairKey(parent.corners[k], parent.corners[(k + 1) % 3])];
         for (const auto& [t, parent] : parents)
             if (!parent.flat)
+                gpu.parentCorners[t] = { parent.corners[0], parent.corners[1], parent.corners[2] };
+        for (const auto& [t, parent] : parents)
+            if (!parent.flat)
                 for (uint32_t k = 0; k < 3; ++k)
                 {
                     auto& list = gpu.cornerParents[parent.corners[k]];
@@ -2378,6 +2403,82 @@ namespace
 
     void VgDirtyBeside(uint64_t placeKey, const VgPlace& place);
 
+    // A relief face's corners in world space
+    void VgFaceCorners(const VgPlace& place, const vg::Mesh& mesh, const std::array<uint32_t, 3>& c, Float3 out[3])
+    {
+        for (int i = 0; i < 3; ++i)
+            out[i] = VgToWorld(mesh.corners[c[i]].position, place.toWorld);
+    }
+
+    // The place's relief faces into the face grid: each in the cells its box touches (a seam looks in the cells around its own)
+    constexpr float VgFaceReach = 16.0f;   // world units: the farthest a seam's edge may lie from a face it joins
+    constexpr double VgPartnerBudgetMs = 4.0;   // the partner searches' time a frame (UpdateVirtualGeometry)
+    void VgIndexFaces(uint64_t placeKey, VgPlace& place, const VgMeshGpu& gpu)
+    {
+        place.faceCells.clear();
+        place.faceIds.clear();
+        if (!VirtualGeometryJoinFaces())
+            return;
+        const vg::Mesh& mesh = *gpu.mesh;
+        std::unordered_set<uint64_t> cellSet;
+        for (const auto& [parent, c] : gpu.parentCorners)
+        {
+            Float3 p[3];
+            VgFaceCorners(place, mesh, c, p);
+            VgFaceRec rec{};
+            rec.place = placeKey;
+            rec.parent = parent;
+            rec.c = c;
+            std::copy(p, p + 3, rec.p);
+            rec.n = VgUnit(VgCross(VgSub(p[1], p[0]), VgSub(p[2], p[0])));
+            Float3 shift{};
+            for (int i = 0; i < 3; ++i)
+            {
+                const float* nv = mesh.corners[c[i]].normal;
+                const float sv[3]{ nv[0] * mesh.scale, nv[1] * mesh.scale, nv[2] * mesh.scale };
+                shift = VgAdd(shift, VgVector(sv, place.toWorld));
+            }
+            if (VgDot(rec.n, shift) < 0.0f)
+                rec.n = VgMul(rec.n, -1.0f);
+            rec.depth = std::fabs(mesh.floorHeight) * std::sqrt(VgDot(shift, shift)) / 3.0f;
+            rec.centre = VgMul(VgAdd(VgAdd(p[0], p[1]), p[2]), 1.0f / 3.0f);
+            rec.radius = std::max({ VgDistance(rec.centre, p[0]), VgDistance(rec.centre, p[1]), VgDistance(rec.centre, p[2]) });
+            rec.alive = true;
+            uint32_t id;
+            if (!vgFaceFree.empty())
+            {
+                id = vgFaceFree.back();
+                vgFaceFree.pop_back();
+                vgFaces[id] = rec;
+            }
+            else
+            {
+                id = static_cast<uint32_t>(vgFaces.size());
+                vgFaces.push_back(rec);
+            }
+            place.faceIds.push_back(id);
+            const auto cell = [](float v) { return static_cast<int64_t>(std::floor(v / VgGridCell)); };
+            const float lo[3]{ std::min({ p[0].x, p[1].x, p[2].x }), std::min({ p[0].y, p[1].y, p[2].y }), std::min({ p[0].z, p[1].z, p[2].z }) };
+            const float hi[3]{ std::max({ p[0].x, p[1].x, p[2].x }), std::max({ p[0].y, p[1].y, p[2].y }), std::max({ p[0].z, p[1].z, p[2].z }) };
+            const int64_t a[3]{ cell(lo[0]), cell(lo[1]), cell(lo[2]) }, b[3]{ cell(hi[0]), cell(hi[1]), cell(hi[2]) };
+            if ((b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1) > 65536)
+                continue;
+            for (int64_t x = a[0]; x <= b[0]; ++x)
+                for (int64_t y = a[1]; y <= b[1]; ++y)
+                    for (int64_t z = a[2]; z <= b[2]; ++z)
+                    {
+                        const Float3 centre{ (static_cast<float>(x) + 0.5f) * VgGridCell, (static_cast<float>(y) + 0.5f) * VgGridCell,
+                            (static_cast<float>(z) + 0.5f) * VgGridCell };
+                        if (VgTriangleDistance(centre, p[0], p[1], p[2]) > 0.87f * VgGridCell)
+                            continue;
+                        const uint64_t key = VgCellKey(centre);
+                        vgFaceGrid[key].push_back(id);
+                        if (cellSet.insert(key).second)
+                            place.faceCells.push_back(key);
+                    }
+        }
+    }
+
     // The place's open edges into the grid; the places beside them look for partners again
     void VgIndexPlace(uint64_t placeKey, VgPlace& place, const Instance& inst, VgMeshGpu& gpu)
     {
@@ -2395,6 +2496,10 @@ namespace
         const vg::Mesh& mesh = *gpu.mesh;
         const Float4x4& m = inst.localToWorld;
         const float w = static_cast<float>(relief->map.width), h = static_cast<float>(relief->map.height);
+        place.reliefSlot = relief->map.slot;
+        place.mapWidth = w;
+        place.mapHeight = h;
+        VgIndexFaces(placeKey, place, gpu);
         std::unordered_set<uint64_t> cellSet;
         std::vector<uint64_t> cells;
         for (const VgMeshGpu::OpenEdge& oe : gpu.openEdges)
@@ -2451,6 +2556,12 @@ namespace
     void VgDirtyBeside(uint64_t placeKey, const VgPlace& place)
     {
         std::unordered_set<uint64_t> others;
+        // The seams near its faces join them
+        for (const uint64_t cell : place.faceCells)
+            if (const auto it = vgEdgeGrid.find(cell); it != vgEdgeGrid.end())
+                for (const auto& ref : it->second)
+                    if (ref.first != placeKey)
+                        others.insert(ref.first);
         for (const uint64_t cell : place.gridCells)
             if (const auto it = vgEdgeGrid.find(cell); it != vgEdgeGrid.end())
                 for (const auto& ref : it->second)
@@ -2474,9 +2585,226 @@ namespace
             if (list.empty())
                 vgEdgeGrid.erase(it);
         }
+        for (const uint64_t cell : place.faceCells)
+        {
+            const auto it = vgFaceGrid.find(cell);
+            if (it == vgFaceGrid.end())
+                continue;
+            auto& list = it->second;
+            list.erase(std::remove_if(list.begin(), list.end(), [&](uint32_t id) { return vgFaces[id].place == placeKey; }), list.end());
+            if (list.empty())
+                vgFaceGrid.erase(it);
+        }
+        for (const uint32_t id : place.faceIds)
+        {
+            vgFaces[id].alive = false;
+            vgFaces[id].place = 0;
+            vgFaceFree.push_back(id);
+        }
+        place.faceIds.clear();
+        place.faceCells.clear();
         place.gridCells.clear();
         place.worldEdges.clear();
         place.indexed = false;
+    }
+
+    // The partner records of a seam whose edge lies on another relief's face rather than along its edge (vg.hlsl
+    // Partner, PARTNER_FACE): one end of a rock pushed into another, a wall standing on a relief floor. Along the edge
+    // in steps, each step takes the nearest relief face of another place (or of its own mesh, not touching the edge)
+    // within the two reliefs' depths of it; a run of steps on one face is a record: that face's relief at the same point
+    // (the point on its plane along its displacement, `off` texels of it from the edge), and the curtain there becomes a
+    // joining strip to it. Stretches an edge partner holds already are skipped.
+    template <typename Covered>
+    void VgFacePartners(uint64_t placeKey, const VgPlace& place, const VgPlace::WorldEdge& edgeOwn, size_t edgeRecords,
+        Covered covered, std::vector<std::array<uint32_t, VgPartnerWords>>& out)
+    {
+        const Float3 edge = VgSub(edgeOwn.b, edgeOwn.a);
+        const float length = std::sqrt(VgDot(edge, edge));
+        if (!(length > 0.5f))
+            return;
+        const float ownDepth = std::fabs(edgeOwn.floorHeight) * 0.5f * (std::sqrt(VgDot(edgeOwn.da, edgeOwn.da)) + std::sqrt(VgDot(edgeOwn.db, edgeOwn.db)));
+        // The faces near it: in the cells within VgFaceReach of it (VgFaceReach is under a cell), each looked at once
+        std::vector<uint32_t> faces;
+        const uint32_t stamp = ++vgFaceStamp;
+        const auto look = [&](uint64_t cell)
+        {
+            const auto it = vgFaceGrid.find(cell);
+            if (it == vgFaceGrid.end())
+                return;
+            for (const uint32_t id : it->second)
+            {
+                const VgFaceRec& f = vgFaces[id];
+                if (f.stamp == stamp || !f.alive)
+                    continue;
+                f.stamp = stamp;
+                if (f.place == placeKey && (f.parent == edgeOwn.parent ||
+                    // Its own mesh's faces on the edge's corners are its neighbours, not a face it ends on
+                    std::find(f.c.begin(), f.c.end(), edgeOwn.lo) != f.c.end() || std::find(f.c.begin(), f.c.end(), edgeOwn.hi) != f.c.end()))
+                    continue;
+                if (VgSegmentDistance(f.centre, edgeOwn.a, edgeOwn.b) > f.radius + VgFaceReach)
+                    continue;
+                faces.push_back(id);
+            }
+        };
+        {
+            const auto cell = [](float v) { return static_cast<int64_t>(std::floor(v / VgGridCell)); };
+            const int64_t a[3]{ cell(std::min(edgeOwn.a.x, edgeOwn.b.x) - VgFaceReach), cell(std::min(edgeOwn.a.y, edgeOwn.b.y) - VgFaceReach),
+                cell(std::min(edgeOwn.a.z, edgeOwn.b.z) - VgFaceReach) };
+            const int64_t b[3]{ cell(std::max(edgeOwn.a.x, edgeOwn.b.x) + VgFaceReach), cell(std::max(edgeOwn.a.y, edgeOwn.b.y) + VgFaceReach),
+                cell(std::max(edgeOwn.a.z, edgeOwn.b.z) + VgFaceReach) };
+            const int64_t box = (b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1);
+            const auto centreOf = [](int64_t x, int64_t y, int64_t z) {
+                return Float3{ (static_cast<float>(x) + 0.5f) * VgGridCell, (static_cast<float>(y) + 0.5f) * VgGridCell, (static_cast<float>(z) + 0.5f) * VgGridCell }; };
+            if (box <= 64)
+            {
+                for (int64_t x = a[0]; x <= b[0]; ++x)
+                    for (int64_t y = a[1]; y <= b[1]; ++y)
+                        for (int64_t z = a[2]; z <= b[2]; ++z)
+                            look(VgCellKey(centreOf(x, y, z)));
+            }
+            else
+            {
+                // A long or slanted edge: the cells around its points
+                std::unordered_set<uint64_t> set;
+                const uint32_t n = std::min<uint32_t>(static_cast<uint32_t>(length / (0.5f * VgGridCell)) + 1, 4096);
+                for (uint32_t i = 0; i <= n; ++i)
+                {
+                    const Float3 p = VgLerp(edgeOwn.a, edgeOwn.b, static_cast<float>(i) / static_cast<float>(n));
+                    const int64_t c[3]{ cell(p.x), cell(p.y), cell(p.z) };
+                    for (int64_t dx = -1; dx <= 1; ++dx)
+                        for (int64_t dy = -1; dy <= 1; ++dy)
+                            for (int64_t dz = -1; dz <= 1; ++dz)
+                            {
+                                const Float3 q = centreOf(c[0] + dx, c[1] + dy, c[2] + dz);
+                                const uint64_t key = VgCellKey(q);
+                                if (VgSegmentDistance(q, edgeOwn.a, edgeOwn.b) <= 0.87f * VgGridCell + VgFaceReach && set.insert(key).second)
+                                    look(key);
+                            }
+                }
+            }
+        }
+        if (faces.empty())
+            return;
+
+        // Steps along the edge: per step the nearest face within reach
+        const uint32_t steps = std::clamp(static_cast<uint32_t>(length / 2.0f), 4u, 64u);
+        std::vector<int> pick(steps, -1);
+        for (uint32_t i = 0; i < steps; ++i)
+        {
+            const float t0 = static_cast<float>(i) / static_cast<float>(steps), t1 = static_cast<float>(i + 1) / static_cast<float>(steps);
+            if (covered(t0, t1))
+                continue;
+            const Float3 p = VgLerp(edgeOwn.a, edgeOwn.b, 0.5f * (t0 + t1));
+            float best = 1e30f;
+            for (size_t j = 0; j < faces.size(); ++j)
+            {
+                const VgFaceRec& f = vgFaces[faces[j]];
+                const float reach = std::clamp(ownDepth + f.depth, 0.5f, VgFaceReach);
+                if (VgDistance(p, f.centre) > f.radius + reach)
+                    continue;
+                const float d = VgTriangleDistance(p, f.p[0], f.p[1], f.p[2]);
+                if (d <= reach && d < best)
+                {
+                    best = d;
+                    pick[i] = static_cast<int>(j);
+                }
+            }
+        }
+
+        // A run of steps on one face: a record
+        const uint32_t limit = static_cast<uint32_t>(VgMaxPartners - std::min<size_t>(edgeRecords, VgMaxPartners));
+        uint32_t made = 0;
+        for (uint32_t i = 0; i < steps && made < limit;)
+        {
+            if (pick[i] < 0)
+            {
+                ++i;
+                continue;
+            }
+            uint32_t j = i;
+            while (j + 1 < steps && pick[j + 1] == pick[i])
+                ++j;
+            const VgFaceRec& f = vgFaces[faces[static_cast<size_t>(pick[i])]];
+            const VgPlace* at = f.place == placeKey ? &place : nullptr;
+            if (!at)
+            {
+                const auto pi = vgPlaces.find(f.place);
+                at = pi != vgPlaces.end() ? &pi->second : nullptr;
+            }
+            const auto mi = at ? vgMeshes.find(at->indexKey) : vgMeshes.end();
+            if (!at || mi == vgMeshes.end() || !mi->second.mesh)
+            {
+                i = j + 1;
+                continue;
+            }
+            const vg::Mesh* fm = mi->second.mesh.get();
+            const float taus[2]{ static_cast<float>(i) / static_cast<float>(steps), static_cast<float>(j + 1) / static_cast<float>(steps) };
+            std::array<uint32_t, VgPartnerWords> w{};
+            std::memcpy(&w[0], &taus[0], 4);
+            std::memcpy(&w[1], &taus[1], 4);
+            w[2] = edgeOwn.k;
+            w[3] = at->reliefSlot;
+            // The face's texels a unit, by its area in the map and in the world
+            const vg::Corner& c0 = fm->corners[f.c[0]];
+            const vg::Corner& c1 = fm->corners[f.c[1]];
+            const vg::Corner& c2 = fm->corners[f.c[2]];
+            const float uvArea = 0.5f * std::fabs(((c1.uv[0] - c0.uv[0]) * (c2.uv[1] - c0.uv[1]) - (c2.uv[0] - c0.uv[0]) * (c1.uv[1] - c0.uv[1])) *
+                at->mapWidth * at->mapHeight);
+            const Float3 cr = VgCross(VgSub(f.p[1], f.p[0]), VgSub(f.p[2], f.p[0]));
+            const float area = 0.5f * std::sqrt(VgDot(cr, cr));
+            const float texels = area > 1e-9f ? std::sqrt(uvArea / area) : 0.0f;
+            const float bias = edgeOwn.texelsPerUnit > 1e-9f && texels > 1e-9f ? std::log2(texels / edgeOwn.texelsPerUnit) : 0.0f;
+            std::memcpy(&w[7], &bias, 4);
+            std::memcpy(&w[11], &fm->floorHeight, 4);
+            bool ok = true;
+            for (int e = 0; e < 2; ++e)
+            {
+                const Float3 base = VgLerp(edgeOwn.a, edgeOwn.b, taus[e]);
+                // The point on the face's plane, its barycentrics there (outside the face a little: extrapolated)
+                const float dist = VgDot(VgSub(base, f.p[0]), f.n);
+                const Float3 onPlane = VgSub(base, VgMul(f.n, dist));
+                const Float3 v0 = VgSub(f.p[1], f.p[0]), v1 = VgSub(f.p[2], f.p[0]), v2 = VgSub(onPlane, f.p[0]);
+                const float d00 = VgDot(v0, v0), d01 = VgDot(v0, v1), d11 = VgDot(v1, v1), d20 = VgDot(v2, v0), d21 = VgDot(v2, v1);
+                const float den = d00 * d11 - d01 * d01;
+                if (!(std::fabs(den) > 1e-12f))
+                {
+                    ok = false;
+                    break;
+                }
+                const float b1 = (d11 * d20 - d01 * d21) / den, b2 = (d00 * d21 - d01 * d20) / den, b0 = 1.0f - b1 - b2;
+                Float3 shift{};
+                const vg::Corner* cs[3]{ &c0, &c1, &c2 };
+                const float bs[3]{ b0, b1, b2 };
+                float uv[2]{ 0.0f, 0.0f };
+                for (int k = 0; k < 3; ++k)
+                {
+                    const float sv[3]{ cs[k]->normal[0] * fm->scale, cs[k]->normal[1] * fm->scale, cs[k]->normal[2] * fm->scale };
+                    shift = VgAdd(shift, VgMul(VgVector(sv, at->toWorld), bs[k]));
+                    uv[0] += cs[k]->uv[0] * bs[k];
+                    uv[1] += cs[k]->uv[1] * bs[k];
+                }
+                const float along = VgDot(shift, f.n);
+                if (!(along > 1e-9f))
+                {
+                    ok = false;
+                    break;
+                }
+                const float off = -dist / along;
+                const float dv[3]{ shift.x, shift.y, shift.z };
+                const Float3 d = VgVector(dv, place.toObject);
+                std::memcpy(&w[e == 0 ? 4u : 8u], &d, 12);
+                std::memcpy(&w[12 + 2 * e], uv, 8);
+                std::memcpy(&w[16 + e], &off, 4);
+            }
+            if (ok)
+            {
+                w[18] = VgPartnerStrip | VgPartnerFace;
+                out.push_back(w);
+                edgeOwn.joined += taus[1] - taus[0];
+                ++made;
+            }
+            i = j + 1;
+        }
     }
 
     // The place's partner records again; partnerGen moves when they changed (its sections are built again). A record
@@ -2563,6 +2891,15 @@ namespace
                 if (!overlaps)
                     kept.push_back(f);
             }
+            edgeOwn.joined = 0.0f;
+            for (const Found& f : kept)
+                edgeOwn.joined += f.strip ? f.hi - f.lo : 0.0f;
+            if (edgeOwn.curtain && VirtualGeometryJoinFaces() && edgeOwn.joined < 0.999f)
+                VgFacePartners(placeKey, place, edgeOwn, kept.size(), [&](float lo, float hi) {
+                    for (const Found& f : kept)
+                        if (std::min(hi, f.hi) - std::max(lo, f.lo) > 0.5f * (hi - lo))
+                            return true;
+                    return false; }, own[edgeOwn.parent]);
             for (const Found& f : kept)
             {
                 const VgPlace::WorldEdge& other = *f.other;
@@ -2640,6 +2977,246 @@ namespace
             place.partnerHash = hash;
             ++place.partnerGen;
         }
+    }
+
+    // PathTracingDev.ReliefSeamProbe, a test's log: what the seams that hang a curtain and are joined to no relief lie
+    // beside. Per seam five points along it: the nearest open edge of another place that runs along it, and the
+    // nearest relief triangle of another place; then by a distance: beside an edge the join missed, on a face, or free
+    // PathTracingDev.ReliefGapAt = "x y z r": a test's log of the relief around one world point (a gap seen there): each
+    // place with a face within r (its origin, so PickAt's instance can be told), its faces and its edges within r, whether
+    // a curtain hangs from each edge and what share of it a joining strip holds, and its relief's depth there
+    Config::String sPtReliefGapAt("PathTracingDev", "ReliefGapAt", "");
+
+    void VgGapProbe()
+    {
+        const std::string& text = sPtReliefGapAt;
+        Float3 at{};
+        float radius = 0.0f;
+        if (std::sscanf(text.c_str(), "%f %f %f %f", &at.x, &at.y, &at.z, &radius) != 4 || !(radius > 0.0f))
+            return;
+        spdlog::info("PtGapProbe: around {:.1f} {:.1f} {:.1f}, within {:.1f}", at.x, at.y, at.z, radius);
+        for (const auto& [placeKey, place] : vgPlaces)
+        {
+            if (!place.indexed)
+                continue;
+            const auto mi = vgMeshes.find(place.indexKey);
+            if (mi == vgMeshes.end() || !mi->second.mesh)
+                continue;
+            const vg::Mesh& mesh = *mi->second.mesh;
+            std::vector<std::string> lines;
+            std::unordered_set<uint32_t> done;
+            for (const vg::Patch& p : mesh.patches)
+            {
+                if (!done.insert(p.parent).second)
+                    continue;
+                const Float3 a = VgToWorld(mesh.corners[p.corners[0]].position, place.toWorld);
+                const Float3 b = VgToWorld(mesh.corners[p.corners[1]].position, place.toWorld);
+                const Float3 c = VgToWorld(mesh.corners[p.corners[2]].position, place.toWorld);
+                const float d = VgTriangleDistance(at, a, b, c);
+                if (d > radius)
+                    continue;
+                Float3 facing = VgUnit(VgCross(VgSub(b, a), VgSub(c, a)));
+                const Float3 normals = VgAdd(VgAdd(VgVector(mesh.corners[p.corners[0]].normal, place.toWorld),
+                    VgVector(mesh.corners[p.corners[1]].normal, place.toWorld)), VgVector(mesh.corners[p.corners[2]].normal, place.toWorld));
+                if (VgDot(facing, normals) < 0.0f)
+                    facing = VgMul(facing, -1.0f);
+                const auto po = place.partnerOf.find(p.parent);
+                lines.push_back(fmt::format("face parent {} {}corners {} {} {}: {:.1f} {:.1f} {:.1f} | {:.1f} {:.1f} {:.1f} | {:.1f} {:.1f} {:.1f}, "
+                    "facing {:.2f} {:.2f} {:.2f}, {:.2f} away, {} partner records", p.parent, (p.flags & vg::PatchFlat) ? "flat " : "",
+                    p.corners[0], p.corners[1], p.corners[2], a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, facing.x, facing.y, facing.z, d,
+                    po == place.partnerOf.end() ? 0u : po->second.second));
+            }
+            if (lines.empty())
+                continue;
+            for (const VgPlace::WorldEdge& we : place.worldEdges)
+            {
+                const float d = VgSegmentDistance(at, we.a, we.b);
+                if (d > radius)
+                    continue;
+                const float depth = std::sqrt(VgDot(we.da, we.da)) * -we.floorHeight;
+                lines.push_back(fmt::format("edge parent {} corners {}-{}: {:.1f} {:.1f} {:.1f} to {:.1f} {:.1f} {:.1f}, {:.2f} away, {}, {:.0f}% "
+                    "joined, facing {:.2f} {:.2f} {:.2f}, inward {:.2f} {:.2f} {:.2f}, sinks {:.2f} (a texel {:.2f} {:.2f} {:.2f})", we.parent, we.lo,
+                    we.hi, we.a.x, we.a.y, we.a.z, we.b.x, we.b.y, we.b.z, d, we.curtain ? "curtain" : "no curtain", 100.0f * std::min(we.joined, 1.0f),
+                    we.facing.x, we.facing.y, we.facing.z, we.inward.x, we.inward.y, we.inward.z, depth, we.da.x, we.da.y, we.da.z));
+            }
+            spdlog::info("PtGapProbe: place {:016X} mesh {:016X} origin {:.0f},{:.0f},{:.0f}{}", placeKey, place.meshKey, place.toWorld.m[3][0],
+                place.toWorld.m[3][1], place.toWorld.m[3][2], place.moving ? " (moving)" : "");
+            for (const std::string& line : lines)
+                spdlog::info("PtGapProbe:   {}", line);
+        }
+    }
+
+    void VgSeamProbe(const Float3& cam)
+    {
+        struct Tri { Float3 a, b, c, facing; uint64_t place; };
+        std::vector<Tri> tris;
+        std::unordered_map<uint64_t, std::vector<uint32_t>> grid;
+        size_t tooWide = 0;
+        for (const auto& [placeKey, place] : vgPlaces)
+        {
+            if (!place.indexed)
+                continue;
+            const auto mi = vgMeshes.find(place.indexKey);
+            if (mi == vgMeshes.end() || !mi->second.mesh)
+                continue;
+            const vg::Mesh& mesh = *mi->second.mesh;
+            std::unordered_set<uint32_t> done;
+            for (const vg::Patch& p : mesh.patches)
+            {
+                if ((p.flags & vg::PatchFlat) || !done.insert(p.parent).second)
+                    continue;
+                Tri t{};
+                t.a = VgToWorld(mesh.corners[p.corners[0]].position, place.toWorld);
+                t.b = VgToWorld(mesh.corners[p.corners[1]].position, place.toWorld);
+                t.c = VgToWorld(mesh.corners[p.corners[2]].position, place.toWorld);
+                t.facing = VgUnit(VgCross(VgSub(t.b, t.a), VgSub(t.c, t.a)));
+                const Float3 normals = VgAdd(VgAdd(VgVector(mesh.corners[p.corners[0]].normal, place.toWorld),
+                    VgVector(mesh.corners[p.corners[1]].normal, place.toWorld)), VgVector(mesh.corners[p.corners[2]].normal, place.toWorld));
+                if (VgDot(t.facing, normals) < 0.0f)
+                    t.facing = VgMul(t.facing, -1.0f);
+                t.place = placeKey;
+                const auto cell = [](float v) { return static_cast<int64_t>(std::floor(v / VgGridCell)); };
+                const int64_t lo[3]{ cell(std::min({ t.a.x, t.b.x, t.c.x })), cell(std::min({ t.a.y, t.b.y, t.c.y })), cell(std::min({ t.a.z, t.b.z, t.c.z })) };
+                const int64_t hi[3]{ cell(std::max({ t.a.x, t.b.x, t.c.x })), cell(std::max({ t.a.y, t.b.y, t.c.y })), cell(std::max({ t.a.z, t.b.z, t.c.z })) };
+                if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > 8192)
+                {
+                    ++tooWide;
+                    continue;
+                }
+                const uint32_t index = static_cast<uint32_t>(tris.size());
+                tris.push_back(t);
+                for (int64_t x = lo[0]; x <= hi[0]; ++x)
+                    for (int64_t y = lo[1]; y <= hi[1]; ++y)
+                        for (int64_t z = lo[2]; z <= hi[2]; ++z)
+                            grid[VgCellKey({ (static_cast<float>(x) + 0.5f) * VgGridCell, (static_cast<float>(y) + 0.5f) * VgGridCell,
+                                (static_cast<float>(z) + 0.5f) * VgGridCell })].push_back(index);
+            }
+        }
+
+        struct Seam { Float3 mid; float length, open, edge, face, rises, camera; uint64_t place; float ownEdge, ownFacing, ownInward, ownFace; };
+        std::vector<Seam> seams;
+        double curtainLength = 0.0, joinedLength = 0.0;
+        for (const auto& [placeKey, place] : vgPlaces)
+            for (const VgPlace::WorldEdge& we : place.worldEdges)
+            {
+                if (!we.curtain)
+                    continue;
+                const Float3 along = VgSub(we.b, we.a);
+                const float length = std::sqrt(VgDot(along, along));
+                curtainLength += length;
+                joinedLength += length * std::min(we.joined, 1.0f);
+                if (we.joined >= 0.9f || !(length > 1e-3f))
+                    continue;
+                const Float3 u = VgMul(along, 1.0f / length);
+                float edges[5], faces[5], rises = 0.0f;
+                float ownEdge = 1e9f, ownFacing = 0.0f, ownInward = 0.0f, ownFace = 1e9f;   // at its middle: its own mesh's other faces
+                for (int i = 0; i < 5; ++i)
+                {
+                    const Float3 p = VgLerp(we.a, we.b, 0.1f + 0.2f * static_cast<float>(i));
+                    float edge = 1e9f, face = 1e9f, rise = 0.0f;
+                    for (int dx = -1; dx <= 1; ++dx)
+                        for (int dy = -1; dy <= 1; ++dy)
+                            for (int dz = -1; dz <= 1; ++dz)
+                            {
+                                const uint64_t key = VgCellKey({ p.x + static_cast<float>(dx) * VgGridCell, p.y + static_cast<float>(dy) * VgGridCell,
+                                    p.z + static_cast<float>(dz) * VgGridCell });
+                                if (const auto it = vgEdgeGrid.find(key); it != vgEdgeGrid.end())
+                                    for (const auto& ref : it->second)
+                                    {
+                                        if (ref.first == placeKey)
+                                        {
+                                            if (i == 2 && ref.second < place.worldEdges.size())
+                                            {
+                                                const VgPlace::WorldEdge& own = place.worldEdges[ref.second];
+                                                if (own.parent != we.parent && std::fabs(VgDot(u, VgUnit(VgSub(own.b, own.a)))) >= 0.966f)
+                                                    if (const float d = VgSegmentDistance(p, own.a, own.b); d < ownEdge)
+                                                    {
+                                                        ownEdge = d;
+                                                        ownFacing = VgDot(we.facing, own.facing);
+                                                        ownInward = VgDot(we.inward, own.inward);
+                                                    }
+                                            }
+                                            continue;
+                                        }
+                                        const auto pi = vgPlaces.find(ref.first);
+                                        if (pi == vgPlaces.end() || ref.second >= pi->second.worldEdges.size())
+                                            continue;
+                                        const VgPlace::WorldEdge& other = pi->second.worldEdges[ref.second];
+                                        if (std::fabs(VgDot(u, VgUnit(VgSub(other.b, other.a)))) < 0.966f)
+                                            continue;
+                                        edge = std::min(edge, VgSegmentDistance(p, other.a, other.b));
+                                    }
+                                if (const auto it = grid.find(key); it != grid.end())
+                                    for (const uint32_t index : it->second)
+                                    {
+                                        const Tri& t = tris[index];
+                                        if (t.place == placeKey)
+                                        {
+                                            // Its own mesh's faces but its own: those that do not hold the point in their plane's edge with it
+                                            if (i == 2 && std::fabs(VgDot(t.facing, we.facing)) < 0.999f)
+                                                ownFace = std::min(ownFace, VgTriangleDistance(p, t.a, t.b, t.c));
+                                            continue;
+                                        }
+                                        const float d = VgTriangleDistance(p, t.a, t.b, t.c);
+                                        if (d < face)
+                                        {
+                                            face = d;
+                                            rise = VgDot(t.facing, we.inward);
+                                        }
+                                    }
+                            }
+                    edges[i] = edge;
+                    faces[i] = face;
+                    if (i == 2)
+                        rises = rise;
+                }
+                std::sort(edges, edges + 5);
+                std::sort(faces, faces + 5);
+                const Float3 mid = VgLerp(we.a, we.b, 0.5f);
+                seams.push_back({ mid, length, 1.0f - std::min(we.joined, 1.0f), edges[2], faces[2], rises, VgDistance(mid, cam), placeKey,
+                    ownEdge, ownFacing, ownInward, ownFace });
+            }
+
+        spdlog::info("PtSeamProbe: {} places, {} relief triangles ({} too wide to index); curtained seams {:.0f} units, {:.0f} joined to a "
+            "relief's edge, {} seams with a part not joined", vgPlaces.size(), tris.size(), tooWide, curtainLength, joinedLength, seams.size());
+        for (const float within : { 0.1f, 0.5f, 2.0f, 5.0f, 10.0f })
+        {
+            double edge = 0.0, front = 0.0, back = 0.0, free = 0.0;
+            size_t edgeN = 0, frontN = 0, backN = 0, freeN = 0;
+            for (const Seam& s : seams)
+            {
+                const double length = static_cast<double>(s.length) * s.open;
+                if (s.edge <= within) { edge += length; ++edgeN; }
+                else if (s.face <= within && s.rises > 0.1f) { front += length; ++frontN; }
+                else if (s.face <= within) { back += length; ++backN; }
+                else { free += length; ++freeN; }
+            }
+            spdlog::info("PtSeamProbe: within {:.1f} units: beside another place's edge along it {} seams {:.0f} units; on another place's "
+                "face and rising from its front {} seams {:.0f} units; on a face otherwise {} seams {:.0f} units; neither {} seams {:.0f} units",
+                within, edgeN, edge, frontN, front, backN, back, freeN, free);
+        }
+        std::sort(seams.begin(), seams.end(), [](const Seam& x, const Seam& y) { return x.camera < y.camera; });
+        {
+            double edge = 0.0, face = 0.0, free = 0.0;
+            size_t edgeN = 0, faceN = 0, freeN = 0, turned = 0, folded = 0;
+            for (const Seam& s : seams)
+            {
+                if (s.edge <= 2.0f || (s.face <= 2.0f))
+                    continue;
+                const double length = static_cast<double>(s.length) * s.open;
+                if (s.ownEdge <= 0.5f) { edge += length; ++edgeN; turned += s.ownFacing < VgPartnerCos ? 1 : 0; folded += s.ownInward > 0.5f ? 1 : 0; }
+                else if (s.ownFace <= 0.5f) { face += length; ++faceN; }
+                else { free += length; ++freeN; }
+            }
+            spdlog::info("PtSeamProbe: of those with no other place within 2 units: beside an open edge of their own mesh {} seams {:.0f} units "
+                "({} turned past the join's angle, {} folded over); on another face of their own mesh {} seams {:.0f} units; free {} seams {:.0f} units",
+                edgeN, edge, turned, folded, faceN, face, freeN, free);
+        }
+        for (size_t i = 0; i < std::min<size_t>(seams.size(), 400); ++i)
+            spdlog::info("PtSeamProbe: {:.0f} units from the camera: seam at {:.0f} {:.0f} {:.0f}, {:.1f} long, {:.0f}% open, place {:016X}: "
+                "nearest edge along it {:.2f}, nearest face {:.2f} (rises {:.2f}); own mesh: edge {:.2f} (facing {:.2f}, inward {:.2f}), face {:.2f}",
+                seams[i].camera, seams[i].mid.x, seams[i].mid.y, seams[i].mid.z, seams[i].length, seams[i].open * 100.0f, seams[i].place,
+                seams[i].edge, seams[i].face, seams[i].rises, seams[i].ownEdge, seams[i].ownFacing, seams[i].ownInward, seams[i].ownFace);
     }
 
     // The segments (log2) a side or an edge `length` long (world units) over `texels` of the map is diced into, its pixels
@@ -2827,20 +3404,35 @@ namespace
                 ++indexedNow;
             }
         }
+        // The searches nearest the camera first, about VgPartnerBudgetMs a frame (at least one): the rest wait, their seams
+        // hang curtains until then (a level's first frames: hundreds of places at once)
         bool partnersChanged = false;
-        for (auto& [placeKey, place] : vgPlaces)
-            if (place.indexed && place.partnersDirty)
+        uint32_t waitingNow = 0;
+        {
+            std::vector<std::pair<float, uint64_t>> dirty;
+            for (auto& [placeKey, place] : vgPlaces)
+                if (place.indexed && place.partnersDirty)
+                    dirty.push_back({ VgDistance(Float3{ place.toWorld.m[3][0], place.toWorld.m[3][1], place.toWorld.m[3][2] }, cam), placeKey });
+            std::sort(dirty.begin(), dirty.end());
+            const auto searchStart = std::chrono::steady_clock::now();
+            for (const auto& [distance, placeKey] : dirty)
             {
-                VgPartners(placeKey, place);
+                if (searchedNow > 0 && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - searchStart).count() > VgPartnerBudgetMs)
+                {
+                    ++waitingNow;
+                    continue;
+                }
+                VgPartners(placeKey, vgPlaces[placeKey]);
                 partnersChanged = true;
                 ++searchedNow;
             }
+        }
         const double partnerMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - partnerStart).count();
         if (partnerMs > 2.0 && frame.index >= vgPartnerSlowLogged + 60)
         {
             vgPartnerSlowLogged = frame.index;
             spdlog::info("PathTracing: virtual geometry partners took {:.1f} ms: {} places indexed, {} taken out, {} searched, "
-                "{} grid cells", partnerMs, indexedNow, unindexedNow, searchedNow, vgEdgeGrid.size());
+                "{} waiting, {} grid cells", partnerMs, indexedNow, unindexedNow, searchedNow, waitingNow, vgEdgeGrid.size());
         }
         if (partnersChanged && frame.index >= vgPartnersLogged + 120)
         {
@@ -2856,6 +3448,11 @@ namespace
             spdlog::info("PathTracing: virtual geometry joins {} stretches of {} curtained seams to the relief beside them "
                 "({} of {} places)", records, curtained, places, vgPlaces.size());
         }
+
+        if (ReliefSeamProbe() && frame.index % 300 == 150)
+            VgSeamProbe(cam);
+        if (frame.index % 300 == 150 && !static_cast<const std::string&>(sPtReliefGapAt).empty())
+            VgGapProbe();
 
         struct Candidate { VgPlace* place; const Instance* inst; const VgMeshGpu* mesh; uint32_t section; bool built; float distance; float level; };
         std::vector<Candidate> candidates;
@@ -3616,6 +4213,9 @@ namespace
         vgAsked.clear();
         vgPlaces.clear();
         vgEdgeGrid.clear();
+        vgFaceGrid.clear();
+        vgFaces.clear();
+        vgFaceFree.clear();
         vgRetired.clear();
         vgUploads.clear();
         vgDraws.clear();
@@ -6184,6 +6784,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     }
     out.skyGlow = false;
     out.ownWater = false;
+    out.gameWater = false;
     out.oceanRecord = oceanRecord;
     out.boxRelief = boxReliefs > 0;
     out.reliefDepth = reliefDepth > 0.0f ? reliefDepth : 1.0f;
@@ -6197,6 +6798,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     {
         out.skyGlow = out.skyGlow || inst->skyGlow;
         out.ownWater = out.ownWater || (inst->deepWater && inst->translucent && inst->wetness >= 0.95f && Water::On());
+        out.gameWater = out.gameWater || (inst->deepWater && inst->translucent && inst->wetness >= 0.95f);
         const bool madeEachFrame = inst->geometry.vertexBase >= StaticVertices && inst->geometry.vertexBase < ReliefBase;
         if (!inst->sky && !inst->inWorldSpace && !inst->glowOnly && !madeEachFrame)
         {

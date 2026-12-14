@@ -301,7 +301,8 @@ cbuffer FrameConstants : register(b0)
                               // z: their radius (units); w: their cells' side (units)
     float4 waterPrev;         // last frame's surface (the motion of what is seen through it): x the seconds since, y 1
                               // where the ripples' last surface is kept (pt_water.hlsl SurfaceCS); z the light it reflects
-                              // onto what stands over it, times (pt_direct.hlsl ReflectedCaustic); w unused
+                              // onto what stands over it, times (pt_direct.hlsl ReflectedCaustic); w the caustics of
+                              // standing sheets of the game's water, times (pt_direct.hlsl SheetCaustic; 0 none)
     // The emissive lighting (pt_emitters.hlsli, PathTracing.LightingMode with the traced light level)
     float4 emitGrid;          // the emitters' grid: xyz its first corner (world), w a cell's side (units)
     uint4  emitInfo;          // x the glowing meshes, y their triangles, z unused, w EMIT_* bits

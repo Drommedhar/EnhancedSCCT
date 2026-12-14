@@ -22,6 +22,35 @@ namespace
     using namespace pt;
     using namespace pt::bk;
 
+    // The material pick's bytes read back (pt_primary.hlsl, pt_shared.hlsli PICK_*): the surface, then up to PICK_DIRECT's
+    constexpr uint32_t PickReadBytes = 256;
+
+    // PathTracingDev.PickAt behind glass and water (pt_shared.hlsli PICK_BEHIND*, PICK_DIRECT), about twice a second: the
+    // surface the camera's ray shaded behind them at the pick pixel, what they let through, and the direct light there (the
+    // direct pass's of the frame before)
+    void LogPickBehindGlass(const uint32_t (&words)[PickReadBytes / 4])
+    {
+        static uint32_t calls = 0;
+        if (++calls % 30 != 0)
+            return;
+        const auto f = [&words](uint32_t byte) { float v; std::memcpy(&v, &words[byte / 4], sizeof(v)); return v; };
+        const uint32_t instance = words[224 / 4];
+        std::string behind = "nothing behind glass";
+        if (instance != 0xFFFFFFFFu)
+        {
+            PickedSurface surf{};
+            const uint32_t flags = words[232 / 4];
+            behind = fmt::format("behind glass instance {} {} at {:.1f},{:.1f},{:.1f}, {:.1f} past the last layer, glass lets through {:.3f}{}{}{}{}{}{}",
+                instance, SceneDescribeInstance(instance, surf) ? surf.materialName : std::string("?"), f(208), f(212), f(216),
+                f(236), f(228), flags & 1 ? ", water above" : "", flags & 2 ? " (a puddle)" : "", flags & 4 ? ", refracted" : "",
+                flags & 8 ? ", the game's surface" : "", flags & 16 ? ", own water above" : "", flags & 32 ? ", PBR" : "");
+        }
+        const std::string direct = words[240 / 4] == 0xFFFFFFFFu ? std::string("no direct light (nothing lit there)")
+            : fmt::format("direct: {} lights in its cell, strongest {:.4f} before shadows, tail {:.4f}, light after shadows {:.4f}",
+                words[240 / 4], f(244), f(252), f(248));
+        spdlog::info("PathTracing: PickAt {}; {}", behind, direct);
+    }
+
     // Matches FrameConstants in common.hlsli
     struct FrameConstants
     {
@@ -1176,9 +1205,12 @@ namespace
         std::memcpy(c.waterVolume, volume, sizeof(volume));
         // Last frame's surface, for the motion of what is seen through it (pt_primary.hlsl): the waves at the time then,
         // the ripples' slope SurfaceCS kept (there is one once it has run). z: the light the water reflects onto what stands
-        // over it, times (pt_direct.hlsl ReflectedCaustic; 0, none, unless PathTracing.WaterReflectedCaustics)
+        // over it, times (pt_direct.hlsl ReflectedCaustic; 0, none, unless PathTracing.WaterReflectedCaustics). w: the
+        // caustics of standing sheets of the game's water, times (pt_direct.hlsl SheetCaustic; 0 none: without
+        // PathTracing.WaterCaustics, or with no water in the scene that is not a puddle)
         const float prev[4]{ static_cast<float>(std::clamp(elapsed, 0.0, 0.25)), waterActive && waterSurfaceValid ? 1.0f : 0.0f,
-                             Water::ReflectionOn() ? level.reflection : 0.0f, 0.0f };
+                             Water::ReflectionOn() ? level.reflection : 0.0f,
+                             Water::CausticsOn() && scene.gameWater ? level.sheetCaustics : 0.0f };
         std::memcpy(c.waterPrev, prev, sizeof(prev));
         c.waterOrigin[0] = waterOrigin[0];
         c.waterOrigin[1] = waterOrigin[1];
@@ -1839,7 +1871,7 @@ bool pt::bk::RenderInit()
         return false;
     for (uint32_t i = 0; i < FramesInFlight; ++i)
     {
-        if (!CreateBuffer(pickReadback[i], 64, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, "material pick readback"))
+        if (!CreateBuffer(pickReadback[i], PickReadBytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, "material pick readback"))
             return false;
         pickValid[i] = false;
         vgSeenValid[i] = false;
@@ -1932,10 +1964,10 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     if ((MaterialOverrides::PickerActive() || PickAtLogging()) && pickValid[curSlot] && pickReadback[curSlot].resource)
     {
         void* mapped = nullptr;
-        D3D12_RANGE range{ 0, 64 };
+        D3D12_RANGE range{ 0, PickReadBytes };
         if (SUCCEEDED(pickReadback[curSlot].resource->Map(0, &range, &mapped)) && mapped)
         {
-            uint32_t words[16]{};
+            uint32_t words[PickReadBytes / 4]{};
             std::memcpy(words, mapped, sizeof(words));
             D3D12_RANGE empty{ 0, 0 };
             pickReadback[curSlot].resource->Unmap(0, &empty);
@@ -1945,6 +1977,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
                 float hit[4];
                 std::memcpy(hit, &words[12], sizeof(hit));
                 SceneLogPick(words[0], hit);
+                LogPickBehindGlass(words);
             }
             if (words[0] != 0xFFFFFFFFu && SceneDescribeInstance(words[0], surf))
             {
@@ -2228,7 +2261,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     {
         Transition(list, pickGpu, D3D12_RESOURCE_STATE_COPY_SOURCE);
         if (pickCopy)
-            list->CopyBufferRegion(pickReadback[curSlot].resource, 0, pickGpu.resource, 0, 64);
+            list->CopyBufferRegion(pickReadback[curSlot].resource, 0, pickGpu.resource, 0, PickReadBytes);
         if (vgSeenCopy)
             list->CopyBufferRegion(vgSeenReadback[curSlot].resource, 0, pickGpu.resource, VgSeenOffset, VgSeenWords * 4);
         Transition(list, pickGpu, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);

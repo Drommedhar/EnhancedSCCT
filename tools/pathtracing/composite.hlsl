@@ -230,6 +230,12 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
     if ((transferMode & 0x2000u) != 0u)
     {
         const float shown = image[p].a;   // FinalizeAlphaCS: 0 the sky, 3 + its share where glass stands before it
+        // Where the camera's first water is the ocean, its own pass after this one (TransferOceanDepth) sets depth and
+        // stencil. Here, a mark of a relief's silhouette within two render pixels (the ocean past a relief, 1.5) took the
+        // ocean beside a railing for the sky: the far plane and a clear stencil, and the sky zone's painted sea drew in
+        // dashes along the railings and the hull against the sea (the cargo ship's bow, 2026-12-14)
+        if (OceanMark(rp))
+            discard;
         const bool sky = shown <= 0.01 || shown > 2.5;
         if (sky != ((transferMode & 0x4000u) != 0u))
             discard;

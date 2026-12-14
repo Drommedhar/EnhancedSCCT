@@ -91,6 +91,8 @@ void main(uint3 id : SV_DispatchThreadID)
     const float4 diffAlb = screen[S_DIFFUSE_ALBEDO][pixel];
     if (diffAlb.a <= 0.5)
     {
+        if (all(pixel == PickPixel()))
+            pickOut.Store4(PICK_DIRECT, uint4(0xFFFFFFFFu, 0u, 0u, 0u));   // read back after the next frame's camera pass
         screen[S_NOISY_DIRECT_DIFFUSE][pixel]  = float4(0, 0, 0, 0);
         screen[S_NOISY_DIRECT_SPECULAR][pixel] = float4(0, 0, 0, 0);
         return;
@@ -371,6 +373,8 @@ void main(uint3 id : SV_DispatchThreadID)
                 topLum = Luminance(part);
         }
     }
+    if (all(pixel == PickPixel()))   // PathTracingDev.PickAt (pt_shared.hlsli PICK_DIRECT)
+        pickOut.Store4(PICK_DIRECT, uint4(cell.y, asuint(topW), asuint(Luminance(sumDiff)), asuint(tailWeightSum)));
 
     // The ambient in the game's units (the zone's, or the game's ambient layer at the pixel), and the specular it adds
     // unshadowed (a character's blended vertex lights), already times its mask
@@ -439,11 +443,15 @@ void main(uint3 id : SV_DispatchThreadID)
     // diffuse light (negated where the sum is linear), specular a = that light's index. Elsewhere diffuse a = 1, the
     // caustics' factor (none). The denoiser keeps both alphas as they are.
     float shareOut = 1.0, lightOut = 0.0;
-    // Not yet in the emissive lighting: its strongest light is no light of the level's
-    if (!EmitLighting() && abs(screen[S_F0][pixel].a) >= OWN_WATER_DEPTH_BASE && (waterInfo.x & WATER_CAUSTICS) != 0u && topLum > 0.0)
+    // Own water's: not yet in the emissive lighting. Sheets of the game's water (CausticCS SheetCaustic, waterPrev.w the
+    // level's WaterSheetCaustics): wherever, the emissive lighting's surface lights too (lights of the list); not its points
+    // on the glowing surfaces (EmittersOn: its strongest light is no light of the list)
+    const bool underOwnWater = abs(screen[S_F0][pixel].a) >= OWN_WATER_DEPTH_BASE;
+    if ((waterInfo.x & WATER_CAUSTICS) != 0u && topLum > 0.0 &&
+        (underOwnWater ? !EmitLighting() : waterPrev.w > 0.0 && !(EmitLighting() && EmittersOn())))
     {
         const float share = saturate(topLum / max(Luminance(lightSum), 1e-6));
-        shareOut = pbr && !pbrGameResponse ? -(2.0 + share) : 2.0 + share;
+        shareOut = (pbr && !pbrGameResponse) || EmitLighting() ? -(2.0 + share) : 2.0 + share;
         lightOut = float(topIdx & ~THROUGH_BIT);
     }
 
@@ -604,6 +612,132 @@ void ReflectedCaustic(uint2 pixel, float3 albedo)
     screen[S_EMISSIVE][pixel] = float4(emissive.rgb + max(radiance, 0.0), REFLECT_MARK);
 }
 
+// Caustics of a sheet of the game's water (water running down a wall or a pane: Kokubo's WaterFall01_KKS) on what lies
+// behind it from a light: the sheet's own normal map (scrolling, as the game draws it) bends the light through it, and at
+// d units behind the sheet a point x of it lands at x + a * slope(x), a = d * (IOR - 1) (a thin film on a flat pane: a
+// prism's deviation). The light spreads over det(I + a * H), H the slope's change across the sheet, read over the blur the
+// light's size makes across the gap (its source radius times d over its distance from the sheet): a ripple's crest
+// gathers it as a lens does. The level's WaterSheetCaustics (waterPrev.w) scales how far it leaves 1. Only sheets that stand
+// (steeper than 45 degrees): water lying flat is own water's (CausticCS above) or a puddle on its ground.
+#define SHEET_CAUSTIC_REACH 800.0   // units behind a sheet its caustics reach
+
+// The sheet's slope at uv along its normal map's u and v (its tangent-space normal's x and y over z)
+float2 SheetSlope(InstanceRecord inst, float2 uv, float lod)
+{
+    const float4 raw = textures[NonUniformResourceIndex(inst.normalTexture)].SampleLevel(linearWrap, uv, lod);
+    float3 ts = (inst.flags & INST_FLAG_SIGNED_NORMAL) != 0u ? raw.xyz : raw.xyz * 2.0 - 1.0;
+    if ((inst.flags & INST_FLAG_TWO_CHANNEL_NORMAL) != 0u || abs(ts.z) < 1e-4)
+        ts.z = sqrt(saturate(1.0 - dot(ts.xy, ts.xy)));
+    return ts.xy * max(inst.normalStrength, 0.0) / max(ts.z, 0.2);
+}
+
+// The factor a sheet between pos and the light changes its light by (1: none on the way). Up to two of the scene's glass
+// and water on the way are looked at (Kokubo's wall is two layers, one without a normal map). code, what the way met (the
+// caustics view): SHEET_NONE nothing (or the light behind the surface), SHEET_GLASS glass first, SHEET_FLAT water lying
+// flat or a sheet's normal map with no extent, SHEET_PLAIN water without a normal map alone, SHEET_BENT a sheet that bends it
+#define SHEET_NONE  0u
+#define SHEET_GLASS 1u
+#define SHEET_FLAT  2u
+#define SHEET_PLAIN 3u
+#define SHEET_BENT  4u
+float SheetCaustic(float3 pos, float3 face, LightRecord light, out uint code)
+{
+    code = SHEET_NONE;
+    const float3 toLight = light.kind == 2u ? -light.direction * FAR_RAY : light.position - pos;
+    const float reach = length(toLight);
+    const float3 dir = toLight / max(reach, 1e-3);
+    if (dot(dir, face) <= 0.0)
+        return 1.0;
+    const float range = min(max(reach - LightFixtureMargin(light), 0.0), SHEET_CAUSTIC_REACH);
+    float start = 0.0;
+    [loop]
+    for (uint layer = 0; layer < 2u; ++layer)
+    {
+        const Hit h = TraceClosestRange(RayOffset(pos, face), dir, start, range, 0x04u);
+        if (!h.hit)
+            return 1.0;
+        start = h.t + 0.05;
+        const InstanceRecord inst = instances[h.instance];
+        if ((inst.flags & INST_FLAG_WATER) == 0u)
+        {
+            code = max(code, SHEET_GLASS);   // glass first: the light is not the water's to bend
+            return 1.0;
+        }
+        code = SHEET_PLAIN;
+        if (inst.normalTexture == NO_TEXTURE)
+            continue;
+        code = SHEET_FLAT;
+        const Triangle t = LoadTriangle(inst, h.primitive, h.bary);
+        const float3x3 rotation = (float3x3)h.objectToWorld;
+        const float3 e1 = mul(rotation, t.p1 - t.p0);
+        const float3 e2 = mul(rotation, t.p2 - t.p0);
+        const float3 c = cross(e1, e2);
+        const float area = length(c);
+        if (area < 1e-8 || abs(c.z) > 0.7071 * area)
+            return 1.0;
+        const float2 d1 = t.nUv1 - t.nUv0;
+        const float2 d2 = t.nUv2 - t.nUv0;
+        const float det = d1.x * d2.y - d2.x * d1.y;
+        if (abs(det) < 1e-12)
+            return 1.0;
+        code = SHEET_BENT;
+        // World units per unit of the normal map's u and v
+        const float lenU = length((e1 * d2.y - e2 * d1.y) / det);
+        const float lenV = length((e2 * d1.x - e1 * d2.x) / det);
+        const float d = h.t;
+        const float blur = max(light.sourceRadius * d / max(reach - d, 1.0), 0.5);
+        const float2 step = blur / max(float2(lenU, lenV), 1e-4);
+        uint width, height, levels;
+        textures[NonUniformResourceIndex(inst.normalTexture)].GetDimensions(0, width, height, levels);
+        const float lod = max(0.0, log2(max(1e-8, max(step.x, step.y) * sqrt(float(width) * float(height)))));
+        const float2 s0 = SheetSlope(inst, t.nUv, lod);
+        const float2 hu = (SheetSlope(inst, t.nUv + float2(step.x, 0.0), lod) - s0) / blur;
+        const float2 hv = (SheetSlope(inst, t.nUv + float2(0.0, step.y), lod) - s0) / blur;
+        const float a = d * (1.333 - 1.0);
+        const float spread = (1.0 + a * hu.x) * (1.0 + a * hv.y) - a * a * hu.y * hv.x;
+        const float gather = 1.0 / max(abs(spread), 1.0 / WATER_CAUSTIC_PEAK);
+        return max(1.0 + (gather - 1.0) * waterPrev.w, 0.0);
+    }
+    return 1.0;
+}
+
+// A pixel the direct pass marked for them (not under own water): the factor in the direct light's alpha, 1 where no
+// sheet stands between it and its strongest light. What the factor is of: the light in the game's units (a share of a
+// sum in those units scales as its power 1 / 2.4), a linear sum in the game's units (the PBR variant), or the emissive
+// lighting's linear light, which the compose pass takes as it is (COMPOSE_LINEAR_LIGHT)
+void SheetCausticAt(uint2 pixel, bool debug)
+{
+    const float4 direct = screen[S_NOISY_DIRECT_DIFFUSE][pixel];
+    if (abs(direct.a) < 1.5)
+        return;
+    float factor = 1.0, caustic = 1.0;
+    uint code = SHEET_NONE;
+    const float share = saturate(abs(direct.a) - 2.0);
+    if (share > 0.0)
+    {
+        const float3 pos = screen[S_HIT_POS][pixel].xyz;
+        const float3 face = normalize(screen[S_FACE_NORM][pixel].xyz);
+        const LightRecord light = lights[min(uint(screen[S_NOISY_DIRECT_SPECULAR][pixel].a + 0.5), lightCount - 1u)];
+        caustic = SheetCaustic(pos, face, light, code);
+        factor = EmitLighting() ? max(1.0 + share * (caustic - 1.0), 0.0)
+               : direct.a > 0.0 ? max(1.0 + share * (pow(max(caustic, 0.0), 1.0 / 2.4) - 1.0), 0.0)
+                                : pow(max(1.0 + share * (caustic - 1.0), 0.0), 1.0 / 2.4);
+    }
+    screen[S_NOISY_DIRECT_DIFFUSE][pixel] = float4(direct.rgb, min(factor, 32.0));
+    // The caustics view, where no own water lies above: orange no share of a strongest light; dark blue nothing between
+    // the point and it (brighter the larger its share); violet glass first; purple water lying flat; teal water without
+    // a normal map; else a sheet bends it, the factor laid on: red more light (full at 4 times), green less (full at a
+    // quarter), blue the light's share
+    if (debug)
+        screen[S_DIFFUSE_ALBEDO][pixel] =
+            share <= 0.0           ? float4(0.6, 0.3, 0.0, 1.0)
+            : code == SHEET_NONE   ? float4(0.0, 0.0, 0.1 + 0.2 * share, 1.0)
+            : code == SHEET_GLASS  ? float4(0.25, 0.2, 0.6, 1.0)
+            : code == SHEET_FLAT   ? float4(0.45, 0.0, 0.45, 1.0)
+            : code == SHEET_PLAIN  ? float4(0.0, 0.35, 0.35, 1.0)
+                                   : float4(saturate((factor - 1.0) / 3.0) + 0.1, saturate(1.0 - factor) * 1.33 + 0.1, 0.6 * share, 1.0);
+}
+
 [RootSignature(PT_RS)]
 [numthreads(8, 8, 1)]
 void CausticCS(uint3 id : SV_DispatchThreadID)
@@ -623,11 +757,10 @@ void CausticCS(uint3 id : SV_DispatchThreadID)
     if (waterMark < OWN_WATER_DEPTH_BASE)
     {
         if (debug)
-        {
             screen[S_DIFFUSE_ALBEDO][pixel] = float4(Luminance(albedo.rgb) * 0.35, Luminance(albedo.rgb) * 0.35, Luminance(albedo.rgb) * 0.35, 1.0);
-            return;
-        }
-        ReflectedCaustic(pixel, albedo.rgb);
+        SheetCausticAt(pixel, debug);
+        if (!debug)
+            ReflectedCaustic(pixel, albedo.rgb);
         return;
     }
     const float4 direct = screen[S_NOISY_DIRECT_DIFFUSE][pixel];

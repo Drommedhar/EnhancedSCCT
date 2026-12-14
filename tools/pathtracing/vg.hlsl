@@ -61,6 +61,7 @@ SamplerState        linearWrap    : register(s0);
 #define MAX_PARTNERS         8u
 #define PARTNER_STRIP        1u   // a curtain on this edge becomes a joining strip (Partner)
 #define PARTNER_CORNER       2u   // an outside corner with another mesh, trimmed (Trim)
+#define PARTNER_FACE         4u   // the other relief is a face the edge lies on: words 16, 17 its surface's offset (Partner)
 #define PATCH_FLAT           1u
 #define PATCH_CURTAIN        2u
 #define PATCH_CURTAIN_FLAT   16u
@@ -396,9 +397,11 @@ float3 Bridge(uint k, float tau, uint mip)
 // The other relief's point at the parent's edge k, tau of the way from its lower corner, from the job's partner records
 // (a record: the stretch tau0..tau1 of the edge it covers, the edge, the other relief's map; at both ends its displacement
 // a texel of height in this mesh's object units, the mip bias to its map's texels, its map coordinates), taken back onto
-// this face's relief where it stands out of it. The strip from `top` goes a quarter on past it and a tenth of the relief's
-// depth down: the other side's border is diced at its own points, so the two overlap inside the solid instead of meeting
-// edge to edge (pinholes). False where no record covers the point
+// this face's relief where it stands out of it. The strip from `top` goes a quarter on past it and a tenth of the other
+// relief's depth down into it: the other side's border is diced at its own points, so the two overlap inside the solid instead of meeting
+// edge to edge (pinholes). A face record (PARTNER_FACE: the edge lies on another relief's face, not along its edge):
+// that face's surface lies `off` texels of its displacement from the edge's point (words 16 and 17 at the stretch's
+// ends), and its relief is taken from there. False where no record covers the point
 bool Partner(uint k, float tau, uint mip, float3 top, out float3 q)
 {
     q = 0.0;
@@ -408,7 +411,8 @@ bool Partner(uint k, float tau, uint mip, float3 top, out float3 q)
         const uint at = partnerBase + (job.partnerFirst + i) * PARTNER_BYTES;
         const uint4 a = jobs.Load4(at);
         const float tau0 = asfloat(a.x), tau1 = asfloat(a.y);
-        if (a.z != k || tau < tau0 - 1e-4 || tau > tau1 + 1e-4 || (jobs.Load(at + 72u) & PARTNER_STRIP) == 0u)
+        const uint flags = jobs.Load(at + 72u);
+        if (a.z != k || tau < tau0 - 1e-4 || tau > tau1 + 1e-4 || (flags & PARTNER_STRIP) == 0u)
             continue;
         const float4 b = asfloat(jobs.Load4(at + 16u)), c = asfloat(jobs.Load4(at + 32u)), d = asfloat(jobs.Load4(at + 48u));
         const float w = tau1 > tau0 ? saturate((tau - tau0) / (tau1 - tau0)) : 0.0;
@@ -418,7 +422,8 @@ bool Partner(uint k, float tau, uint mip, float3 top, out float3 q)
         const bool aLow = CornerId(ea) < CornerId(eb);
         const CornerData lo = CornerOf(aLow ? ea : eb), hi = CornerOf(aLow ? eb : ea);
         const float3 base = lerp(lo.p, hi.p, tau);
-        q = base + lerp(b.xyz, c.xyz, w) * h;
+        const float off = (flags & PARTNER_FACE) != 0u ? lerp(asfloat(jobs.Load(at + 64u)), asfloat(jobs.Load(at + 68u)), w) : 0.0;
+        q = base + lerp(b.xyz, c.xyz, w) * (h + off);
         const float3 raw = lerp(lo.n, hi.n, tau);
         const float len = length(raw);
         if (len > 1e-6)
@@ -429,7 +434,10 @@ bool Partner(uint k, float tau, uint mip, float3 top, out float3 q)
                 job.scale * len;
             if (s > own)
                 q -= n * (s - own);
-            q += (q - top) * 0.25 - n * (0.1 * abs(job.floorHeight * job.scale) * len);
+            // Down into the other relief (along its displacement, a tenth of its depth), not along this face's normal: at an
+            // inside corner that normal runs along the other face, and pulled the strip's end off the other's border (a crack
+            // where this side stood near its top and the other sank deep, the user's relief gap save 2026-12-14)
+            q += (q - top) * 0.25 - lerp(b.xyz, c.xyz, w) * (0.1 * abs(c.w));
         }
         return true;
     }
