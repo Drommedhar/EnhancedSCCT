@@ -29,6 +29,12 @@ for ob in bpy.data.objects:
     if ob.type == "EMPTY":
         ob.hide_render = True
 
+# --hide <key,key,...>: leave out the dump's instances with these keys (their node names end in #<last 6 of the key>)
+if "--hide" in sys.argv:
+    for key in sys.argv[sys.argv.index("--hide") + 1].split(","):
+        for ob in bpy.data.objects:
+            if ob.name.split(".")[0].endswith("#" + key[-6:]):
+                ob.hide_render = True
 meshes = [o for o in bpy.data.objects if o.type == "MESH" and not o.hide_render]
 lo = Vector((1e9, 1e9, 1e9))
 hi = Vector((-1e9, -1e9, -1e9))

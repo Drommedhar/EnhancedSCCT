@@ -6574,6 +6574,24 @@ namespace
                     }
                 }
             }
+            else if (kind == "piece")
+            {
+                // piece:<material>@x,y,z#<triangles>: a draw found again in another session (instance keys hash buffer
+                // ids, which change) by its material, the anchor of its transform (within 4 units) and its size
+                const size_t at = value.rfind('@');
+                const size_t hash = value.rfind('#');
+                float x = 0, y = 0, z = 0;
+                unsigned triangles = 0;
+                matches = at != std::string::npos && hash != std::string::npos && hash > at &&
+                    LowerAscii(draw.materialName) == LowerAscii(value.substr(0, at)) &&
+                    std::sscanf(value.c_str() + at + 1, "%f,%f,%f", &x, &y, &z) == 3 &&
+                    std::sscanf(value.c_str() + hash + 1, "%u", &triangles) == 1 && draw.primitiveCount == triangles;
+                if (matches)
+                {
+                    const float dx = anchor.x - x, dy = anchor.y - y, dz = anchor.z - z;
+                    matches = dx * dx + dy * dy + dz * dz <= 16.0f;
+                }
+            }
             else if (kind == "key")
             {
                 char* end = nullptr;
@@ -7208,6 +7226,10 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
             ++placed;
         }
     }
+    // The remake's content (remake scene, world space) counts as the level's meshes, so the coast map waits for it or is
+    // made again once it is in (its cliffs and stacks break the waves), but not into the extent: its far terrain would
+    // stretch the map over kilometres
+    placed += static_cast<uint32_t>(remakeInstances.size());
     std::copy(std::begin(bounds), std::end(bounds), out.levelBounds);
     out.placedInstances = placed;
 
