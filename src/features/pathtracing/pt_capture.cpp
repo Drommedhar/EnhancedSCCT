@@ -18,6 +18,7 @@
 #include "pt_emit_editor.hpp"
 #include "pt_emit_settings.hpp"
 #include "pt_scene.hpp"
+#include "pt_storm_sky.hpp"
 #include "pt_timing.hpp"
 #include "pt_zones.hpp"
 
@@ -2260,9 +2261,14 @@ namespace
         if (s.sky && s.depth == 2)
             return false;
         const pt::Material::Kind kind = pt::Material::ActiveKind(self);
+        const void* material = pt::Material::ActiveObject(self);
         pt::Float4x4 m;
         std::memcpy(&m, self + ri::LocalToWorld, sizeof(m));
-        return pt::Ocean::HidingDraw(pt::Material::ActiveObject(self), kind == pt::Material::Kind::Particle, m.m[3][0], m.m[3][1], m.m[3][2]);
+        const std::string name = kind == pt::Material::Kind::Particle && pt::StormSky::Enabled()
+            ? pt::VolumeFog::MaterialName(material) : std::string{};
+        if (_stricmp(name.c_str(), "GFX_CloudFlash_Add") == 0)
+            pt::StormSky::ObserveCloudFlash(m.m[3][0], m.m[3][1], m.m[3][2]);
+        return pt::Ocean::HidingDraw(material, kind == pt::Material::Kind::Particle, m.m[3][0], m.m[3][1], m.m[3][2]);
     }
 
     // A draw of the main view's translucent list that is not glass or water

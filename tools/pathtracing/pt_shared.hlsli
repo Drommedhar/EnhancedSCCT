@@ -1372,6 +1372,7 @@ GameLightConstants ReceiverConstants(uint entry)
 }
 
 #include "pt_sky.hlsli"
+#include "pt_storm_sky.hlsli"
 
 // 0x20: the sky zone (pt_backend_scene.cpp WriteInstance), which only SkyRay looks for; 0x40 its dome
 #define MASK_SKY            0x20u
@@ -1550,6 +1551,8 @@ float3 SkyLayers(float3 dir, out float share, out float domeCover)
 // behind what else the zone holds. Without a sky zone, the procedural sky.
 float3 SkyRay(float3 dir)
 {
+    if (StormSkyOn())
+        return SkyMapSample(dir);
     if (skyValid == 0u)
         return SkyRadiance(dir);
     float share, domeCover, domeFog;
@@ -1558,6 +1561,23 @@ float3 SkyRay(float3 dir)
     if (physical && share > 0.0)
         colour += share * lerp(LinearToGame(SkyMapSample(dir)), skyFogColour.rgb, domeFog);
     return GameToLinear(colour);
+}
+
+float3 SceneMoonLight(float3 pos, inout uint rng, out float3 toMoon)
+{
+    if (StormSkyOn())
+        return StormMoonLight(pos, toMoon);
+    return MoonLight(pos, rng, toMoon);
+}
+
+float3 BounceMoonLight(float3 pos, inout uint rng, out float3 toMoon)
+{
+    if (StormSkyOn())
+    {
+        toMoon = STORM_MOON_DIR;
+        return STORM_MOON_LIGHT;
+    }
+    return MoonLight(pos, rng, toMoon);
 }
 
 // A reflected ray that leaves the world, under the volumetric fog (pt_fog.hlsl) as the composite lays it over the sky:
