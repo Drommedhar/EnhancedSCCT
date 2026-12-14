@@ -52,6 +52,22 @@ lichen only where water stays. The cave opens to the sea, so the ocean enters it
 6. **Checks**: clearance of new geometry against the walkable space (navigation points, collision, camera), frame
    comparisons at fixed spots, performance.
 
+## Remake scene layer
+
+Runtime remakes are per-level overlays configured with `Remake = <folder>` in that map's path-tracing ini section.
+Relative folders resolve from `System\plugins`; `scene.json` lists placed-world-space glTF files and hide rules. An
+overlay is loaded by the loose asset workers, its glTF materials are uploaded as mesh-owned loose materials, and each
+part is traced as a static instance that the game never draws. Remake geometry uses the same opaque PBR ray path and
+shadow behavior as loose replacement meshes, while retaining each glTF material name for `.ptmat` binding.
+
+Hide rules apply only to static original meshes and world-space BSP pieces. They may target a mesh path, a path near an
+anchor, a material name, a BSP material, or an instance key. Dynamic actors, skinned geometry, movers, particles,
+ocean/seabed and sky remain visible. Rule hits are counted once at level load; unmatched rules are warned about.
+
+The remake static geometry arena reserves roughly six million additional vertices and twenty-four million indices.
+The game-side scene reports actual remake geometry use at load. The first verification overlay is a textured displaced
+sea slab and a lighthouse-side pillar, with one original rock hidden; both assets stay clear of walkable space.
+
 ## Materials
 
 A material is a file `<Name>.ptmat` (JSON) in a material folder, optionally with `<Name>.hlsl`.
