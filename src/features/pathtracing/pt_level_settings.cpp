@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "common.hpp"
+#include "config.hpp"
 #include "pt_level_settings.hpp"
 
 #include <algorithm>
@@ -13,6 +14,10 @@
 namespace
 {
     std::string map;
+    // The map's own section: [<map>] or, while the map remake is on ([MapRemake] Enabled, docs/MapRemake.md), the remake's
+    // [<map>.Remake], whose keys stand over the map's (the remake's content, materials and look); the editor writes here
+    Config::Value bMapRemakeOn("MapRemake", "Enabled", false);
+    std::string section;
     uint32_t generation = 1;
     // The file as last seen: a change to it counts as a new generation
     std::filesystem::file_time_type seenTime{};
@@ -137,9 +142,11 @@ void pt::LevelSettings::SetMap(std::string name)
         ++unsavedGeneration;
     }
     map = std::move(name);
+    section = map.empty() || !bMapRemakeOn ? map : map + ".Remake";
     seenTime = WriteTime();
     ++generation;
-    spdlog::info("PtLevelSettings: map {}, {} {}", map.empty() ? "?" : map, File().string(), Exists() ? "read" : "not found");
+    spdlog::info("PtLevelSettings: map {}, {} {}{}", map.empty() ? "?" : map, File().string(), Exists() ? "read" : "not found",
+        section != map ? fmt::format(", the remake's [{}] over [{}]", section, map) : std::string());
 }
 
 const std::string& pt::LevelSettings::Map()
@@ -175,6 +182,9 @@ std::optional<std::string> pt::LevelSettings::Key(const char* key)
 {
     if (const auto* edit = Unsaved(key))
         return edit->second ? edit->second : FileKey("Default", key);
+    if (section != map)
+        if (auto text = FileKey(section.c_str(), key))
+            return text;
     if (auto text = FileKey(map.c_str(), key))
         return text;
     return FileKey("Default", key);
@@ -186,10 +196,12 @@ std::vector<std::pair<std::string, std::string>> pt::LevelSettings::KeysWith(std
         ReadFile();
     const std::string lowPrefix = Lower(prefix);
     std::map<std::string, std::optional<std::string>> found;
-    for (const char* section : { "default", "map" })
+    for (const std::string& name : { std::string("default"), map, section })
     {
-        const auto s = fileKeys.find(section[0] == 'm' ? Lower(map) : std::string("default"));
-        if (s == fileKeys.end() || (section[0] == 'm' && map.empty()))
+        if (name.empty() || (&name == &section && section == map))
+            continue;
+        const auto s = fileKeys.find(Lower(name));
+        if (s == fileKeys.end())
             continue;
         for (const auto& [key, text] : s->second)
             if (key.size() > lowPrefix.size() && key.starts_with(lowPrefix))
@@ -217,6 +229,9 @@ std::optional<std::string> pt::LevelSettings::ZoneKey(const char* key, const std
     const std::string name = std::string(key) + "@" + zone;
     if (const auto* edit = Unsaved(name))
         return edit->second;
+    if (section != map)
+        if (auto text = FileKey(section.c_str(), name.c_str()))
+            return text;
     return FileKey(map.c_str(), name.c_str());
 }
 
@@ -229,6 +244,9 @@ std::optional<std::string> pt::LevelSettings::OwnKey(const std::string& key)
 {
     if (const auto* edit = Unsaved(key))
         return edit->second;
+    if (section != map)
+        if (auto text = FileKey(section.c_str(), key.c_str()))
+            return text;
     return FileKey(map.c_str(), key.c_str());
 }
 
@@ -268,7 +286,7 @@ bool pt::LevelSettings::SaveUnsaved()
     size_t written = 0, removed = 0;
     if (!WriteSection(keys, written, removed))
         return false;
-    spdlog::info("PtLevelSettings: [{}]: {} values written, {} taken out", map, written, removed);
+    spdlog::info("PtLevelSettings: [{}]: {} values written, {} taken out", section, written, removed);
     unsaved.clear();
     ++unsavedGeneration;
     return true;
@@ -303,8 +321,9 @@ bool pt::LevelSettings::WriteSection(const std::vector<std::pair<std::string, st
             at = end + 1;
         }
     }
-    // The map's section: its header's line, and the line after its last one that holds anything
-    const std::string wanted = Lower(map);
+    // The map's own section (the remake's while it is on): its header's line, and the line after its last one that holds
+    // anything
+    const std::string wanted = Lower(section);
     size_t header = lines.size(), last = lines.size();
     for (size_t i = 0; i < lines.size(); ++i)
     {
@@ -329,7 +348,7 @@ bool pt::LevelSettings::WriteSection(const std::vector<std::pair<std::string, st
         while (!lines.empty() && Trim(lines.back()).empty())
             lines.pop_back();
         lines.push_back("");
-        lines.push_back("[" + map + "]");
+        lines.push_back("[" + section + "]");
         header = lines.size() - 1;
         last = lines.size();
     }
