@@ -905,7 +905,6 @@ namespace
                 gm.metalness = {};
             }
             asset.state = State::Ready;
-            asset.gltf.cpuBytes += 0;
             meshCpuBytes += asset.gltf.cpuBytes;
             spdlog::info("PathTracing: remake mesh {} ready: {} parts, {:.1f} MB CPU", asset.source,
                 asset.gltf.parts.size(), asset.gltf.cpuBytes / 1048576.0);
