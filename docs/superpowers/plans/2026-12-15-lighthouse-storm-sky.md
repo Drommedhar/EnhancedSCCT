@@ -37,6 +37,7 @@
 - Create: `src/features/pathtracing/pt_storm_sky.cpp`
 - Modify: `src/features/pathtracing/pt_backend_render.cpp`
 - Modify: `src/features/pathtracing/pt_backend_render.cpp` frame constants
+- Modify: `EnhancedSCCT.vcxproj`
 - Modify: `data/System/plugins/EnhancedSCCT_PathTracing.ini`
 - Modify: `src/features/pathtracing/pt_capture.cpp` only if a sky-zone key must be surfaced
 
