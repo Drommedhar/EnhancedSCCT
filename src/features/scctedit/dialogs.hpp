@@ -7,6 +7,22 @@ namespace EditorDialogs
 {
     using ee::sced::copyText;
 
+    // Some SCCTEd OK buttons use IDCANCEL as their control ID. Relay the
+    // action by caption and retain the actual control for BM_CLICK.
+    inline unsigned Action(HWND button)
+    {
+        static constexpr const wchar_t* labels[] = {L"", L"OK", L"Cancel", L"Abort", L"Retry", L"Ignore",
+            L"Yes", L"No", L"", L"Help", L"Try Again", L"Continue"};
+        wchar_t text[64]{};
+        GetWindowTextW(button, text, 64);
+        std::wstring caption(text);
+        std::erase(caption, L'&');
+        if (caption.empty()) return 0;
+        for (unsigned i = 1; i < std::size(labels); ++i)
+            if (!_wcsicmp(caption.c_str(), labels[i])) return i;
+        return 0;
+    }
+
     // A message box: a dialog with only static text, an icon and the standard buttons
     inline bool IsMessageBox(HWND window)
     {
@@ -17,15 +33,13 @@ namespace EditorDialogs
         struct Probe { bool onlyBoxParts = true; int buttons = 0, children = 0; } probe;
         EnumChildWindows(window, [](HWND child, LPARAM data) -> BOOL {
             auto& p = *reinterpret_cast<Probe*>(data);
-            wchar_t k[64]{}, text[64]{};
+            wchar_t k[64]{};
             GetClassNameW(child, k, 64);
-            GetWindowTextW(child, text, 64);
-            static const std::set<std::wstring> boxButtons{L"OK", L"&OK", L"Cancel", L"&Yes", L"&No", L"&Retry", L"&Abort", L"&Ignore", L"&Help"};
             ++p.children;
             if (!wcscmp(k, L"Button"))
             {
                 ++p.buttons;
-                p.onlyBoxParts &= boxButtons.contains(text);
+                p.onlyBoxParts &= Action(child) != 0;
             }
             else if (wcscmp(k, L"Static") != 0)
                 p.onlyBoxParts = false;
@@ -44,7 +58,7 @@ namespace EditorDialogs
             GetClassNameW(child, kind, 32);
             if (wcscmp(kind, L"Static")) return TRUE;
             wchar_t t[8192]{};
-            GetWindowTextW(child, t, 1024);
+            GetWindowTextW(child, t, 8192);
             if (t[0])
                 *reinterpret_cast<std::wstring*>(data) += std::wstring(L"\n") + t;
             return TRUE;
@@ -57,6 +71,7 @@ namespace EditorDialogs
         uint64_t token;
         uint32_t buttons;
         std::wstring text;
+        HWND controls[IDCONTINUE+1]{};
     };
     struct Dialogs
     {
@@ -75,9 +90,14 @@ namespace EditorDialogs
     {
         static uint64_t next = 1;
         Dialog box{next++, 0, DialogText(window)};
-        for (int id = IDOK; id <= IDCONTINUE; ++id)
-            if (auto button = GetDlgItem(window, id); button && IsWindowVisible(button) && IsWindowEnabled(button))
+        for (HWND button = nullptr; (button = FindWindowExW(window, button, L"Button", nullptr));)
+        {
+            if (auto id = Action(button); id && IsWindowVisible(button) && IsWindowEnabled(button))
+            {
                 box.buttons |= 1u << id;
+                box.controls[id] = button;
+            }
+        }
         if (!box.buttons) return;
         auto message = Utf8(box.text);
         spdlog::info("EditorLink: dialog {} waits: {}", box.token, message);
@@ -102,7 +122,8 @@ namespace EditorDialogs
         for (auto& [window, box] : g_dialogs)
         {
             if (box.token != answer.hwnd || !(box.buttons & (1u << answer.buttons))) continue;
-            auto button = GetDlgItem(window, answer.buttons);
+            auto button = box.controls[answer.buttons];
+            if (GetParent(button) != window || Action(button) != answer.buttons) return;
             if (!button || !IsWindowEnabled(button) || !IsMessageBox(window) || DialogText(window) != box.text) return;
             if (!PostMessageW(button, BM_CLICK, 0, 0)) return;
             spdlog::info("EditorLink: editor answered {} with {}", box.token, answer.buttons);
