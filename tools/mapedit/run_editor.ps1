@@ -42,9 +42,18 @@ public static class MapEditDialogs {
             if (cls.ToString() != "#32770") return true;
             var title = new StringBuilder(512); GetWindowText(h, title, title.Capacity);
             found.Append(title.ToString());
-            EnumChildWindows(h, (c, cl) => { var t = new StringBuilder(1024); GetWindowText(c, t, 1024); if (t.Length > 0) found.Append(" | ").Append(t.ToString()); return true; }, IntPtr.Zero);
-            found.Append("\n");
-            PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+            var text = new StringBuilder(); IntPtr yes = IntPtr.Zero;
+            EnumChildWindows(h, (c, cl) => {
+                var t = new StringBuilder(1024); GetWindowText(c, t, 1024);
+                if (t.Length > 0) text.Append(" | ").Append(t.ToString());
+                if (t.ToString() == "&Yes") yes = c;
+                return true;
+            }, IntPtr.Zero);
+            found.Append(text).Append("\n");
+            // The first start's "extract dynamic-pc.umd?" question is Yes/No, which ignores WM_CLOSE: answer Yes so
+            // the stock packages are on disk (the restore removes them again)
+            if (yes != IntPtr.Zero && text.ToString().Contains("extract dynamic-pc.umd")) PostMessage(yes, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+            else PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
             return true;
         }, IntPtr.Zero);
         return found.ToString();
@@ -85,15 +94,31 @@ Folder = Remake
 
     Start-Process -FilePath "$sys\UnrealEd.exe" -WorkingDirectory $sys | Out-Null
     $deadline = $started.AddSeconds($TimeoutSec)
+    $launched = $started
     $editor = $null
+    $restarted = $false
     while ((Get-Date) -lt $deadline) {
-        $editor = Get-Process splintercell3 -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $started } | Select-Object -First 1
+        $editor = Get-Process splintercell3 -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $launched } | Select-Object -First 1
         if ($editor) {
             $closed = [MapEditDialogs]::Close($editor.Id)
             if ($closed) { Add-Content "$artifact\dialogs.txt" $closed; Write-Output "CLOSED_DIALOG: $($closed.Trim())" }
+            # The first start after game_install.ps1 -Install extracts dynamic-pc.umd (run_editor answers Yes
+            # above); the plugin never dispatches the command file in that session, so start the editor once more
+            if (-not $restarted -and $closed -match 'Extraction complete') {
+                $restarted = $true
+                Write-Output 'UMD_EXTRACTED: restarting the editor for the command file'
+                Start-Sleep -Seconds 3
+                Get-Process splintercell3, UnrealEd -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $started } | ForEach-Object { $_.Kill(); $_.WaitForExit(10000) | Out-Null }
+                foreach ($p in @($done, $failed, $running)) { if (Test-Path $p) { Remove-Item $p -Force } }
+                [IO.File]::WriteAllText($commandPath, $text, [Text.UTF8Encoding]::new($false))
+                $launched = Get-Date
+                $deadline = $launched.AddSeconds($TimeoutSec)
+                Start-Process -FilePath "$sys\UnrealEd.exe" -WorkingDirectory $sys | Out-Null
+                continue
+            }
         }
         if ((Test-Path $done) -or (Test-Path $failed)) { Start-Sleep -Seconds 2; break }
-        if (-not $editor -and (Get-Date) -gt $started.AddSeconds(20)) { Write-Output 'EDITOR_EXITED'; break }
+        if (-not $editor -and (Get-Date) -gt $launched.AddSeconds(20)) { Write-Output 'EDITOR_EXITED'; break }
         Start-Sleep -Milliseconds 250
     }
     if ((Test-Path $done) -and -not (Test-Path $failed)) { $result = 0; Write-Output "EDITOR_COMMANDS_DONE: $Label" }
