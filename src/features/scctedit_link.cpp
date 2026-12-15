@@ -173,7 +173,10 @@ namespace
 
     // UI thread state
     ActorFields g_fields;
-    Object g_level = nullptr;
+    // The level and its first actor (the LevelInfo): MAP LOAD keeps SCCTEd's MyLevel package but makes new actors
+    Object g_level = nullptr, g_levelInfo = nullptr;
+    // The map file of the last MAP LOAD or SAVE, for the MAP message
+    std::string g_mapFile;
     uint32_t g_generation = 0;
     std::map<Object, Cached> g_actors;
     std::map<uint64_t, Object> g_byId;
@@ -328,10 +331,11 @@ namespace
         if (!g_fields.resolved)
             return;
 
-        bool snapshot = g_snapshotWanted || level != g_level;
+        bool snapshot = g_snapshotWanted || level != g_level || actors[0] != g_levelInfo;
         if (snapshot)
         {
             g_level = level;
+            g_levelInfo = actors[0];
             g_actors.clear();
             g_byId.clear();
             g_selection.clear();
@@ -339,11 +343,23 @@ namespace
             ee_sced_map m{};
             m.generation = ++g_generation;
             m.actor_count = uint32_t(count);
-            copyText(m.name, NameOf(Field<Object>(level, ObjectOuter)));
+            auto stem = std::filesystem::path(g_mapFile).stem().string();
+            copyText(m.name, stem.empty() ? std::string(NameOf(Field<Object>(level, ObjectOuter))) : stem);
+            copyText(m.file, g_mapFile);
             Post(m, EE_SCED_MAP);
             spdlog::info("EditorLink: snapshot {} of {} ({} actor slots)", g_generation, m.name, count);
         }
+        // An actor may come back at a new address under the same name: a removal is reported only for names that
+        // are gone
         std::set<Object> seen;
+        std::set<uint64_t> seenIds;
+        std::map<uint64_t, std::string> gone;
+        auto retire = [&](std::map<Object, Cached>::iterator it) {
+            gone.emplace(it->second.id, it->second.message.name);
+            if (auto at = g_byId.find(it->second.id); at != g_byId.end() && at->second == it->first)
+                g_byId.erase(at);
+            return g_actors.erase(it);
+        };
         std::vector<uint64_t> selection;
         uint32_t live = 0;
         for (int32_t i = 0; i < count; ++i)
@@ -353,19 +369,14 @@ namespace
             if (!actor || !Describe(actor, described))
                 continue;
             seen.insert(actor);
+            seenIds.insert(described.actor_id);
             ++live;
             if (described.flags & EE_SCED_ACTOR_SELECTED)
                 selection.push_back(described.actor_id);
             auto it = g_actors.find(actor);
             if (it != g_actors.end() && it->second.id != described.actor_id)
             {
-                ee_sced_actor_removed r{};
-                r.actor_id = it->second.id;
-                r.generation = g_generation;
-                copyText(r.name, it->second.message.name);
-                Post(r, EE_SCED_ACTOR_REMOVED);
-                g_byId.erase(it->second.id);
-                g_actors.erase(it);
+                retire(it);
                 it = g_actors.end();
             }
             if (it == g_actors.end() || !SameState(it->second.message, described))
@@ -382,13 +393,17 @@ namespace
                 ++it;
                 continue;
             }
+            it = retire(it);
+        }
+        for (auto& [id, name] : gone)
+        {
+            if (seenIds.contains(id))
+                continue;
             ee_sced_actor_removed r{};
-            r.actor_id = it->second.id;
+            r.actor_id = id;
             r.generation = g_generation;
-            copyText(r.name, it->second.message.name);
+            copyText(r.name, name);
             Post(r, EE_SCED_ACTOR_REMOVED);
-            g_byId.erase(it->second.id);
-            it = g_actors.erase(it);
         }
         if (snapshot)
         {
@@ -863,6 +878,13 @@ namespace
             }
             auto wide = Wide(line);
             int result = EditorCommandFile::PluginVerb(wide) == L"SAVEMAP" ? SaveMap(wide) : EditorHost::Execute(wide);
+            std::string first, second;
+            std::istringstream(line) >> first >> second;
+            bool load = _stricmp(first.c_str(), "MAP") == 0 && _stricmp(second.c_str(), "LOAD") == 0;
+            if (result && (load || EditorCommandFile::PluginVerb(wide) == L"SAVEMAP"))
+                g_mapFile = Utf8(EditorCommandFile::Value(wide, L"FILE"));
+            if (result && load)
+                g_snapshotWanted = true;
             Result(c.request_id, result ? EE_SCED_DONE : EE_SCED_FAILED, std::format("{} -> {}", line, result));
             break;
         }
@@ -886,8 +908,8 @@ namespace
             {
                 Store(actor, g_fields.location.offset, std::array<float, 3>{c.location[0], c.location[1], c.location[2]});
                 Store(actor, g_fields.rotation.offset, std::array<int32_t, 3>{c.rotation[0], c.rotation[1], c.rotation[2]});
-                std::memcpy(g_camera.location, c.location, sizeof c.location);
-                std::memcpy(g_camera.rotation, c.rotation, sizeof c.rotation);
+                // The next camera scan reports the camera SCCTEd now has, so the editor sees it took the move
+                g_cameraAt = 0;
             }
             break;
         }
