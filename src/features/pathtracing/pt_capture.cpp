@@ -2258,8 +2258,6 @@ namespace
     // the traced ocean with the stencil, and it fills the sliver between the traced horizon and its sky dome's lower edge
     bool OceanHides(const uint8_t* self)
     {
-        if (s.sky && s.depth == 2)
-            return false;
         const pt::Material::Kind kind = pt::Material::ActiveKind(self);
         const void* material = pt::Material::ActiveObject(self);
         pt::Float4x4 m;
@@ -2277,6 +2275,8 @@ namespace
             if (lastMaterialIsFlash)
                 pt::StormSky::ObserveCloudFlash(m.m[3][0], m.m[3][1], m.m[3][2]);
         }
+        if (s.sky && s.depth == 2)
+            return false;
         return pt::Ocean::HidingDraw(material, kind == pt::Material::Kind::Particle, m.m[3][0], m.m[3][1], m.m[3][2]);
     }
 
