@@ -272,6 +272,188 @@ namespace
         return global && scct::IsReadable(global, sizeof(*global)) ? *global : nullptr;
     }
 
+    // EDIT COPY writes the selected actors as T3D through the exe's appClipboardCopy. While PLUGIN COPYT3D runs, the
+    // exe's clipboard calls are answered here: the text is kept for the file and the user's clipboard is not touched.
+    using OpenClipboard_t = BOOL (WINAPI*)(HWND);
+    using ClipboardCall_t = BOOL (WINAPI*)();
+    using SetClipboardData_t = HANDLE (WINAPI*)(UINT, HANDLE);
+    OpenClipboard_t    g_openClipboard = nullptr;
+    ClipboardCall_t    g_emptyClipboard = nullptr;
+    ClipboardCall_t    g_closeClipboard = nullptr;
+    SetClipboardData_t g_setClipboardData = nullptr;
+    bool               g_captureClipboard = false;
+    std::wstring       g_capturedText;
+
+    // While PLUGIN PASTET3D runs, the clipboard reads of EDIT PASTE get a file's text instead
+    using GetClipboardData_t = HANDLE (WINAPI*)(UINT);
+    using IsClipboardFormatAvailable_t = BOOL (WINAPI*)(UINT);
+    GetClipboardData_t           g_getClipboardData = nullptr;
+    IsClipboardFormatAvailable_t g_isClipboardFormatAvailable = nullptr;
+    bool                         g_feedClipboard = false;
+    HGLOBAL                      g_fedWide = nullptr;
+    HGLOBAL                      g_fedNarrow = nullptr;
+
+    bool Clipboard() { return g_captureClipboard || g_feedClipboard; }
+    BOOL WINAPI OpenClipboard_Hook(HWND owner) { return Clipboard() ? TRUE : g_openClipboard(owner); }
+    BOOL WINAPI EmptyClipboard_Hook() { return Clipboard() ? TRUE : g_emptyClipboard(); }
+    BOOL WINAPI CloseClipboard_Hook() { return Clipboard() ? TRUE : g_closeClipboard(); }
+
+    HANDLE WINAPI GetClipboardData_Hook(UINT format)
+    {
+        if (!g_feedClipboard)
+            return g_getClipboardData(format);
+        spdlog::info("EditorCommands: paste reads clipboard format {}", format);
+        return format == CF_UNICODETEXT ? g_fedWide : format == CF_TEXT ? g_fedNarrow : nullptr;
+    }
+
+    BOOL WINAPI IsClipboardFormatAvailable_Hook(UINT format)
+    {
+        if (!g_feedClipboard)
+            return g_isClipboardFormatAvailable(format);
+        spdlog::info("EditorCommands: paste asks for clipboard format {}", format);
+        return format == CF_UNICODETEXT || format == CF_TEXT;
+    }
+
+    // The exe reads the clipboard's handle as the text's address (it never locks it): the memory must be fixed
+    HGLOBAL GlobalText(const void* data, size_t bytes)
+    {
+        HGLOBAL memory = GlobalAlloc(GMEM_FIXED, bytes);
+        if (memory)
+            std::memcpy(memory, data, bytes);
+        return memory;
+    }
+
+    HANDLE WINAPI SetClipboardData_Hook(UINT format, HANDLE data)
+    {
+        if (!g_captureClipboard)
+            return g_setClipboardData(format, data);
+        if (data && (format == CF_UNICODETEXT || (format == CF_TEXT && g_capturedText.empty())))
+            if (const void* text = GlobalLock(data))
+            {
+                if (format == CF_UNICODETEXT)
+                    g_capturedText = static_cast<const wchar_t*>(text);
+                else
+                {
+                    const auto* narrow = static_cast<const char*>(text);
+                    int chars = MultiByteToWideChar(CP_ACP, 0, narrow, -1, nullptr, 0);
+                    g_capturedText.assign(chars > 1 ? static_cast<size_t>(chars - 1) : 0, L'\0');
+                    if (chars > 1)
+                        MultiByteToWideChar(CP_ACP, 0, narrow, -1, g_capturedText.data(), chars);
+                }
+                GlobalUnlock(data);
+            }
+        // The caller gave up the memory to the clipboard and only checks for a handle
+        GlobalFree(data);
+        return data;
+    }
+
+    bool InstallClipboardCapture()
+    {
+        auto exe = GetModuleHandleW(nullptr);
+        auto user32 = GetModuleHandleW(L"user32.dll");
+        if (!user32 || !g_editorDll)
+            return false;
+        auto hook = [&](HMODULE module, const char* name, void* detour, auto& original)
+        {
+            auto expected = GetProcAddress(user32, name);
+            auto imported = Memory::ReadIAT(module, "USER32.dll", name);
+            if (!expected || imported != reinterpret_cast<void*>(expected) || !Memory::WriteIAT(module, "USER32.dll", name, detour))
+                return false;
+            original = reinterpret_cast<std::remove_reference_t<decltype(original)>>(imported);
+            return true;
+        };
+        return hook(exe, "OpenClipboard", reinterpret_cast<void*>(&OpenClipboard_Hook), g_openClipboard)
+            && hook(exe, "EmptyClipboard", reinterpret_cast<void*>(&EmptyClipboard_Hook), g_emptyClipboard)
+            && hook(exe, "CloseClipboard", reinterpret_cast<void*>(&CloseClipboard_Hook), g_closeClipboard)
+            && hook(exe, "SetClipboardData", reinterpret_cast<void*>(&SetClipboardData_Hook), g_setClipboardData)
+            && hook(exe, "GetClipboardData", reinterpret_cast<void*>(&GetClipboardData_Hook), g_getClipboardData)
+            && hook(g_editorDll, "IsClipboardFormatAvailable", reinterpret_cast<void*>(&IsClipboardFormatAvailable_Hook),
+                g_isClipboardFormatAvailable);
+    }
+
+    // PLUGIN PASTET3D FILE=<path>: EDIT PASTE of a UTF-8 T3D file (Begin Map ... End Map); the pasted actors stay selected
+    int PasteT3D(EditorExec_t exec, void* execThis, void* output, const std::wstring& file)
+    {
+        if (file.empty() || !g_getClipboardData)
+        {
+            spdlog::error("EditorCommands: PLUGIN PASTET3D needs FILE= and the clipboard capture");
+            return 0;
+        }
+        std::ifstream in(std::filesystem::path(file), std::ios::binary);
+        std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (bytes.starts_with("\xEF\xBB\xBF"))
+            bytes.erase(0, 3);
+        int chars = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0);
+        if (!in.is_open() || chars <= 0)
+        {
+            spdlog::error("EditorCommands: {} is missing, empty or not UTF-8", Utf8(file));
+            return 0;
+        }
+        std::wstring text(static_cast<size_t>(chars), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, bytes.data(), static_cast<int>(bytes.size()), text.data(), chars);
+        // The editor's T3D reader splits lines at CR LF, as its copy writes them
+        std::wstring wide;
+        wide.reserve(text.size() + text.size() / 16);
+        for (size_t i = 0; i < text.size(); ++i)
+        {
+            if (text[i] == L'\n' && (i == 0 || text[i - 1] != L'\r'))
+                wide += L'\r';
+            wide += text[i];
+        }
+        int narrowBytes = WideCharToMultiByte(CP_ACP, 0, wide.c_str(), -1, nullptr, 0, nullptr, nullptr);
+        std::string narrow(narrowBytes > 0 ? static_cast<size_t>(narrowBytes) : 0, '\0');
+        if (narrowBytes > 0)
+            WideCharToMultiByte(CP_ACP, 0, wide.c_str(), -1, narrow.data(), narrowBytes, nullptr, nullptr);
+
+        // The editor pastes from a message it posts, after Exec returns: the text stays fed until the next command
+        g_fedWide = GlobalText(wide.c_str(), (wide.size() + 1) * sizeof(wchar_t));
+        g_fedNarrow = GlobalText(narrow.c_str(), narrow.size());
+        g_feedClipboard = true;
+        int pasted = exec(execThis, L"EDIT PASTE", output);
+        spdlog::info("EditorCommands: PLUGIN PASTET3D fed {} characters of {} to EDIT PASTE -> {}", wide.size(), Utf8(file), pasted);
+        return pasted;
+    }
+
+    void StopFeedingClipboard()
+    {
+        if (!g_feedClipboard)
+            return;
+        g_feedClipboard = false;
+        GlobalFree(g_fedWide);
+        GlobalFree(g_fedNarrow);
+        g_fedWide = g_fedNarrow = nullptr;
+    }
+
+    // PLUGIN COPYT3D FILE=<path>: EDIT COPY of the current selection, written to the file as UTF-8 T3D
+    int CopyT3D(EditorExec_t exec, void* execThis, void* output, const std::wstring& file)
+    {
+        if (file.empty() || !g_setClipboardData)
+        {
+            spdlog::error("EditorCommands: PLUGIN COPYT3D needs FILE= and the clipboard capture");
+            return 0;
+        }
+        g_capturedText.clear();
+        g_captureClipboard = true;
+        int copied = exec(execThis, L"EDIT COPY", output);
+        g_captureClipboard = false;
+        if (g_capturedText.empty())
+        {
+            spdlog::error("EditorCommands: EDIT COPY -> {} gave no text (is anything selected?)", copied);
+            return 0;
+        }
+        auto bytes = Utf8(g_capturedText);
+        std::ofstream out(std::filesystem::path(file), std::ios::binary);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        if (!out)
+        {
+            spdlog::error("EditorCommands: could not write {}", Utf8(file));
+            return 0;
+        }
+        spdlog::info("EditorCommands: PLUGIN COPYT3D wrote {} characters ({} bytes) to {}", g_capturedText.size(), bytes.size(), Utf8(file));
+        g_capturedText.clear();
+        return 1;
+    }
+
     void FinishEditorCommandFile(bool success)
     {
         auto resultPath = std::filesystem::path(g_commandDonePath.wstring() + (success ? L"" : L".failed"));
@@ -288,6 +470,7 @@ namespace
 
     void RunEditorCommand(HWND window)
     {
+        StopFeedingClipboard();
         std::wstring command;
         {
             std::lock_guard lock(g_commandMutex);
@@ -333,7 +516,25 @@ namespace
             Utf8(command),
             reinterpret_cast<uintptr_t>(exec), reinterpret_cast<uintptr_t>(engine),
             reinterpret_cast<uintptr_t>(scct::GEngine), reinterpret_cast<uintptr_t>(output), outputVtable, outputSerialize);
-        int result = exec(static_cast<uint8_t*>(engine) + EditorEngineExecThisOffset, command.c_str(), output);
+        auto* execThis = static_cast<uint8_t*>(engine) + EditorEngineExecThisOffset;
+        auto verb = EditorCommandFile::PluginVerb(command);
+        if (verb == L"WAIT")
+        {
+            // PLUGIN WAIT MS=<n>: lets the editor's own posted work (a paste, a rebuild) run before the next command
+            const auto ms = std::clamp(_wtoi(EditorCommandFile::Value(command, L"MS").c_str()), 0, 60000);
+            spdlog::info("EditorCommands: waiting {} ms", ms);
+            std::thread([window, ms] { Sleep(static_cast<DWORD>(ms)); PostMessageW(window, EditorCommandMessage, 0, 0); }).detach();
+            return;
+        }
+        int result = 0;
+        if (verb.empty())
+            result = exec(execThis, command.c_str(), output);
+        else if (verb == L"COPYT3D")
+            result = CopyT3D(exec, execThis, output, EditorCommandFile::Value(command, L"FILE"));
+        else if (verb == L"PASTET3D")
+            result = PasteT3D(exec, execThis, output, EditorCommandFile::Value(command, L"FILE"));
+        else
+            spdlog::error("EditorCommands: unknown plugin command '{}'", Utf8(verb));
         spdlog::info("EditorCommands: Exec('{}') -> {}", Utf8(command), result);
 
         if (!result)
@@ -456,6 +657,8 @@ namespace
     {
         if (!InstallEditorCommandHook())
             return;
+        if (!InstallClipboardCapture())
+            spdlog::error("EditorCommands: clipboard imports unavailable or unexpected; PLUGIN COPYT3D and PASTET3D will fail");
 
         auto thread = CreateThread(nullptr, 0, EditorCommandFileThread, nullptr, 0, nullptr);
         if (!thread)

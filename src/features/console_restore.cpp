@@ -19,6 +19,9 @@ bool TimeDemoStockInput();   // fps_limit.cpp
 // Every this many replayed frames of a timedemo, where Sam stands, in the log (TimeDemoTrace: ...): runs of one demo
 // compare by it, frame by frame, to tell where one left the recorded path. 0: off
 static Config::Value nTimeDemoTrace("General", "TimeDemoTrace", 0);
+// At most every this many milliseconds, on a key event, where Sam stands (TraceSam: ...): walking tests read it from the
+// log (tools/mapedit). Needs Debug.EnableConsole. 0: off
+static Config::Value nTraceSam("Debug", "TraceSam", 0);
 
 namespace
 {
@@ -219,8 +222,26 @@ namespace
             invincible ? (*invincible ? "yes" : "no, the cheat did not set it") : "no bInvincible on his controller");
     }
 
+    void TraceSam(void* viewport)
+    {
+        static ULONGLONG last = 0;
+        const ULONGLONG now = GetTickCount64();
+        auto actor = viewport ? FieldAt(viewport, Viewport_Actor) : nullptr;
+        if (nTraceSam <= 0 || !actor || now - last < static_cast<ULONGLONG>(static_cast<int32_t>(nTraceSam)) || !ue::Validate())
+            return;
+        last = now;
+        std::optional<bool> invincible;
+        static const ue::Property location = ue::FindProperty(ue::FindClass("Engine.Actor"), "Location", "StructProperty");
+        struct Vector { float x, y, z; };
+        void* pawn = PawnOf(actor, invincible);
+        const auto at = pawn ? ue::Read<Vector>(ue::Reference(pawn).Open(), location) : std::nullopt;
+        if (at)
+            spdlog::info("TraceSam: Sam at {:.1f} {:.1f} {:.1f}", at->x, at->y, at->z);
+    }
+
     int __fastcall MasterProcessKeyEvent_Hook(void* self, void*, int key, int action, float delta, void* viewport)
     {
+        TraceSam(viewport);
         if (viewport && TimeDemoStockInput())
             TimeDemoInvincible(viewport);
 

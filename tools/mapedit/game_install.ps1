@@ -1,0 +1,65 @@
+# Installs the Enhanced SCCT release, this worktree's plugin and its data into the Steam install for map editing tests,
+# with a disposable copy of the game profile, and puts everything back afterwards.
+#
+#   game_install.ps1 -Install    needs a snapshot (snapshot.py save) taken while the install was untouched
+#   game_install.ps1 -Restore    closes the game and the editor, puts the profile back, restores and verifies the snapshot
+#
+# The snapshot covers the install and the profile (every entry's size, mtime and SHA-256 plus a full copy).
+param(
+    [switch]$Install,
+    [switch]$Restore,
+    [string]$Snapshot = 'D:\SCCT-mapedit-snapshot',
+    [string]$Release = "$env:USERPROFILE\Downloads\Enhanced-SCCT-v1.0\System",
+    [string]$Asi = "$(Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)\bin\Release\EnhancedSCCT.asi"
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$game = 'D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory'
+$sys = "$game\System"
+$profilePath = "C:\ProgramData\Ubisoft\Tom Clancy's Splinter Cell Chaos Theory"
+$original = "$profilePath.mapedit-original"
+$marker = "$Snapshot\installed.txt"
+
+function Stop-Game {
+    foreach ($name in 'splintercell3', 'UnrealEd', 'EnhancedSCCT_Reconstruct64') {
+        Get-Process $name -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Output "stopping $name $($_.Id)"
+            $_.Kill(); $_.WaitForExit(10000) | Out-Null
+        }
+    }
+}
+
+if ($Install) {
+    if (-not (Test-Path "$Snapshot\snapshot.json")) { throw "no snapshot in $Snapshot" }
+    if (Test-Path $marker) { throw 'already installed (installed.txt exists); restore first' }
+    if (Get-Process splintercell3, UnrealEd -ErrorAction SilentlyContinue) { throw 'the game or the editor is running' }
+    if (Test-Path $original) { throw "$original exists" }
+    python "$Snapshot\snapshot.py" verify
+    if ($LASTEXITCODE) { throw 'the install differs from the snapshot; not touching it' }
+    Set-Content $marker (Get-Date -Format o)
+    # The profile: the original moves aside, the game gets a copy that is thrown away
+    [IO.Directory]::Move($profilePath, $original)
+    Copy-Item $original $profilePath -Recurse
+    # The release (with its editor), this repository's data, then this worktree's plugin
+    Copy-Item "$Release\*" $sys -Recurse -Force
+    Copy-Item "$repo\data\System\*" $sys -Recurse -Force
+    Copy-Item $Asi "$sys\plugins\EnhancedSCCT.asi" -Force
+    # Path tracing (the level dump) needs the 64-bit helper and the FidelityFX runtime
+    Copy-Item "$repo\bin\Release\EnhancedSCCT_Reconstruct64.exe" "$sys\plugins" -Force -ErrorAction SilentlyContinue
+    Copy-Item "$repo\external\fidelityfx\Kits\FidelityFX\signedbin\amd_fidelityfx_*_dx12.dll" "$sys\plugins" -Force -ErrorAction SilentlyContinue
+    New-Item "$sys\plugins\EnhancedSCCT_first_boot.bin" -ItemType File -Force | Out-Null
+    New-Item -ItemType Directory -Force "$game\Data\Maps\Remake" | Out-Null
+    Write-Output "INSTALLED: release, data, $Asi; profile copy in place"
+}
+
+if ($Restore) {
+    Stop-Game
+    if (Test-Path $original) {
+        if (Test-Path $profilePath) { Remove-Item -LiteralPath $profilePath -Recurse -Force }
+        [IO.Directory]::Move($original, $profilePath)
+    }
+    python "$Snapshot\snapshot.py" restore
+    if ($LASTEXITCODE) { throw 'RESTORE FAILED: the install differs from the snapshot' }
+    Remove-Item $marker -ErrorAction SilentlyContinue
+    Write-Output 'RESTORED: install and profile match the snapshot'
+}
