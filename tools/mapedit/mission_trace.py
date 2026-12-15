@@ -15,9 +15,14 @@ def load(path, edited):
     early = defaultdict(list)
     positions = defaultdict(list)
     stops = []
+    nearest = []
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         if "TraceStop: moved in ghost mode to " in line:
-            stops.append(line.split(" to ")[-1])
+            stops.append(tuple(map(float, line.split(" to ")[-1].split())))
+            nearest.append(math.inf)
+        if stops and "TraceSam: Sam at " in line:
+            xyz = tuple(map(float, line.split("Sam at ")[-1].split()))
+            nearest[-1] = min(nearest[-1], math.dist(stops[-1], xyz))
         sample = SAMPLE.search(line)
         if sample and len(stops) <= 1:
             count, x, y, z, actor = sample.groups()
@@ -28,7 +33,12 @@ def load(path, edited):
             positions[name].append((len(stops), actor, tuple(map(float, xyz))))
     if not stops or not positions:
         raise ValueError(f"{path} lacks itinerary samples")
+    if any(not math.isfinite(d) for d in nearest):
+        raise ValueError(f"{path}: missing player position at a visit")
+    if "Stefano" not in positions:
+        raise ValueError(f"{path}: missing Stefano")
     print(path.name, len(stops), "visits,", len(positions), "tags")
+    print("Closest recorded player distance per visit:", *(round(d, 1) for d in nearest))
     return stops, positions, early[positions["Stefano"][0][1]]
 
 

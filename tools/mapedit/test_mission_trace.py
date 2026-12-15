@@ -15,10 +15,12 @@ def log(name, remake, tag="Stefano"):
 {redirect}
 TraceAI: {tag} actor={name} at 10 0 0
 TraceStop: moved in ghost mode to 5 0 0
+TraceSam: Sam at 5 0 0
 TraceAI: pawn 1 follows a path (2 steps) at 10 0 0 actor={name}
 TraceAI: pawn 1 follows a path (1 steps) at 520 0 0 actor={name}
 TraceAI: {tag} actor={name} at 520 0 0
 TraceStop: moved in ghost mode to 99 0 0
+TraceSam: Sam at 99 0 0
 TraceAI: pawn 1 follows a path (1 steps) at 600 0 0 actor={name}
 TraceAI: {tag} actor={name} at 600 0 0
 """
@@ -42,6 +44,11 @@ class MissionTrace(unittest.TestCase):
         edited[0].pop()
         with self.assertRaisesRegex(ValueError, "itineraries"):
             report([stock, stock, edited])
+
+    def test_missing_player(self):
+        self.path.write_text(log("Pawn0", False).replace("TraceSam: Sam at 99 0 0", ""))
+        with self.assertRaisesRegex(ValueError, "missing player"):
+            load(self.path, False)
 
     def test_last_sample_per_visit(self):
         a = [(1, "A", (1, 0, 0)), (1, "A", (3, 0, 0))]

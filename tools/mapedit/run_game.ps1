@@ -764,6 +764,9 @@ if (Test-Path "$outDir\$Label.reconstruct.log") {
     Write-Output "=== EnhancedSCCT_Reconstruct64.log ==="
     Get-Content "$outDir\$Label.reconstruct.log" | Select-Object -Last 30
 }
+} catch {
+    if ($proc -and $proc.HasExited) { Write-Output "NOT_CAPTURED (ExitCode=$($proc.ExitCode))" }
+    throw
 } finally {
     if ($null -ne $missionBytes) { [IO.File]::WriteAllBytes($missionFile, $missionBytes) }
     if (Test-Path $lock) { [IO.Directory]::Delete($lock) }

@@ -258,6 +258,27 @@ namespace
         {"EKeyPad", "LinkedDoor", "ESwingingDoor"},
     };
 
+    bool CheckAlertLayout(ue::ObjectRef zone, int members)
+    {
+        auto layout = ue::FindProperty(zone.type, "AlertLayout", "StructProperty");
+        if (layout.offset < 0 || layout.arrayDim != 4) return false;
+        layout.arrayDim = 1;
+        auto behaviors = ue::FindMember(layout, "NewBehaviors", "ArrayProperty");
+        if (behaviors.offset < 0) return false;
+        for (int stage = 0; stage < 4; ++stage)
+        {
+            auto values = ue::Read<scct::ScctTArray>(zone.Open(), behaviors);
+            if (!values || values->ArrayNum != members || values->ArrayMax < members || !values->Data)
+            {
+                spdlog::error("Gameplay: alert stage {} needs {} member behaviors", stage, members);
+                return false;
+            }
+            behaviors.offset += layout.elementSize;
+        }
+        spdlog::info("Gameplay: verified four alert stages for {} members", members);
+        return true;
+    }
+
     bool BindLink(std::span<Object> actors, const Relation& relation, const std::string& from,
                   const std::string& to, bool verify)
     {
@@ -283,6 +304,8 @@ namespace
         // A refused ImportText may still have grown the array. The game dereferences every slot.
         auto hole = std::ranges::find(entries, nullptr);
         if (verify && hole != entries.end()) return false;
+        if (verify && std::string_view(relation.property) == "Members" &&
+            !CheckAlertLayout(ref, current->ArrayNum)) return false;
         if (std::ranges::find(entries, target) != entries.end()) return true;
         if (verify) return false;
         if (hole != entries.end())
