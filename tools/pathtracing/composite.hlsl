@@ -328,7 +328,8 @@ float4 PSMain(float4 position : SV_Position, out float depth : SV_Depth) : SV_Ta
         const bool physicalSky = (transferMode & 0x1800u) == 0x1800u;
         if ((transferMode & 0x800u) != 0u && (fogOn != 0u || physicalSky))
         {
-            const float4 fog = fogOn != 0u ? FogAt(uv, 0.0) : float4(0, 0, 0, 1);
+            const bool stormSky = (transferMode & 0x20000u) != 0u;
+            const float4 fog = fogOn != 0u && !stormSky ? FogAt(uv, 0.0) : float4(0, 0, 0, 1);
             if (any(fog.rgb > 1e-6) || fog.a < 0.9999 || physicalSky)
             {
                 float3 skyGame = SkyColour(position.xy, uv);

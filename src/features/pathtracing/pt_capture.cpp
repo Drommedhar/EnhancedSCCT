@@ -18,6 +18,7 @@
 #include "pt_emit_editor.hpp"
 #include "pt_emit_settings.hpp"
 #include "pt_scene.hpp"
+#include "pt_storm_sky.hpp"
 #include "pt_timing.hpp"
 #include "pt_zones.hpp"
 
@@ -2257,12 +2258,26 @@ namespace
     // the traced ocean with the stencil, and it fills the sliver between the traced horizon and its sky dome's lower edge
     bool OceanHides(const uint8_t* self)
     {
-        if (s.sky && s.depth == 2)
-            return false;
         const pt::Material::Kind kind = pt::Material::ActiveKind(self);
+        const void* material = pt::Material::ActiveObject(self);
         pt::Float4x4 m;
         std::memcpy(&m, self + ri::LocalToWorld, sizeof(m));
-        return pt::Ocean::HidingDraw(pt::Material::ActiveObject(self), kind == pt::Material::Kind::Particle, m.m[3][0], m.m[3][1], m.m[3][2]);
+        if (kind == pt::Material::Kind::Particle && pt::StormSky::Enabled())
+        {
+            static const void* lastMaterial = nullptr;
+            static bool lastMaterialIsFlash = false;
+            if (material != lastMaterial)
+            {
+                lastMaterial = material;
+                const std::string name = pt::VolumeFog::MaterialName(material);
+                lastMaterialIsFlash = _stricmp(name.c_str(), "GFX_CloudFlash_Add") == 0;
+            }
+            if (lastMaterialIsFlash)
+                pt::StormSky::ObserveCloudFlash(m.m[3][0], m.m[3][1], m.m[3][2]);
+        }
+        if (s.sky && s.depth == 2)
+            return false;
+        return pt::Ocean::HidingDraw(material, kind == pt::Material::Kind::Particle, m.m[3][0], m.m[3][1], m.m[3][2]);
     }
 
     // A draw of the main view's translucent list that is not glass or water
@@ -3146,9 +3161,10 @@ namespace
             }
             s.nextTranslucentDraws.clear();
         }
-        // The sky zone as the previous frame drew it
-        for (const auto& sd : s.nextSkyDraws)
-            pt::Capture::AddDraw(sd);
+        // The storm sky is the backdrop in place of the sky zone, including its distant scenery.
+        if (!pt::StormSky::Enabled())
+            for (const auto& sd : s.nextSkyDraws)
+                pt::Capture::AddDraw(sd);
         s.nextSkyDraws.clear();
         // The frame holds what they use now
         pt::Capture::ReleaseCarried();
@@ -3216,8 +3232,13 @@ namespace
 
     void Composite()
     {
-        if (!s.main || !s.dirty)
+        if (!s.main)
             return;
+        if (!s.dirty)
+        {
+            s.glassOverSkyPending = pt::StormSky::Enabled() && s.depth > 1;
+            return;
+        }
         s.dirty = false;
         s.composited = true;
 
@@ -3229,7 +3250,12 @@ namespace
         const auto& frame = pt::Capture::Current();
         const bool traced = pt::Backend::RenderAndComposite(device, frame, target, true, pt::Raster::Resolve(device));
         s.tracedView = s.tracedView || traced;
-        s.glassOverSkyPending = traced && s.depth > 1;   // composited as the sky zone starts: it will draw over the glass
+        // The storm sky uses the same post sky-zone pass even when no traced glass needs it.
+        s.glassOverSkyPending = (traced || pt::StormSky::Enabled()) && s.depth > 1;
+        static bool loggedStormSkyComposite = false;
+        if (pt::StormSky::Enabled() && !std::exchange(loggedStormSkyComposite, true))
+            spdlog::info("PtCapture: storm sky post-zone composite queued (depth {}, traced {}, pending {})",
+                s.depth, traced, s.glassOverSkyPending);
 
         if (++s.composites == 300)
             pt::FogSurvey::Report();
@@ -3577,6 +3603,9 @@ namespace
         // The sky zone has drawn over the composite where traced glass stands in front of the sky: lay that glass again
         if (s.depth == 2 && std::exchange(s.glassOverSkyPending, false) && s.renderInterface)
         {
+            static bool loggedStormSkyComposite = false;
+            if (pt::StormSky::Enabled() && !std::exchange(loggedStormSkyComposite, true))
+                spdlog::info("PtCapture: storm sky post-zone composite reached (depth {})", s.depth);
             auto device = Device(RenderDevice(s.renderInterface));
             IDirect3DSurface9* target = nullptr;
             if (SUCCEEDED(device->GetRenderTarget(0, &target)) && target)

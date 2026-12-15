@@ -157,7 +157,7 @@ float3 DirectLightAtBounce(BounceHit bh, float3 incomingDir, bool includeSpec, i
 {
     // The moon (the physical sky, pt_sky.hlsli) is one more candidate, weighed as the cell's lights are
     float3 toMoon;
-    const float3 moon = MoonLight(bh.position, rng, toMoon);
+    const float3 moon = BounceMoonLight(bh.position, rng, toMoon);
     const float3 moonRad = dot(bh.faceNormal, toMoon) > 0.0 ? bh.albedo * moon * saturate(dot(bh.normal, toMoon)) : 0.0;
 
     // Every light of the grid cell (a light is in every cell it reaches), weighed by what it gives here unshadowed: one

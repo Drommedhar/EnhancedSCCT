@@ -6,6 +6,7 @@
 #include "pt_device.hpp"
 #include "pt_emit_editor.hpp"
 #include "pt_reconstruct_ipc.hpp"
+#include "pt_storm_sky.hpp"
 #include "pt_timing.hpp"
 
 // D3D12 side of the path tracer. Everything runs on the game's render thread. The D3D9 device runs on our queue
@@ -1178,8 +1179,14 @@ void pt::Backend::CompositeGlassOverSky(IDirect3DDevice9* d3d9, const Frame& fra
     ID3D12Resource* target12 = sources.depth
         ? UnwrapSurface(list, unwrapper, target, container, D3D12_RESOURCE_STATE_RENDER_TARGET)
         : nullptr;
+    bool composited = false;
     if (target12 && (target12->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET))
-        bk::Composite(list, target12, RenderTargetFormat(target12->GetDesc().Format), rect, settings, sources, frame, true);
+        composited = bk::Composite(list, target12, RenderTargetFormat(target12->GetDesc().Format), rect, settings, sources, frame, true);
+    static bool loggedStormSkyComposite = false;
+    if (StormSky::Enabled() && !std::exchange(loggedStormSkyComposite, true))
+        spdlog::info("PathTracing: storm sky post-zone composite {} (depth {}, target {}, ready {}, sidecar {}, game translucency {})",
+            composited ? "submitted" : "skipped", sources.depth != nullptr, target12 != nullptr, Ready(), RasterThroughSidecar(),
+            Capture::GameDrawsTranslucency());
 
     unwrapper.Restore(list);
     const uint64_t submitted = Submit();

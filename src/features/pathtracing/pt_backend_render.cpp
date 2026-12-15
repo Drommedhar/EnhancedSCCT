@@ -5,6 +5,7 @@
 #include "pt_level_settings.hpp"
 #include "pt_light_level.hpp"
 #include "pt_raster.hpp"
+#include "pt_storm_sky.hpp"
 #include "pt_volume_fog.hpp"
 #include "pt_zones.hpp"
 #include "pt_water.hpp"
@@ -97,6 +98,11 @@ namespace
         float    skyTime;            // seconds, the clouds' drift
         float    skyLight;           // how much of the sky's light a diffuse bounce gathers, the level's SkyLight
         float    reliefShadow;       // the relief's own shadow rays steeper by this (ReliefDepth / ReliefShadowDepth, 1: as made)
+        float    skyWeather;         // 0..1, the authored storm amount
+        float    stormFlash;         // the captured cloud flash's fading strength
+        float    stormPadding[2]{};
+        float    stormFlashPosition[3]{};
+        float    stormFlashPositionPad{};
         float    skyFogShape[4];     // SkyCamera::fog: distance's weight, u at the sky camera, scale, bias
         float    skyFogColour[4];    // its colour (gamma), w = 1 with fog
         // The volumetric fog (pt_fog.hlsl), pt::VolumeFog::Values
@@ -132,7 +138,7 @@ namespace
         float    oceanSpray[4];      // its spray (pt_water.hlsli OceanSpray)
         float    oceanDrift[4];      // how far the sea has moved past the level (a ship under way), units
     };
-    static_assert(sizeof(FrameConstants) == 1216);
+    static_assert(sizeof(FrameConstants) == 1248);
     constexpr uint64_t ConstantsStride = 1280;
 
     constexpr uint32_t LocalScreenCount = 11; // S_HitPos, S_FaceNorm, S_F0, then the reflection buffer's
@@ -190,6 +196,9 @@ namespace
     ID3D12PipelineState* skyStatsPSO = nullptr;
     ID3D12PipelineState* skyMapPSO = nullptr;
     ID3D12PipelineState* skyViewPSO = nullptr;
+    ID3D12PipelineState* stormSkyMapPSO = nullptr;
+    ID3D12PipelineState* stormSkyViewPSO = nullptr;
+    ID3D12PipelineState* stormFlashPSO = nullptr;
     // pt_emitters.hlsl: the emissive lighting's lights, built each frame (TrianglesCS, ScanCS, WriteCS, ClustersCS, GridCS),
     // and their header read back for the log
     ID3D12RootSignature* emitRS = nullptr;
@@ -206,6 +215,7 @@ namespace
         bool     any = false;
     } emitGpuLogged;
     bool skyActive = false;   // this frame's: the physical sky replaces the game's (skyMode), the composite shows S_SkyView
+    bool stormSkyActive = false;
     bool skyMeasured = false; // this frame's: the game's sky is measured (pt_sky.hlsl StatsCS): for the physical sky, or the
                               // ocean's foam, which its mean lights (pt_primary.hlsl)
     LARGE_INTEGER skyEpoch{};
@@ -1393,6 +1403,7 @@ namespace
     constexpr uint32_t TransferOceanDepth  = 0x8000u;
     // With it and the composite after it: the ocean up to the sky zone's dome, over the dark rows its edge ends in
     constexpr uint32_t TransferOceanHorizon = 0x10000u;
+    constexpr uint32_t TransferStormSky = 0x20000u;
 
     void WriteNullRasterViews()
     {
@@ -1528,20 +1539,29 @@ namespace
 
         std::memcpy(c.roomTextures, scene.roomTextures, sizeof(c.roomTextures));
 
-        // The physical sky, where there is a sky zone to measure (pt_sky.hlsl StatsCS) and the final image shows it
+        LevelSettings::Poll();
+        const auto* weatherZone = Zones::Find(Zones::Camera());
+        const float skyWeather = StormSky::Weather(weatherZone ? weatherZone->key : std::string{});
+        const bool stormSky = StormSky::Enabled();
+        const float stormFlash = StormSky::Flash(c.stormFlashPosition[0], c.stormFlashPosition[1], c.stormFlashPosition[2]);
+        c.stormFlash = stormSky ? stormFlash * skyWeather : 0.0f;
+        stormSkyActive = stormSky && camera.sky.valid && fogScreen[3] && !Capture::GameDrawsTranslucency() &&
+            (settings.debugView == Debug_Final || settings.debugView == Debug_Split);
+        // The authored storm sky or physical sky, where there is a sky zone and the final image shows it
         // With traced glass: the pass that lays it over the game's sky runs only then (CompositeGlassOverSky)
         // Diagnostics (PT_DIAG_SKYVIEW=1): the game's sky as the tracer reads it (SkyLayersFull: what a ray that leaves
         // the world gets) shown in place of the game's own sky, to compare the two (skyMode 4, pt_sky.hlsl ViewCS)
         static const bool skyViewDiag = [] { char b[4]{}; return GetEnvironmentVariableA("PT_DIAG_SKYVIEW", b, sizeof(b)) > 0 && b[0] == '1'; }();
-        skyActive = (settings.sky || skyViewDiag) && camera.sky.valid && fogScreen[3] && !Capture::GameDrawsTranslucency() &&
+        skyActive = (settings.sky || stormSky || skyViewDiag) && camera.sky.valid && fogScreen[3] && !Capture::GameDrawsTranslucency() &&
             (settings.debugView == Debug_Final || settings.debugView == Debug_Split);
-        c.skyMode = !skyActive ? 0u : skyViewDiag && !settings.sky ? 4u : scene.skyGlow ? 3u : 1u;
+        c.skyMode = !skyActive ? 0u : stormSky ? 8u : skyViewDiag && !settings.sky ? 4u : scene.skyGlow ? 3u : 1u;
+        c.skyWeather = skyWeather;
         skyMeasured = skyActive || (scene.oceanRecord != ~0u && camera.sky.valid && fogScreen[3]);
         {
             static int loggedSky = -1;
             if (loggedSky != static_cast<int>(skyActive))
-                spdlog::info("PathTracing: physical sky {} (setting {}, sky zone {}, view {}, debug view {}, game translucency {})",
-                    skyActive ? "on" : "off", settings.sky, camera.sky.valid, fogScreen[3] != nullptr, settings.debugView,
+                spdlog::info("PathTracing: {} sky {} (physical setting {}, storm setting {}, weather {:.2f}, sky zone {}, view {}, debug view {}, game translucency {})",
+                    stormSky ? "storm" : "physical", skyActive ? "on" : "off", settings.sky, stormSky, skyWeather, camera.sky.valid, fogScreen[3] != nullptr, settings.debugView,
                     Capture::GameDrawsTranslucency());
             loggedSky = static_cast<int>(skyActive);
         }
@@ -1551,7 +1571,6 @@ namespace
             const double seconds = qpcFreq.QuadPart > 0 ? static_cast<double>(now.QuadPart - skyEpoch.QuadPart) / static_cast<double>(qpcFreq.QuadPart) : 0.0;
             c.skyTime = static_cast<float>(std::fmod(seconds, 20000.0));
         }
-        LevelSettings::Poll();
         c.skyLight = LevelSettings::SkyLight();
         {
             const float shadowDepth = LevelSettings::ReliefShadowDepth();
@@ -1964,8 +1983,11 @@ bool pt::bk::RenderInit()
     skyStatsPSO = ComputePipeline(fogRS, PtSkyStatsCS, "sky stats pipeline");
     skyMapPSO = ComputePipeline(fogRS, PtSkyMapCS, "sky map pipeline");
     skyViewPSO = ComputePipeline(fogRS, PtSkyViewCS, "sky view pipeline");
+    stormSkyMapPSO = ComputePipeline(fogRS, PtStormSkyMapCS, "storm sky map pipeline");
+    stormSkyViewPSO = ComputePipeline(fogRS, PtStormSkyViewCS, "storm sky view pipeline");
+    stormFlashPSO = ComputePipeline(ptRS, PtStormFlashCS, "storm flash lighting pipeline");
     if (!gatherPSO || !primaryPSO || !directPSO || !directEmitSurfacePSO || !directCausticPSO || !indirectDiffPSO || !indirectSpecPSO || !fogPSO || !fogIntegratePSO || !fogScreenPSO || !skyGameMapPSO || !skyStatsPSO || !skyMapPSO ||
-        !skyViewPSO)
+        !skyViewPSO || !stormSkyMapPSO || !stormSkyViewPSO || !stormFlashPSO)
         return false;
     emitRS = RootSignature(PtEmitTrianglesCS, "emitters root signature");
     if (!emitRS)
@@ -2310,7 +2332,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     }
     if (skyActive)
     {
-        list->SetPipelineState(skyMapPSO);
+        list->SetPipelineState(stormSkyActive ? stormSkyMapPSO : skyMapPSO);
         list->Dispatch(128 / 8, 64 / 8, 1);
         UavBarrier(list);
     }
@@ -2521,8 +2543,16 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     {
         if (!fogActive)
             bindFogSignature();
-        list->SetPipelineState(skyViewPSO);
-        list->Dispatch((renderWidth / 2 + 8) / 8, (renderHeight / 2 + 8) / 8, 1);
+        if (stormSkyActive)
+        {
+            list->SetPipelineState(stormSkyViewPSO);
+            list->Dispatch((renderWidth / 4 + 8) / 8, (renderHeight / 4 + 8) / 8, 1);
+        }
+        else
+        {
+            list->SetPipelineState(skyViewPSO);
+            list->Dispatch((renderWidth / 2 + 8) / 8, (renderHeight / 2 + 8) / 8, 1);
+        }
         UavBarrier(list);
     }
     TimeStamp(list, Stamp_Fog);
@@ -2560,6 +2590,27 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         }
         lightProbeValid[curSlot] = copy;
         lightProbe[curSlot] = probe;
+    }
+
+    if (stormSkyActive && stormFlashPSO)
+    {
+        list->SetComputeRootSignature(ptRS);
+        list->SetComputeRootConstantBufferView(0, cb);
+        list->SetComputeRootShaderResourceView(1, scene.tlas);
+        list->SetComputeRootShaderResourceView(2, scene.vertices);
+        list->SetComputeRootShaderResourceView(3, scene.indices);
+        list->SetComputeRootShaderResourceView(4, scene.instances);
+        list->SetComputeRootShaderResourceView(5, scene.lights);
+        list->SetComputeRootShaderResourceView(6, scene.lightGrid);
+        list->SetComputeRootDescriptorTable(7, GpuHandle(0));
+        list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
+        list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
+        list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
+        list->SetComputeRootShaderResourceView(11, scene.markerTlas ? scene.markerTlas : scene.tlas);
+        list->SetComputeRootUnorderedAccessView(12, emitGpu.resource ? emitGpu.Va() : pickGpu.Va());
+        list->SetPipelineState(stormFlashPSO);
+        list->Dispatch(gx, gy, 1);
+        UavBarrier(list);
     }
 
     // Transition shared inputs (all but S_OutputHdr) back to COMMON for zero-copy handoff to 64-bit reconstructor
@@ -2767,7 +2818,9 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     }
 
 
-    const bool physicalSky = glassOverSky && skyActive && finalLighting && visionResponse == 0u;
+    const bool stormSkyTransferEligible = glassOverSky && StormSky::Enabled() && frame.camera.sky.valid && finalLighting &&
+        !Capture::GameDrawsTranslucency();
+    const bool physicalSky = glassOverSky && (skyActive || stormSkyTransferEligible) && finalLighting && visionResponse == 0u;
     // Over the sky zone, whose depths are its own camera's, the physical sky draws without the depth test (the fog's
     // sky passes it at depth 0: composite.hlsl)
     ID3D12PipelineState* pso = CompositePipeline(format, depthFormat, desc.SampleDesc, modulateSensor,
@@ -2798,7 +2851,8 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     if (settings.debugView != Debug_Normals && settings.debugView != Debug_Material && visionResponse == 0u)
         transferMode = (format == DXGI_FORMAT_R16G16B16A16_FLOAT) ? 1u : 2u;
     if (glassOverSky)
-        transferMode |= TransferGlassOverSky | (physicalSky ? TransferPhysicalSky : 0u);
+        transferMode |= TransferGlassOverSky | (physicalSky ? TransferPhysicalSky : 0u) |
+            (physicalSky && StormSky::Enabled() ? TransferStormSky : 0u);
     // What the opaque pass drew that the traced image must not replace: unlit surfaces and effects
     else if (finalLighting && !modulateSensor)
     {
@@ -2806,6 +2860,15 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
             transferMode |= TransferUnlit;
         if (BindRasterView(sources.effects, S_RasterEffects))
             transferMode |= TransferEffects;
+    }
+    static int loggedStormSkyTransfer = -1;
+    const int stormSkyTransfer = static_cast<int>(skyActive) | (static_cast<int>(physicalSky) << 1) |
+        (static_cast<int>(visionResponse) << 2);
+    if (StormSky::Enabled() && glassOverSky && loggedStormSkyTransfer != stormSkyTransfer)
+    {
+        spdlog::info("PathTracing: storm sky transfer mode 0x{:X} (sky active {}, final lighting {}, vision response {}, physical sky {})",
+            transferMode, skyActive, finalLighting, visionResponse, physicalSky);
+        loggedStormSkyTransfer = stormSkyTransfer;
     }
 
     struct CompositeParams

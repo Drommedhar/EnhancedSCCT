@@ -25,6 +25,39 @@ cliffs (sandstone, siltstone, shale, shelly limestone caps), flat rock shelves a
 local stone with lime mortar, salt-washed; guerrilla additions in concrete, corrugated tin, canvas, timber, cable.
 The lighthouse stands on its own rock across a wet timber bridge. A rare winter storm: rain, wind, lightning, surf.
 
+## Sky
+
+The original Lighthouse sky is painted on the sky-zone dome. Keep `PathTracing.PhysicalSky` unchanged and add a separate
+art-directed storm mode selected by `Sky = storm` in `[01_Lighthouse]`; every other level remains on its current sky.
+The storm mode replaces the whole sky-zone backdrop, including distant sky-zone geometry. The remake will provide its own
+distant coast later. Reuse the renderer's sky-view transfer and low-resolution sky map for camera rays, ocean reflections,
+and diffuse/indirect light, but build the storm cloud field and its lighting independently of the physical sky.
+
+The target is a low, layered cumulonimbus deck: a nearly black base, wind-driven scud, thin breaks with cold moonlit
+clouds, rain curtains above a spray-softened sea horizon, and sparse sheet lightning inside the cloud. Use ray-marched
+density and a small multiple-scattering approximation. Keep the unflashed night close to Lighthouse's current outdoor
+exposure, with readable silhouettes. Keep procedural noise stable in world space; refresh the low-resolution ray sky
+every four frames (immediately during a flash) and evaluate the half-resolution camera view each frame. The moon's
+direct scene light follows the drifting cloud shadow; diffuse rays gather the cloud-attenuated sky map.
+
+The date's Moon was about 59% illuminated. At 22:30 local on 23 June 2007, place the authored moon roughly west-northwest
+(about 285 degrees azimuth and 48 degrees elevation at Talara), partly occluded by the cloud deck; this keeps the date's
+waxing half-moon while making the break legible from the lighthouse. The exact direction is an art-directed approximation
+to the ephemeris and can be nudged to suit the fixed playable views. References: [wide storm](sky_refs/storm-sky-wide.png),
+[cloud flash](sky_refs/storm-sky-lightning.png), and real storm-at-night [ocean photography](https://www.pexels.com/photo/dramatic-lightning-storm-over-ocean-at-night-38826420/).
+
+Use `SkyWeather = 1` for the level's storm amount, clamped to 0..1, with `SkyWeather@<zone>` overrides read through
+`LevelSettings::ZoneKey`. At 0, raise and thin the clouds, open the sky around the moon, and remove lightning and most rain;
+at 1, use the storm described above. The first map uses the level value everywhere; later route sections can add zone
+overrides to calm weather progressively.
+
+Drive visible lightning from the level's `XLightningCloud` / `GFX_CloudFlash_Add` event seen by capture, rather than a
+second random timer, so the sky flash follows the game's thunder. Render its scene illumination through a separate flash
+contribution that is composited after the traced-light-meter probe; lightning must not change the game's or traced meter.
+The existing Lighthouse `OceanHideParticles` rule may keep the particle hidden while still allowing capture to observe it.
+Keep the ordinary moon/cloud light in the usual lighting and meter path. Preserve the existing physical-sky option and its
+behavior on other levels.
+
 Route (insertion to extraction): Zodiac on the cove's rocks, shore floodlight pole, crevice up a rock ramp, the
 bioluminescent smugglers' cave (tunnelled further by hand, bats, a boot), the rope bridge and two guards, the hidden
 cave with spotlight and ladder, the generator room through the wall crack, the cells and shooting range, the torture

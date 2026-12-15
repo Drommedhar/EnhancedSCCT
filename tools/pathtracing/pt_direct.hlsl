@@ -260,7 +260,7 @@ void main(uint3 id : SV_DispatchThreadID)
 
     // The moon, with the physical sky (pt_sky.hlsli): a light of the world, not of the game, so added in linear below
     float3 toMoon;
-    const float3 moon = MoonLight(pos, rng, toMoon);
+    const float3 moon = SceneMoonLight(pos, rng, toMoon);
     const float moonNoL = saturate(dot(N, toMoon));
     const bool moonLit = any(moon > 0.0) && moonNoL > 0.0 && dot(toMoon, face) > 0.0;
     float3 moonDiffuse = 0.0;

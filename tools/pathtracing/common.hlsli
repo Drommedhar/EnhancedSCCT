@@ -288,6 +288,11 @@ cbuffer FrameConstants : register(b0)
     float  skyLight;          // how much of the sky's light a diffuse bounce gathers (the level's SkyLight, 0..1)
     float  reliefShadow;      // relief's shadow rays on itself steeper by this (pt_direct.hlsl): the level's ReliefDepth over
                               // its ReliefShadowDepth, 1 as the relief was made
+    float  skyWeather;        // 0..1, the art-directed storm amount
+    float  stormFlash;        // the captured cloud flash's fading strength
+    float2 stormPadding;
+    float3 stormFlashPosition;
+    float  stormFlashPositionPad;
     float4 skyFogShape;       // the sky zone's fog (pt_shared.hlsli SkyFog): distance's weight, u at the sky camera, scale, bias
     float4 skyFogColour;      // its colour (gamma), w = 1 with fog
     // The volumetric fog (pt_fog.hlsl), the level's values (pt_volume_fog.cpp)

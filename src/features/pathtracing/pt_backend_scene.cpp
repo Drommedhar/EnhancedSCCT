@@ -2,6 +2,7 @@
 #include "pt_backend_internal.hpp"
 #include "pt_timing.hpp"
 #include "pt_level_settings.hpp"
+#include "pt_storm_sky.hpp"
 #include "pt_emit_settings.hpp"
 #include "config.hpp"
 #include "common.hpp"
@@ -267,6 +268,8 @@ namespace
     bool remakeHideSummaryLogged = false;
     std::unordered_map<uint64_t, std::list<Instance>::iterator> worldByKey;
     std::unordered_set<uint64_t> skyKeys;   // the sky zone's draws: kept out of the world when the survey draws them too
+    std::unordered_set<const void*> stormSkyZones;
+    bool stormSkyZonesReady = false;
     // The level's sky zone (Capture::LevelSky): each static mesh of it as the game last drew it, traced in every frame
     // whether or not the game draws the zone in this one (until the scene is cleared: a new level, a device reset)
     std::unordered_map<uint64_t, Instance> levelSky;
@@ -6690,9 +6693,30 @@ namespace
         std::vector<SeenRigid> seenRigid;
         seenRigid.reserve(frame.draws.size());
         std::unordered_set<uint64_t> skyDrawn;   // the sky zone's meshes the game drew for this frame
+        if (StormSky::Enabled() && !stormSkyZonesReady)
+        {
+            for (const auto& zone : Lights::SkyZones())
+                stormSkyZones.insert(zone.zone);
+            stormSkyZonesReady = true;
+        }
         for (uint32_t i = 0; i < frame.draws.size(); i++)
         {
             const DrawPacket& draw = frame.draws[i];
+            const Float3 drawPosition{ draw.localToWorld.m[3][0], draw.localToWorld.m[3][1], draw.localToWorld.m[3][2] };
+            const void* drawZone = frame.env.meshZones ? frame.env.meshZones->Find(drawPosition) : nullptr;
+            const bool stormSkyDraw = StormSky::Enabled() &&
+                (draw.sky || (drawZone && stormSkyZones.contains(drawZone)));
+            if (stormSkyDraw)
+            {
+                skyKeys.insert(draw.instanceKey);
+                if (const auto known = worldByKey.find(draw.instanceKey); known != worldByKey.end())
+                {
+                    worldInstances.erase(known->second);
+                    worldByKey.erase(known);
+                }
+                levelSky.erase(draw.instanceKey);
+                continue;
+            }
             if (!Traced(draw))
                 continue;
             if (HideByRemakeRule(draw, frame.env.meshZones.get()))
@@ -6818,7 +6842,8 @@ namespace
         }
         // The level's sky: its meshes the game did not draw for this frame, as it last drew them (where the sky zone is
         // drawn: the normal and night views)
-        if (Capture::LevelSky() && (frame.camera.vision == VisionMode::Normal || frame.camera.vision == VisionMode::Night))
+        if (Capture::LevelSky() && !StormSky::Enabled() &&
+            (frame.camera.vision == VisionMode::Normal || frame.camera.vision == VisionMode::Night))
             for (const auto& [key, inst] : levelSky)
                 if (!skyDrawn.contains(key))
                     frameInstances.push_back(inst);
@@ -7598,6 +7623,8 @@ void pt::bk::SceneClear()
     remakeHideSummaryLogged = false;
     pt::Capture::ClearHiddenGameDraws();
     skyKeys.clear();
+    stormSkyZones.clear();
+    stormSkyZonesReady = false;
     levelSky.clear();
     lastSurvey = 0;
     lastSurveyFrame = 0;
