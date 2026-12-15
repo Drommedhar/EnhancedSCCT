@@ -171,6 +171,7 @@
     <ClCompile Include="src\features\game_ui_media.cpp" />
     <ClCompile Include="src\features\game_ui_layer.cpp" />
     <ClCompile Include="src\features\game_ui_graphics.cpp" />
+    <ClCompile Include="src\features\game_ui_color.cpp" />
     <ClCompile Include="src\features\game_ui_menu.cpp" />
     <ClCompile Include="src\features\game_ui_hud.cpp" />
     <ClCompile Include="src\vendor\enhanced_engine\gamelink\producer.cpp">

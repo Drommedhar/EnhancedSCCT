@@ -13,7 +13,8 @@ namespace GameUI
     void ReleaseTargets();
     enum class KeyResult { Native, Handled, Activate };
     bool Enabled();
-    void UpdateSaveList(uint8_t* list, std::vector<std::string> names);
+    struct SaveRow { std::string name, date; };
+    void UpdateSaveList(uint8_t* list, std::vector<SaveRow> rows);
     bool MenuActive();
     KeyResult MenuClick(uint8_t* page);
     KeyResult GraphicsKey(uint8_t* page, int key);

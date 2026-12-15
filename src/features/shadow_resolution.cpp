@@ -3,6 +3,8 @@
 
 #include <bit>
 #include <d3d9.h>
+#include <wrl/client.h>
+#include "shadow_resolution.hpp"
 #include <utility>
 
 // Adds 4096, 8192 and 16384 shadow resolutions above High, capped by the device's maximum texture size.
@@ -384,6 +386,99 @@ namespace
             spdlog::info("ShadowResolution: shadow buffer {}x{} (asked {})", desc.Width, desc.Height, requested);
         }
     }
+}
+
+namespace
+{
+    constexpr ptrdiff_t ShadowDepth = 0x4C70;
+    constexpr ptrdiff_t ShadowDepthSurface = 0x4C74;
+    constexpr ptrdiff_t ShadowColorSurface = 0x4C7C;
+
+    struct Targets
+    {
+        Microsoft::WRL::ComPtr<IDirect3DTexture9> color, depth;
+        Microsoft::WRL::ComPtr<IDirect3DSurface9> colorSurface, depthSurface;
+
+        bool Create(IDirect3DDevice9* device, UINT size, D3DFORMAT rgb, D3DFORMAT z, bool hardware)
+        {
+            if (FAILED(device->CreateTexture(size, size, 1, D3DUSAGE_RENDERTARGET, rgb, D3DPOOL_DEFAULT, &color, nullptr)) ||
+                FAILED(color->GetSurfaceLevel(0, &colorSurface))) return false;
+            if (hardware)
+            {
+                if (FAILED(device->CreateTexture(size, size, 1, D3DUSAGE_DEPTHSTENCIL, z, D3DPOOL_DEFAULT, &depth, nullptr)) ||
+                    FAILED(depth->GetSurfaceLevel(0, &depthSurface))) return false;
+            }
+            else if (FAILED(device->CreateDepthStencilSurface(size, size, z, D3DMULTISAMPLE_NONE, 0,
+                TRUE, &depthSurface, nullptr))) return false;
+            D3DSURFACE_DESC a{}, b{};
+            return SUCCEEDED(colorSurface->GetDesc(&a)) && SUCCEEDED(depthSurface->GetDesc(&b)) &&
+                a.Width == size && a.Height == size && b.Width == size && b.Height == size;
+        }
+
+        template<typename T>
+        void Replace(uint8_t* renderer, ptrdiff_t offset, Microsoft::WRL::ComPtr<T>& next)
+        {
+            auto old = std::exchange(Field<T*>(renderer, offset), next.Detach());
+            next.Attach(old);
+        }
+
+        void Exchange(uint8_t* renderer)
+        {
+            Replace(renderer, ShadowColorSurface, colorSurface);
+            Replace(renderer, ShadowDepthSurface, depthSurface);
+            Replace(renderer, ShadowColor, color);
+            Replace(renderer, ShadowDepth, depth);
+        }
+    };
+}
+
+unsigned ShadowResolution_Width(uint8_t* renderer)
+{
+    if (!renderer || !shCreate) return 0;
+    auto color = Field<IDirect3DTexture9*>(renderer, ShadowColor);
+    D3DSURFACE_DESC desc{};
+    return color && SUCCEEDED(color->GetLevelDesc(0, &desc)) ? desc.Width : 0;
+}
+
+// Low through High share the same blur surfaces. Allocate the pair before retiring either old target.
+bool ShadowResolution_Resize(uint8_t* renderer, int level)
+{
+    auto width = ShadowResolution_Width(renderer);
+    if (!width || width > HighSize || level < 0 || level > HighLevel || softSize != StockSoftSize) return false;
+    const unsigned size = LowSize << level;
+    if (width == size) return true;
+    auto device = Field<IDirect3DDevice9*>(renderer, Direct3DDevice);
+    auto color = Field<IDirect3DSurface9*>(renderer, ShadowColorSurface);
+    auto depth = Field<IDirect3DSurface9*>(renderer, ShadowDepthSurface);
+    if (!device || !color || !depth || device->TestCooperativeLevel() != D3D_OK) return false;
+    D3DSURFACE_DESC rgb{}, z{};
+    if (FAILED(color->GetDesc(&rgb)) || FAILED(depth->GetDesc(&z)) ||
+        rgb.Width != width || z.Width != width || rgb.Height != width || z.Height != width) return false;
+    Targets next;
+    if (!next.Create(device, size, rgb.Format, z.Format, Field<IDirect3DTexture9*>(renderer, ShadowDepth) != nullptr))
+        return false;
+    const int oldWidth = Field<int32_t>(renderer, ShadowWidth);
+    const int oldHeight = Field<int32_t>(renderer, ShadowHeight);
+    const auto oldRequest = requested;
+    next.Exchange(renderer);
+    SetShadowBufferSize(renderer, nullptr, size, size);
+    auto actual = ShadowResolution_Width(renderer);
+    D3DSURFACE_DESC actualDepth{};
+    if (actual != size || Field<int32_t>(renderer, ShadowWidth) != int(size) ||
+        Field<int32_t>(renderer, ShadowHeight) != int(size) ||
+        FAILED(Field<IDirect3DSurface9*>(renderer, ShadowDepthSurface)->GetDesc(&actualDepth)) ||
+        actualDepth.Width != size || actualDepth.Height != size)
+    {
+        next.Exchange(renderer);
+        shSetSize.thiscall<void>(renderer, oldWidth, oldHeight);
+        requested = oldRequest;
+        spdlog::error("ShadowResolution: target mismatch, restored {}x{}", oldWidth, oldHeight);
+        return false;
+    }
+    spdlog::info("ShadowResolution: live color {}x{} depth {}x{} previous {}", actual, actual,
+        actualDepth.Width, actualDepth.Height, width);
+    logged = actual;
+    return true;
 }
 
 FEATURE(PreInit, ShadowResolution)

@@ -152,7 +152,7 @@ static_assert(valid());
 struct State {
     uint64_t disabled;
     int32_t values[Count];
-    uint32_t selected,width,height,error;
+    uint32_t selected,width,height,error,shadowWidth;
 };
 static_assert(sizeof(State)==184);
 inline constexpr int panelWidth=428,tabTop=68,tabBottom=119,groupTop=132,groupBottom=191,listTop=209,rowHeight=49;

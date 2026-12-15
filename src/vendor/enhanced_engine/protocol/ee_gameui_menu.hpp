@@ -4,12 +4,16 @@
 
 namespace ee::gameui::menu {
 enum class Kind : uint8_t { Text, Button, Item, Check, Slider, Edit };
+enum class Role : uint8_t {
+    Generic, Tab, Heading, Action, Primary, Secondary, Third, SaveName, SaveTime, NameHeader, TimeHeader
+};
 struct Control {
     uint32_t id;
     Kind kind;
     uint8_t focused, enabled, checked;
     int32_t value;
-    char text[244];
+    char text[243];
+    Role role;
 };
 struct Page {
     uint32_t count;
@@ -21,26 +25,65 @@ inline bool valid(const Page& page){
     if(page.count>128 || page.name[59]) return false;
     for(unsigned i=0;i<page.count;i++){
         auto& control=page.controls[i];
-        if(control.kind>Kind::Edit || control.text[243]) return false;
+        if(control.kind>Kind::Edit || control.text[242] || control.role>Role::TimeHeader) return false;
     }
     return true;
 }
+struct Cell {
+    float x,y,width,height;
+};
 struct Layout {
-    unsigned first, last;
-    float width;
+    unsigned first=0, last=0;
+    bool bindings=false, saves=false;
+    Cell cells[128]{};
     explicit Layout(const Page& page){
         unsigned focus=0;
-        for(unsigned i=0;i<page.count;i++) if(page.controls[i].focused) focus=i;
+        int base=4096;
+        for(unsigned i=0;i<page.count;i++){
+            auto& c=page.controls[i];
+            if(c.focused) focus=i;
+            bindings|=c.role>=Role::Heading && c.role<=Role::Third;
+            saves|=c.role>=Role::SaveName;
+            if(c.role>=Role::Heading && c.role<=Role::SaveTime && c.value<base) base=c.value;
+        }
+        if(bindings || saves){
+            table(page,base);
+            return;
+        }
         unsigned columns=page.count>12?2:1, capacity=12*columns;
         first=focus/capacity*capacity;
         last=page.count<first+capacity?page.count:first+capacity;
-        width=466.f/columns;
+        float width=466.f/columns;
+        for(unsigned i=first;i<last;i++)
+            cells[i]={87+width*((i-first)/12),112+24.f*((i-first)%12),width-4,23};
     }
-    float left(unsigned i) const {return 87+width*((i-first)/12);}
-    float top(unsigned i) const {return 112+24.f*((i-first)%12);}
+    void table(const Page& page,int base){
+        last=page.count;
+        unsigned tab=0,footer=0;
+        for(unsigned i=0;i<last;i++){
+            auto& c=page.controls[i];
+            float y=(saves?136.f:154.f)+(float(c.value)-base)*18;
+            switch(c.role){
+            case Role::Tab: cells[i]={87+116.f*tab++,106,112,21}; break;
+            case Role::Heading: cells[i]={87,y,462,17}; break;
+            case Role::Action: cells[i]={87,y,183,17}; break;
+            case Role::Primary: cells[i]={272,y,91,17}; break;
+            case Role::Secondary: cells[i]={365,y,91,17}; break;
+            case Role::Third: cells[i]={458,y,91,17}; break;
+            case Role::NameHeader: cells[i]={87,110,263,22}; break;
+            case Role::TimeHeader: cells[i]={352,110,197,22}; break;
+            case Role::SaveName: cells[i]={87,y,263,17}; break;
+            case Role::SaveTime: cells[i]={352,y,197,17}; break;
+            default:
+                cells[i]={87+116.f*(footer%4),338+22.f*(footer/4),112,21};
+                ++footer;
+            }
+        }
+    }
     int hit(int x,int y) const {
         for(unsigned i=first;i<last;i++){
-            if(x>=left(i) && x<left(i)+width-4 && y>=top(i) && y<top(i)+23) return int(i);
+            auto& box=cells[i];
+            if(x>=box.x && x<box.x+box.width && y>=box.y && y<box.y+box.height) return int(i);
         }
         return -1;
     }

@@ -322,12 +322,22 @@ namespace
         return result;
     }
 
-    void PublishSaveNames(uint8_t* profile, uint8_t* list)
+    std::string SaveDate(const std::wstring& path)
+    {
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        FILETIME local{};
+        SYSTEMTIME time{};
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data) ||
+            !FileTimeToLocalFileTime(&data.ftLastWriteTime, &local) || !FileTimeToSystemTime(&local, &time)) return {};
+        return std::format("{:04}-{:02}-{:02}  {:02}:{:02}", time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute);
+    }
+
+    void PublishSaveNames(uint8_t* profile, uint8_t* list, GameFString* profileName)
     {
         if (!GameUI::Enabled()) return;
         auto records = Field<uint8_t*>(profile, Profile_Saves);
         int count = Field<int32_t>(profile, Profile_SaveCount);
-        std::vector<std::string> names;
+        std::vector<GameUI::SaveRow> names;
         if (records && count > 0 && count <= 4096)
         {
             for (int i = 0; i < count; ++i)
@@ -337,7 +347,7 @@ namespace
                 int length = name.count - int(name.data[name.count - 1] == 0);
                 std::string text(length * 4, 0);
                 text.resize(WideCharToMultiByte(CP_UTF8, 0, name.data, length, text.data(), int(text.size()), nullptr, nullptr));
-                names.push_back(std::move(text));
+                names.push_back({std::move(text), SaveDate(SavePath(profileName, records + i * RecordSize))});
             }
         }
         GameUI::UpdateSaveList(list, std::move(names));
@@ -350,7 +360,7 @@ namespace
         auto list = Field<uint8_t*>(handler, Load_List);
         auto picture = Field<uint8_t*>(handler, Load_Picture);
         auto package = Field<void*>(handler, Handler_Package);
-        if (profile && list) PublishSaveNames(profile, list);
+        if (profile && list) PublishSaveNames(profile, list, &Field<GameFString>(menus, Menus_ProfileName));
         if (!profile || !list || !picture || !package)
             return;
 

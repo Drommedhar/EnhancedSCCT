@@ -15,7 +15,7 @@ namespace GameUI
     {
         using namespace ee::gameui::menu;
         using EnhancedPage::Field;
-        std::vector<std::string> saves;
+        std::vector<SaveRow> saves;
         uint8_t* saveList = nullptr;
         struct Definition
         {
@@ -97,10 +97,49 @@ namespace GameUI
             target[count] = 0;
         }
 
-        void AddList(Page& out, uint8_t* element, Control row);
+        using EnhancedPage::Crc32;
+        Role TableRole(uint32_t page, uint32_t child)
+        {
+            if (page == Crc32("P_MenuLoadGame") || page == Crc32("P_CoopLoadGame"))
+            {
+                if (child == Crc32("Lst_Saves")) return Role::SaveName;
+                if (child == Crc32("L_Name")) return Role::NameHeader;
+                if (child == Crc32("L_Date_time")) return Role::TimeHeader;
+            }
+            if (page != Crc32("P_Controls_keyboard") && page != Crc32("P_Controls_joystick")) return Role::Generic;
+            switch (child)
+            {
+            case Crc32("Lst_ControlTitles"): return Role::Heading;
+            case Crc32("Lst_ControlNames"): case Crc32("Lst_JoyActionNames"): return Role::Action;
+            case Crc32("Lst_ControlItemA"): case Crc32("Lst_JoystickBindings"): return Role::Primary;
+            case Crc32("Lst_ControlItemB"): return Role::Secondary;
+            case Crc32("Lst_ControlItemC"): return Role::Third;
+            case Crc32("B_Display"): case Crc32("B_Sounds"): case Crc32("B_Controls"):
+            case Crc32("B_Enhanced"): return Role::Tab;
+            default: return Role::Generic;
+            }
+        }
+        struct Context
+        {
+            uint32_t page;
+            uint8_t* focus;
+            int first;
+        };
+
+        // All binding lists use the same native row index, including blank cells and group titles.
+        Context TableContext(uint8_t* page)
+        {
+            Context result{Field<uint32_t>(page, 0x14), Field<uint8_t*>(page, 0x24), 0};
+            if (!result.focus) return result;
+            auto role = TableRole(result.page, Field<uint32_t>(result.focus, 4));
+            if (role < Role::Primary || role > Role::SaveName) return result;
+            auto list = Field<uint8_t*>(result.focus, 8);
+            if (list) result.first = std::max(0, Field<int16_t>(list, 0xa8) - 4);
+            return result;
+        }
     }
 
-    void UpdateSaveList(uint8_t* list, std::vector<std::string> names)
+    void UpdateSaveList(uint8_t* list, std::vector<SaveRow> names)
     {
         saveList = list;
         saves = std::move(names);
@@ -124,7 +163,7 @@ namespace GameUI
 
     namespace
     {
-        void AddList(Page& out, uint8_t* element, Control row)
+        void AddList(Page& out, uint8_t* element, Control row, int firstRow)
         {
             auto first = Field<uint8_t*>(element, 0x6c);
             auto end = Field<uint8_t*>(element, 0x70);
@@ -133,31 +172,44 @@ namespace GameUI
             auto total = int((end - first) / 0x3c);
             if (!scct::IsReadable(first, total * 0x3c)) return;
             bool focused = row.focused;
-            auto start = std::clamp(current - 5, 0, std::max(0, total - 12));
-            for (int i = start; i < std::min(total, start + 12) && out.count < std::size(out.controls); ++i)
+            bool table = row.role != Role::Generic;
+            auto start = table ? firstRow : std::clamp(current - 5, 0, std::max(0, total - 12));
+            int visible = table ? 10 : 12;
+            for (int i = start; i < std::min(total, start + visible) && out.count < std::size(out.controls); ++i)
             {
                 auto item = first + i * 0x3c;
                 auto label = MenuLabel(item);
-                if (element == saveList && size_t(i) < saves.size()) label = saves[i];
-                if (label.empty() || label.find("YOU SHOULD NOT SEE THIS") != label.npos) continue;
+                bool fromSave = element == saveList && size_t(i) < saves.size();
+                if (fromSave) label = saves[i].name;
+                if (label.find_first_not_of(" \t") == label.npos || label.find("YOU SHOULD NOT SEE THIS") != label.npos) continue;
+                if (row.role == Role::Heading || row.role == Role::Action) row.kind = Kind::Text;
                 row.focused = focused && i == current;
-                row.checked = i == current;
+                row.checked = (!table || row.role == Role::SaveName) && i == current;
                 row.value = i;
                 CopyText(row.text, label);
                 out.controls[out.count++] = row;
+                if (fromSave && row.role == Role::SaveName && out.count < std::size(out.controls))
+                {
+                    auto& date = out.controls[out.count++];
+                    date = row;
+                    date.role = Role::SaveTime;
+                    date.checked = false;
+                    CopyText(date.text, saves[i].date);
+                }
             }
         }
 
-        void AddControl(Page& out, uint8_t* child, const Definition& def, bool focused)
+        void AddControl(Page& out, uint8_t* child, const Definition& def, Context context)
         {
             auto element = Field<uint8_t*>(child, 8);
             if (!element || !(Field<uint8_t>(child, 0x18) & 1)) return;
-            Control row{Field<uint32_t>(child, 4), def.kind, uint8_t(focused), 1};
+            Control row{Field<uint32_t>(child, 4), def.kind, uint8_t(context.focus == child), 1};
+            row.role = TableRole(context.page, row.id);
             if (row.kind != Kind::Text) row.enabled = (Field<uint8_t>(child, 0x4c) & 2) != 0;
             std::string text;
             switch (def.kind)
             {
-            case Kind::Item: return AddList(out, element, row);
+            case Kind::Item: return AddList(out, element, row, context.first);
             case Kind::Button: text = MenuLabel(element + 0x28); break;
             case Kind::Check: row.checked = Field<uint8_t>(child, 0x50) != 0; break;
             case Kind::Slider:
@@ -185,7 +237,7 @@ namespace GameUI
         if (schema == pages.end()) return false;
         out = {};
         CopyText(out.name, schema->second.name);
-        auto focus = Field<uint8_t*>(page, 0x24);
+        auto context = TableContext(page);
         auto first = Field<uint8_t**>(page, 8);
         auto end = Field<uint8_t**>(page, 12);
         if (!first || end <= first || end - first > 2048) return false;
@@ -201,7 +253,7 @@ namespace GameUI
                 if (!title.empty() && title != " ") CopyText(out.name, title);
                 continue;
             }
-            AddControl(out, *first, def->second, focus == *first);
+            AddControl(out, *first, def->second, context);
         }
         return true;
     }

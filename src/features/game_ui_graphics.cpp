@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "game_ui.hpp"
 #include "common.hpp"
+#include "game_ui_color.hpp"
 #include "display_mode.hpp"
 #include "enhanced_graphics.hpp"
 #include "enhanced_page.hpp"
@@ -10,6 +11,7 @@
 #include "script_call.hpp"
 #include "sdl_controller.hpp"
 #include "smaa.hpp"
+#include "shadow_resolution.hpp"
 #include "turn_off_distance.hpp"
 #include "vendor/enhanced_engine/protocol/ee_gameui_graphics.hpp"
 #include "vendor/enhanced_engine/protocol/ee_gameui_protocol.h"
@@ -95,7 +97,9 @@ namespace GameUI
                 case Anisotropy: value = filtering[index]; break;
                 case AntiAliasing: value = samples[index]; break;
                 case Brightness:
-                case Contrast: return Command(std::format(L"{} {:.2f}", property.name, value * .01f));
+                case Contrast:
+                    if (DisplayMode_Current() == 1) return SetWorldColor(key == Brightness, value);
+                    return Command(std::format(L"{} {:.2f}", property.name, value * .01f));
                 case Trilinear:
                     if (!Command(std::format(L"set {} UseTrilinear {}", driver, index ? L"True" : L"False"))) return false;
                     break;
@@ -114,7 +118,13 @@ namespace GameUI
             state.width = rect.right;
             state.height = rect.bottom;
             auto& v = state.values;
+            state.shadowWidth = ShadowResolution_Width(Field<uint8_t*>(viewport, 0x60));
             v[Mode] = DisplayMode_Current();
+            if (v[Mode] == 1)
+            {
+                v[Brightness] = WorldColor(true);
+                v[Contrast] = WorldColor(false);
+            }
             v[FPSLimit] = Position(limits, FPSLimit_Current());
             v[SMAA] = Smaa_Enabled();
             v[TurnOffDistanceScale] = Position(distances, int(TurnOffDistance_Scale()));
@@ -176,6 +186,17 @@ namespace GameUI
             case Mode: return DisplayMode_Change(n, 0, 0);
             case Resolution: return Resize(step);
             case FPSLimit: return FPSLimit_Set(limits[n]);
+            case ShadowQuality:
+            {
+                auto renderer = Field<uint8_t*>(viewport, 0x60);
+                unsigned size = ShadowResolution_Width(renderer);
+                if (!size || size > 2048 || n > 2) return WriteProperty(key, n);
+                if (!ShadowResolution_Resize(renderer, n)) return false;
+                if (WriteProperty(key, n)) return true;
+                if (!ShadowResolution_Resize(renderer, size == 512 ? 0 : size == 1024 ? 1 : 2))
+                    spdlog::error("GameUI: could not restore shadow targets");
+                return false;
+            }
             case SMAA: return Smaa_Set(n != 0);
             case TurnOffDistanceScale: return TurnOffDistance_Set(float(distances[n]));
             case PathTracing: return EnhancedGraphics_RequestTracing(n != 0);
