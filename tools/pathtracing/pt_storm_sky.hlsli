@@ -24,15 +24,15 @@ float StormDensity(float3 p, float weather)
     const float broad = SkyNoise(q) * 0.52 + SkyNoise(q * 2.03 + 11.7) * 0.31 + SkyNoise(q * 4.13 - 6.4) * 0.17;
     const float baseHeight = base / max(top, 1.0);
     const float profile = saturate((h - baseHeight) * 10.0) * saturate((1.0 - h) * 3.2);
-    const float threshold = lerp(0.70, 0.52, weather);
-    float density = saturate((broad - threshold + profile * 0.12) * 10.0);
+    const float threshold = lerp(0.70, 0.62, weather);
+    float density = saturate((broad - threshold + profile * 0.08) * 8.0);
 
     const float scudHeight = (p.z - cameraPos.z - lerp(18000.0, 5000.0, weather)) / 13000.0;
     if (scudHeight > 0.0 && scudHeight < 1.0)
     {
         const float3 scud = float3((p.xy + wind * 1.35) * (1.0 / 12500.0), scudHeight * 1.7);
         const float ragged = SkyNoise(scud) * 0.58 + SkyNoise(scud * 2.1 + 8.3) * 0.42;
-        density = max(density, saturate((ragged - lerp(0.78, 0.64, weather)) * 6.0) * weather * 0.82);
+        density = max(density, saturate((ragged - lerp(0.72, 0.54, weather)) * 6.0) * weather * 0.82);
     }
     return density;
 }
