@@ -347,5 +347,23 @@ Use `tools\mapedit` with the matching EnhancedSCCTEngine build. See its `docs/ma
 2. Run `export_bundle.ps1 -Map 01_Lighthouse`. Import `build\mapedit\bundle\01_Lighthouse` into EnhancedEditor. The base is locked. Use the edits layer, then **Map → Export edits**. Keep the bundle local. Missing OPSAT and fan meshes affect preview only.
 3. Run `apply_edits.ps1 -Edits <project>\edits -After build\mapedit\after.t3d`. Keep the source level.t3d available so the tool can preserve the three trigger movers. Compare the reload with `python tools\mapedit\bundle.py actors build\mapedit\bundle\01_Lighthouse\level.t3d build\mapedit\after.t3d`. The output is `Data\Maps\Remake\01_Lighthouse.scl`.
 4. Use `run_game.ps1 -LevelStart -Demo '' -Remake 1 -SettleSec 20 -Walk w:3500 -SaveLoad -Label ramp -TimeoutSec 300` in PowerShell 7. Check the redirect and TraceSam positions in `build\mapedit\game\ramp.log`. Start through the menus. An older save restores its own level. Use `-Remake 0` for stock comparisons and `-TraceAI 500` for path samples when guards are active.
-5. For a template use `-Folder Template -Name 01_Lighthouse` on apply and `-RemakeFolder Template` on the game run. Verify the reloaded doors with `python tools\mapedit\check_template.py build\mapedit\bundle\01_Lighthouse\level.t3d build\mapedit\after.t3d` before testing saves. Keep the runner active until it closes SCCTEd. Template command files avoid the editor's QUIT crash.
+5. For a template use `-Folder Template -Name 01_Lighthouse` on apply and `-RemakeFolder Template` on the game run. Verify the reloaded doors with `python tools\mapedit\check_template.py build\mapedit\bundle\01_Lighthouse\level.t3d build\mapedit\after.t3d` before testing saves. Keep the runner active until it closes SCCTEd. Apply command files leave shutdown to the runner because QUIT can crash after saving either kind of map.
 6. Run `game_install.ps1 -Restore` immediately after a crash or when finished. Generated SCLs inside the install disappear on restore. Keep projects and evidence in the worktree.
+
+### Compare guard paths on Lighthouse
+
+Use the Release plugin from this branch. Start from the menu on each run with the ramp applied under Remake. In PowerShell 7 launch a separate runner for each test. Check that the first run finishes cleanly before starting the second.
+
+```powershell
+$common = @('-LevelStart','-Demo','','-SettleSec','20','-TimeoutSec','300','-PathTracing','1',
+            '-ExtraDev','ZoneFlyAt = 4476 -1243 388','-AfterLoadKeys','^^',
+            '-Walk','d:1600,a:900,w:800','-AfterMs','16000','-TraceAI','100','-DisplayMode','1',
+            '-ReliefWaitSec','0','-Burst','1','-DumpFrame','0')
+pwsh -NoProfile -File tools/mapedit/run_game.ps1 @common -Remake 0 -Label cave_stock
+pwsh -NoProfile -File tools/mapedit/run_game.ps1 @common -Remake 1 -Label cave_ramp
+python tools/mapedit/compare_ai.py build/mapedit/game/cave_stock.log build/mapedit/game/cave_ramp.log
+```
+
+This route requires path tracing for the existing ZoneFlyAt test setting. It starts Sam near EInfoPoint59, above the cave entrance. Look for the flight to roughly (4416, -1243, 348), followed by the two Page Up inputs that return him to walking. The approach from the beach gave no path samples even after 90 seconds. Loading an old save bypasses the map under test.
+
+The comparison checks the redirect and pairs active pawns by actor name. Review the endpoints, distance travelled and ordered separation in game units (100 per metre). The separation is the smallest maximum distance between matched samples when both tracks are followed in order, allowing different speeds. Sampling and timing can change the last point. This measures the existing guard paths, without adding navigation to the ramp.
