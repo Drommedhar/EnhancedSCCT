@@ -1,6 +1,7 @@
 #pragma once
 #include "objects.hpp"
 #include <sstream>
+#include <iomanip>
 #include <span>
 
 namespace EditorCatalog
@@ -75,6 +76,59 @@ namespace EditorCatalog
         return false;
     }
 
+    // SCCTEd's BSP-to-polygon conversion (+E2100). Each convex node references a
+    // slice of the vertex pool and shares a texture basis with its master surface.
+    struct Array
+    {
+        scct::ScctTArray values;
+        size_t stride;
+        Array(Object model, size_t offset, size_t width) : values(Field<scct::ScctTArray>(model, offset)), stride(width)
+        {
+            if (values.ArrayNum < 0 || values.ArrayNum > 4000000 ||
+                !scct::IsReadable(values.Data, size_t(values.ArrayNum) * width)) values.ArrayNum = 0;
+        }
+        Object At(int index) const
+        {
+            if (index < 0 || index >= values.ArrayNum) return nullptr;
+            return static_cast<Object>(values.Data) + index * stride;
+        }
+    };
+
+    inline float Texel(Object p, Object base, Object axis)
+    {
+        float value = 0;
+        for (int i = 0; i < 12; i += 4)
+            value += (Raw<float>(p, i) - Raw<float>(base, i)) * Raw<float>(axis, i);
+        return value;
+    }
+
+    inline void Geometry(Object model, std::ostringstream& rows)
+    {
+        Array nodes(model, 0x58, 128), pool(model, 0x68, 8), points(model, 0x88, 12);
+        Array vectors(model, 0x78, 12), surfaces(model, 0x98, 0x7C);
+        rows << std::setprecision(9);
+        for (int i = 0; i < nodes.values.ArrayNum; ++i)
+        {
+            auto node = nodes.At(i);
+            int count = Raw<uint8_t>(node, 0x5E);
+            int start = Raw<int>(node, 0x20), index = Raw<int>(node, 0x24);
+            auto face = surfaces.At(index);
+            if (!face || count < 3 || start < 0 || start > pool.values.ArrayNum - count) continue;
+            auto origin = points.At(Raw<int>(face, 8));
+            auto u = vectors.At(Raw<int>(face, 0x10)), v = vectors.At(Raw<int>(face, 0x14));
+            if (!origin || !u || !v) continue;
+            rows << "P " << index;
+            for (int j = 0; j < count; ++j)
+            {
+                auto p = points.At(Raw<int>(pool.At(start + j), 0));
+                if (!p) break;
+                rows << ' ' << Raw<float>(p, 0) << ' ' << Raw<float>(p, 4) << ' ' << Raw<float>(p, 8)
+                     << ' ' << Texel(p, origin, u) << ' ' << Texel(p, origin, v);
+            }
+            rows << '\n';
+        }
+    }
+
     // POLY SETTEXTURE (+D5FE1) and UpdateMaster (+E4C73) use these FBspSurf fields.
     inline bool Surfaces(Object level, int index, std::ostringstream& rows)
     {
@@ -92,9 +146,10 @@ namespace EditorCatalog
             if (index >= 0)
                 Store(face, 4, i == index ? flags | selected : flags & ~selected);
             else
-                rows << i << ' ' << NameOf(Raw<Object>(face, 0x20)) << ' ' << Raw<int>(face, 0x1C)
-                     << ' ' << flags << ' ' << NameOf(Raw<Object>(face, 0)) << '\n';
+                rows << i << ' ' << (Raw<Object>(face, 0x20) ? NameOf(Raw<Object>(face, 0x20)) : "None") << ' ' << Raw<int>(face, 0x1C)
+                     << ' ' << flags << ' ' << (Raw<Object>(face, 0) ? NameOf(Raw<Object>(face, 0)) : "None") << '\n';
         }
+        if (index < 0) Geometry(model, rows);
         return true;
     }
 }
