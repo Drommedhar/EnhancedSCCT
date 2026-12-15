@@ -415,8 +415,15 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
         $grab = { param($name) $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($bm); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $bm.Save("$outDir\$lbl.$name.png"); $g.Dispose(); $bm.Dispose() }
         & $grab "before"
+        $shot = 0
         foreach ($step in ($Walk.Split(',') | Where-Object { $_ })) {
             $kv = $step.Split(':')
+            if ($kv[0] -eq 'shot') {
+                Start-Sleep -Milliseconds ([int]$kv[1])
+                $shot++
+                & $grab "step$shot"
+                continue
+            }
             if ($kv[0] -eq 'use') {
                 Write-Output "USE: $([MenuKeys]::Send($proc.MainWindowHandle, ' '))"
                 Start-Sleep -Milliseconds ([int]$kv[1])

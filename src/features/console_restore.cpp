@@ -231,24 +231,27 @@ namespace
         const auto volume = ue::FindClass("EAIVolume"), sound = ue::FindClass("ESoundTrigger");
         const auto ammo = ue::FindClass("EAmmoFn7"), door = ue::FindClass("ESwingingDoor");
         const auto zone = ue::FindClass("EAIZone"), soldier = ue::FindClass("EPeoplesVoiceSoldier");
-        const ue::UClass* types[]{volume, sound, ammo, door, zone, soldier};
+        const auto keypad = ue::FindClass("EKeyPad");
+        const ue::UClass* types[]{volume, sound, ammo, door, zone, soldier, keypad};
         unsigned pickups = 0;
         ue::ForEachObjectOfClass(types, [&](ue::ObjectRef ref) {
             auto view = ref.Open();
             auto id = ue::Read<int>(view, tag);
             auto name = id ? scct::NameAnsi(*id) : nullptr;
-            if (!name || !std::string_view(name).starts_with("GP_")) return;
-            if (ref.type == soldier)
+            if (!name || (ref.type != soldier && !std::string_view(name).starts_with("GP_"))) return;
+            if (ref.type == soldier || ref.type == keypad)
             {
                 auto xyz = ue::Read<std::array<float, 3>>(view, ue::FindProperty(ref.type, "Location", "StructProperty"));
-                if (xyz) spdlog::info("TraceAI: {} actor={} at {:.1f} {:.1f} {:.1f}", name, scct::NameAnsi(ref.name),
+                if (xyz) spdlog::info("{}: {} actor={} at {:.1f} {:.1f} {:.1f}",
+                                      ref.type == soldier ? "TraceAI" : "TraceTrigger", name, scct::NameAnsi(ref.name),
                                       xyz->at(0), xyz->at(1), xyz->at(2));
             }
             else if (ref.type == ammo) ++pickups;
             else if (ref.type == door)
             {
                 auto status = ue::Read<uint8_t>(view, ue::FindProperty(ref.type, "eStatus", "ByteProperty"));
-                if (status) spdlog::info("TraceTrigger: {} door status={}", name, *status);
+                auto lock = ue::Read<uint8_t>(view, ue::FindProperty(ref.type, "eLocked", "ByteProperty"));
+                if (status) spdlog::info("TraceTrigger: {} door status={} lock={}", name, *status, lock ? int(*lock) : -1);
             }
             else if (ref.type == zone || ref.type == volume || ref.type == sound)
             {
