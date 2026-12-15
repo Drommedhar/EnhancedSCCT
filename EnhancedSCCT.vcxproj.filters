@@ -474,6 +474,9 @@
     <ClCompile Include="src\features\editor_launch.cpp">
       <Filter>features</Filter>
     </ClCompile>
+    <ClCompile Include="src\features\scctedit_link.cpp">
+      <Filter>features</Filter>
+    </ClCompile>
     <ClCompile Include="src\features\eev_distortion_rate.cpp">
       <Filter>features</Filter>
     </ClCompile>

@@ -5,6 +5,7 @@
 #include "feature.hpp"
 #include "scct_globals.hpp"
 #include "editor_command_file.hpp"
+#include "editor_launch.hpp"
 
 #include <deque>
 
@@ -454,6 +455,30 @@ namespace
         return 1;
     }
 
+    // A command of the command file or of the SCCTEd link: an UnrealEd command, or a PLUGIN verb
+    int ExecuteCommand(EditorExec_t exec, void* execThis, void* output, const std::wstring& command)
+    {
+        auto verb = EditorCommandFile::PluginVerb(command);
+        if (verb.empty())
+            return exec(execThis, command.c_str(), output);
+        if (verb == L"COPYT3D")
+            return CopyT3D(exec, execThis, output, EditorCommandFile::Value(command, L"FILE"));
+        if (verb == L"PASTET3D")
+            return PasteT3D(exec, execThis, output, EditorCommandFile::Value(command, L"FILE"));
+        if (verb == L"MENU")
+        {
+            // PLUGIN MENU ID=<n>: a main menu item, as if clicked (the frame may be hidden behind the engine editor)
+            const int id = _wtoi(EditorCommandFile::Value(command, L"ID").c_str());
+            HWND frame = FindEditorWindow();
+            spdlog::info("EditorCommands: menu command {} to frame {:08X}", id, reinterpret_cast<uintptr_t>(frame));
+            return id > 0 && frame && PostMessageW(frame, WM_COMMAND, MAKEWPARAM(id, 0), 0);
+        }
+        spdlog::error("EditorCommands: unknown plugin command '{}'", Utf8(verb));
+        return 0;
+    }
+
+    void (*g_linkTick)() = nullptr;
+
     void FinishEditorCommandFile(bool success)
     {
         auto resultPath = std::filesystem::path(g_commandDonePath.wstring() + (success ? L"" : L".failed"));
@@ -526,15 +551,7 @@ namespace
             std::thread([window, ms] { Sleep(static_cast<DWORD>(ms)); PostMessageW(window, EditorCommandMessage, 0, 0); }).detach();
             return;
         }
-        int result = 0;
-        if (verb.empty())
-            result = exec(execThis, command.c_str(), output);
-        else if (verb == L"COPYT3D")
-            result = CopyT3D(exec, execThis, output, EditorCommandFile::Value(command, L"FILE"));
-        else if (verb == L"PASTET3D")
-            result = PasteT3D(exec, execThis, output, EditorCommandFile::Value(command, L"FILE"));
-        else
-            spdlog::error("EditorCommands: unknown plugin command '{}'", Utf8(verb));
+        int result = ExecuteCommand(exec, execThis, output, command);
         spdlog::info("EditorCommands: Exec('{}') -> {}", Utf8(command), result);
 
         if (!result)
@@ -566,6 +583,12 @@ namespace
         {
             spdlog::info("EditorCommands: command message dispatched to window {:08X}", reinterpret_cast<uintptr_t>(message->hwnd));
             RunEditorCommand(message->hwnd);
+            return 0;
+        }
+        if (message && message->message == EditorHost::LinkMessage)
+        {
+            if (g_linkTick)
+                g_linkTick();
             return 0;
         }
         return g_dispatchMessageW(message);
@@ -683,6 +706,28 @@ namespace
     }
 }
 
+int EditorHost::Execute(const std::wstring& command)
+{
+    StopFeedingClipboard();
+    void* engine = EditorEngineObject();
+    auto exec = engine ? EditorExec(engine) : nullptr;
+    auto output = EditorOutputDevice();
+    if (!exec || !output)
+    {
+        spdlog::error("EditorLink: GEditor, Exec or GLog is unavailable; '{}' was not executed", Utf8(command));
+        return 0;
+    }
+    auto* execThis = static_cast<uint8_t*>(engine) + EditorEngineExecThisOffset;
+    int result = ExecuteCommand(exec, execThis, output, command);
+    spdlog::info("EditorLink: Exec('{}') -> {}", Utf8(command), result);
+    return result;
+}
+
+HWND EditorHost::MainWindow() { return FindEditorWindow(); }
+bool EditorHost::Ready() { return g_report && g_report() >= 60; }
+void* EditorHost::EditorEngine() { return EditorEngineObject(); }
+void EditorHost::SetLinkTick(void (*tick)()) { g_linkTick = tick; }
+
 // Single test for whether editor launch was requested. Config is loaded before PreInit.
 bool EditorLaunchRequested()
 {
@@ -751,4 +796,16 @@ FEATURE(PostInit, EditorLaunch)
     CloseHandle(CreateThread(nullptr, 0, DelayedReport, nullptr, 0, nullptr));
     if (editorClass)
         StartEditorCommandFile();
+
+    // -eelink=<channel>: the engine editor started this editor as its hidden backend (scctedit_link.cpp)
+    if (const wchar_t* cmd = GetCommandLineW(); editorClass && cmd)
+    {
+        std::wstring line(cmd);
+        if (auto at = line.find(L"-eelink="); at != std::wstring::npos)
+        {
+            auto channel = line.substr(at + 8);
+            channel = channel.substr(0, channel.find_first_of(L" \t\""));
+            StartEditorLink(channel);
+        }
+    }
 }
