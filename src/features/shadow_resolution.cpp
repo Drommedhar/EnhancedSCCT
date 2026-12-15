@@ -390,6 +390,7 @@ namespace
 
 namespace
 {
+    constexpr ptrdiff_t SoftSurface = 0x4C08;
     constexpr ptrdiff_t ShadowDepth = 0x4C70;
     constexpr ptrdiff_t ShadowDepthSurface = 0x4C74;
     constexpr ptrdiff_t ShadowColorSurface = 0x4C7C;
@@ -415,6 +416,21 @@ namespace
                 a.Width == size && a.Height == size && b.Width == size && b.Height == size;
         }
 
+        Microsoft::WRL::ComPtr<IDirect3DTexture9> filter;
+        Microsoft::WRL::ComPtr<IDirect3DSurface9> filterSurface;
+
+        bool CreateFilter(uint8_t* renderer, IDirect3DDevice9* device, unsigned size)
+        {
+            auto current = Field<IDirect3DTexture9*>(renderer, SoftTarget);
+            auto view = Field<IDirect3DSurface9*>(renderer, SoftSurface);
+            if (!current && !view) return true;
+            D3DSURFACE_DESC desc{};
+            if (!current || !view || FAILED(current->GetLevelDesc(0, &desc))) return false;
+            if (desc.Width == size && desc.Height == size) return true;
+            return SUCCEEDED(device->CreateTexture(size, size, 1, D3DUSAGE_RENDERTARGET, desc.Format,
+                D3DPOOL_DEFAULT, &filter, nullptr)) && SUCCEEDED(filter->GetSurfaceLevel(0, &filterSurface));
+        }
+
         template<typename T>
         void Replace(uint8_t* renderer, ptrdiff_t offset, Microsoft::WRL::ComPtr<T>& next)
         {
@@ -428,6 +444,11 @@ namespace
             Replace(renderer, ShadowDepthSurface, depthSurface);
             Replace(renderer, ShadowColor, color);
             Replace(renderer, ShadowDepth, depth);
+            if (filter)
+            {
+                Replace(renderer, SoftSurface, filterSurface);
+                Replace(renderer, SoftTarget, filter);
+            }
         }
     };
 }
@@ -440,44 +461,87 @@ unsigned ShadowResolution_Width(uint8_t* renderer)
     return color && SUCCEEDED(color->GetLevelDesc(0, &desc)) ? desc.Width : 0;
 }
 
-// Low through High share the same blur surfaces. Allocate the pair before retiring either old target.
-bool ShadowResolution_Resize(uint8_t* renderer, int level)
+namespace
+{
+    bool CanAllocate(IDirect3DDevice9* device, unsigned size, unsigned filterSize)
+    {
+        D3DCAPS9 caps{};
+        if (FAILED(device->GetDeviceCaps(&caps))) return false;
+        // Allow four bytes each for color and depth plus two RGBA16F filter surfaces.
+        auto needed = 8ull * size * size + 16ull * filterSize * filterSize;
+        auto available = device->GetAvailableTextureMem();
+        if (size <= caps.MaxTextureWidth && size <= caps.MaxTextureHeight &&
+            (!available || available >= needed)) return true;
+        spdlog::warn("ShadowResolution: unsupported {}px, maximum {}x{}, estimated free {} MiB",
+            size, caps.MaxTextureWidth, caps.MaxTextureHeight, available >> 20);
+        return false;
+    }
+
+    bool PrepareTargets(uint8_t* renderer, Targets& next, unsigned width, unsigned size, unsigned filter)
+    {
+        auto device = Field<IDirect3DDevice9*>(renderer, Direct3DDevice);
+        auto color = Field<IDirect3DSurface9*>(renderer, ShadowColorSurface);
+        auto depth = Field<IDirect3DSurface9*>(renderer, ShadowDepthSurface);
+        if (!device || !color || !depth || device->TestCooperativeLevel() != D3D_OK ||
+            !CanAllocate(device, size, filter)) return false;
+        D3DSURFACE_DESC rgb{}, z{};
+        if (FAILED(color->GetDesc(&rgb)) || FAILED(depth->GetDesc(&z)) ||
+            rgb.Width != width || z.Width != width || rgb.Height != width || z.Height != width) return false;
+        bool hardware = Field<IDirect3DTexture9*>(renderer, ShadowDepth) != nullptr;
+        return next.Create(device, size, rgb.Format, z.Format, hardware) && next.CreateFilter(renderer, device, filter);
+    }
+
+    bool Matches(uint8_t* renderer, unsigned size, unsigned filter, unsigned& actualFilter)
+    {
+        D3DSURFACE_DESC color{}, depth{}, blur{};
+        auto surface = Field<IDirect3DSurface9*>(renderer, SoftSurface);
+        if (surface && (FAILED(surface->GetDesc(&blur)) || blur.Width != filter || blur.Height != filter))
+            return false;
+        actualFilter = blur.Width;
+        return softSize == int(filter) && ShadowResolution_Width(renderer) == size &&
+            Field<int32_t>(renderer, ShadowWidth) == int(size) && Field<int32_t>(renderer, ShadowHeight) == int(size) &&
+            SUCCEEDED(Field<IDirect3DSurface9*>(renderer, ShadowColorSurface)->GetDesc(&color)) &&
+            SUCCEEDED(Field<IDirect3DSurface9*>(renderer, ShadowDepthSurface)->GetDesc(&depth)) &&
+            color.Width == size && color.Height == size && depth.Width == size && depth.Height == size;
+    }
+}
+
+// Keep the previous surfaces alive until both the device and the game accept the change.
+bool ShadowResolution_Resize(uint8_t* renderer, int level, bool (*save)(int))
 {
     auto width = ShadowResolution_Width(renderer);
-    if (!width || width > HighSize || level < 0 || level > HighLevel || softSize != StockSoftSize) return false;
+    if (!width || level < 0 || level > MaxLevel || !save) return false;
     const unsigned size = LowSize << level;
-    if (width == size) return true;
-    auto device = Field<IDirect3DDevice9*>(renderer, Direct3DDevice);
-    auto color = Field<IDirect3DSurface9*>(renderer, ShadowColorSurface);
-    auto depth = Field<IDirect3DSurface9*>(renderer, ShadowDepthSurface);
-    if (!device || !color || !depth || device->TestCooperativeLevel() != D3D_OK) return false;
-    D3DSURFACE_DESC rgb{}, z{};
-    if (FAILED(color->GetDesc(&rgb)) || FAILED(depth->GetDesc(&z)) ||
-        rgb.Width != width || z.Width != width || rgb.Height != width || z.Height != width) return false;
+    const int filter = std::clamp(int(size / 8), StockSoftSize, MaxSoftSize);
+    if (width == size) return save(level);
     Targets next;
-    if (!next.Create(device, size, rgb.Format, z.Format, Field<IDirect3DTexture9*>(renderer, ShadowDepth) != nullptr))
+    if ((filter != softSize && !bSoftSites) || !PrepareTargets(renderer, next, width, size, filter))
+    {
+        spdlog::warn("ShadowResolution: cannot allocate {}px with {}px filter, retaining {}px", size, filter, width);
         return false;
+    }
     const int oldWidth = Field<int32_t>(renderer, ShadowWidth);
     const int oldHeight = Field<int32_t>(renderer, ShadowHeight);
     const auto oldRequest = requested;
+    const auto oldSoft = softSize;
     next.Exchange(renderer);
     SetShadowBufferSize(renderer, nullptr, size, size);
-    auto actual = ShadowResolution_Width(renderer);
-    D3DSURFACE_DESC actualDepth{};
-    if (actual != size || Field<int32_t>(renderer, ShadowWidth) != int(size) ||
-        Field<int32_t>(renderer, ShadowHeight) != int(size) ||
-        FAILED(Field<IDirect3DSurface9*>(renderer, ShadowDepthSurface)->GetDesc(&actualDepth)) ||
-        actualDepth.Width != size || actualDepth.Height != size)
+    unsigned actualFilter = 0;
+    if (!Matches(renderer, size, filter, actualFilter) || !save(level))
     {
         next.Exchange(renderer);
         shSetSize.thiscall<void>(renderer, oldWidth, oldHeight);
         requested = oldRequest;
-        spdlog::error("ShadowResolution: target mismatch, restored {}x{}", oldWidth, oldHeight);
+        if (filter != oldSoft && !PatchSoftShadowSize(oldSoft))
+            spdlog::error("ShadowResolution: filter size restoration failed");
+        softSize = oldSoft;
+        spdlog::error("ShadowResolution: rejected resize, restored {}x{}", oldWidth, oldHeight);
         return false;
     }
-    spdlog::info("ShadowResolution: live color {}x{} depth {}x{} previous {}", actual, actual,
-        actualDepth.Width, actualDepth.Height, width);
-    logged = actual;
+    if (oldSoft != softSize) ReleaseSoftResources();
+    spdlog::info("ShadowResolution: live color {}x{} depth {}x{} filter {} previous {}", size, size,
+        size, size, actualFilter, width);
+    logged = size;
     return true;
 }
 
