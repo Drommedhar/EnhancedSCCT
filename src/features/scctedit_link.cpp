@@ -844,6 +844,36 @@ namespace
         return 1;
     }
 
+    // The toolbar still emits BRUSH FROM, but the shipping BRUSH parser
+    // (+CDBE7) has no FROM case. Use the same CSG entry as ADD/SUBTRACT
+    // (+CEF0D), with the builder as destination for operations 3 and 4.
+    bool IntersectBuilder(bool outside)
+    {
+        auto dll = reinterpret_cast<Object>(GetModuleHandleW(L"SCCTEd.dll"));
+        constexpr uint8_t entry[]{0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x81, 0xEC, 0xB8, 0x02, 0x00, 0x00};
+        if (!dll || !scct::IsReadable(dll + 0xE0EA0, sizeof entry) ||
+            std::memcmp(dll + 0xE0EA0, entry, sizeof entry)) return false;
+        auto editor = static_cast<Object>(EditorHost::EditorEngine());
+        auto trans = Field<Object>(editor, 0x198);
+        auto level = EditorLevel();
+        auto world = Field<Object>(level, 0x80);
+        EditorCatalog::Array actors(level, LevelActors, sizeof(Object));
+        auto builder = Field<Object>(actors.At(1), 0);
+        auto model = Field<Object>(builder, 0x190);
+        auto polys = Field<Object>(model, 0x54);
+        if (!trans || !world || world == model || !EditorCatalog::Derives(ClassOf(builder), "Brush") ||
+            Field<int>(polys, 0x2C) <= 0) return false;
+        using Csg = int(__thiscall*)(Object, Object, Object, uint32_t, int, int, int);
+        auto csg = reinterpret_cast<Csg>(dll + 0xE0EA0);
+        EditorProperties::Invoke<void>(trans, 0x64, outside ? L"Deintersect" : L"Intersect", 1);
+        EditorProperties::Invoke<void>(builder, 0x1C);
+        EditorProperties::Invoke<void>(model, 0x1C);
+        EditorProperties::Invoke<void>(polys, 0x1C);
+        int result = csg(editor, builder, world, 0, outside ? 4 : 3, 0, 1);
+        EditorProperties::Invoke<void>(trans, 0x68);
+        return result != 0;
+    }
+
     bool NativeCommand(uint32_t request, const std::string& line, const std::wstring& verb)
     {
         std::ostringstream rows;
@@ -866,6 +896,8 @@ namespace
                             rows << "Group " << member << ' ' << NameOf(actor) << " 1\n";
                 }
         }
+        else if (verb == L"INTERSECT" || verb == L"DEINTERSECT")
+            ok = IntersectBuilder(verb == L"DEINTERSECT");
         else if (verb == L"BUILDER")
             ok = EditorCatalog::Builder(EditorLevel(), g_fields.location.offset, PathOf, rows);
         else if (verb == L"CURRENT")

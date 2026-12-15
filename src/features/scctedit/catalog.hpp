@@ -115,6 +115,9 @@ namespace EditorCatalog
             if (count < 3 || count > 16) return false;
             auto texture = Raw<Object>(poly, 0xF8);
             rows << (texture ? path(texture) : "-") << ' ' << count;
+            rows << ' ' << Raw<uint32_t>(poly, 0xF0);
+            for (auto offset : {0, 0x18, 0x24})
+                for (int k = 0; k < 3; ++k) rows << ' ' << Raw<float>(poly, offset + 4 * k);
             for (int j = 0; j < count * 3; ++j) rows << ' ' << Raw<float>(poly, 0x30 + 4 * j);
             rows << '\n';
         }
