@@ -237,7 +237,7 @@ namespace
         if (!pawn) return;
         auto ref = ue::Reference(pawn);
         auto loc = ue::FindProperty(ref.type, "Location", "StructProperty");
-        auto collision = ue::ReadBool(ref.Open(), ue::FindProperty(ref.type,"bCollideActors","BoolProperty"));
+        auto collision = ue::ReadBool(ref.Open(), ue::FindProperty(ref.type,"bCollides","BoolProperty"));
         if (collision.value_or(true) || !ue::Read<decltype(place)>(ref.Open(), loc))
         {
             spdlog::error("TraceStop: ghost mode required");

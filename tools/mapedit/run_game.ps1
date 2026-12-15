@@ -442,6 +442,13 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
         $grab = {
             param($name)
+            if ($proc.HasExited) {
+                if (Test-Path $log) { Copy-Item $log "$outDir\$lbl.log" -Force }
+                if (Test-Path "$sys\SplinterCell3_0.log") {
+                    Copy-Item "$sys\SplinterCell3_0.log" "$outDir\$lbl.script.log" -Force
+                }
+                throw "Game exited before capture $name with code $($proc.ExitCode)"
+            }
             $hwnd = $proc.MainWindowHandle
             if ($DisplayMode -eq 1 -and ![MenuKeys]::Borderless($hwnd)) {
                 if (!$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
