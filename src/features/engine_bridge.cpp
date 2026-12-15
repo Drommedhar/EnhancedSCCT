@@ -499,7 +499,7 @@ FEATURE(PreInit, EngineBridge)
 {
     if (presenter)
     {
-        try { GameUI::Install(channelName.text); }
+        try { GameUI::Install(channelName.text, diagnostics != 0); }
         catch (const std::exception& e) { spdlog::error("GameUI: {}", e.what()); }
     }
     if (!enabled)

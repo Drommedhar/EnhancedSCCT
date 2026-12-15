@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "game_ui.hpp"
 #include "feature.hpp"
 #include "scct_globals.hpp"
 #include "sdl_controller.hpp"
@@ -1144,6 +1145,7 @@ namespace
         }
 
         g_padWasInUse = SDLController_InUse();
+        GameUI::MenuTick(top);
     }
 
     // The first pad key after the mouse left nothing selected only selects, as the menus' tick would have
@@ -1361,6 +1363,7 @@ void ButtonPrompts_Update(void* localPlayer)
         Update(endPage, nullptr, false);
     }
 
+    GameUI::Playing();
     const uint8_t interaction = Field<uint8_t>(controller, Controller_Interaction);
     if (interaction != g_loggedInteraction)
     {
