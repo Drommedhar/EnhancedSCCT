@@ -118,6 +118,7 @@ namespace GameUI
             {
                 paused = !paused;
                 pause(movie.get(), paused);
+                spdlog::info("GameUI: Bink paused {} at {} frame {}", paused, GetTickCount64(), movie->current);
             }
             if (paused || wait(movie.get()))
             {

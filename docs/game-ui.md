@@ -11,12 +11,14 @@ the game's raster text, controls and interaction state. The runtime draws
 the new frames, with native fallback until the current scene is acknowledged.
 Readback is limited to 921600 pixels and incurs GPU synchronization cost.
 
-Use `-windowed` or `-borderless`, optionally after a solo map argument.
+Use `-borderless` for all visible tests, optionally after a solo map argument.
+User windowed mode follows the game client.
 The first load can use DISPLAY before the game creates its HWND. The native
 mission callback and manager checks still control loadout acceptance. Seoul
 Two has no briefing characters so its video and loadout are used directly.
 The movie thread opens Bink track 0 after the popup appears, using BinkWait
-and BinkPause for audio and picture. The D-pad and left stick select a loadout
+and BinkPause for audio and picture. An optional native loading video stays
+muted while the presenter has the briefing. The D-pad and left stick select a loadout
 or scroll. A or Start confirms, B cancels, X pauses and the shoulders select a
 speaker. An intro skip button held into the briefing needs to be released.
 

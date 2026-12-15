@@ -250,6 +250,11 @@ namespace GameUI
             Capture(stack, Viewport(static_cast<uint8_t*>(scct::GEngine)));
     }
 
+    bool Presenting()
+    {
+        return game && game->presenting();
+    }
+
     bool WaitingForChoice()
     {
         return game && game->activeLoad() && page;
