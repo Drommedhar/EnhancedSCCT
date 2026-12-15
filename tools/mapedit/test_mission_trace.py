@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mission_trace import load, report, stop_deltas
+from mission_trace import check_objectives, load, report, stop_deltas
 
 
 def log(name, remake, tag="Stefano"):
@@ -44,6 +44,28 @@ class MissionTrace(unittest.TestCase):
         edited[0].pop()
         with self.assertRaisesRegex(ValueError, "itineraries"):
             report([stock, stock, edited])
+
+    def test_extraction(self):
+        def write(order):
+            self.path.write_text(
+                "".join(
+                    f"TraceObjectives: RemoveObjectiveFromMission id 'OBJ_01_P_{n}0' status={status}\n"
+                    for n, status in order
+                )
+            )
+
+        outcomes = [(2, 2), (1, 1), (3, 1), (4, 1)]
+        write(outcomes)
+        check_objectives(self.path)
+        for incomplete in (
+            outcomes[:-1],
+            list(reversed(outcomes)),
+            [(2, 1), *outcomes[1:]],
+            [],
+        ):
+            write(incomplete)
+            with self.assertRaisesRegex(ValueError, "Lighthouse outcomes"):
+                check_objectives(self.path)
 
     def test_missing_player(self):
         self.path.write_text(log("Pawn0", False).replace("TraceSam: Sam at 99 0 0", ""))

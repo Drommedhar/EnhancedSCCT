@@ -79,15 +79,43 @@ def report(traces):
         print(tag, *parts, f"{spread:.1f}", stop_deltas(tag, runs), sep=" | ")
 
 
+def check_objectives(path):
+    """Check Lighthouse's three primary outcomes and subsequent extraction."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    outcomes = re.findall(
+        r"TraceObjectives: RemoveObjectiveFromMission id 'OBJ_01_P_(\d+)' status=(\d+)",
+        text,
+    )
+    expected = {"10": "1", "20": "2", "30": "1", "40": "1"}
+    # The rescue is cancelled when the player discovers Morgenholt.
+    if (
+        len(outcomes) != len(expected)
+        or dict(outcomes) != expected
+        or outcomes[-1][0] != "40"
+    ):
+        raise ValueError(
+            f"{path}: incomplete or out-of-order Lighthouse outcomes {outcomes}"
+        )
+    print(path.name, "primary objectives and extraction verified")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stock", type=Path)
     parser.add_argument("repeat", type=Path)
     parser.add_argument("expanded", type=Path)
+    parser.add_argument(
+        "--require-extraction",
+        action="store_true",
+        help="also require all three primary outcomes and extraction in every log",
+    )
     args = parser.parse_args()
     runs = [(args.stock, False), (args.repeat, False), (args.expanded, True)]
     traces = [load(path, edited) for path, edited in runs]
     report(traces)
+    if args.require_extraction:
+        for path, _ in runs:
+            check_objectives(path)
     track, repeat, expanded = (route for _, _, route in traces)
     print("Stefano through first visit, ordered separation in game units")
     for label, other in (("repeat", repeat), ("expanded", expanded)):
