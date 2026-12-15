@@ -68,6 +68,11 @@ The remake static geometry arena reserves roughly six million additional vertice
 The game-side scene reports actual remake geometry use at load. The first verification overlay is a textured displaced
 sea slab and a lighthouse-side pillar, with one original rock hidden; both assets stay clear of walkable space.
 
+Remake instances refresh their seen frame each update, since the ordinary undrawn-mesh mask otherwise drops persistent
+instances from camera rays after the initial build. The Release build and the in-game lighthouse timedemo both passed:
+the scene loaded two meshes (5.4 MB of geometry, plus their uploaded material maps), and the key hide rule removed one
+original instance. A level-start camera capture shows both remakes in the traced scene with the embedded rock textures.
+
 ## Materials
 
 A material is a file `<Name>.ptmat` (JSON) in a material folder, optionally with `<Name>.hlsl`.

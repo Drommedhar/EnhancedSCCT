@@ -205,9 +205,21 @@ def make_scene(output: Path) -> None:
     slab.write(output / "terrain" / "sea_slab.glb")
 
     pillar = Glb()
-    pillar.materials.append({"name": "Remake_PillarStone", "doubleSided": False,
-                             "pbrMetallicRoughness": {"baseColorFactor": [0.24, 0.19, 0.14, 1.0],
-                                                        "metallicFactor": 0.0, "roughnessFactor": 0.88}})
+    pillar_diffuse_index = pillar.png_texture(diffuse, True)
+    pillar_normal_index = pillar.png_texture(normal, False)
+    pillar_orm_index = pillar.png_texture(packed_orm, False)
+    pillar.materials.append({
+        "name": "Remake_PillarStone",
+        "doubleSided": False,
+        "pbrMetallicRoughness": {
+            "baseColorTexture": {"index": pillar_diffuse_index},
+            "metallicRoughnessTexture": {"index": pillar_orm_index},
+            "baseColorFactor": [0.24, 0.19, 0.14, 1.0],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.88,
+        },
+        "normalTexture": {"index": pillar_normal_index, "scale": 1.0},
+    })
     pillar.mesh("Remake_SeawardPillar", *pillar_mesh(), 0)
     pillar.write(output / "rock" / "seaward_pillar.glb")
     (output / "scene.json").write_text(json.dumps({

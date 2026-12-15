@@ -953,6 +953,8 @@ namespace
         const uint32_t firstVertex = staticVertexUsed;
         const uint32_t firstIndex = staticIndexUsed;
         uint32_t added = 0;
+        for (Instance& instance : remakeInstances)
+            instance.lastSeenFrame = frameIndex;
         for (const RemakePart& part : RemakeParts())
         {
             if (!part.vertices || !part.indices)
