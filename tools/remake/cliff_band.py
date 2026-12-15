@@ -33,25 +33,41 @@ def in_near(xy, margin=0.0):
            (xy[:, 1] > NEAR["y0"] - margin) & (xy[:, 1] < NEAR["y1"] + margin)
 
 
+def bed_bounds(seed):
+    """The beds' lower boundaries (cm, in the warped height): thicknesses drawn per bed, mostly thin with now and then a
+    thick one (30..400 cm), so the face does not read as evenly ruled lines"""
+    rng = np.random.default_rng(9100 + seed)
+    t = np.clip(rng.lognormal(np.log(85.0), 0.65, 400), 30.0, 400.0)
+    return SEA - 3000.0 + np.r_[0.0, np.cumsum(t)]
+
+
+def gully_at(s, seed=0):
+    """0..1: where a gully cuts back from the top (every twenty metres or so)"""
+    g = ridged(s, s * 0 + 3 + seed, 3500, 107 + seed, 2)
+    return np.clip((g - 0.5) / 0.5, 0, 1) ** 1.5
+
+
 def face_offset(s, z, top, seed=0):
     """How far (cm) the face stands back from the cliff line, inland positive, at arc length s and height z."""
     s = np.asarray(s, np.float64)
     z = np.asarray(z, np.float64)
-    # Strata: beds 50..220 cm thick (a warped height picks the bed), gently dipping along the coast; each bed's hardness
-    # changes slowly along it, so a bed stands out here and is cut back there
+    # Strata (a warped height picks the bed), gently dipping along the coast; each bed's hardness changes slowly along
+    # it, so a bed stands out here and is cut back there; thick beds stand out further
     zw = z + s * 0.015 + fbm(s, s * 0 + 17 + seed, 6000, 101 + seed, 3) * 120 + fbm(s, z, 900, 102 + seed, 2) * 25
-    bed_h = 90.0
-    bed = np.floor(zw / bed_h)
-    frac = zw / bed_h - bed
+    bounds = bed_bounds(seed)
+    bed = np.clip(np.searchsorted(bounds, zw, side="right") - 1, 0, len(bounds) - 2)
+    thick = bounds[bed + 1] - bounds[bed]
+    frac = (zw - bounds[bed]) / thick
     hard = value_noise(s, bed * 997.0, 2500, 103 + seed) * 0.7 + value_noise(bed, bed * 0 + seed, 1.0, 104) * 0.3
     prev = value_noise(s, (bed - 1) * 997.0, 2500, 103 + seed) * 0.7 + value_noise(bed - 1, bed * 0 + seed, 1.0, 104) * 0.3
-    # Within a bed the face is rounded: weathered back at the bed joints
-    joint_bed = 1.0 - np.minimum(smoothstep(0.0, 0.18, frac), smoothstep(1.0, 0.82, frac))
-    hard_here = np.where(frac < 0.15, prev + (hard - prev) * smoothstep(0.0, 0.15, frac), hard)
-    o = -(hard_here - 0.5) * 90 + joint_bed * 12
+    # Within a bed the face is rounded: weathered back at the bed joints (over a fixed depth, not a share of the bed)
+    edge = np.minimum(18.0 / thick, 0.3)
+    joint_bed = 1.0 - np.minimum(smoothstep(0.0, edge, frac), smoothstep(1.0, 1.0 - edge, frac))
+    hard_here = np.where(frac < edge, prev + (hard - prev) * smoothstep(0.0, edge, frac), hard)
+    o = -(hard_here - 0.5) * (50 + 0.45 * thick) + joint_bed * 14
     # Thick massive units (conglomerate) every few metres that stand out as whole steps of the face
     zw2 = zw * 0.31 + fbm(s, s * 0 + 23 + seed, 9000, 111 + seed, 2) * 90
-    unit = np.floor(zw2 / bed_h)
+    unit = np.floor(zw2 / 90.0)
     o = o - (value_noise(s, unit * 577.0, 5000, 112 + seed) - 0.5) * 260
     # Headlands and bays of tens of metres, buttresses of a few
     o = o + fbm(s, s * 0 + 29 + seed, 7000, 116 + seed, 3) * 1300 + fbm(s, z * 0.4, 1400, 113 + seed, 3) * 150
@@ -64,8 +80,7 @@ def face_offset(s, z, top, seed=0):
     joints = ridged(s + fbm(s, z, 1500, 114 + seed, 2) * 150, s * 0 + 9 + seed, 700, 106 + seed, 2) ** 4
     o = o + joints * 220
     # Gullies cut back from the top every twenty metres or so, their debris cones spilling out at the foot
-    gully = ridged(s, s * 0 + 3 + seed, 3500, 107 + seed, 2)
-    gully = np.clip((gully - 0.5) / 0.5, 0, 1) ** 1.5
+    gully = gully_at(s, seed)
     o = o + gully * 650 * smoothstep(FOOT + 300, top, z)
     o = o - gully * 420 * (1 - smoothstep(FOOT, FOOT + 900, z))
     # Runoff rills under the top edge
@@ -136,17 +151,25 @@ def band_grid(line, n_in, s0, step, dz, seed, cell):
     top_xy = line + n_in * (lip + 100)
     top = height(top_xy[:, 0], top_xy[:, 1])
     top = np.maximum(top, SEA + 300)
+    # The crest is not a level line: it dips where a gully reaches the top and where a slump has taken a bite out of it
+    slump = np.clip(fbm(s, s * 0 + 41, 4200, 131 + seed, 2) * 2.2 - 0.5, 0, 1)
+    crest = top - gully_at(s, seed) * 380 - slump * 240 - fbm(s, s * 0 + 43, 900, 132 + seed, 2) * 40
+    crest = np.maximum(crest, SEA + 250)
     rows = int(np.ceil((top.max() - FOOT) / dz)) + 1
     v = np.linspace(0, 1, rows)[:, None]
-    Z = FOOT + (top[None, :] - 40 - FOOT) * v
-    O = face_offset(np.broadcast_to(s, Z.shape), Z, top[None, :], seed)
-    # The top rolls over onto the terrace: two lip rows, the edge rounded, then out to the terrace beyond the hole
+    Z = FOOT + (crest[None, :] - 40 - FOOT) * v
+    O = face_offset(np.broadcast_to(s, Z.shape), Z, crest[None, :], seed)
+    # The top rolls over onto the terrace: the edge rounded, then rows out to the terrace beyond the hole, rising from
+    # the crest (a gully's head, a slump's scar) to the terrace's height, a little uneven
     o_edge = O[-1] + 70 + fbm(s, s * 0 + 1, 400, 110 + seed, 2) * 30
-    z_edge = top
     o_lip = np.full_like(s, lip)
     z_lip = height((line + n_in * lip)[:, 0], (line + n_in * lip)[:, 1]) + 5
-    O = np.vstack([O, o_edge[None], o_lip[None]])
-    Z = np.vstack([Z, z_edge[None], z_lip[None]])
+    t = np.linspace(0, 1, 6)[1:, None]
+    o_roll = o_edge[None] + (o_lip - o_edge)[None] * t
+    z_roll = crest[None] + (z_lip - crest)[None] * smoothstep(0.0, 1.0, t)
+    z_roll = z_roll + fbm(np.broadcast_to(s, o_roll.shape), o_roll, 350, 133 + seed, 2) * 25 * (4 * t * (1 - t))
+    O = np.vstack([O, o_edge[None], o_roll])
+    Z = np.vstack([Z, crest[None], z_roll])
     P = np.stack([line[None, :, 0] + n_in[None, :, 0] * O, line[None, :, 1] + n_in[None, :, 1] * O, Z], -1)
     UV = np.stack([np.broadcast_to(s, Z.shape) / 100.0, -Z / 100.0], -1)
     return P, UV
@@ -164,8 +187,9 @@ def foot_talus(rng, cage, line, n_in, s0, P):
     for c in range(0, len(line), 4):
         heap = o_foot[c] < np.percentile(o_foot, 25)
         for _ in range(rng.poisson(2.2 if heap else 0.5)):
-            # (boulder_01 is left out: its scan will not decimate below 26k triangles)
-            asset = ["coast_rocks_05", "rock_face_02"][rng.choice(2, p=[0.7, 0.3])]
+            # (boulder_01 is left out: its scan will not decimate below 26k triangles; rock_face_02 too: a one-sided
+            # shell, a paper-thin blade seen edge-on)
+            asset = "coast_rocks_05"
             sc = rng.uniform(0.6, 2.4)
             out_m = rng.uniform(0.0, 7.0) + ROCK_H[asset] * sc / 200.0
             xy = line[c] + n_in[c] * (o_foot[c] - out_m * 100) + rng.normal(0, 120, 2)
@@ -247,16 +271,28 @@ def main():
         rad = r * (1 + lobes) * np.sqrt(1.0 / (np.cos(th - ang) ** 2 / elong ** 2 + np.sin(th - ang) ** 2)) / np.sqrt(elong)
         d = np.stack([np.cos(th), np.sin(th)], 1)
         s = th * r
-        top = SEA + top_rel + fbm(s, s * 0, 2000, 121 + si, 2) * 60
+        # Taller than the terrace's remnants were (Paracas' stacks stand twenty to thirty metres), the top tilted with
+        # the beds' dip and broken: a gully or a fallen block takes a bite out of its rim here and there
+        top_rel = top_rel * 1.3
+        tilt_dir = np.random.default_rng(si + 70).uniform(0, 2 * np.pi)
+        tilt = np.cos(th - tilt_dir) * r * np.random.default_rng(si + 80).uniform(0.06, 0.16)
+        top = SEA + top_rel + tilt + fbm(s, s * 0, 2000, 121 + si, 2) * 90 - gully_at(s * 1.7, si + 5) * 260
         rows = int(np.ceil((top.max() - FOOT) / dz)) + 1
         v = np.linspace(0, 1, rows)[:, None]
         Z = FOOT + (top[None, :] - 40 - FOOT) * v
         O = face_offset(np.broadcast_to(s, Z.shape), Z, top[None, :], seed=si + 1) * 0.7
         O = np.minimum(O, rad[None, :] * 0.6)
-        # Cap: the rounded edge, then two rings in to the middle
-        R = rad[None, :] - O
-        R = np.vstack([R, (R[-1] - 60)[None], (R[-1] * 0.5)[None], (R[-1] * 0.02)[None]])
-        Zc = np.vstack([Z, top[None], (top + 20 + fbm(s, s * 0 + 2, 900, 122, 2) * 30)[None], (top + 35)[None]])
+        # Narrower toward the top: waves undercut the foot less than the weather wears the top
+        taper = np.random.default_rng(si + 90).uniform(0.10, 0.28)
+        R = (rad[None, :] - O) * (1 - taper * smoothstep(SEA, top.max(), Z))
+        # Cap: the rounded edge, then rings in to the middle on the tilted top, a little uneven (soil, broken blocks)
+        mid = SEA + top_rel + 25
+        ring = []
+        for f, lift in ((0.85, 18), (0.6, 28), (0.35, 34), (0.02, 36)):
+            zf = top * f + mid * (1 - f) + lift + fbm(s * f + 7, s * 0 + 11 * f, 500, 124 + si, 2) * 30
+            ring.append((R[-1] * f - (60 if f == 0.85 else 0), zf))
+        R = np.vstack([R] + [r_[None] for r_, _ in ring])
+        Zc = np.vstack([Z] + [z_[None] for _, z_ in ring])
         P = np.stack([sx + d[None, :, 0] * R, sy + d[None, :, 1] * R, Zc], -1)
         UV = np.stack([np.broadcast_to(s, Zc.shape) / 100.0, -Zc / 100.0], -1)
         Pw = np.concatenate([P, P[:, :1]], 1)  # wrap for the gradient

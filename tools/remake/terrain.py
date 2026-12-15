@@ -213,15 +213,30 @@ def tile_mesh(X, Y, H, drop, j0, j1, i0, i1, hole=None):
     return P[used], N[used], remap[tris]
 
 
+STEEP_NZ = 0.6   # faces steeper than about 53 degrees are rock (the cliff's material), not sand and soil
+STEEP_MATERIAL = "Remake_Cliff"
+
+
 def write_tile(path: Path, name, P, N, T, material, colour_tex=None):
     w = GlbWriter()
-    # Planar uvs in metres (the materials scale them; triplanar ones use the position)
-    uv = np.stack([P[:, 0], P[:, 1]], 1) / 100.0
-    m = w.material(material, [0.55, 0.47, 0.38])
-    gp, gn = ue_space.ue_to_gltf_points(P), ue_space.ue_to_gltf_dirs(N)
-    mi = w.mesh(name, gp, gn, uv, GlbWriter.orient(gp, gn, T.reshape(-1)), m)
-    root = w.node({"name": name, "mesh": mi})
-    w.write(path, [root], {"scct_scale": 100, "remake": "terrain"})
+    T = np.asarray(T).reshape(-1, 3)
+    a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+    fn = np.cross(b - a, c - a)
+    steep = np.abs(fn[:, 2]) < STEEP_NZ * (np.linalg.norm(fn, axis=1) + 1e-9)
+    roots = []
+    for part, sel, mat in (("", ~steep, material), ("_rock", steep, STEEP_MATERIAL)):
+        if not sel.any():
+            continue
+        used, Ts = np.unique(T[sel], return_inverse=True)
+        Ts = Ts.reshape(-1, 3)
+        Pp, Np = P[used], N[used]
+        # Planar uvs in metres (the materials scale them; triplanar ones use the position)
+        uv = np.stack([Pp[:, 0], Pp[:, 1]], 1) / 100.0
+        m = w.material(mat, [0.55, 0.47, 0.38] if mat == material else [0.52, 0.45, 0.36])
+        gp, gn = ue_space.ue_to_gltf_points(Pp), ue_space.ue_to_gltf_dirs(Np)
+        mi = w.mesh(name + part, gp, gn, uv, GlbWriter.orient(gp, gn, Ts.reshape(-1)), m)
+        roots.append(w.node({"name": name + part, "mesh": mi}))
+    w.write(path, roots, {"scct_scale": 100, "remake": "terrain"})
 
 
 def main():
