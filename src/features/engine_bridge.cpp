@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cmath>
+#include <d3d9.h>
 #include <numbers>
 #include <inipp/inipp.h>
 
@@ -41,6 +42,7 @@ namespace
         float view[16], projection[16];
         Pose actors[32];
         unsigned count;
+        uint32_t deviceWindow;
     };
 
     template<class T>
@@ -50,6 +52,31 @@ namespace
         if (object)
             std::memcpy(&result, object + offset, sizeof result);
         return result;
+    }
+
+    uint32_t DeviceWindow(Object viewport)
+    {
+        constexpr size_t Viewport_RenDev = 0x60;
+        constexpr size_t RenDev_Direct3D = 0x4D3C;
+        auto device = Field<IDirect3DDevice9*>(Field<Object>(viewport, Viewport_RenDev), RenDev_Direct3D);
+        if (!device)
+            return 0;
+        HWND window = nullptr;
+        IDirect3DSwapChain9* swap = nullptr;
+        if (SUCCEEDED(device->GetSwapChain(0, &swap)) && swap)
+        {
+            D3DPRESENT_PARAMETERS parameters{};
+            if (SUCCEEDED(swap->GetPresentParameters(&parameters)))
+                window = parameters.hDeviceWindow;
+            swap->Release();
+        }
+        if (!window)
+        {
+            D3DDEVICE_CREATION_PARAMETERS parameters{};
+            if (SUCCEEDED(device->GetCreationParameters(&parameters)))
+                window = parameters.hFocusWindow;
+        }
+        return static_cast<uint32_t>(reinterpret_cast<UINT_PTR>(GetAncestor(window, GA_ROOT)));
     }
 
     // Only used during the guarded walk on the game's render thread.
@@ -195,6 +222,7 @@ namespace
         camera.near_plane = -p[14] / p[10];
         camera.far_plane = p[10] > p[11] ? -p[14] / (p[10] - p[11]) : 1048576.f;
         frame.tick = GetTickCount64();
+        frame.deviceWindow = DeviceWindow(viewport);
         return CaptureActors(Field<Object>(viewport, 0x30), frame);
     }
 
@@ -270,6 +298,7 @@ namespace
         Channel channel;
         uint64_t session = 0, sequence = 0, control = 0, heartbeat = 0, time = 0;
         bool snapshot = true;
+        bool shareWindow = false;
         Frame previous{};
 
         template<class T>
@@ -294,6 +323,7 @@ namespace
                     ensure(h.type == EE_SIM_ACK && ack.session_id == session && ack.result == EE_SIM_ACCEPTED &&
                            ack.major == EE_SIM_MAJOR && ack.minor == EE_SIM_MINOR &&
                            (ack.capabilities & Capabilities) == Capabilities, "Simulation negotiation refused");
+                    shareWindow = (ack.capabilities & EE_SIM_CAP_DEVICE_WINDOW) != 0;
                 }
                 else
                 {
@@ -326,7 +356,7 @@ namespace
                 if (!channel.create(settings.base))
                     return false;
                 session = qpc();
-                Send(EE_SIM_HELLO, ee_sim_hello{ {}, session, Capabilities, Capabilities, 0,
+                Send(EE_SIM_HELLO, ee_sim_hello{ {}, session, Capabilities | EE_SIM_CAP_DEVICE_WINDOW, Capabilities, 0,
                      EE_SIM_MINOR, EE_SIM_LEFT_HANDED_Z_UP, settings.meters });
             }
             Controls();
@@ -342,11 +372,17 @@ namespace
 
         void Publish(const Frame& frame, uint64_t id)
         {
-            static_assert(4 * std::size(Frame{}.actors) + 5 <= EE_SIM_RING_SLOTS);
+            static_assert(4 * std::size(Frame{}.actors) + 6 <= EE_SIM_RING_SLOTS);
             snapshot |= Changed(frame);
             Send(EE_SIM_FRAME_BEGIN, ee_sim_frame_begin{ {}, id, snapshot ? EE_SIM_FULL_SNAPSHOT : 0u });
             if (snapshot)
                 Send(EE_SIM_BIND_SCENE, settings.scene);
+            if (shareWindow && (snapshot || frame.deviceWindow != previous.deviceWindow))
+            {
+                Send(EE_SIM_DEVICE_WINDOW, ee_sim_device_window{ {}, frame.deviceWindow });
+                if (settings.record)
+                    spdlog::info("EngineBridge: D3D9 device window {}", frame.deviceWindow);
+            }
             for (unsigned i = 0; i < frame.count; ++i)
             {
                 const auto& pose = frame.actors[i];
