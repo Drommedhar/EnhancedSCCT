@@ -94,8 +94,8 @@ namespace EditorProperties
                 {
                     std::string name = NameOf(p);
                     if (dim > 1) name += std::format("({})", i);
-                    // Never write const or native/opaque internals.
-                    bool editable = !(flags & (2 | 0x1000));
+                    // Location, StaticMesh and DrawScale are script const but editor writable.
+                    bool editable = !(flags & 0x1000) && ((flags & 1) || !(flags & 2));
                     if (visit(Item{p, actor + offset + i * size, name, type, size, editable}, flags)) return;
                 }
             }
