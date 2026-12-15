@@ -822,7 +822,7 @@ namespace
         if (!SaveMap(L"PLUGIN SAVEMAP FILE=..\\Data\\Maps\\Autoplay.scl")) return 0;
         wchar_t exe[MAX_PATH]{};
         if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return 0;
-        std::wstring line = std::format(L"\"{}\" Autoplay.scl -nointro{}", exe, camera ? L" -USECAMPOS" : L"");
+        std::wstring line = std::format(L"\"{}\" Autoplay.scl -nointro -borderless{}", exe, camera ? L" -USECAMPOS" : L"");
         wchar_t desktop[] = L"WinSta0\\Default";
         STARTUPINFOW startup{sizeof startup};
         startup.lpDesktop = desktop;
