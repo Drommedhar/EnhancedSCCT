@@ -18,7 +18,7 @@
 
 #define EE_SCED_MAGIC UINT32_C(0x44454353) /* "SCED" */
 #define EE_SCED_MAJOR 1
-#define EE_SCED_MINOR 0
+#define EE_SCED_MINOR 1
 #define EE_SCED_NAME_BYTES 64
 #define EE_SCED_PATH_BYTES 160
 #define EE_SCED_TEXT_BYTES 400
@@ -33,7 +33,7 @@ enum ee_sced_type {
     EE_SCED_HEARTBEAT, EE_SCED_GOODBYE, EE_SCED_MENU,
     /* editor -> backend */
     EE_SCED_ACK=32, EE_SCED_COMMAND, EE_SCED_MOVE, EE_SCED_SELECT, EE_SCED_SET_CAMERA,
-    EE_SCED_SNAPSHOT_REQUEST, EE_SCED_EDITOR_HEARTBEAT, EE_SCED_EDITOR_GOODBYE
+    EE_SCED_SNAPSHOT_REQUEST, EE_SCED_EDITOR_HEARTBEAT, EE_SCED_EDITOR_GOODBYE, EE_SCED_ANSWER
 };
 
 enum ee_sced_actor_flag {
@@ -51,7 +51,7 @@ enum ee_sced_move_flag { EE_SCED_MOVE_LOCATION=1, EE_SCED_MOVE_ROTATION=2, EE_SC
 /* MENU: an item of SCCTEd's main menu, so the editor can offer the hidden frame's commands. */
 enum ee_sced_menu_flag { EE_SCED_MENU_POPUP=1, EE_SCED_MENU_SEPARATOR=2, EE_SCED_MENU_DISABLED=4, EE_SCED_MENU_CHECKED=8,
     EE_SCED_MENU_LAST=16 };
-enum ee_sced_status { EE_SCED_FAILED=0, EE_SCED_DONE=1, EE_SCED_REFUSED=2 };
+enum ee_sced_status { EE_SCED_FAILED=0, EE_SCED_DONE=1, EE_SCED_REFUSED=2, EE_SCED_MORE=3 };
 enum ee_sced_ack_result { EE_SCED_ACCEPTED=0, EE_SCED_VERSION_MISMATCH=1 };
 
 #pragma pack(push,1)
@@ -131,7 +131,9 @@ typedef struct ee_sced_result {
 typedef struct ee_sced_dialog {
     ee_sced_header header;
     uint64_t hwnd;
-    uint32_t open, reserved;
+    /* open=2 continues text, 1 completes. Button mask uses Win32 IDs as bit positions.
+       An ANSWER carries the chosen ID in buttons. hwnd is an opaque dialog token. */
+    uint32_t open, buttons;
     char text[EE_SCED_TEXT_BYTES];
 } ee_sced_dialog;
 /* Items in menu order; depth is the submenu level (0 for the menu bar). The item with EE_SCED_MENU_LAST ends the
@@ -143,7 +145,7 @@ typedef struct ee_sced_menu {
 } ee_sced_menu;
 typedef struct ee_sced_command {
     ee_sced_header header;
-    uint32_t request_id, flags;
+    uint32_t request_id, flags; /* EE_SCED_MORE for non-final command fragments */
     /* An UnrealEd console command, or PLUGIN COPYT3D/PASTET3D FILE=... */
     char text[440];
 } ee_sced_command;

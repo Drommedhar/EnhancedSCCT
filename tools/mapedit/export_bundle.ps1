@@ -8,7 +8,7 @@ param(
     # extract_textures.py output (all_mesh_textures.csv and the PNGs); empty skips textures
     [string]$Textures = 'D:\git\EnhancedSCCT\build\extracted_textures',
     # A level material for new meshes (must resolve in SCCTEd)
-    [string]$Material = 'BeachRock02_LGH',
+    [string]$Material = '',
     [string]$Label = 'bundle'
 )
 $ErrorActionPreference = 'Stop'
@@ -43,6 +43,7 @@ if ($LASTEXITCODE) { throw 'the mesh export failed' }
 # Textures and bundle.json
 $extra = @()
 if ($Textures) { $extra += @('--textures', $Textures) }
-python $helper manifest $Out $Map "$Map.scl" --game $game --material $Material @extra
+if ($Material) { $extra += @('--material', $Material) }
+python $helper manifest $Out $Map "$Map.scl" --game $game @extra
 if ($LASTEXITCODE) { throw 'writing bundle.json failed' }
 Write-Output "BUNDLE: $Out"

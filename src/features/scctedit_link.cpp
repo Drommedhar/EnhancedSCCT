@@ -11,6 +11,9 @@
 #include <deque>
 #include <map>
 #include <set>
+#include <span>
+#include "scctedit/properties.hpp"
+#include "scctedit/dialogs.hpp"
 #include <unordered_map>
 
 // The live link with the engine editor (engine docs/scctedit.md). The engine editor starts this game process as
@@ -123,6 +126,9 @@ namespace
     };
 
     Link g_link;
+    constexpr bool LegacyDocking = false;
+    std::mutex g_inLock;
+    std::deque<Packet> g_inbox;
     std::mutex g_sendLock;
     std::deque<Packet> g_outbox;
     std::wstring g_channel;
@@ -448,48 +454,6 @@ namespace
         return EE_SCED_WINDOW_OTHER;
     }
 
-    // A message box: a dialog with only static text, an icon and the standard buttons
-    bool IsMessageBox(HWND window)
-    {
-        wchar_t cls[64]{};
-        GetClassNameW(window, cls, 64);
-        if (wcscmp(cls, L"#32770") != 0)
-            return false;
-        struct Probe { bool onlyBoxParts = true; int buttons = 0, children = 0; } probe;
-        EnumChildWindows(window, [](HWND child, LPARAM data) -> BOOL {
-            auto& p = *reinterpret_cast<Probe*>(data);
-            wchar_t k[64]{}, text[64]{};
-            GetClassNameW(child, k, 64);
-            GetWindowTextW(child, text, 64);
-            static const std::set<std::wstring> boxButtons{L"OK", L"&OK", L"Cancel", L"&Yes", L"&No", L"&Retry", L"&Abort", L"&Ignore", L"&Help"};
-            ++p.children;
-            if (!wcscmp(k, L"Button"))
-            {
-                ++p.buttons;
-                p.onlyBoxParts &= boxButtons.contains(text);
-            }
-            else if (wcscmp(k, L"Static") != 0)
-                p.onlyBoxParts = false;
-            return TRUE;
-        }, reinterpret_cast<LPARAM>(&probe));
-        return probe.onlyBoxParts && probe.buttons > 0 && probe.children <= 8;
-    }
-
-    std::wstring DialogText(HWND window)
-    {
-        wchar_t title[256]{};
-        GetWindowTextW(window, title, 256);
-        std::wstring text = title;
-        EnumChildWindows(window, [](HWND child, LPARAM data) -> BOOL {
-            wchar_t t[1024]{};
-            GetWindowTextW(child, t, 1024);
-            if (t[0])
-                *reinterpret_cast<std::wstring*>(data) += std::wstring(L" | ") + t;
-            return TRUE;
-        }, reinterpret_cast<LPARAM>(&text));
-        return text;
-    }
-
     void Undecorate(HWND window)
     {
         auto style = GetWindowLongW(window, GWL_STYLE);
@@ -564,7 +528,7 @@ namespace
         static HWND hiddenFrame = nullptr;
         if (frame && frame != hiddenFrame)
         {
-            MoveToolbars(frame);
+            if (LegacyDocking) MoveToolbars(frame);
             hiddenFrame = frame;
             spdlog::info("EditorLink: hiding the main frame {:08X} and its viewports", reinterpret_cast<uintptr_t>(frame));
         }
@@ -583,7 +547,7 @@ namespace
 
         for (HWND window : search.found)
         {
-            if (g_windows.contains(window) || !IsWindowVisible(window) || IsMessageBox(window))
+            if (g_windows.contains(window) || !IsWindowVisible(window) || EditorDialogs::IsMessageBox(window))
                 continue;
             wchar_t titleW[128]{}, clsW[64]{};
             GetWindowTextW(window, titleW, 128);
@@ -594,6 +558,7 @@ namespace
                 PostMessageW(window, WM_CLOSE, 0, 0);
                 continue;
             }
+            if (!LegacyDocking) continue;
             static const std::set<std::string> skipped{"tooltips_class32", "IME", "MSCTFIME UI", "#32768", "WToolTip"};
             RECT r{};
             GetWindowRect(window, &r);
@@ -676,8 +641,16 @@ namespace
     {
         ee_sced_result r{};
         r.request_id = request;
+        std::string_view remaining(text);
+        while (remaining.size() >= sizeof r.text)
+        {
+            r.status = EE_SCED_MORE;
+            copyText(r.text, remaining);
+            Post(r, EE_SCED_RESULT);
+            remaining.remove_prefix(sizeof r.text - 1);
+        }
         r.status = status;
-        copyText(r.text, text);
+        copyText(r.text, remaining);
         Post(r, EE_SCED_RESULT);
     }
 
@@ -804,6 +777,105 @@ namespace
         EditorHost::Execute(L"ACTOR SELECT INVERT");
     }
 
+    void PropertyRequest(uint32_t request, const std::string& line, const std::wstring& verb)
+    {
+        std::istringstream input(line);
+        std::string word, actorName, key, value;
+        input >> word >> word >> actorName >> key;
+        std::getline(input >> std::ws, value);
+        Object actor = nullptr;
+        auto actors = Field<scct::ScctTArray>(EditorLevel(), LevelActors);
+        if (actors.ArrayNum > 0 && actors.ArrayNum < 200000 && scct::IsReadable(actors.Data, actors.ArrayNum * sizeof(Object)))
+            for (auto item : std::span(static_cast<Object*>(actors.Data), size_t(actors.ArrayNum)))
+                if (item && !_stricmp(NameOf(item), actorName.c_str())) { actor = item; break; }
+        if (!actor)
+        {
+            Result(request, EE_SCED_FAILED, "No level actor " + actorName);
+            return;
+        }
+        bool list = verb == L"PROPERTIES", found = false;
+        std::ostringstream rows;
+        EditorProperties::Visit(actor, [&](const EditorProperties::Item& item, uint32_t flags) {
+            if (list)
+            {
+                if (flags & 1)
+                    rows << item.name << ' ' << item.type << ' ' << item.editable << ' '
+                         << std::quoted(item.Options()) << ' ' << std::quoted(Utf8(item.Read())) << '\n';
+                return false;
+            }
+            if (_stricmp(key.c_str(), item.name.c_str())) return false;
+            found = true;
+            if (verb == L"SETPROP" && !item.Write(actor, Wide(value)))
+                Result(request, EE_SCED_FAILED, "Read-only or invalid value for " + item.name);
+            else
+                Result(request, EE_SCED_DONE, Utf8(item.Read()));
+            return true;
+        });
+        if (list) Result(request, EE_SCED_DONE, rows.str());
+        else if (!found) Result(request, EE_SCED_FAILED, "No reflected property " + key);
+    }
+
+    // SCCTEd's Play Level (HOOK PLAYMAP) writes Autoplay.scl and launches a child
+    // on its own desktop. Keep the mover fix and explicitly target the interactive desktop.
+    int PlayLevel(bool camera)
+    {
+        if (!SaveMap(L"PLUGIN SAVEMAP FILE=..\\Data\\Maps\\Autoplay.scl")) return 0;
+        wchar_t exe[MAX_PATH]{};
+        if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return 0;
+        std::wstring line = std::format(L"\"{}\" Autoplay.scl -nointro -borderless{}", exe, camera ? L" -USECAMPOS" : L"");
+        wchar_t desktop[] = L"WinSta0\\Default";
+        STARTUPINFOW startup{sizeof startup};
+        startup.lpDesktop = desktop;
+        PROCESS_INFORMATION process{};
+        if (!CreateProcessW(exe, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
+        {
+            spdlog::error("EditorLink: play launch failed {}", GetLastError());
+            return 0;
+        }
+        spdlog::info("EditorLink: Autoplay.scl launched as {}", process.dwProcessId);
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        return 1;
+    }
+
+    void Command(const ee_sced_command& c)
+    {
+        static std::string partial;
+        static uint32_t request = 0;
+        if (request != c.request_id) partial.clear();
+        request = c.request_id;
+        partial += text(c.text);
+        if (c.flags == EE_SCED_MORE) return;
+        auto line = std::exchange(partial, {});
+        if (_stricmp(line.c_str(), "QUIT") == 0)
+        {
+            Result(c.request_id, EE_SCED_DONE, "quitting");
+            g_quit = true;
+            return;
+        }
+        auto wide = Wide(line);
+        auto verb = EditorCommandFile::PluginVerb(wide);
+        if (verb == L"GETPROP" || verb == L"SETPROP" || verb == L"PROPERTIES")
+        {
+            PropertyRequest(c.request_id, line, verb);
+            return;
+        }
+        if (!_wcsicmp(wide.c_str(), L"PATHS BUILD")) wide = L"NAVMESH BUILD";
+        int result;
+        if (verb == L"SAVEMAP") result = SaveMap(wide);
+        else if (!_wcsicmp(wide.c_str(), L"PLAYMAP") || !_wcsnicmp(wide.c_str(), L"HOOK PLAYMAP", 12))
+            result = PlayLevel(wide.find(L"USECAMBOOL=TRUE") != wide.npos);
+        else result = EditorHost::Execute(wide);
+        std::string first, second;
+        std::istringstream(line) >> first >> second;
+        bool load = _stricmp(first.c_str(), "MAP") == 0 && _stricmp(second.c_str(), "LOAD") == 0;
+        if (result && (load || EditorCommandFile::PluginVerb(wide) == L"SAVEMAP"))
+            g_mapFile = Utf8(EditorCommandFile::Value(wide, L"FILE"));
+        if (result && load)
+            g_snapshotWanted = true;
+        Result(c.request_id, result ? EE_SCED_DONE : EE_SCED_FAILED, std::format("{} -> {}", line, result));
+    }
+
     void Control(const Packet& packet)
     {
         auto h = headerOf(packet);
@@ -835,27 +907,8 @@ namespace
             break;
         }
         case EE_SCED_COMMAND:
-        {
-            auto c = read<ee_sced_command>(packet);
-            auto line = text(c.text);
-            if (_stricmp(line.c_str(), "QUIT") == 0)
-            {
-                Result(c.request_id, EE_SCED_DONE, "quitting");
-                g_quit = true;
-                break;
-            }
-            auto wide = Wide(line);
-            int result = EditorCommandFile::PluginVerb(wide) == L"SAVEMAP" ? SaveMap(wide) : EditorHost::Execute(wide);
-            std::string first, second;
-            std::istringstream(line) >> first >> second;
-            bool load = _stricmp(first.c_str(), "MAP") == 0 && _stricmp(second.c_str(), "LOAD") == 0;
-            if (result && (load || EditorCommandFile::PluginVerb(wide) == L"SAVEMAP"))
-                g_mapFile = Utf8(EditorCommandFile::Value(wide, L"FILE"));
-            if (result && load)
-                g_snapshotWanted = true;
-            Result(c.request_id, result ? EE_SCED_DONE : EE_SCED_FAILED, std::format("{} -> {}", line, result));
+            Command(read<ee_sced_command>(packet));
             break;
-        }
         case EE_SCED_MOVE:
             ApplyMove(read<ee_sced_move>(packet));
             break;
@@ -895,8 +948,12 @@ namespace
 
     void Tick()
     {
-        Packet packet;
-        for (int i = 0; i < 512 && g_link.receive(packet); ++i)
+        std::deque<Packet> batch;
+        {
+            std::lock_guard lock(g_inLock);
+            batch.swap(g_inbox);
+        }
+        for (auto& packet : batch)
             Control(packet);
         if (g_acked)
         {
@@ -915,96 +972,40 @@ namespace
         }
     }
 
-    bool ClickButton(HWND dialog, std::initializer_list<const wchar_t*> labels)
-    {
-        for (auto label : labels)
-            if (HWND button = FindWindowExW(dialog, nullptr, L"Button", label))
-            {
-                PostMessageW(button, BM_CLICK, 0, 0);
-                return true;
-            }
-        return false;
-    }
+    EditorDialogs::Dialogs g_prompts{{}, false, &Post<ee_sced_dialog>, &Utf8};
 
-    // SCCTEd's message boxes. The first start's extraction of dynamic-pc.umd is answered here (Yes, then OK) and the
-    // editor exits with EE_SCED_EXIT_RESTART, for the engine editor starts it once more: after the extraction the
-    // editor does not get ready in that session (tools/mapedit/run_editor.ps1). Any other box waits for the user; once
-    // linked, the engine editor shows that it does.
-    void ScanDialogs(std::map<HWND, std::wstring>& dialogs, bool report)
+    // Only the worker reads the controls ring. A modal command blocks the UI tick.
+    void Receive()
     {
-        struct Search { DWORD pid; std::vector<HWND> found; } search{GetCurrentProcessId(), {}};
-        EnumWindows([](HWND window, LPARAM data) -> BOOL {
-            auto& s = *reinterpret_cast<Search*>(data);
-            DWORD pid = 0;
-            GetWindowThreadProcessId(window, &pid);
-            if (pid == s.pid && IsWindowVisible(window) && IsMessageBox(window))
-                s.found.push_back(window);
-            return TRUE;
-        }, reinterpret_cast<LPARAM>(&search));
-        static bool extracted = false;
-        for (HWND window : search.found)
+        Packet packet;
+        while (g_link.receive(packet))
         {
-            if (dialogs.contains(window))
-                continue;
-            auto text = DialogText(window);
-            if (text.find(L"extract dynamic-pc.umd") != std::wstring::npos && ClickButton(window, {L"&Yes"}))
+            auto type = headerOf(packet).type;
+            if (type == EE_SCED_ANSWER) g_prompts.Answer(read<ee_sced_dialog>(packet));
+            else if (type != EE_SCED_EDITOR_HEARTBEAT)
             {
-                spdlog::info("EditorLink: first start: extracting dynamic-pc.umd (Yes)");
-                continue;
+                std::lock_guard lock(g_inLock);
+                g_inbox.push_back(packet);
             }
-            if (text.find(L"Extraction complete") != std::wstring::npos && ClickButton(window, {L"OK", L"&OK"}))
-            {
-                spdlog::info("EditorLink: dynamic-pc.umd extracted; the engine editor starts the editor once more");
-                extracted = true;
-                continue;
-            }
-            dialogs[window] = text;
-            spdlog::info("EditorLink: dialog waits: {}", Utf8(text));
-            if (report)
-            {
-                ee_sced_dialog d{};
-                d.hwnd = uint64_t(reinterpret_cast<uintptr_t>(window));
-                d.open = 1;
-                copyText(d.text, Utf8(text));
-                Post(d, EE_SCED_DIALOG);
-            }
-        }
-        for (auto it = dialogs.begin(); it != dialogs.end();)
-        {
-            if (std::ranges::find(search.found, it->first) != search.found.end())
-            {
-                ++it;
-                continue;
-            }
-            if (report)
-            {
-                ee_sced_dialog d{};
-                d.hwnd = uint64_t(reinterpret_cast<uintptr_t>(it->first));
-                Post(d, EE_SCED_DIALOG);
-            }
-            it = dialogs.erase(it);
-        }
-        if (extracted && search.found.empty())
-        {
-            Sleep(2000);
-            TerminateProcess(GetCurrentProcess(), EE_SCED_EXIT_RESTART);
         }
     }
 
     DWORD WINAPI LinkThread(LPVOID)
     {
-        std::map<HWND, std::wstring> dialogs;
-        while (!EditorHost::Ready() || !EditorHost::MainWindow())
-        {
-            ScanDialogs(dialogs, false);
-            Sleep(250);
-        }
         if (!g_link.create(g_channel))
         {
             spdlog::error("EditorLink: cannot create channel {} (invalid name, or another backend holds it)", Utf8(g_channel));
             return 0;
         }
+        while (!EditorHost::Ready() || !EditorHost::MainWindow())
+        {
+            g_prompts.Scan();
+            Receive();
+            Flush();
+            Sleep(100);
+        }
         ee_sced_hello hello{};
+        hello.min_minor = 1;
         g_session = (uint64_t(GetCurrentProcessId()) << 32) | GetTickCount();
         hello.session_id = g_session;
         hello.backend_pid = GetCurrentProcessId();
@@ -1013,18 +1014,22 @@ namespace
         Post(hello, EE_SCED_HELLO);
         Flush();
         spdlog::info("EditorLink: channel {} open, waiting for the engine editor", Utf8(g_channel));
-        // Boxes that were open before the link are reported now
-        dialogs.clear();
-        ULONGLONG lastBeat = 0, lastDialogs = 0;
+
+        ULONGLONG lastBeat = 0, lastDialogs = 0, lastProbe = 0;
         while (!g_quit)
         {
+            Receive();
             HWND frame = EditorHost::MainWindow();
-            if (frame && !IsWindow(frame))
-                frame = nullptr;
-            if (frame && !g_tickPending.exchange(true))
-                if (!PostMessageW(frame, EditorHost::LinkMessage, 0, 0))
-                    g_tickPending = false;
             auto now = GetTickCount64();
+            wchar_t cls[128]{};
+            // During startup the splash and browser dialogs can consume a posted
+            // message before normal dispatch starts. Retry only until the first ACK.
+            if (frame && GetClassNameW(frame, cls, 128) && std::wstring_view(cls).ends_with(L"WEditorFrame") &&
+                (!g_tickPending.exchange(true) || (!g_acked && now - lastProbe > 1000)))
+            {
+                lastProbe = now;
+                if (!PostMessageW(frame, EditorHost::LinkMessage, 0, 0)) g_tickPending = false;
+            }
             if (now - lastBeat >= EE_SIM_HEARTBEAT_MS)
             {
                 Post(ee_sced_snapshot_end{}, EE_SCED_HEARTBEAT);
@@ -1032,7 +1037,7 @@ namespace
             }
             if (now - lastDialogs >= 250)
             {
-                ScanDialogs(dialogs, true);
+                g_prompts.Scan();
                 lastDialogs = now;
             }
             Flush();

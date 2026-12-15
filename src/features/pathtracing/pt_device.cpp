@@ -62,7 +62,8 @@ namespace
     CreateTexture_t   realCreateTexture = nullptr;
 
     bool                d3d12Tried = false;
-    bool                using9On12Ex = false;
+    bool                using9Ex = false;
+    bool                isolatedEditor = false;
     ID3D12Device5*      device12 = nullptr;
     ID3D12CommandQueue* queue = nullptr;
     PFN_Direct3DCreate9On12 GetCreate9On12()
@@ -102,15 +103,19 @@ namespace
         return true;
     }
 
+    IDirect3D9Ex* Create9Ex(UINT version)
+    {
+        auto d3d9 = GetModuleHandleW(L"d3d9.dll");
+        auto create = d3d9 ? reinterpret_cast<Direct3DCreate9Ex_t>(GetProcAddress(d3d9, "Direct3DCreate9Ex")) : nullptr;
+        IDirect3D9Ex* d3d = nullptr;
+        return create && SUCCEEDED(create(version, &d3d)) ? d3d : nullptr;
+    }
+
     // D3D9 adapter 0 is the one driving the primary display; its LUID picks the same GPU in DXGI
     bool DefaultAdapterLuid(LUID& luid)
     {
-        auto d3d9 = GetModuleHandleW(L"d3d9.dll");
-        auto create9Ex = d3d9 ? reinterpret_cast<Direct3DCreate9Ex_t>(GetProcAddress(d3d9, "Direct3DCreate9Ex")) : nullptr;
-        IDirect3D9Ex* d3d = nullptr;
-        if (!create9Ex || FAILED(create9Ex(D3D_SDK_VERSION, &d3d)) || !d3d)
-            return false;
-
+        auto d3d = Create9Ex(D3D_SDK_VERSION);
+        if (!d3d) return false;
         const bool ok = SUCCEEDED(d3d->GetAdapterLUID(D3DADAPTER_DEFAULT, &luid));
         d3d->Release();
         return ok;
@@ -319,14 +324,14 @@ namespace
     HRESULT STDMETHODCALLTYPE CreateTexture_Hook(IDirect3DDevice9* self, UINT width, UINT height, UINT levels, DWORD usage,
         D3DFORMAT format, D3DPOOL pool, IDirect3DTexture9** texture, HANDLE* shared)
     {
-        if (using9On12Ex && pool == D3DPOOL_MANAGED)
+        if (using9Ex && pool == D3DPOOL_MANAGED)
         {
             pool = D3DPOOL_DEFAULT;
             usage |= D3DUSAGE_DYNAMIC;
         }
         const HRESULT hr = realCreateTexture(self, width, height, levels, usage, format, pool, texture, shared);
         // A new texture may reuse the address of one the backend copied
-        if (SUCCEEDED(hr) && texture && *texture)
+        if (!isolatedEditor && SUCCEEDED(hr) && texture && *texture)
             pt::bk::ForgetTexture(*texture);
         return hr;
     }
@@ -334,7 +339,7 @@ namespace
     HRESULT STDMETHODCALLTYPE CreateCubeTexture_Hook(IDirect3DDevice9* self, UINT edgeLength, UINT levels, DWORD usage,
         D3DFORMAT format, D3DPOOL pool, IDirect3DCubeTexture9** texture, HANDLE* shared)
     {
-        if (using9On12Ex && pool == D3DPOOL_MANAGED)
+        if (using9Ex && pool == D3DPOOL_MANAGED)
         {
             pool = D3DPOOL_DEFAULT;
             usage |= D3DUSAGE_DYNAMIC;
@@ -345,7 +350,7 @@ namespace
     HRESULT STDMETHODCALLTYPE CreateVolumeTexture_Hook(IDirect3DDevice9* self, UINT width, UINT height, UINT depth, UINT levels,
         DWORD usage, D3DFORMAT format, D3DPOOL pool, IDirect3DVolumeTexture9** texture, HANDLE* shared)
     {
-        if (using9On12Ex && pool == D3DPOOL_MANAGED)
+        if (using9Ex && pool == D3DPOOL_MANAGED)
         {
             pool = D3DPOOL_DEFAULT;
             usage |= D3DUSAGE_DYNAMIC;
@@ -356,7 +361,7 @@ namespace
     template<typename Create>
     HRESULT CreateReadableGeometry(IDirect3DDevice9* device, DWORD usage, D3DPOOL pool, Create create)
     {
-        if (using9On12Ex && pool == D3DPOOL_MANAGED)
+        if (using9Ex && pool == D3DPOOL_MANAGED)
             pool = D3DPOOL_DEFAULT;
         if (pool == D3DPOOL_DEFAULT && (usage & D3DUSAGE_WRITEONLY))
         {
@@ -405,6 +410,22 @@ namespace
         spdlog::info("VisionGridUpload: locking all {} bytes of the vision filter meshes", gridBytes);
     }
 
+    void InstallResourceHooks(IDirect3DDevice9* device)
+    {
+        if (!PatchVtable(device, Slot_CreateTexture, reinterpret_cast<void*>(&CreateTexture_Hook), realCreateTexture))
+            spdlog::warn("PathTracing: CreateTexture hook failed, texture cache cannot see reused pointers");
+        if (using9Ex)
+        {
+            PatchVtable(device, Slot_CreateVolumeTexture, reinterpret_cast<void*>(&CreateVolumeTexture_Hook), realCreateVolumeTexture);
+            PatchVtable(device, Slot_CreateCubeTexture, reinterpret_cast<void*>(&CreateCubeTexture_Hook), realCreateCubeTexture);
+        }
+
+        if (!PatchVtable(device, 26, reinterpret_cast<void*>(&CreateVertices), realCreateVertices))
+            spdlog::warn("PathTracing: default-pool vertex buffers may be unreadable");
+        if (!PatchVtable(device, 27, reinterpret_cast<void*>(&CreateIndices), realCreateIndices))
+            spdlog::warn("PathTracing: default-pool index buffers may be unreadable");
+    }
+
     HRESULT STDMETHODCALLTYPE CreateDevice_Hook(IDirect3D9* self, UINT adapter, D3DDEVTYPE type, HWND window, DWORD flags,
         D3DPRESENT_PARAMETERS* parameters, IDirect3DDevice9** result)
     {
@@ -413,6 +434,12 @@ namespace
         if (on12Factory)
             flags &= ~D3DCREATE_PUREDEVICE;
         const HRESULT hr = realCreateDevice(self, adapter, type, window, flags, parameters, result);
+        if (isolatedEditor)
+        {
+            spdlog::info("SCCTEd: D3D9Ex device result {:08X}", unsigned(hr));
+            if (SUCCEEDED(hr) && result && *result) InstallResourceHooks(*result);
+            return hr;
+        }
         if (FAILED(hr) || !result || !*result || !on12Factory)
             return hr;
 
@@ -424,19 +451,7 @@ namespace
         }
         on12->Release();
 
-        if (!PatchVtable(*result, Slot_CreateTexture, reinterpret_cast<void*>(&CreateTexture_Hook), realCreateTexture))
-            spdlog::warn("PathTracing: CreateTexture hook failed, texture cache cannot see reused pointers");
-        if (using9On12Ex)
-        {
-            PatchVtable(*result, Slot_CreateVolumeTexture, reinterpret_cast<void*>(&CreateVolumeTexture_Hook), realCreateVolumeTexture);
-            PatchVtable(*result, Slot_CreateCubeTexture, reinterpret_cast<void*>(&CreateCubeTexture_Hook), realCreateCubeTexture);
-        }
-
-        if (!PatchVtable(*result, 26, reinterpret_cast<void*>(&CreateVertices), realCreateVertices))
-            spdlog::warn("PathTracing: default-pool vertex buffers may be unreadable");
-        if (!PatchVtable(*result, 27, reinterpret_cast<void*>(&CreateIndices), realCreateIndices))
-            spdlog::warn("PathTracing: default-pool index buffers may be unreadable");
-
+        InstallResourceHooks(*result);
         if (!PatchVtable(*result, Slot_DrawPrimitive, reinterpret_cast<void*>(&DrawPrimitive_Hook), realDrawPrimitive) ||
             !PatchVtable(*result, Slot_DrawIndexedPrimitive, reinterpret_cast<void*>(&DrawIndexedPrimitive_Hook), realDrawIndexedPrimitive))
             spdlog::warn("PathTracing: draw hooks failed, the game's unneeded draws still run");
@@ -450,6 +465,21 @@ namespace
         pt::Backend::Ready();
         spdlog::info("PathTracing: D3D9 device created on D3D12 (9On12), adapter {}", adapter);
         return hr;
+    }
+
+    // Classic D3D9 fails GetDeviceCaps on an inactive desktop. D3D9Ex can
+    // create a windowed device there, with the same managed pool conversion as 9On12Ex.
+    IDirect3D9* WINAPI EditorCreate9(UINT version)
+    {
+        auto d3d = Create9Ex(version);
+        if (d3d && PatchVtable(d3d, Slot_CreateDevice, reinterpret_cast<void*>(&CreateDevice_Hook), realCreateDevice))
+        {
+            using9Ex = isolatedEditor = true;
+            return d3d;
+        }
+        if (d3d) d3d->Release();
+        spdlog::error("SCCTEd: cannot initialize isolated D3D9Ex device");
+        return nullptr;
     }
 
     IDirect3D9* WINAPI Direct3DCreate9_Hook(UINT sdkVersion)
@@ -468,7 +498,7 @@ namespace
         args.ppD3D12Queues[0] = queue;
         args.NumQueues = 1;
         IDirect3D9* d3d = GetCreate9On12()(sdkVersion, &args, 1);
-        using9On12Ex = false;
+        using9Ex = false;
         if (d3d)
         {
             D3DCAPS9 caps{};
@@ -482,7 +512,7 @@ namespace
                     if (SUCCEEDED(createEx(sdkVersion, &args, 1, &d3dEx)) && d3dEx)
                     {
                         d3d = d3dEx;
-                        using9On12Ex = true;
+                        using9Ex = true;
                         spdlog::info("PathTracing: using Direct3DCreate9On12Ex (display standby fallback)");
                     }
                 }
@@ -504,6 +534,12 @@ namespace
         on12Factories.push_back(d3d);
         return d3d;
     }
+}
+
+void pt::Device::InstallEditor()
+{
+    if (!Memory::WriteIAT(GetModuleHandleW(nullptr), "d3d9.dll", "Direct3DCreate9", reinterpret_cast<void*>(&EditorCreate9)))
+        spdlog::error("SCCTEd: D3D9 import unavailable");
 }
 
 void pt::Device::Install(bool useDx12)
