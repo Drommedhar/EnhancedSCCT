@@ -175,7 +175,7 @@ namespace
 
     // The main frame: the window of UnrealEd's frame class, else the largest visible one. It is remembered once found
     // by class, because the SCCTEd link hides it.
-    HWND FindEditorWindow()
+    HWND FindEditorWindow(bool frameOnly = false)
     {
         static std::atomic<HWND> frame = nullptr;
         if (HWND known = frame.load(); known && IsWindow(known))
@@ -184,7 +184,7 @@ namespace
         EnumWindows(FindEditorWindow_Hook, reinterpret_cast<LPARAM>(&search));
         if (search.frame)
             frame = search.frame;
-        return search.frame ? search.frame : search.window;
+        return search.frame || frameOnly ? search.frame : search.window;
     }
 
     BOOL CALLBACK FindEditorDialog_Hook(HWND window, LPARAM data)
@@ -716,16 +716,18 @@ namespace
                 while (!g_report || g_report() < 60)
                     Sleep(250);
 
-                HWND window = nullptr;
-                while (!(window = FindEditorWindow()))
-                    Sleep(250);
                 if (HasEditorDialog())
                     spdlog::info("EditorCommands: waiting for modal editor dialogs to close");
-                while (HasEditorDialog())
+                // Startup dialogs and the splash can disappear while we wait.
+                for (;;)
+                {
+                    if (HWND window = FindEditorWindow(true); window && !HasEditorDialog())
+                    {
+                        if (PostMessageW(window, EditorCommandMessage, 0, 0)) break;
+                        spdlog::warn("EditorCommands: post failed (error {}), retrying", GetLastError());
+                    }
                     Sleep(250);
-                if (!PostMessageW(window, EditorCommandMessage, 0, 0))
-                    spdlog::error("EditorCommands: could not post command message to {:08X} (error {})",
-                        reinterpret_cast<uintptr_t>(window), GetLastError());
+                }
             }
             Sleep(250);
         }

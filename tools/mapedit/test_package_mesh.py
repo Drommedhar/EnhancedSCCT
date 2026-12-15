@@ -1,8 +1,11 @@
 """Synthetic SCCT render buffers. No install or extracted data required."""
 
+from pathlib import Path
 import struct
+import tempfile
 import unittest
 
+import bundle
 import package_mesh
 
 
@@ -39,6 +42,16 @@ def sample(indices, triangles, strip=1, colors=False):
 
 
 class RenderBuffers(unittest.TestCase):
+    def test_null_reference_is_not_a_mesh(self):
+        with tempfile.TemporaryDirectory() as folder:
+            level = Path(folder) / "level.t3d"
+            level.write_text(
+                "Begin Actor Class=Mover Name=Empty\nStaticMesh=None\nEnd Actor\n"
+                "Begin Actor Class=Mover Name=Full\nStaticMesh=StaticMesh'Pkg.Door'\nEnd Actor\n"
+            )
+            self.assertEqual(len(bundle.actors(level)), 2)
+            self.assertEqual(bundle.mesh_refs(level), ["Pkg.Door"])
+
     def test_strip(self):
         vertices, faces = package_mesh.decode(sample([0, 1, 2, 3], 2))
         self.assertEqual(faces, [(0, 0, 1, 2), (0, 2, 1, 3)])

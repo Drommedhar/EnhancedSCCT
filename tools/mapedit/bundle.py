@@ -62,7 +62,11 @@ def sha256(path):
 
 def mesh_refs(level):
     return sorted(
-        {object_path(p["StaticMesh"]) for _, _, p in actors(level) if "StaticMesh" in p}
+        {
+            object_path(p["StaticMesh"])
+            for _, _, p in actors(level)
+            if p.get("StaticMesh", "None").casefold() != "none"
+        }
     )
 
 
