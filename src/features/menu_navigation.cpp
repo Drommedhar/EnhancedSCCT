@@ -211,10 +211,11 @@ namespace
             if (action != GameUI::KeyResult::Native)
             {
                 s_swallowRelease[key] = true;
-                if (action == GameUI::KeyResult::Activate)
+                if (action == GameUI::KeyResult::Activate || action == GameUI::KeyResult::Back)
                 {
-                    g_pressState.thiscall<int>(self, VK_RETURN, delta);
-                    if (TopPage(self) == top) g_releaseState.thiscall<int>(self, VK_RETURN, delta);
+                    int mapped = action == GameUI::KeyResult::Back ? IK_Escape : VK_RETURN;
+                    g_pressState.thiscall<int>(self, mapped, delta);
+                    if (TopPage(self) == top) g_releaseState.thiscall<int>(self, mapped, delta);
                 }
                 return 1;
             }

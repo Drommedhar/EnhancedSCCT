@@ -85,6 +85,31 @@ the left stick selected Stealth and A confirmed it. The in-game manager
 reported loadout 1. The joystick list now has one binding column, a
 wider label and one copy of each setting.
 
+D:\SCCT-ui2\pad5\pad verifies the long joystick action and the single
+controller column. The disposable default profile binds Escape to
+PauseMenu and Start to SwitchHandZoom. No binding was changed to force
+Start to pause. In pad7, Esc opened Pause and D-pad and A opened
+Graphics. Holding both sticks left level time at 6.163802, the pawn at
+4578.2998, 2253, -697.5662 and rotation at -372, 860. A total of 544
+world dispatches ran while the simulation was paused. B did not leave
+the native settings page. The presenter now maps that press to one
+native Escape action while Graphics owns the input.
+
+The 2560x1440 HDR multisampling trials in D:\SCCT-ui2\aa confirmed 2x,
+4x and 8x back buffers and scene targets for native indices 1, 2 and 3.
+Index 4 also produced 8x in costs2. Graphics uses the native index and
+clamps older out-of-range values for display.
+
+Triangle relief failed twice at the default eight-million triangle budget.
+D:\SCCT-ui2\costs2\triangles logged CommandList::Close 8007000E and
+disabled tracing. The separate ReliefTrianglePixels run at 4 px produced
+a Visual C++ runtime error at 20:40:37. The watcher recorded the dialog
+and the harness stopped without clicking it. The clean restore matched
+876 files. Both trials are excluded. The process had 530 to 531 MB free
+in its 32-bit address space after scene buffers, with a largest block of
+176 MB. These figures do not measure free GPU memory. The two failures
+have no confirmed common cause. No lower-budget result is claimed.
+
 D:\SCCT-ui2\comparison-resume.log compares 1c51994 and GameUI off.
 Seven of 90 animated mode frames matched at the same index and 71
 matched exact RGB hashes in sequence. All 60 loading pairs differed
