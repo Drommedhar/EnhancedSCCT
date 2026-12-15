@@ -19,14 +19,13 @@ $done = "$commandPath.done"; $failed = "$done.failed"; $running = "$commandPath.
 New-Item -ItemType Directory -Force $artifact | Out-Null
 if (-not (Test-Path 'D:\SCCT-mapedit-snapshot\installed.txt')) { throw 'the test install is not in place (game_install.ps1 -Install)' }
 
-Add-Type @'
+$dialogsCode = @'
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
-public static class MapEditDialogs {
+public static partial class MapEditDialogs {
     public delegate bool EnumProc(IntPtr h, IntPtr l);
-    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumProc p, IntPtr l);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -41,7 +40,7 @@ public static class MapEditDialogs {
     // The process's visible dialogs (#32770). Modal: a message box (only static text, an icon and message box buttons)
     public static List<Dialog> Scan(int targetPid) {
         var found = new List<Dialog>();
-        EnumWindows((h, l) => {
+        EnumDesktopWindows(desktop, (h, l) => {
             uint pid; GetWindowThreadProcessId(h, out pid);
             if (pid != (uint)targetPid || !IsWindowVisible(h)) return true;
             var cls = new StringBuilder(128); GetClassName(h, cls, cls.Capacity);
@@ -72,6 +71,7 @@ public static class MapEditDialogs {
     }
 }
 '@
+Add-Type -TypeDefinition ($dialogsCode + [IO.File]::ReadAllText("$PSScriptRoot\editor_desktop.cs"))
 
 # SCCTEd's dialogs, answered by rule so a run never waits on one:
 # - Progress windows are left alone.
@@ -166,7 +166,7 @@ Folder = Remake
     $text = [IO.File]::ReadAllText((Resolve-Path $CommandFile))
     [IO.File]::WriteAllText($commandPath, $text, [Text.UTF8Encoding]::new($false))
 
-    Start-Process -FilePath "$sys\UnrealEd.exe" -WorkingDirectory $sys | Out-Null
+    [MapEditDialogs]::Start($sys)
     $deadline = $started.AddSeconds($TimeoutSec)
     $launched = $started
     $editor = $null
@@ -190,7 +190,7 @@ Folder = Remake
                 [IO.File]::WriteAllText($commandPath, $text, [Text.UTF8Encoding]::new($false))
                 $launched = Get-Date
                 $deadline = $launched.AddSeconds($TimeoutSec)
-                Start-Process -FilePath "$sys\UnrealEd.exe" -WorkingDirectory $sys | Out-Null
+                [MapEditDialogs]::Start($sys)
                 continue
             }
         }
@@ -212,6 +212,7 @@ Folder = Remake
     }
     if (Test-Path "$sys\SplinterCell3_0.log") { Copy-Item "$sys\SplinterCell3_0.log" $artifact -Force }
     foreach ($p in @($commandPath, $done, $failed, $running)) { if (Test-Path $p) { Remove-Item $p -Force } }
+    [MapEditDialogs]::Release()
     if ($heldLock -and (Test-Path $lock)) { [IO.Directory]::Delete($lock) }
 }
 Write-Output "ARTIFACTS: $artifact"
