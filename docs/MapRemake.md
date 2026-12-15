@@ -323,3 +323,18 @@ pt_material.hlsli; a map not read leaves its channel at the factor, so the custo
   report counts the markers the GPU passed (`DRED: N markers passed of M; the whole list: ...`): 1 begin, 2-4 vg,
   5 scene, 6 emitters, 7 water, 8 primary, 9 direct, 10 caustics, 11 indirect diffuse, 12 indirect specular,
   13 reflection, 14 fog. The log also gives the bindless textures' GPU address, to read a fault's address against.
+
+## Open after merging the sky and the editor work (2026-12-15)
+
+The merged branch (remake materials plus `Sky = storm`, `SkyWeather = 1`) ran three lighthouse saves without a GPU
+fault (run `test_saves\runs\remake_merged`). Open points:
+
+- **Cold custom compile still runs out of address space.** A shader change makes the remembered set stale, so the first
+  start compiles it in game: `PtPrimaryCS` failed with 8007000E at 197 MB free, the set was remembered, and a later
+  29 MB readback failed and turned path tracing off for that session. The next start made all 14 passes from the set.
+  With the set, the open-sea save still ends at 67 MB free after screenshots: the remake leaves little room.
+- **Fog does not follow the storm sky.** Fogged remake cliff and sea stay lavender while the storm sky behind them is
+  dark grey-green, so the cliff's silhouette is a hard bright edge against the clouds.
+- **A dark vertical sliver** sits in the remake cliff in the open-sea view; it is not in the run before the sky merge.
+- Not merged: the sky worktree's uncommitted moon disc (`smoothstep(0.30, 0.34, moonAngle)`, a fixed 17-degree disc)
+  and the editor's collision-box tooling (WIP commit on `remake/scl`, unproven).
