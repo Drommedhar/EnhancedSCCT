@@ -60,7 +60,7 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
     const float cosMoon = dot(dir, STORM_MOON_DIR);
     const float moonAngle = acos(saturate(cosMoon));
     const float moonRadius = max(0.0105, footprint * 0.75);
-    const float moonDisc = 1.0 - smoothstep(moonRadius * 0.82, moonRadius, moonAngle);
+    const float moonDisc = 1.0 - smoothstep(0.30, 0.34, moonAngle);
     const float3 moonRight = normalize(cross(STORM_MOON_DIR, float3(0.0, 0.0, 1.0)));
     const float moonPhase = smoothstep(-0.20, 0.20, dot(dir, moonRight) / max(moonRadius, 1e-4));
     const float3 moon = STORM_MOON_LIGHT * moonDisc * moonPhase * 3.5;
