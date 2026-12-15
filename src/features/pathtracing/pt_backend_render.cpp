@@ -1928,8 +1928,8 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     const Float3 camPos{ viewToWorld.m[3][0], viewToWorld.m[3][1], viewToWorld.m[3][2] };
     if (StormSky::Enabled())
     {
-        static bool loggedStormMoonView = false;
-        if (!loggedStormMoonView)
+        static uint64_t nextStormMoonViewLog = 0;
+        if (frame.index >= nextStormMoonViewLog)
         {
             const Float3 right = Normalize3({ viewToWorld.m[0][0], viewToWorld.m[0][1], viewToWorld.m[0][2] }, { 1, 0, 0 });
             const Float3 up = Normalize3({ viewToWorld.m[1][0], viewToWorld.m[1][1], viewToWorld.m[1][2] }, { 0, 0, 1 });
@@ -1939,7 +1939,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
                 moon.x * right.x + moon.y * right.y + moon.z * right.z,
                 moon.x * up.x + moon.y * up.y + moon.z * up.z,
                 moon.x * forward.x + moon.y * forward.y + moon.z * forward.z);
-            loggedStormMoonView = true;
+            nextStormMoonViewLog = frame.index + 60;
         }
     }
 
