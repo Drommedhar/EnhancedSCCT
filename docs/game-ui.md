@@ -91,3 +91,11 @@ controller input and audio synchronization remain unverified.
 Local evidence is under D:\SCCT-gameui-snapshot. Each run folder contains events.json,
 EnhancedSCCT.log and frames. The adjacent run transcript records the restore comparison.
 See docs/gameui.md in the engine checkout for timing, gates and the wire contract.
+
+The three-run median from process launch to the first gameplay interaction marker
+was 12.875 s with the presenter and 16.469 s off. This includes scripted menu input.
+The disabled and enabled runs dismissed the original intro at 12 seconds.
+Receiver startup was outside the timer. The final restore matched all 876 entries.
+The final mod change scan against 3ef4b44 scored 99/100. The four non-fixable warnings
+are in the existing button_prompts.cpp and cover file length, Screen parameter count,
+MenusTick and FEATURE length. The patch adds an include and two callbacks there.
