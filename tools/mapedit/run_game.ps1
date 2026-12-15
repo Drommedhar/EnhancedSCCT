@@ -3,6 +3,8 @@
 # quickload after the walk (-SaveLoad), no dumps without path tracing. Never pipe this through Select-Object -First.
 param(
     [string]$Map = "01_lighthouse",
+    [switch]$Direct,
+    [string]$TraceStops = "",
     # [MapRemake] Enabled: the game opens Data\Maps\<RemakeFolder>\<map>.scl when it exists
     [int]$Remake = 0,
     [string]$RemakeFolder = "Remake",
@@ -109,6 +111,7 @@ param(
     [string]$AfterLoadClicks = ""
 )
 . "$PSScriptRoot\quicksave_map.ps1"
+. "$PSScriptRoot\game_dialog.ps1"
 if ($Relief -eq '1') { $Relief = 'on' } elseif ($Relief -eq '0') { $Relief = 'off' }
 $ErrorActionPreference = 'Stop'
 
@@ -125,6 +128,7 @@ if (Test-Path $lock) { Write-Output "ABORTED: the shared game lock $lock is held
 New-Item -ItemType Directory $lock | Out-Null
 # Never kill a game session the user is playing
 if (Get-Process splintercell3 -ErrorAction SilentlyContinue) {
+    [IO.Directory]::Delete($lock)
     Write-Output "ABORTED: splintercell3.exe is already running (user session)"
     exit 2
 }
@@ -227,6 +231,7 @@ Sensitivity = 50
 EnableConsole = 1
 AllowMultipleInstances = 1
 TraceSam = 200
+TraceStops = $TraceStops
 TraceAI = $TraceAI
 TraceObjectives = 1
 
@@ -235,43 +240,6 @@ Enabled = $Remake
 Folder = $RemakeFolder
 "@
 [IO.File]::WriteAllText($ini, $iniContent)
-
-Add-Type @"
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-public class DialogGuard {
-    public delegate bool EnumProc(IntPtr h, IntPtr l);
-    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
-    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumProc p, IntPtr l);
-    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
-    public static string FindDialog(int targetPid) {
-        string found = null;
-        EnumWindows((h, l) => {
-            uint pid; GetWindowThreadProcessId(h, out pid);
-            if (pid == (uint)targetPid) {
-                var cls = new StringBuilder(128); GetClassName(h, cls, 128);
-                if (cls.ToString() == "#32770") {
-                    var sb = new StringBuilder(512); GetWindowText(h, sb, 512);
-                    var msg = new StringBuilder();
-                    msg.Append(sb.ToString());
-                    EnumChildWindows(h, (ch, cl) => {
-                        var csb = new StringBuilder(1024); GetWindowText(ch, csb, 1024);
-                        if (csb.Length > 0) msg.Append(" | ").Append(csb.ToString());
-                        return true;
-                    }, IntPtr.Zero);
-                    found = msg.ToString();
-                    return false;
-                }
-            }
-            return true;
-        }, IntPtr.Zero);
-        return found;
-    }
-}
-"@
 
 Add-Type @"
 using System;
@@ -383,12 +351,14 @@ public class MenuKeys {
     }
 }
 "@
+if ($Direct) { $MenuKeys = ""; $LevelStart = $true }
 if ($LevelStart) { $QuickLoad = $true }
 # A quick load walks the menu into the map: never the timedemo
 if ($QuickLoad) { $Demo = "" }
 if ($MenuKeys -eq "auto") { $MenuKeys = if ($QuickLoad) { "ssssssssss  " } elseif ($Demo -eq "") { "sss  " } else { "" } }
-$menuSent = $MenuKeys -eq ""
+$menuSent = !$Direct -and $MenuKeys -eq ""
 $menuTries = 0
+$menuReady = $null
 # The level is in: the path tracer's first frame, or without it the game's first interaction view
 $levelIn = if ($PathTracing -ne 0) { "PtCapture: first frame" } else { "ButtonPrompts: interaction view" }
 $levelSent = $LevelKeys -eq ""
@@ -438,13 +408,43 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         Write-Output "CLICK $point : $([MenuKeys]::Click($proc.MainWindowHandle, [int]$xy[0], [int]$xy[1]))"
         Start-Sleep -Milliseconds 700
     }
-    if ($Walk -ne "" -or $Interactive) {
+    if ($Walk -ne "" -or $Interactive -or $SaveLoad) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-        $grab = { param($name) $r = [System.Windows.Forms.Screen]::FromHandle($proc.MainWindowHandle).Bounds; $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($bm); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $bm.Save("$outDir\$lbl.$name.png"); $g.Dispose(); $bm.Dispose() }
+        $grab = {
+            param($name)
+            if ($proc.HasExited) {
+                if (Test-Path $log) { Copy-Item $log "$outDir\$lbl.log" -Force }
+                if (Test-Path "$sys\SplinterCell3_0.log") {
+                    Copy-Item "$sys\SplinterCell3_0.log" "$outDir\$lbl.script.log" -Force
+                }
+                throw "Game exited before capture $name with code $($proc.ExitCode)"
+            }
+            $hwnd = $proc.MainWindowHandle
+            if ($DisplayMode -eq 1 -and ![MenuKeys]::Borderless($hwnd)) {
+                if (!$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
+                throw 'Lost borderless fullscreen before capture'
+            }
+            $r = [System.Windows.Forms.Screen]::FromHandle($hwnd).Bounds
+            $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+            $g = [System.Drawing.Graphics]::FromImage($bm)
+            try {
+                $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size)
+                $bm.Save("$outDir\$lbl.$name.png")
+            } finally { $g.Dispose(); $bm.Dispose() }
+        }
+    }
+    if ($Walk -ne "" -or $Interactive) {
         & $grab "before"
         $shot = 0
         foreach ($step in ($Walk.Split(',') | Where-Object { $_ })) {
             $kv = $step.Split(':')
+            if ($kv[0] -eq 'visit') {
+                if (!$TraceStops -or ![MenuKeys]::Send($proc.MainWindowHandle, '^')) { throw 'Visit failed' }
+                if ($kv.Count -eq 3) { Start-Sleep -Milliseconds ([int]$kv[2]) }
+                if (![MenuKeys]::Send($proc.MainWindowHandle, '^')) { throw 'Could not resume walking' }
+                Start-Sleep -Milliseconds ([int]$kv[1])
+                continue
+            }
             if ($kv[0] -eq 'mouse') {
                 Write-Output "MOUSE: $([MenuKeys]::Turn($proc.MainWindowHandle, [int]$kv[1], 1, 150))"
                 continue
@@ -530,18 +530,17 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
     }
     if ($SaveLoad) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-        $grab2 = { param($name) $r = [System.Windows.Forms.Screen]::FromHandle($proc.MainWindowHandle).Bounds; $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($bm); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $bm.Save("$outDir\$lbl.$name.png"); $g.Dispose(); $bm.Dispose() }
         Write-Output "QUICKSAVE: sent=$([MenuKeys]::Send($proc.MainWindowHandle, '&'))"
         Start-Sleep -Seconds 6
         foreach ($step in $SaveLoadWalk.Split(',') | Where-Object { $_ }) {
             $kv = $step.Split(':')
             Write-Output "WALK_AFTER_SAVE $step : $([MenuKeys]::Hold($proc.MainWindowHandle, $kv[0][0], [int]$kv[1]))"
         }
-        & $grab2 "moved"
+        & $grab "moved"
         Write-Output "QUICKLOAD: sent=$([MenuKeys]::Send($proc.MainWindowHandle, '!'))"
         Start-Sleep -Seconds 12
         [MenuKeys]::Hold($proc.MainWindowHandle, 'd', 250) | Out-Null
-        & $grab2 "loaded"
+        & $grab "loaded"
     }
     if ($PathTracing -eq 0) { return $true }
     $shots = @(@{ name = "traced"; pre = "" })
@@ -580,6 +579,19 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
 $argsList = @($Map)
 if ($Demo -ne "") { $argsList += "-playtimedemo=$Demo" }
 
+$missionBytes = $null
+try {
+if ($Direct) {
+    if ($TraceStops -and $TraceStops -notmatch '^[0-9 .-]+$') { throw 'Invalid test coordinates' }
+    if ($Map -notmatch '^[A-Za-z0-9_]+$') { throw 'Expected a mission name' }
+    $missionFile = "$sys\Enhanced\Data\Maps\$Map.ini"
+    $missionBytes = [IO.File]::ReadAllBytes($missionFile)
+    $text = [Text.Encoding]::Latin1.GetString($missionBytes)
+    if ($text -notmatch '(?im)^\[General\]\r?$') { throw 'Missing mission settings' }
+    $text = $text -replace '(?im)^Flag=.*\n','' -replace '(?im)^UseCustomEquipment=.*\n',''
+    $text = $text -replace '(?im)^\[General\]', "[General]`r`nFlag=NoBriefing`r`nUseCustomEquipment=false"
+    [IO.File]::WriteAllBytes($missionFile, [Text.Encoding]::Latin1.GetBytes($text))
+}
 $start = Get-Date
 $proc = Start-Process -FilePath "$sys\splintercell3.exe" -WorkingDirectory $sys -ArgumentList $argsList -PassThru
 
@@ -588,24 +600,51 @@ $captured = $false
 $dialogMsg = $null
 $deadline = $start.AddSeconds($TimeoutSec)
 while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
-    $dlg = [DialogGuard]::FindDialog($proc.Id)
+    $dlg = Get-GameDialogState -Dialogs ([GameDialog]::Find($proc.Id))
+    if ($dlg -eq 'VerifiedSplash') {
+        Start-Sleep -Milliseconds 250
+        continue
+    }
     if ($dlg) {
         $dialogMsg = $dlg
         break
     }
     # The main menu is up once the HUD is set up; give it a moment, then walk it into the map
     if (!$menuSent -and (Test-Path $log) -and (Select-String -Path $log -Pattern "WidescreenHUD:" -Quiet)) {
-        Start-Sleep -Seconds 4
+        if (!$menuReady) { $menuReady = (Get-Date).AddSeconds(4) }
+        if ((Get-Date) -lt $menuReady) { Start-Sleep -Milliseconds 250; continue }
         $proc.Refresh()
+        if ($DisplayMode -eq 1 -and ![MenuKeys]::Borderless($proc.MainWindowHandle)) {
+            Start-Sleep -Milliseconds 250
+            continue
+        }
         if ($proc.MainWindowHandle -ne [IntPtr]::Zero) {
-            $menuSent = [MenuKeys]::Send($proc.MainWindowHandle, $MenuKeys)
-            Write-Output "MENU_KEYS: sent=$menuSent"
+            if ($Direct) {
+                $menuSent = [MenuKeys]::Focus($proc.MainWindowHandle)
+                Write-Output "DIRECT: map=$Map focus=$menuSent"
+            } else {
+                $menuSent = [MenuKeys]::Send($proc.MainWindowHandle, $MenuKeys)
+                Write-Output "MENU_KEYS: sent=$menuSent"
+            }
             $menuTries++
-            if ($menuTries -ge 5) { $menuSent = $true }
+            $menuReady = (Get-Date).AddSeconds(4)
+            if ($menuTries -ge 5 -and !$menuSent) {
+                $dialogMsg = 'Could not focus the game after five attempts'
+                break
+            }
         }
     }
     # Quick load (F8) once the map is in (after the briefing and equip screens the menu keys walk), then wait for the save's level
-    if ($QuickLoad -and !$quickDone -and (Test-Path $log) -and (Select-String -Path $log -Pattern $levelIn -Quiet)) {
+    if ($QuickLoad -and (!$Direct -or $menuSent) -and !$quickDone -and (Test-Path $log) -and (Select-String -Path $log -Pattern $levelIn -Quiet)) {
+        if ($DisplayMode -eq 1) {
+            $proc.Refresh()
+            if (![MenuKeys]::Borderless($proc.MainWindowHandle)) {
+                $proc.Kill()
+                $proc.WaitForExit()
+                throw 'Expected a borderless fullscreen game on the entire monitor'
+            }
+            Write-Output 'BORDERLESS FULLSCREEN: monitor bounds and WS_POPUP verified'
+        }
         $quickDone = $true
         Start-Sleep -Milliseconds 1500
         $proc.Refresh()
@@ -654,6 +693,11 @@ while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
     Start-Sleep -Milliseconds 250
 }
 
+if ($dlg -eq 'VerifiedSplash' -and !$proc.HasExited) {
+    $dialogMsg = 'Verified splash still active at the game timeout'
+} elseif (!$dialogMsg -and !$menuSent -and !$proc.HasExited) {
+    $dialogMsg = 'Game window never became ready for input'
+}
 } finally {
 if (!$proc.HasExited) {
     $proc.Kill()
@@ -703,6 +747,9 @@ if ($dialogMsg) {
     Write-Output "NOT_CAPTURED (ExitCode=$($proc.ExitCode))"
 }
 
+if (Test-Path "$sys\SplinterCell3_0.log") {
+    Copy-Item "$sys\SplinterCell3_0.log" "$outDir\$Label.script.log" -Force
+}
 if (Test-Path "$outDir\$Label.log") {
     Write-Output "=== EnhancedSCCT.log ==="
     Select-String -Path "$outDir\$Label.log" -Pattern 'PathTracing|PtCapture|HdrMsaa|Reconstruct|error|warning' | Select-Object -Last 35
@@ -711,4 +758,11 @@ if (Test-Path "$outDir\$Label.reconstruct.log") {
     Write-Output "=== EnhancedSCCT_Reconstruct64.log ==="
     Get-Content "$outDir\$Label.reconstruct.log" | Select-Object -Last 30
 }
-if (Test-Path $lock) { [IO.Directory]::Delete($lock) }
+if ($dialogMsg) { throw "Game stopped at dialog: $dialogMsg" }
+} catch {
+    if ($proc -and $proc.HasExited) { Write-Output "NOT_CAPTURED (ExitCode=$($proc.ExitCode))" }
+    throw
+} finally {
+    if ($null -ne $missionBytes) { [IO.File]::WriteAllBytes($missionFile, $missionBytes) }
+    if (Test-Path $lock) { [IO.Directory]::Delete($lock) }
+}

@@ -133,18 +133,19 @@ namespace
         return true;
     }
 
-    scct::ScctTArray* LevelPatrols(Object levelInfo)
+    template<class T>
+    scct::ScctTArray* LevelArray(Object levelInfo, const char* field, const char* structure)
     {
         for (auto cls = ClassOf(levelInfo); cls; cls = Field<Object>(cls, FieldSuper))
             for (auto p = Field<Object>(cls, StructChildren); p; p = Field<Object>(p, FieldNext))
             {
-                if (strcmp(NameOf(p), "Patrols") || strcmp(NameOf(ClassOf(p)), "ArrayProperty")) continue;
+                if (strcmp(NameOf(p), field) || strcmp(NameOf(ClassOf(p)), "ArrayProperty")) continue;
                 auto inner = Field<Object>(p, 0x54);
                 auto size = Field<uint16_t>(inner, 0x36);
                 auto offset = Field<uint16_t>(p, PropertyOffset);
                 spdlog::info("Patrol: inner={} size={} offset={}", NameOf(ClassOf(inner)), size, offset);
-                if (size != sizeof(Route) || strcmp(NameOf(ClassOf(inner)), "StructProperty") ||
-                    strcmp(NameOf(Field<Object>(inner, 0x54)), "sPatrol") ||
+                if (size != sizeof(T) || strcmp(NameOf(ClassOf(inner)), "StructProperty") ||
+                    strcmp(NameOf(Field<Object>(inner, 0x54)), structure) ||
                     offset + sizeof(scct::ScctTArray) > Field<uint32_t>(cls, 0x4c)) return nullptr;
                 return reinterpret_cast<scct::ScctTArray*>(levelInfo + offset);
             }
@@ -160,7 +161,7 @@ bool EditorHost::Patrol(const std::wstring& file, bool verify)
     if (!(input >> name) || actors.ArrayNum < 1 || actors.ArrayNum > 200000 ||
         !scct::IsReadable(actors.Data, actors.ArrayNum * sizeof(Object))) return false;
     std::span level(static_cast<Object*>(actors.Data), size_t(actors.ArrayNum));
-    auto routes = LevelPatrols(level.front());
+    auto routes = LevelArray<Route>(level.front(), "Patrols", "sPatrol");
     int id = ExistingName(name);
     std::vector<Stop> stops;
     if (!routes || id <= 0 || routes->ArrayNum < 0 || routes->ArrayNum > 65535 ||
@@ -177,6 +178,67 @@ bool EditorHost::Patrol(const std::wstring& file, bool verify)
 
 namespace
 {
+    bool ObjectivePattern(Object level, bool verify)
+    {
+        struct PatternInfo
+        {
+            int id;
+            const ue::UClass* type;
+            int noStop;
+            Object instance;
+        };
+        auto patterns = LevelArray<PatternInfo>(level, "Patterns", "PatternInfo");
+        PatternInfo objective{ExistingName("Objectives"), ue::FindClass("EchelonPattern.P_01_Lighthouse_Objectives")};
+        spdlog::info("Gameplay: level={} patterns={} objective={} class={}", NameOf(level),
+                     patterns ? patterns->ArrayNum : -1, objective.id, NameOf(objective.type));
+        if (!patterns || objective.id <= 0 || !objective.type) return false;
+        if (!verify) return patterns->ArrayNum == 0 && Append(*patterns, std::span(&objective, 1));
+        auto first = Field<PatternInfo>(patterns->Data, 0);
+        return patterns->ArrayNum == 1 && first.id == objective.id && first.type == objective.type;
+    }
+
+    bool NavigationMesh(std::span<Object> actors, const std::string& tag, bool verify)
+    {
+        auto actor = TaggedActor(tag, actors, "Engine.NavMeshActor");
+        if (!actor) return false;
+        auto ref = ue::Reference(actor);
+        auto field = ue::FindProperty(ref.type, "NavMesh", "ObjectProperty");
+        auto mesh = ue::Read<Object>(ref.Open(), field);
+        if (!mesh) return false;
+        if (!verify)
+        {
+            // SCCTEd 1.0 uses this factory for STATICMESH ADD NAV=TRUE.
+            auto dll = reinterpret_cast<Object>(GetModuleHandleW(L"SCCTEd.dll"));
+            if (*mesh || !dll || Field<uint32_t>(dll, 0x131a70) != 0x5360ec83 ||
+                Field<uint32_t>(dll, 0x131f51) != 0xc360c483) return false;
+            auto create = reinterpret_cast<int(__cdecl*)(Object, Object, const char*)>(dll + 0x131a70);
+            if (!create(CurrentLevel(), actor, "Gameplay")) return false;
+            mesh = ue::Read<Object>(ref.Open(), field);
+        }
+        if (!mesh || !*mesh || !ue::IsA(*mesh, ue::FindClass("Engine.ENavMesh"))) return false;
+        spdlog::info("Gameplay: {}.NavMesh -> {}", NameOf(actor), NameOf(*mesh));
+        return true;
+    }
+
+    bool GoalNavigation(std::span<Object> actors, const std::string& pawn, const std::string& nav, bool verify)
+    {
+        auto actor = TaggedActor(pawn, actors, "Engine.Pawn");
+        auto target = TaggedActor(nav, actors, "Engine.NavMeshActor");
+        if (!actor || !target) return false;
+        auto ref = ue::Reference(actor);
+        for (auto name : {"Default", "PostSearch", "PostAttack"})
+        {
+            auto goal = ue::FindProperty(ref.type, name, "StructProperty");
+            auto field = ue::FindMember(goal, "Nav", "ObjectProperty");
+            auto value = ue::Read<Object>(ref.Open(), field);
+            if (!value || (*value && *value != target)) return false;
+            if (verify && *value != target) return false;
+            if (!verify) std::memcpy(actor + field.offset, &target, sizeof target);
+        }
+        spdlog::info("Gameplay: {} goals use {}", NameOf(actor), NameOf(target));
+        return true;
+    }
+
     struct Relation
     {
         const char* source;
@@ -189,11 +251,33 @@ namespace
         {"EAIZone", "Members", "Pawn", true},
         {"EAIZone", "Portals", "EAIVolume", true},
         {"EAIZone", "AlarmTriggerDev", "EAlarmPanel", true},
+        {"EGameplayObject", "AIZone", "EAIZone"},
         {"Pawn", "CurrentEAIZone", "EAIZone"},
         {"EAIVolume", "AssociatedEAIZone", "EAIZone"},
         {"ESwingingDoor", "FrontOpener", "EKeyPad"},
         {"EKeyPad", "LinkedDoor", "ESwingingDoor"},
     };
+
+    bool CheckAlertLayout(ue::ObjectRef zone, int members)
+    {
+        auto layout = ue::FindProperty(zone.type, "AlertLayout", "StructProperty");
+        if (layout.offset < 0 || layout.arrayDim != 4) return false;
+        layout.arrayDim = 1;
+        auto behaviors = ue::FindMember(layout, "NewBehaviors", "ArrayProperty");
+        if (behaviors.offset < 0) return false;
+        for (int stage = 0; stage < 4; ++stage)
+        {
+            auto values = ue::Read<scct::ScctTArray>(zone.Open(), behaviors);
+            if (!values || values->ArrayNum != members || values->ArrayMax < members || !values->Data)
+            {
+                spdlog::error("Gameplay: alert stage {} needs {} member behaviors", stage, members);
+                return false;
+            }
+            behaviors.offset += layout.elementSize;
+        }
+        spdlog::info("Gameplay: verified four alert stages for {} members", members);
+        return true;
+    }
 
     bool BindLink(std::span<Object> actors, const Relation& relation, const std::string& from,
                   const std::string& to, bool verify)
@@ -220,6 +304,8 @@ namespace
         // A refused ImportText may still have grown the array. The game dereferences every slot.
         auto hole = std::ranges::find(entries, nullptr);
         if (verify && hole != entries.end()) return false;
+        if (verify && std::string_view(relation.property) == "Members" &&
+            !CheckAlertLayout(ref, current->ArrayNum)) return false;
         if (std::ranges::find(entries, target) != entries.end()) return true;
         if (verify) return false;
         if (hole != entries.end())
@@ -244,6 +330,21 @@ bool EditorHost::Bind(const std::wstring& file, bool verify)
     while (input >> from)
     {
         if (!(input >> field >> to)) return false;
+        if (field == "NavMesh" && to == "Build")
+        {
+            if (!NavigationMesh(level, from, verify)) return false;
+            continue;
+        }
+        if (field == "GoalNav")
+        {
+            if (!GoalNavigation(level, from, to, verify)) return false;
+            continue;
+        }
+        if (from == "LevelInfo" && field == "Patterns" && to == "Objectives")
+        {
+            if (!ObjectivePattern(level.front(), verify)) return false;
+            continue;
+        }
         auto relation = std::ranges::find(Relations, field, &Relation::property);
         if (relation == std::end(Relations) || !BindLink(level, *relation, from, to, verify)) return false;
     }

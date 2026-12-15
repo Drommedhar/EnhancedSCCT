@@ -14,8 +14,8 @@ $marker = "$Edits\verified"
 Remove-Item -LiteralPath $marker -ErrorAction SilentlyContinue
 try {
     $data = Get-Content "$Edits\edits.json" -Raw | ConvertFrom-Json
-    if ($data.sourceMap -ne '01_Lighthouse' -or !(Test-Path -LiteralPath $Level)) {
-        throw 'Play requires the source Lighthouse level.t3d'
+    if ($data.sourceMap -notmatch '^[0-9]{2}_[A-Za-z0-9_]+$' -or ($data.mode -ne 'new' -and !(Test-Path -LiteralPath $Level))) {
+        throw 'Play requires a mission name and its source level.t3d'
     }
     . "$PSScriptRoot\paths.ps1"
     $installKind = Get-ScctInstallKind (Get-ScctPaths)
@@ -24,7 +24,7 @@ try {
     $folder = if ($data.mode -eq 'new') { 'Template' } else { 'Remake' }
     $after = "$Edits\reload.t3d"
     'Applying through SCCTEd' | Set-Content $log
-    & "$PSScriptRoot\apply_edits.ps1" -Edits $Edits -Folder $folder -Name 01_Lighthouse -Level $Level -After $after -StartAt "$Edits\camera.txt" -Label $label -Paths >> $log
+    & "$PSScriptRoot\apply_edits.ps1" -Edits $Edits -Folder $folder -Name $data.sourceMap -Level $Level -After $after -StartAt "$Edits\camera.txt" -Label $label -Paths >> $log
     if ($LASTEXITCODE -or !(Select-String -Quiet 'EDITOR_COMMANDS_DONE' $log)) {
         if ($installKind -eq 'test' -and (Select-String -Quiet 'EDITOR_EXITED|COMMANDS_TIMEOUT' $log)) {
             & "$PSScriptRoot\game_install.ps1" -Restore > "$work\$label.restore"
@@ -37,15 +37,17 @@ try {
     $nav.Line | Add-Content $log
     'SCCTEd saved and checked the separate map' | Set-Content $marker
     if ($ValidateOnly) { exit 0 }
-    'Starting Lighthouse from the menu' | Add-Content $log
-    & pwsh -NoProfile -File "$PSScriptRoot\run_game.ps1" -LevelStart -Demo '' -Remake 1 -RemakeFolder $folder -TraceAI 150 -DisplayMode 1 -SettleSec 20 -TimeoutSec 300 -Label $label -Walk $Walk -AfterMs ($PlaySeconds * 1000) -Interactive >> $log
+    "Starting $($data.sourceMap) at the authored player start" | Add-Content $log
+    & pwsh -NoProfile -File "$PSScriptRoot\run_game.ps1" -Direct -Map $data.sourceMap -Demo '' -Remake 1 -RemakeFolder $folder -TraceAI 150 -DisplayMode 1 -SettleSec 20 -TimeoutSec 300 -Label $label -Walk $Walk -AfterMs ($PlaySeconds * 1000) -Interactive >> $log
     if (Select-String -Quiet 'ExitCode=-(?!1\))' $log) {
         if ($installKind -eq 'test') { & "$PSScriptRoot\game_install.ps1" -Restore > "$work\$label.restore" }
         throw "Game crashed. See $work\game\$label.log"
     }
     $trace = "$work\game\$label.log"
-    if (!(Select-String -Quiet 'TraceSam: Sam at' $trace)) { throw 'No player trace' }
-    Select-String 'Trace(AI|Trigger|Objectives|Sam):|MapRemake:' $trace | ForEach-Object Line | Set-Content "$Edits\trace.txt"
+    if ($LASTEXITCODE -or !(Select-String -Quiet 'TraceSam: Sam at' $trace) -or
+        !(Select-String -Quiet 'ButtonPrompts: interaction view' $trace) -or
+        !(Select-String -Quiet 'MapRemake: .* -> ' $trace)) { throw 'Edited gameplay did not start' }
+    Select-String 'Trace(AI|Trigger|Device|Objectives|Sam):|MapRemake:' $trace | ForEach-Object Line | Set-Content "$Edits\trace.txt"
 }
 catch {
     $_.Exception.Message | Add-Content $log

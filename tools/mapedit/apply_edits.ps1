@@ -1,5 +1,5 @@
 # Applies an edits bundle from the engine editor (edits.json, paste.t3d, meshes\*.ase; engine docs/map-bundle.md) in
-# SCCTEd: loads the source map (a new map deletes its actors first), imports the meshes, pastes the actors, rebuilds
+# SCCTEd: loads the source map or starts with MAP NEW, imports the meshes, pastes the actors, rebuilds
 # BSP when brushes changed, applies lighting and saves a SEPARATE map file under Data\Maps\<Folder>\ (the original maps
 # stay untouched). With -After it reloads the saved map and exports it as T3D for checks. The test install must be in
 # place (game_install.ps1 -Install). Never pipe this through Select-Object -First.
@@ -12,7 +12,7 @@ param(
     [string]$After = '',
     # Rebuild existing navigation meshes. Automatic for authored patrols.
     [switch]$Paths,
-    # The source map's level.t3d; a new map deletes its world class by class (default: export_bundle.ps1's bundle)
+    # The source map's level.t3d; used to preserve brushless movers on an imported map
     [string]$Level = '',
     [string]$Label = 'apply'
 )
