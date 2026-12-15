@@ -58,8 +58,9 @@ param(
     [switch]$Motion,
     # With QuickLoad: after the dumps, turns the camera in four sweeps of 90 mouse moves of this many counts
     [int]$Turn = 0,
-    # With QuickLoad: before the dumps, holds these keys in turn: "a:600,d:300" (W A S D, milliseconds)
     [switch]$Interactive,
+    # Walk takes comma-separated steps, e.g. w:900,use:2000,mouse:-100,click:400,shot:0.
+    # Hold W/A/S/D in ms, turn in relative mouse units, or wait in ms after use/click or before a shot.
     [string]$Walk = "",
     # With Walk: milliseconds after the walk before the "after" screenshot (ripples fade: keep it short)
     [int]$AfterMs = 2000,
@@ -295,6 +296,13 @@ public class MenuKeys {
         Thread.Sleep(120);
         return true;
     }
+    public static bool LeftClick(IntPtr game) {
+        if (!Focus(game)) return false;
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(100);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+        return true;
+    }
     // Relative mouse moves into the game's window: steps of dx every ms milliseconds
     public static bool Turn(IntPtr game, int dx, int steps, int ms) {
         if (!Focus(game)) return false;
@@ -418,6 +426,15 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         $shot = 0
         foreach ($step in ($Walk.Split(',') | Where-Object { $_ })) {
             $kv = $step.Split(':')
+            if ($kv[0] -eq 'mouse') {
+                Write-Output "MOUSE: $([MenuKeys]::Turn($proc.MainWindowHandle, [int]$kv[1], 1, 150))"
+                continue
+            }
+            if ($kv[0] -eq 'click') {
+                Write-Output "CLICK: $([MenuKeys]::LeftClick($proc.MainWindowHandle))"
+                Start-Sleep -Milliseconds ([int]$kv[1])
+                continue
+            }
             if ($kv[0] -eq 'shot') {
                 Start-Sleep -Milliseconds ([int]$kv[1])
                 $shot++
