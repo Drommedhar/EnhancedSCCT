@@ -17,8 +17,23 @@ Diagnostics = 1 under EngineBridge enables per-interval tracing.
 The 60 to 75 FPS change showed fresh world renders behind Graphics.
 Level time stayed at 12.795899 with input depth 1 through W and mouse
 input. Position and rotation held through release. Depth returned to
-zero and the clock advanced on resume. Control binding alignment, save
-columns and visible graphics changes still need live validation.
+zero and the clock advanced on resume.
+
+D:\SCCT-ui2\shadow1 shows live Low to High to Low on Battery and
+Displace. Color and depth targets both changed from 512 to 2048 and
+back, confirmed with D3D9 descriptors. Displace changed 234,030 world
+pixels (54,966 by at least 10 in an RGB channel) and restored exactly.
+Battery restored within 3 per channel. Larger levels still require
+the soft-shadow target to change too.
+
+The watched Lighthouse run in D:\SCCT-ui2\watch1 found the native
+brightness and contrast commands had no effect in borderless mode.
+Graphics now stores BorderlessBrightness and BorderlessContrast as
+percentages under [Graphics]. A D3D9 pass adjusts the world texture
+before the presenter draws the interface. At 50/50 it bypasses that
+pass. Exclusive fullscreen retains the original commands. Hidden tests
+check action bindings and save columns by native record index, including
+gaps. Live color and table checks are pending.
 
 The localized loadout inventory
 test passed all 32 selections against the mission data and engine renderer.

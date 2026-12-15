@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "game_ui.hpp"
+#include "game_ui_color.hpp"
 #include "scct_globals.hpp"
 #include "sdl_controller.hpp"
 #include "vendor/enhanced_engine/gamelink/producer.hpp"
@@ -18,7 +19,12 @@ namespace GameUI
     {
         using Microsoft::WRL::ComPtr;
         using Surface = ComPtr<IDirect3DSurface9>;
-        Surface before, camera;
+        struct Target
+        {
+            ComPtr<IDirect3DTexture9> texture;
+            Surface image;
+        };
+        Target before, camera;
         ee_ui_layer frame{};
         ee::gameui::menu::Page controls{};
         unsigned surface = 0;
@@ -59,14 +65,19 @@ namespace GameUI
             }
         }
 
-        bool Copy(IDirect3DDevice9* device, IDirect3DSurface9* source, Surface& destination)
+        bool Copy(IDirect3DDevice9* device, IDirect3DSurface9* source, Target& target)
         {
             D3DSURFACE_DESC next{}, old{};
             if (FAILED(source->GetDesc(&next))) return false;
+            auto& destination = target.image;
             if (destination && (FAILED(destination->GetDesc(&old)) || old.Width != next.Width ||
-                old.Height != next.Height || old.Format != next.Format)) destination.Reset();
-            if (!destination && FAILED(device->CreateRenderTarget(next.Width, next.Height, next.Format,
-                D3DMULTISAMPLE_NONE, 0, FALSE, &destination, nullptr))) return false;
+                old.Height != next.Height || old.Format != next.Format)) target = {};
+            if (!destination)
+            {
+                if (FAILED(device->CreateTexture(next.Width, next.Height, 1, D3DUSAGE_RENDERTARGET, next.Format,
+                    D3DPOOL_DEFAULT, target.texture.ReleaseAndGetAddressOf(), nullptr))) return false;
+                if (FAILED(target.texture->GetSurfaceLevel(0, &destination))) return false;
+            }
             return SUCCEEDED(device->StretchRect(source, nullptr, destination.Get(), nullptr, D3DTEXF_NONE));
         }
 
@@ -142,8 +153,10 @@ namespace GameUI
             Surface back;
             if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
             if (preview && !rendered) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, 0xff030906));
-            auto source = preview ? camera.Get() : before.Get();
-            return SUCCEEDED(device->StretchRect(source, nullptr, back.Get(), nullptr, D3DTEXF_NONE));
+            const auto& source = preview ? camera : before;
+            if ((preview || surface == EE_UI_SURFACE_HUD) && DrawWorldColor(device, source.texture.Get(), back.Get()))
+                return true;
+            return SUCCEEDED(device->StretchRect(source.image.Get(), nullptr, back.Get(), nullptr, D3DTEXF_NONE));
         }
 
         void Trace(uint8_t* view, bool sent, bool preview, unsigned visible)
@@ -239,8 +252,9 @@ namespace GameUI
     void ReleaseTargets()
     {
         previewView = nullptr;
-        before.Reset();
-        camera.Reset();
+        before = {};
+        camera = {};
+        ReleaseWorldColor();
         captured = rendered = false;
     }
 
