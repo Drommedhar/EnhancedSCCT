@@ -6,6 +6,7 @@
 #include "pt_device.hpp"
 #include "pt_emit_editor.hpp"
 #include "pt_reconstruct_ipc.hpp"
+#include "pt_storm_sky.hpp"
 #include "pt_timing.hpp"
 
 // D3D12 side of the path tracer. Everything runs on the game's render thread. The D3D9 device runs on our queue
