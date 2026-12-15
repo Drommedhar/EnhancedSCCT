@@ -33,7 +33,7 @@ namespace GameUI
         uint8_t* page = nullptr;
         std::wstring mission;
         std::vector<uint32_t> offered;
-        ULONGLONG started = 0, finished = 0;
+        ULONGLONG started = 0, finished = 0, confirmed = 0;
         unsigned releasing = 0;
         bool sentKey = false;
 
@@ -124,7 +124,7 @@ namespace GameUI
             if (!game || !game->linked()) return;
             game->abort(EE_UI_ABORT_FALLBACK);
             page = nullptr;
-            finished = releasing = 0;
+            confirmed = finished = releasing = 0;
             sentKey = false;
             auto engine = reinterpret_cast<uint8_t*>(ctx.ebx);
             auto url = *reinterpret_cast<void**>(ctx.ebp + 8);
@@ -204,10 +204,18 @@ namespace GameUI
             }
             Choice choice;
             auto now = GetTickCount64();
+            auto decision = game->decide(choice);
+            if (decision == Decision::Apply && page && !confirmed) confirmed = now;
             if ((!page && finished && now - finished > 5000) || (!finished && now - started > 60000) ||
-                game->decide(choice) == Decision::Stock)
-                game->abort(EE_UI_ABORT_FALLBACK);
+                (confirmed && now - confirmed > 2000) || decision == Decision::Stock)
+                Cancel();
         }
+    }
+
+    void Cancel()
+    {
+        if (game) game->abort(EE_UI_ABORT_FALLBACK);
+        page = nullptr;
     }
 
     void Briefing(uint8_t* briefing, bool show, void* map)

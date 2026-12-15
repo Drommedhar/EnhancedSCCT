@@ -58,7 +58,11 @@ save file fields or inventory patches are used. Present calls drive the handover
 A missing receiver, unmatched hook signature, unsupported map, save restore, timedemo,
 exclusive fullscreen or co-op keeps the stock path. Elite falls back at the briefing.
 A lost process, timeout, invalid state or Escape discards pending choices. The game
-never waits on an IPC response. The main menu, HUD and in-game menus remain native.
+never waits on an IPC response. The worker drops silent peers after 1.5 seconds.
+A missing SHOWN acknowledgement has a two-second deadline. Present callbacks also
+cancel after 60 seconds without LoadMap exit, five seconds without a briefing after
+exit or two seconds after confirmation if the stock page cannot apply the choice.
+There is no deadline for a responsive presenter while the user reads the briefing. The main menu, HUD and in-game menus remain native.
 
 ## Verification status
 

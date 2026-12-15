@@ -114,6 +114,7 @@ namespace
         auto loadout = Field<uint8_t*>(briefing, Briefing_Loadout);
         if (!loadout || Field<uint8_t*>(loadout, Loadout_Return) != briefing + Briefing_Return)
         {
+            if (presented) GameUI::Cancel();
             spdlog::error("SkipEmptyBriefing: the LOADOUT click did not open the loadout page");
             return;
         }
@@ -144,6 +145,8 @@ namespace
             g_pending = nullptr;
             if (!Field<uint8_t*>(briefing, Briefing_Loadout))
                 OpenLoadout(briefing, presented);
+            else if (presented)
+                GameUI::Cancel();
         }
         return result;
     }
