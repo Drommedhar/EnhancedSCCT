@@ -62,7 +62,7 @@ never waits on an IPC response. The main menu, HUD and in-game menus remain nati
 
 ## Verification status
 
-Initial Release Win32 build passed. An offline Win32 media probe against a backup
+Release Win32 build passed with the existing GameInput delay-load linker warning. The change scan against 3ef4b44 scored 100/100 with zero diagnostics. An offline Win32 media probe against a backup
 decoded the Lighthouse map icon, five portraits and changing intro frames. The engine's
-fake producer tests run without any game data. Live game timing and save persistence
+fake producer tests passed without any game data, including resize, focus, crash and reconnect. Live game timing and save persistence
 are pending. See docs/gameui.md in the engine checkout for the wire contract and tests.
