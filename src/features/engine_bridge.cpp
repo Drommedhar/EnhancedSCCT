@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "common.hpp"
+#include "game_ui.hpp"
 #include "config.hpp"
 #include "feature.hpp"
 #include "scct_globals.hpp"
@@ -13,6 +14,7 @@
 namespace
 {
     using namespace ee::sim;
+    Config::Value presenter("EngineBridge", "GameUI", false);
     Config::Value enabled("EngineBridge", "Enabled", false);
     Config::String channelName("EngineBridge", "Channel", "EnhancedEngine");
     Config::String mapping("EngineBridge", "MappingFile", "lighthouse.ini");
@@ -495,6 +497,11 @@ namespace
 
 FEATURE(PreInit, EngineBridge)
 {
+    if (presenter)
+    {
+        try { GameUI::Install(channelName.text); }
+        catch (const std::exception& e) { spdlog::error("GameUI: {}", e.what()); }
+    }
     if (!enabled)
         return;
     try
