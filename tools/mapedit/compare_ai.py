@@ -44,6 +44,21 @@ def separation(a, b):
     return previous[-1]
 
 
+def shared_prefix(samples, distance):
+    """Stop at a fixed distance along the recorded path, interpolating the final segment."""
+    result = samples[:1]
+    for (_, start), sample in pairwise(samples):
+        _, end = sample
+        length = math.dist(start, end)
+        if length >= distance:
+            point = tuple(a + (b - a) * distance / length for a, b in zip(start, end))
+            result.append((0, point))
+            return result
+        result.append(sample)
+        distance -= length
+    raise ValueError("requested distance exceeds the recorded path")
+
+
 def describe(samples):
     steps = sum(count for count, _ in samples)
     points = [point for _, point in samples]
@@ -60,7 +75,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stock", type=Path)
     parser.add_argument("ramp", type=Path)
+    parser.add_argument(
+        "--prefix", type=float, help="also compare the first N game units"
+    )
     args = parser.parse_args()
+    if args.prefix is not None and not 0 < args.prefix < math.inf:
+        parser.error("--prefix needs a positive finite distance")
     stock = read_paths(args.stock, False)
     ramp = read_paths(args.ramp, True)
     if stock.keys() != ramp.keys():
@@ -72,6 +92,12 @@ def main():
         print("  ramp ", end=" ")
         describe(ramp[actor])
         print(f"  ordered separation {separation(stock[actor], ramp[actor]):.1f} uu")
+        if args.prefix:
+            a = shared_prefix(stock[actor], args.prefix)
+            b = shared_prefix(ramp[actor], args.prefix)
+            print(
+                f"  first {args.prefix:g} uu ordered separation {separation(a, b):.1f} uu"
+            )
 
 
 if __name__ == "__main__":

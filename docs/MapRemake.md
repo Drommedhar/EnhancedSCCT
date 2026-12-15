@@ -361,9 +361,11 @@ $common = @('-LevelStart','-Demo','','-SettleSec','20','-TimeoutSec','300','-Pat
             '-ReliefWaitSec','0','-Burst','1','-DumpFrame','0')
 pwsh -NoProfile -File tools/mapedit/run_game.ps1 @common -Remake 0 -Label cave_stock
 pwsh -NoProfile -File tools/mapedit/run_game.ps1 @common -Remake 1 -Label cave_ramp
-python tools/mapedit/compare_ai.py build/mapedit/game/cave_stock.log build/mapedit/game/cave_ramp.log
+python tools/mapedit/compare_ai.py build/mapedit/game/cave_stock.log build/mapedit/game/cave_ramp.log --prefix 600
 ```
 
 This route requires path tracing for the existing ZoneFlyAt test setting. It starts Sam near EInfoPoint59, above the cave entrance. Look for the flight to roughly (4416, -1243, 348), followed by the two Page Up inputs that return him to walking. The approach from the beach gave no path samples even after 90 seconds. Loading an old save bypasses the map under test.
 
 The comparison checks the redirect and pairs active pawns by actor name. Review the endpoints, distance travelled and ordered separation in game units (100 per metre). The separation is the smallest maximum distance between matched samples when both tracks are followed in order, allowing different speeds. Sampling and timing can change the last point. This measures the existing guard paths, without adding navigation to the ramp.
+
+For a second patrol in the courtyard, change the target to `ZoneFlyAt = 4180 -2112 960`, the walk to `s:1450,d:400`, and `-AfterMs` to `8000`. Use fresh labels. Patrol activation can vary. A run with no samples is inconclusive. The optional `--prefix 600` also compares the first six metres when the recordings end at different points. The report always includes the full lengths and separation.
