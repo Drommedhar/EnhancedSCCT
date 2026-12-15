@@ -581,6 +581,7 @@ if ($Demo -ne "") { $argsList += "-playtimedemo=$Demo" }
 $start = Get-Date
 $proc = Start-Process -FilePath "$sys\splintercell3.exe" -WorkingDirectory $sys -ArgumentList $argsList -PassThru
 
+try {
 $captured = $false
 $dialogMsg = $null
 $deadline = $start.AddSeconds($TimeoutSec)
@@ -651,6 +652,7 @@ while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
     Start-Sleep -Milliseconds 250
 }
 
+} finally {
 if (!$proc.HasExited) {
     $proc.Kill()
     $proc.WaitForExit(5000) | Out-Null
@@ -665,6 +667,7 @@ Get-Process EnhancedSCCT_Reconstruct64 -ErrorAction SilentlyContinue | Stop-Proc
 Start-Sleep -Milliseconds 200
 if ($null -ne $userIniBackup) { [IO.File]::WriteAllText($ini, $userIniBackup); Remove-Item $iniBackupFile -Force -ErrorAction SilentlyContinue }
 if ($null -ne $userLevelIni) { [IO.File]::WriteAllBytes($levelIniFile, $userLevelIni); Remove-Item $levelIniBackupFile -Force -ErrorAction SilentlyContinue }
+}
 
 # The first save's part of the log: up to the first chained load
 if (Test-Path $log) {
