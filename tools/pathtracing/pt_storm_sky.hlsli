@@ -86,15 +86,15 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
         float above = 0.0;
         [unroll]
         for (uint k = 1; k <= 3u; ++k)
-            above += StormDensity(p + STORM_MOON_DIR * (4200.0 * float(k)), weather);
-        const float moonThrough = exp(-above * 4200.0 * STORM_CLOUD_SIGMA);
+            above += StormDensity(p + STORM_MOON_DIR * (9000.0 * float(k)), weather);
+        const float moonThrough = exp(-above * 9000.0 * STORM_CLOUD_SIGMA);
         const float extinction = density * STORM_CLOUD_SIGMA;
         const float absorbed = 1.0 - exp(-extinction * stepLength);
         const float underside = saturate(0.45 + dir.z * 1.8);
         const float3 ambient = float3(0.0008, 0.0011, 0.0015) * (0.3 + 0.7 * underside);
         const float moonPhaseLight = pow(saturate(dot(-dir, STORM_MOON_DIR)), 3.0);
         const float3 source = ambient * (1.0 + density * 0.75) +
-            STORM_MOON_LIGHT * moonThrough * (0.32 + 0.68 * moonPhaseLight) * (1.0 + density * 1.8);
+            STORM_MOON_LIGHT * moonThrough * (0.08 + 0.92 * moonPhaseLight) * (1.0 + density * 1.8);
         cloudLight += transmittance * absorbed * source;
         transmittance *= 1.0 - absorbed;
         if (transmittance < 0.015)
