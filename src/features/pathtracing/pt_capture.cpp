@@ -3223,6 +3223,10 @@ namespace
         s.tracedView = s.tracedView || traced;
         // The storm sky uses the same post sky-zone pass even when no traced glass needs it.
         s.glassOverSkyPending = (traced || pt::StormSky::Enabled()) && s.depth > 1;
+        static bool loggedStormSkyComposite = false;
+        if (pt::StormSky::Enabled() && !std::exchange(loggedStormSkyComposite, true))
+            spdlog::info("PtCapture: storm sky post-zone composite queued (depth {}, traced {}, pending {})",
+                s.depth, traced, s.glassOverSkyPending);
 
         if (++s.composites == 300)
             pt::FogSurvey::Report();
@@ -3570,6 +3574,9 @@ namespace
         // The sky zone has drawn over the composite where traced glass stands in front of the sky: lay that glass again
         if (s.depth == 2 && std::exchange(s.glassOverSkyPending, false) && s.renderInterface)
         {
+            static bool loggedStormSkyComposite = false;
+            if (pt::StormSky::Enabled() && !std::exchange(loggedStormSkyComposite, true))
+                spdlog::info("PtCapture: storm sky post-zone composite reached (depth {})", s.depth);
             auto device = Device(RenderDevice(s.renderInterface));
             IDirect3DSurface9* target = nullptr;
             if (SUCCEEDED(device->GetRenderTarget(0, &target)) && target)
