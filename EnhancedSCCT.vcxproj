@@ -166,6 +166,17 @@
     <ClCompile Include="src\features\menu_navigation.cpp" />
     <ClCompile Include="src\features\mouse_look.cpp" />
     <ClCompile Include="src\features\camera_shake.cpp" />
+    <ClCompile Include="src\features\engine_bridge.cpp" />
+    <ClCompile Include="src\features\game_ui.cpp" />
+    <ClCompile Include="src\features\game_ui_media.cpp" />
+    <ClCompile Include="src\vendor\enhanced_engine\gamelink\producer.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="src\vendor\enhanced_engine\sim\wire.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
     <ClCompile Include="src\features\multiple_instances.cpp" />
     <ClCompile Include="src\features\menu_sounds.cpp" />
     <ClCompile Include="src\features\randomize_lockpick.cpp" />

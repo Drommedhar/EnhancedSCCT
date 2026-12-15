@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "game_ui.hpp"
 #include "feature.hpp"
 #include "scct_globals.hpp"
 #include "sdl_controller.hpp"
@@ -1068,6 +1069,7 @@ namespace
         auto context = g_context(menus);
         auto top = context ? TopPage(context) : nullptr;
         MenuCursor_Tick(menus);
+        if (GameUI::MenuTick(top)) return;
 
         const uint32_t topPageId = top ? Field<uint32_t>(top, Page_Id) : 0;
         if (topPageId == P_ShaderAdvanced)
@@ -1397,6 +1399,7 @@ void ButtonPrompts_Update(void* localPlayer)
         Update(endPage, nullptr, false);
     }
 
+    GameUI::Playing();
     const uint8_t interaction = Field<uint8_t>(controller, Controller_Interaction);
     if (interaction != g_loggedInteraction)
     {

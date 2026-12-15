@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "feature.hpp"
+#include "game_ui.hpp"
 
 // A map whose briefing lists no characters opens straight on its loadout page, as if LOADOUT had been clicked.
 // That loadout has no way back to the empty briefing, its back button is hidden and Back does nothing.
@@ -86,6 +87,7 @@ namespace
         g_skipped = nullptr;
 
         g_open.thiscall<void>(briefing, show, map);
+        GameUI::Briefing(briefing, (show & 0xFF) != 0, map);
 
         auto list = Field<uint8_t*>(briefing, Briefing_List);
         if (!(show & 0xFF) || !list || Field<uint8_t*>(list, List_ItemsBegin) != Field<uint8_t*>(list, List_ItemsEnd))
@@ -102,7 +104,7 @@ namespace
     }
 
     // The page takes focus as it comes in, so the click waits for its first tick, as a player's would
-    void OpenLoadout(uint8_t* briefing)
+    void OpenLoadout(uint8_t* briefing, bool presented)
     {
         auto listener = briefing + Briefing_Listener;
         auto click = (*reinterpret_cast<Click_t**>(listener))[Listener_Click];
@@ -112,7 +114,14 @@ namespace
         auto loadout = Field<uint8_t*>(briefing, Briefing_Loadout);
         if (!loadout || Field<uint8_t*>(loadout, Loadout_Return) != briefing + Briefing_Return)
         {
+            if (presented) GameUI::Cancel();
             spdlog::error("SkipEmptyBriefing: the LOADOUT click did not open the loadout page");
+            return;
+        }
+
+        if (presented)
+        {
+            GameUI::Opened(loadout);
             return;
         }
 
@@ -129,12 +138,15 @@ namespace
         const bool result = g_tick.thiscall<bool>(briefing, page, delta);
 
         // A LOADOUT click of the player's own leaves nothing to do
-        if (briefing == g_pending && page && Field<uint32_t>(page, Page_Id) == P_Briefing && (Field<uint8_t>(page, Page_Flags) & 2) &&
+        const bool presented = GameUI::Ready(briefing);
+        if ((briefing == g_pending || presented) && page && Field<uint32_t>(page, Page_Id) == P_Briefing && (Field<uint8_t>(page, Page_Flags) & 2) &&
             !Field<uint8_t>(briefing, Briefing_Closing))
         {
             g_pending = nullptr;
             if (!Field<uint8_t*>(briefing, Briefing_Loadout))
-                OpenLoadout(briefing);
+                OpenLoadout(briefing, presented);
+            else if (presented)
+                GameUI::Cancel();
         }
         return result;
     }

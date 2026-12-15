@@ -1,0 +1,101 @@
+# Optional game UI presenter
+
+## Setup
+
+Build Release Win32 as for the [engine bridge](engine-bridge.md). Use a matched runtime
+built from the engine's eng/gameui branch. Install EnhancedSCCT.asi and EnhancedSCCT.ini
+under System\plugins. Keep the mod's Enhanced data in System\Enhanced.
+
+```ini
+[EngineBridge]
+GameUI = 1
+Channel = EnhancedEngine
+```
+
+GameUI defaults to zero. Enabled controls the separate simulation scene stream and may
+stay zero. No scene mapping is needed. Start EnhancedRuntime.exe with
+`--game-ui EnhancedEngine` before starting the game in windowed or borderless mode.
+Use the same channel on both sides. Start splintercell3.exe -windowed from System,
+then choose Solo, New Game and a non-Elite difficulty. Play or skip the intro.
+Launching directly with a map argument loads the map before a window exists and retains
+the stock UI. Set Diagnostics to 1 under [EngineBridge] for a periodic log of the live
+mission manager type after a presented selection. Leave it at zero for normal play.
+
+The runtime follows the game client. Use Tab to change the briefing speaker, the wheel
+to scroll, Space to pause or resume video, 1–3 to select and Enter to confirm.
+Click targets cover the transcript, video, loadout rows and confirmation strip.
+Escape cancels presentation. Return GameUI to zero and restart the game to disable it.
+
+## Data flow
+
+GameUI installs its load and present hooks only when enabled.
+The ASI vendors src/vendor/enhanced_engine/gamelink and the packed protocol from the engine.
+The worker owns the Phase 5 transport under a separate UI channel. It checks the receiver
+process and heartbeat independently of the loading game thread. No game pointers cross
+the link other than the HWND value. The presenter receives copied strings and pixels.
+A new connection can join the next eligible load.
+
+The Steam Win32 LoadMap entry provides the normalized map name. The adapter checks for a
+solo briefing in Enhanced\Data\Maps, enumerates supported loadout sections and reads the
+localized title, briefing lines and row labels with the game's localization function.
+Progress reports map entry, world package work, mission options, menu setup and LoadMap
+exit. Stages are equally weighted. They are not byte counts.
+
+The media thread reads the map icon and portraits from the installed dynamic-pc.umd
+directory and decodes DDS with Windows Imaging Component. The already loaded binkw32.dll
+decodes the map intro from Data\Videos. The native intro precedes LoadMap.
+During loading the presenter replays the clip, skipping the initial two-second
+black fade on Lighthouse. The current slots support six images and video
+up to 640×480 pixels. Media failures leave the text and selection usable. No extraction
+or game assets are required in either source checkout.
+
+## Applying the choice
+
+The game keeps its loading and briefing pages. A shown presenter can advance an armed
+loading prompt via its normal event. A page must remain at the top for consecutive
+menu updates. Firing inside LoadingDone can leave the dark loading page over gameplay. The existing briefing tick checks for a live,
+active page and issues the normal LOADOUT click only after a confirmed choice and
+successful level load. The loadout's return pointer must identify that briefing.
+The mod checks the solo menu mode, difficulty, available types and mission manager.
+When the selected row changes it invokes the same inventory refresh as the native list.
+Only a matching manager type allows the normal acceptance function to run. No custom
+save file fields or inventory patches are used. The first Present after the
+gameplay input update triggers handover.
+
+A missing receiver, unmatched hook signature, unsupported map, save restore, timedemo,
+exclusive fullscreen or co-op keeps the stock path. Elite falls back at the briefing.
+A lost process, timeout, invalid state or Escape discards pending choices. The game
+never waits on an IPC response. The worker drops silent peers after 1.5 seconds.
+A missing SHOWN acknowledgement has a two-second deadline. Present callbacks also
+cancel after 60 seconds without LoadMap exit, five seconds without a briefing after
+exit or two seconds after confirmation if the stock page cannot apply the choice.
+There is no deadline for a responsive presenter while the user reads the briefing. The main menu, HUD and in-game menus remain native.
+
+## Verification on Lighthouse
+
+Release Win32 passed with the existing GameInput delay-load linker warning.
+The Steam Win32 game ran windowed at 1024x768 with a disposable copy of the default profile.
+In the save4 run the presenter received Stealth while the game loaded, displayed a second
+briefing speaker and moving video, and confirmed the choice by 60% progress.
+The log showed type 1 before acceptance and again in gameplay. F5 wrote a fresh QuickSave.en0.
+After movement down the beach, F8 returned the player to the saved position. Type 1
+remained in the in-game log after reload.
+
+The off and missing runs reached gameplay via native loading, briefing and selection.
+The killed run returned to native loading after terminating the presenter at 20%.
+In alt2 the presenter hid while another application had focus. Refocusing the game
+restored the selected row and accepting it reached gameplay. The x86 fake game covered
+resize and reconnect. Live resolution changes, other missions, borderless sessions,
+controller input and audio synchronization remain unverified.
+
+Local evidence is under D:\SCCT-gameui-snapshot. Each run folder contains events.json,
+EnhancedSCCT.log and frames. The adjacent run transcript records the restore comparison.
+See docs/gameui.md in the engine checkout for timing, gates and the wire contract.
+
+The three-run median from process launch to the first gameplay interaction marker
+was 12.875 s with the presenter and 16.469 s off. This includes scripted menu input.
+The disabled and enabled runs dismissed the original intro at 12 seconds.
+Receiver startup was outside the timer. The final restore matched all 876 entries.
+The final mod change scan against 3ef4b44 scored 99/100. The four non-fixable warnings
+are in the existing button_prompts.cpp and cover file length, Screen parameter count,
+MenusTick and FEATURE length. The patch adds an include and two callbacks there.
