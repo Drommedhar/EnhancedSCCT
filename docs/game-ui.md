@@ -88,12 +88,18 @@ wider label and one copy of each setting.
 D:\SCCT-ui2\pad5\pad verifies the long joystick action and the single
 controller column. The disposable default profile binds Escape to
 PauseMenu and Start to SwitchHandZoom. No binding was changed to force
-Start to pause. In pad7, Esc opened Pause and D-pad and A opened
-Graphics. Holding both sticks left level time at 6.163802, the pawn at
-4578.2998, 2253, -697.5662 and rotation at -372, 860. A total of 544
-world dispatches ran while the simulation was paused. B did not leave
-the native settings page. The presenter now maps that press to one
-native Escape action while Graphics owns the input.
+Start to pause. In D:/SCCT-ui2/pad8, Esc opened Pause and D-pad and A
+opened Graphics. Both sticks were held for 2.4 seconds. The game
+dispatched 272 world draws at level time 6.174916 with input depth 1.
+The mod routed B to one native Escape while the right stick was still
+held. The first press returned to Pause and the next resumed play.
+Input depth returned to zero and the clock advanced to 9.224916.
+Position stayed at 4578.2998, 2253, -697.5662 and rotation at -372, 860
+through resume. All 876 files matched after restoration.
+
+The production ASI yielded 26 matched Lighthouse comparisons under
+D:/SCCT-ui2/warm. HDR output was unavailable. The replay failed to
+confirm the HUD in both color trials even after a separate retry.
 
 The 2560x1440 HDR multisampling trials in D:\SCCT-ui2\aa confirmed 2x,
 4x and 8x back buffers and scene targets for native indices 1, 2 and 3.
