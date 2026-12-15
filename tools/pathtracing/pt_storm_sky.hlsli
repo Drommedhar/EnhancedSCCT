@@ -114,7 +114,7 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
     }
     const float skyExposure = lerp(1.0, 0.14, weather);
     return (clearSky * transmittance + cloudLight + haze + rainHaze) * skyExposure +
-        moon * transmittance + flashLight;
+        moon * 40.0 + flashLight;
 }
 
 float3 StormMoonLight(float3 pos, out float3 toMoon)
