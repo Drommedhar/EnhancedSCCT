@@ -20,6 +20,7 @@ namespace
 
     Config::Value bTraceObjectives("Debug", "TraceObjectives", false);
     Native_t g_original = nullptr;
+    Native_t g_remove = nullptr;
 
     template <typename T>
     T& At(void* object, ptrdiff_t offset)
@@ -36,6 +37,20 @@ namespace
     {
         auto& code = At<uint8_t*>(stack, Frame_Code);
         Natives()[*code++](At<void*>(stack, Frame_Object), stack, result);
+    }
+
+    void __fastcall execRemoveObjective(void* object, void*, void* stack, void* result)
+    {
+        // EX_StringConst followed by EX_ByteConst. Never evaluate script expressions twice.
+        const auto code = At<const uint8_t*>(stack, Frame_Code);
+        if (scct::IsReadable(code, 68) && code[0] == 0x1f)
+        {
+            auto text = reinterpret_cast<const char*>(code + 1);
+            auto count = strnlen(text, 64);
+            if (count < 64 && code[count + 2] == 0x24)
+                spdlog::info("TraceObjectives: RemoveObjectiveFromMission id '{}' status={}", text, code[count + 3]);
+        }
+        g_remove(object, stack, result);
     }
 
     // Reads the four leading string parameters (package, section, key, id), then rewinds so the game's native
@@ -72,6 +87,12 @@ FEATURE(PostInit, ObjectiveTrace)
         spdlog::error("ObjectiveTrace: native {} at {:08X} is not exe code, not installed", iNative_AddObjective,
                       reinterpret_cast<uintptr_t>(slot));
         return;
+    }
+    auto& remove = Natives()[2222];
+    if (scct::IsExeCode(reinterpret_cast<uintptr_t>(remove)))
+    {
+        g_remove = remove;
+        remove = reinterpret_cast<Native_t>(&execRemoveObjective);
     }
     g_original = slot;
     slot = reinterpret_cast<Native_t>(&execAddObjective);

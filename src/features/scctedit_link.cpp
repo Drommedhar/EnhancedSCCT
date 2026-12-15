@@ -1310,9 +1310,18 @@ namespace
         if (!current || current->ArrayNum < 0 || current->ArrayNum > 4096 ||
             current->ArrayNum > current->ArrayMax) return false;
         if (current->ArrayNum && !scct::IsReadable(current->Data, current->ArrayNum * sizeof(Object))) return false;
-        for (int i = 0; i < current->ArrayNum; ++i)
-            if (static_cast<Object*>(current->Data)[i] == target) return true;
-        if (verify || !Append(*current, std::span(&target, 1))) return false;
+        auto entries = std::span(static_cast<Object*>(current->Data), size_t(current->ArrayNum));
+        // A refused ImportText may still have grown the array. The game dereferences every slot.
+        auto hole = std::ranges::find(entries, nullptr);
+        if (verify && hole != entries.end()) return false;
+        if (std::ranges::find(entries, target) != entries.end()) return true;
+        if (verify) return false;
+        if (hole != entries.end())
+        {
+            *hole = target;
+            return true;
+        }
+        if (!Append(*current, std::span(&target, 1))) return false;
         std::memcpy(source + field.offset, &*current, sizeof *current);
         return true;
     }
@@ -1333,4 +1342,26 @@ bool EditorHost::Bind(const std::wstring& file, bool verify)
         if (relation == std::end(Relations) || !BindLink(level, *relation, from, to, verify)) return false;
     }
     return input.eof();
+}
+
+bool EditorHost::StartAt(const std::wstring& file, bool verify)
+{
+    std::ifstream input{std::filesystem::path(file)};
+    std::array<float, 3> position{};
+    for (auto& axis : position)
+        if (!(input >> axis) || !std::isfinite(axis) || std::abs(axis) > 524288) return false;
+    auto actors = Field<scct::ScctTArray>(EditorLevel(), LevelActors);
+    if (actors.ArrayNum < 1 || actors.ArrayNum > 200000 ||
+        !scct::IsReadable(actors.Data, actors.ArrayNum * sizeof(Object))) return false;
+    Object start = nullptr;
+    auto type = ue::FindClass("EchelonPlayerStart");
+    for (auto actor : std::span(static_cast<Object*>(actors.Data), size_t(actors.ArrayNum)))
+        if (actor && ue::IsA(actor, type))
+        {
+            if (start) return false;
+            start = actor;
+        }
+    if (!start) return false;
+    spdlog::info("Gameplay: {} start {} {} {}", NameOf(start), position[0], position[1], position[2]);
+    return RoutineValue(ue::Reference(start), "Location", "StructProperty", position, verify);
 }

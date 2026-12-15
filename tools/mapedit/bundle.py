@@ -321,6 +321,8 @@ def cmd_apply(args):
             "SELECT NONE",
         ]
     bindings = gameplay_commands(edits_dir, edits) if edits.get("paste") else []
+    if args.start:
+        bindings.append(f'PLUGIN STARTAT FILE="{Path(args.start).resolve()}"')
     lines.extend(bindings)
     movers = keep_movers(level) if level and edits["mode"] != "new" else []
     if movers:
@@ -343,7 +345,7 @@ def cmd_apply(args):
     lines.append(f"MAP SAVE FILE={saved}")
     if bindings or args.after:
         lines.append(f"MAP LOAD FILE={saved}")
-        lines.extend(line.replace("PLUGIN ", "PLUGIN CHECK", 1) for line in bindings)
+        lines.extend(line.replace("PLUGIN ", "PLUGIN CHECK", 1).replace("CHECKSTARTAT ", "CHECKSTART ") for line in bindings)
     if args.after:
         lines += [
             "ACTOR SELECT ALL",
@@ -424,6 +426,7 @@ def main():
     p.add_argument("--folder", default="Remake")
     p.add_argument("--name")
     p.add_argument("--after")
+    p.add_argument("--start")
     p.add_argument("--paths", action="store_true")
     p.add_argument(
         "--level",

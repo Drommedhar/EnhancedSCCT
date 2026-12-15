@@ -8,6 +8,7 @@ param(
     # Data\Maps\<Folder>\<Name>.scl; [MapRemake] Folder=<Folder> makes the game load it in place of the stock map
     [string]$Folder = 'Remake',
     [string]$Name = '',
+    [string]$StartAt = '',
     [string]$After = '',
     # Rebuild existing navigation meshes. Automatic for authored patrols.
     [switch]$Paths,
@@ -27,6 +28,7 @@ $commands = "$Edits\apply_commands.txt"
 $extra = @('--folder', $Folder)
 if ($Name) { $extra += @('--name', $Name) }
 if ($After) { $extra += @('--after', [IO.Path]::GetFullPath($After)) }
+if ($StartAt) { $extra += @('--start', [IO.Path]::GetFullPath($StartAt)) }
 if ($Paths) { $extra += '--paths' }
 if (-not $Level) {
     $source = (Get-Content "$Edits\edits.json" -Raw | ConvertFrom-Json).sourceMap

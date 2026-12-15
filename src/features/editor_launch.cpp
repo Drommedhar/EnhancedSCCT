@@ -475,6 +475,8 @@ namespace
         auto verb = EditorCommandFile::PluginVerb(command);
         if (verb.empty())
             return exec(execThis, command.c_str(), output);
+        if (verb == L"STARTAT" || verb == L"CHECKSTART")
+            return EditorHost::StartAt(EditorCommandFile::Value(command, L"FILE"), verb == L"CHECKSTART");
         if (verb == L"BIND" || verb == L"CHECKBIND")
             return EditorHost::Bind(EditorCommandFile::Value(command, L"FILE"), verb == L"CHECKBIND");
         if (verb == L"PATROL" || verb == L"CHECKPATROL")

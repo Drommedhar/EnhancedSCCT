@@ -222,6 +222,29 @@ namespace
             invincible ? (*invincible ? "yes" : "no, the cheat did not set it") : "no bInvincible on his controller");
     }
 
+    void TraceGameplay()
+    {
+        static ULONGLONG next = 0;
+        if (GetTickCount64() < next) return;
+        next = GetTickCount64() + 500;
+        const auto tag = ue::FindProperty(ue::FindClass("Actor"), "Tag", "NameProperty");
+        for (auto [cls, flag] : { std::pair{"EAIVolume", "bAllReadyBeenTrigged"},
+                                  std::pair{"ESoundTrigger", "bAlreadyVisited"} })
+        {
+            auto type = ue::FindClass(cls);
+            if (!type) continue;
+            auto triggered = ue::FindProperty(type, flag, "BoolProperty");
+            ue::ForEachObjectOfClass(type, [&](ue::ObjectRef ref) {
+                auto view = ref.Open();
+                auto id = ue::Read<int>(view, tag);
+                auto name = id ? scct::NameAnsi(*id) : nullptr;
+                if (name && std::string_view(name).starts_with("GP_"))
+                    if (auto state = ue::ReadBool(view, triggered))
+                        spdlog::info("TraceTrigger: {} {} {}={}", cls, name, flag, *state);
+            });
+        }
+    }
+
     void TraceSam(void* viewport)
     {
         static ULONGLONG last = 0;
@@ -235,6 +258,7 @@ namespace
         struct Vector { float x, y, z; };
         void* pawn = PawnOf(actor, invincible);
         const auto at = pawn ? ue::Read<Vector>(ue::Reference(pawn).Open(), location) : std::nullopt;
+        if (at) TraceGameplay();
         if (at)
             spdlog::info("TraceSam: Sam at {:.1f} {:.1f} {:.1f}", at->x, at->y, at->z);
     }

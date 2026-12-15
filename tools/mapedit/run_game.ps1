@@ -59,6 +59,7 @@ param(
     # With QuickLoad: after the dumps, turns the camera in four sweeps of 90 mouse moves of this many counts
     [int]$Turn = 0,
     # With QuickLoad: before the dumps, holds these keys in turn: "a:600,d:300" (W A S D, milliseconds)
+    [switch]$Interactive,
     [string]$Walk = "",
     # With Walk: milliseconds after the walk before the "after" screenshot (ripples fade: keep it short)
     [int]$AfterMs = 2000,
@@ -410,15 +411,17 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         Write-Output "CLICK $point : $([MenuKeys]::Click($proc.MainWindowHandle, [int]$xy[0], [int]$xy[1]))"
         Start-Sleep -Milliseconds 700
     }
-    if ($Walk -ne "") {
+    if ($Walk -ne "" -or $Interactive) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
         $grab = { param($name) $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($bm); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $bm.Save("$outDir\$lbl.$name.png"); $g.Dispose(); $bm.Dispose() }
         & $grab "before"
-        foreach ($step in $Walk.Split(',')) {
+        foreach ($step in ($Walk.Split(',') | Where-Object { $_ })) {
             $kv = $step.Split(':')
             Write-Output "WALK $step : $([MenuKeys]::Hold($proc.MainWindowHandle, $kv[0][0], [int]$kv[1]))"
         }
-        Start-Sleep -Milliseconds $AfterMs
+        if ($Interactive) {
+            if ($proc.WaitForExit($AfterMs)) { return $false }
+        } else { Start-Sleep -Milliseconds $AfterMs }
         & $grab "after"
     }
     if ($PrePitch -ne 0) {

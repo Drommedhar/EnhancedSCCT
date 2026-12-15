@@ -6,6 +6,7 @@ namespace EditorHost
 {
     // Runs an UnrealEd console command or a PLUGIN verb (COPYT3D, PASTET3D, MENU ID=<menu command>) the way the
     // command file does. Returns UEditorEngine::Exec's result (0 for failure).
+    bool StartAt(const std::wstring& file, bool verify);
     bool Bind(const std::wstring& file, bool verify);
     bool Patrol(const std::wstring& file, bool verify);
     int Execute(const std::wstring& command);
