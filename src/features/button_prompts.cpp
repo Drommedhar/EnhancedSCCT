@@ -1056,6 +1056,7 @@ namespace
         auto context = g_context(menus);
         auto top = context ? TopPage(context) : nullptr;
         MenuCursor_Tick(menus);
+        if (GameUI::MenuTick(top)) return;
 
         const uint32_t topPageId = top ? Field<uint32_t>(top, Page_Id) : 0;
         if (topPageId == P_MsgBox_Training || topPageId == P_MsgBox_Training2)
@@ -1145,7 +1146,6 @@ namespace
         }
 
         g_padWasInUse = SDLController_InUse();
-        GameUI::MenuTick(top);
     }
 
     // The first pad key after the mouse left nothing selected only selects, as the menus' tick would have

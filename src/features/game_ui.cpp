@@ -231,20 +231,27 @@ namespace GameUI
             spdlog::info("GameUI: in-game manager loadout {} at {}", manager[0x84], GetTickCount64());
     }
 
-    void MenuTick(uint8_t* current)
+    bool MenuTick(uint8_t* current)
     {
-        if (!game || !game->activeLoad()) return;
+        if (!game || !game->activeLoad()) return false;
+        bool stable = top == current;
         top = current;
-        if (!top) return;
+        if (!top || !stable) return false;
         // The game queues a transition after LoadingDone. Dispatching inside it can leave
         // the loading page above the HUD. Advance only after the menu stack has ticked.
-        if (pendingScreen && top == loadingPage) AdvancePrompt();
+        if (pendingScreen && top == loadingPage)
+        {
+            AdvancePrompt();
+            return sentKey;
+        }
         if (pendingLoadout && top == loadoutPage && (current[0x20] & 2))
         {
             auto handler = pendingLoadout;
             pendingLoadout = nullptr;
             Accept(handler);
+            return true;
         }
+        return false;
     }
 
     void Cancel()
