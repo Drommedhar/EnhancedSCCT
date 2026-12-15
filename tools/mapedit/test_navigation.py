@@ -55,6 +55,12 @@ class Navigation(unittest.TestCase):
         self.assertEqual((self.root / "patrol0.txt").read_text().splitlines(),
                          ["GP_Guard1_Patrol", "GP_One 0 - -", "GP_Two 1 - -"])
 
+    def test_idle_nav(self):
+        self.paste.write_text(self.paste.read_text().replace("GOAL_Patrol", "GOAL_Wait"))
+        edits = {"mode": "new", "paste": "paste.t3d", "actors": []}
+        gameplay_commands(self.root, edits, actors, object_path)
+        self.assertIn("GP_Guard1 GoalNav GP_Nav1", (self.root / "bindings.txt").read_text())
+
     def test_unreachable(self):
         self.paste.write_text(self.paste.read_text().replace("Y=310", "Y=910"))
         with self.assertRaisesRegex(ValueError, "GP_Guard1: select one navmesh"):

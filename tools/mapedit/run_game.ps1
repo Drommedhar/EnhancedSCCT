@@ -438,9 +438,25 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         Write-Output "CLICK $point : $([MenuKeys]::Click($proc.MainWindowHandle, [int]$xy[0], [int]$xy[1]))"
         Start-Sleep -Milliseconds 700
     }
-    if ($Walk -ne "" -or $Interactive) {
+    if ($Walk -ne "" -or $Interactive -or $SaveLoad) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-        $grab = { param($name) $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($bm); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $bm.Save("$outDir\$lbl.$name.png"); $g.Dispose(); $bm.Dispose() }
+        $grab = {
+            param($name)
+            $hwnd = $proc.MainWindowHandle
+            if ($DisplayMode -eq 1 -and ![MenuKeys]::Borderless($hwnd)) {
+                if (!$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
+                throw 'Lost borderless fullscreen before capture'
+            }
+            $r = [System.Windows.Forms.Screen]::FromHandle($hwnd).Bounds
+            $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+            $g = [System.Drawing.Graphics]::FromImage($bm)
+            try {
+                $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size)
+                $bm.Save("$outDir\$lbl.$name.png")
+            } finally { $g.Dispose(); $bm.Dispose() }
+        }
+    }
+    if ($Walk -ne "" -or $Interactive) {
         & $grab "before"
         $shot = 0
         foreach ($step in ($Walk.Split(',') | Where-Object { $_ })) {
@@ -484,7 +500,7 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
     if ($PreTurn -ne 0) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
         [MenuKeys]::Focus($proc.MainWindowHandle) | Out-Null
-    $r0 = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $r0 = [System.Windows.Forms.Screen]::FromHandle($proc.MainWindowHandle).Bounds
     $bm0 = New-Object System.Drawing.Bitmap $r0.Width, $r0.Height
     $g0 = [System.Drawing.Graphics]::FromImage($bm0); $g0.CopyFromScreen($r0.Location, [System.Drawing.Point]::Empty, $r0.Size); $g0.Dispose()
     $bm0.Save("$outDir\$lbl.start.png"); $bm0.Dispose()
@@ -496,7 +512,7 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         [MenuKeys]::Focus($proc.MainWindowHandle) | Out-Null
         $burstDir = "$outDir\$lbl.burst"
         New-Item -ItemType Directory -Force -Path $burstDir | Out-Null
-        $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $r = [System.Windows.Forms.Screen]::FromHandle($proc.MainWindowHandle).Bounds
         $frames = @()
         # BurstWalk: the key of each frame
         $walkKeys = @()
@@ -535,18 +551,17 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
     }
     if ($SaveLoad) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-        $grab2 = { param($name) $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($bm); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $bm.Save("$outDir\$lbl.$name.png"); $g.Dispose(); $bm.Dispose() }
         Write-Output "QUICKSAVE: sent=$([MenuKeys]::Send($proc.MainWindowHandle, '&'))"
         Start-Sleep -Seconds 6
         foreach ($step in $SaveLoadWalk.Split(',') | Where-Object { $_ }) {
             $kv = $step.Split(':')
             Write-Output "WALK_AFTER_SAVE $step : $([MenuKeys]::Hold($proc.MainWindowHandle, $kv[0][0], [int]$kv[1]))"
         }
-        & $grab2 "moved"
+        & $grab "moved"
         Write-Output "QUICKLOAD: sent=$([MenuKeys]::Send($proc.MainWindowHandle, '!'))"
         Start-Sleep -Seconds 12
         [MenuKeys]::Hold($proc.MainWindowHandle, 'd', 250) | Out-Null
-        & $grab2 "loaded"
+        & $grab "loaded"
     }
     if ($PathTracing -eq 0) { return $true }
     $shots = @(@{ name = "traced"; pre = "" })

@@ -98,11 +98,22 @@ def gameplay_commands(folder, edits, actors, object_path):
         "FrontOpener",
         "AlarmTriggerDev",
     }
-    for cls, name, props in actors(folder / edits["paste"]):
+    placed = actors(folder / edits["paste"])
+    local = {name: list(triangles(folder, props, True))
+             for cls, name, props in placed if cls == "NavMeshActor"}
+    for cls, name, props in placed:
         if cls == "NavMeshActor":
             bindings.append(f"{name} NavMesh Build")
         if not name.startswith("GP_"):
             continue
+        goal = props.get("Default", "")
+        if local and "GOAL_Wait" in goal and "Nav=" not in goal:
+            location = components(props["Location"], "XYZ")
+            surfaces = [tag for tag, faces in local.items()
+                        if any(surface(location, face) for face in faces)]
+            if len(surfaces) != 1:
+                raise ValueError(f"{name}: select one navmesh for idle goal, found {surfaces}")
+            bindings.append(f"{name} GoalNav {surfaces[0]}")
         for key, value in props.items():
             field = key.split("(")[0]
             target = object_path(value).removeprefix("MyLevel.")
