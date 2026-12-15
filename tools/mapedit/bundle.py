@@ -255,7 +255,7 @@ def cmd_apply(args):
         # each cached portal, including deleted brushes (Lighthouse Brush123).
         source_classes = {cls for cls, _, _ in actors(level)}
         if "ESwingingDoor" in source_classes:
-            lines.append("SET ESwingingDoor Portal None")
+            lines.append("PLUGIN CLEARDOORPORTALS")
         classes = sorted(source_classes - KEEP_IN_NEW_MAP)
         for cls in classes:
             lines += [

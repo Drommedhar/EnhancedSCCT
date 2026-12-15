@@ -4,6 +4,7 @@
 #include "config.hpp"
 #include "feature.hpp"
 #include "scct_globals.hpp"
+#include "ue_reflect.hpp"
 #include "editor_command_file.hpp"
 
 #include <deque>
@@ -468,6 +469,48 @@ namespace
         g_commandFileClaimed = false;
     }
 
+    // A template keeps doors for the cooked navmesh but deletes their BSP portals.
+    // EchelonLevelInfo caches these pointers and dereferences them during quicksave.
+    bool ClearDoorPortals()
+    {
+        const auto* door = ue::FindClass("Echelon.EBaseDoor");
+        const auto* brush = ue::FindClass("Engine.Brush");
+        const auto portal = ue::FindProperty(door, "Portal", "ObjectProperty");
+        if (!door || !brush || portal.offset < 0)
+            return false;
+
+        unsigned doors = 0, cleared = 0;
+        bool valid = true;
+        ue::ForEachObjectOfClass(door, [&](ue::ObjectRef ref) {
+            const auto view = ref.Open();
+            const auto linked = ue::Read<const void*>(view, portal);
+            if (!linked || (*linked && !ue::IsA(*linked, brush)))
+            {
+                valid = false;
+                return;
+            }
+            ++doors;
+            if (*linked)
+            {
+                void* empty = nullptr;
+                std::memcpy(const_cast<std::byte*>(view.data()) + portal.offset, &empty, sizeof(empty));
+                ++cleared;
+            }
+        });
+        spdlog::info("EditorCommands: cleared {} portals on {} doors", cleared, doors);
+        return valid && doors != 0;
+    }
+
+    void AbortEditorCommands(HWND window)
+    {
+        {
+            std::lock_guard lock(g_commandMutex);
+            g_commands.clear();
+        }
+        FinishEditorCommandFile(false);
+        PostMessageW(window, WM_CLOSE, 0, 0);
+    }
+
     void RunEditorCommand(HWND window)
     {
         StopFeedingClipboard();
@@ -503,12 +546,7 @@ namespace
         if (!exec || !output)
         {
             spdlog::error("EditorCommands: GEditor, Exec, or GLog is unavailable; command '{}' was not executed", Utf8(command));
-            {
-                std::lock_guard lock(g_commandMutex);
-                g_commands.clear();
-            }
-            FinishEditorCommandFile(false);
-            PostMessageW(window, WM_CLOSE, 0, 0);
+            AbortEditorCommands(window);
             return;
         }
 
@@ -529,6 +567,8 @@ namespace
         int result = 0;
         if (verb.empty())
             result = exec(execThis, command.c_str(), output);
+        else if (verb == L"CLEARDOORPORTALS")
+            result = ClearDoorPortals();
         else if (verb == L"COPYT3D")
             result = CopyT3D(exec, execThis, output, EditorCommandFile::Value(command, L"FILE"));
         else if (verb == L"PASTET3D")
@@ -540,12 +580,7 @@ namespace
         if (!result)
         {
             spdlog::error("EditorCommands: Exec returned false; remaining commands were skipped");
-            {
-                std::lock_guard lock(g_commandMutex);
-                g_commands.clear();
-            }
-            FinishEditorCommandFile(false);
-            PostMessageW(window, WM_CLOSE, 0, 0);
+            AbortEditorCommands(window);
             return;
         }
 
