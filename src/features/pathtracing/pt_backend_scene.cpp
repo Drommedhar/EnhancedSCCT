@@ -262,6 +262,8 @@ namespace
     std::list<Instance> worldInstances;
     std::unordered_map<uint64_t, std::list<Instance>::iterator> worldByKey;
     std::unordered_set<uint64_t> skyKeys;   // the sky zone's draws: kept out of the world when the survey draws them too
+    std::unordered_set<const void*> stormSkyZones;
+    bool stormSkyZonesReady = false;
     // The level's sky zone (Capture::LevelSky): each static mesh of it as the game last drew it, traced in every frame
     // whether or not the game draws the zone in this one (until the scene is cleared: a new level, a device reset)
     std::unordered_map<uint64_t, Instance> levelSky;
@@ -6468,10 +6470,20 @@ namespace
         std::vector<SeenRigid> seenRigid;
         seenRigid.reserve(frame.draws.size());
         std::unordered_set<uint64_t> skyDrawn;   // the sky zone's meshes the game drew for this frame
+        if (StormSky::Enabled() && !stormSkyZonesReady)
+        {
+            for (const auto& zone : Lights::SkyZones())
+                stormSkyZones.insert(zone.zone);
+            stormSkyZonesReady = true;
+        }
         for (uint32_t i = 0; i < frame.draws.size(); i++)
         {
             const DrawPacket& draw = frame.draws[i];
-            if (StormSky::Enabled() && draw.sky)
+            const Float3 drawPosition{ draw.localToWorld.m[3][0], draw.localToWorld.m[3][1], draw.localToWorld.m[3][2] };
+            const void* drawZone = frame.env.meshZones ? frame.env.meshZones->Find(drawPosition) : nullptr;
+            const bool stormSkyDraw = StormSky::Enabled() &&
+                (draw.sky || (drawZone && stormSkyZones.contains(drawZone)));
+            if (stormSkyDraw)
             {
                 skyKeys.insert(draw.instanceKey);
                 if (const auto known = worldByKey.find(draw.instanceKey); known != worldByKey.end())
@@ -7341,6 +7353,8 @@ void pt::bk::SceneClear()
     worldByKey.clear();
     worldInstances.clear();
     skyKeys.clear();
+    stormSkyZones.clear();
+    stormSkyZonesReady = false;
     levelSky.clear();
     lastSurvey = 0;
     lastSurveyFrame = 0;
