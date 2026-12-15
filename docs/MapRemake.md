@@ -4,10 +4,11 @@ The original maps get new meshes, textures, materials and sky; the game logic (a
 objectives) stays as it is. The traversable space stays the same: new geometry never reaches into the space Sam,
 the AI or the camera move through. 01_Lighthouse is the first map.
 
-## Decisions (2026-12-14)
+## Decisions (2026-12-15)
 
-- The remake is a separate map file of the same mission (`01_Lighthouse_Remake.scl`), loaded instead of the original
-  when the mod's setting is on. The original file and old saves stay intact.
+- The remake is a separate map file of the same mission, saved as `Data\Maps\Remake\01_Lighthouse.scl`. Keep the
+  package name `01_Lighthouse`; `[MapRemake] Enabled=1` redirects the file while localization, sound banks, loadout,
+  per-level path tracing and old saves keep their stock identity.
 - The map file is edited (with the mod's editor) for what the game must know: collision of new walkable parts, blocking
   where new visuals stand, new sections. The look comes from the path tracer.
 - Assets: CC0 libraries (Poly Haven, ambientCG), generated images (Codex), procedural meshes from headless Blender.
@@ -63,22 +64,43 @@ An existing candidate is required; when it is absent, the original path is opene
 block is part of that same file open, so the engine reads the redirected package and its Havok data together. Old
 saves remain full level snapshots and do not depend on this source file redirect.
 
-**Implementation evidence (2026-12-14):** the Release Win32 build completed and produced
-`bin\Release\EnhancedSCCT.asi`. The game loaded the unmodified stock map copy from `Data\Maps\Remake`; the captured
-log records `MapRemake: ...Data\Maps\01_lighthouse.scl -> ...Data\Maps\Remake\01_lighthouse.scl`, and the game
-captured a level frame. This proves file selection and loading with the original Havok block present. Walking,
-quicksave/reload, a visibly changed map, and an editor saved map have not been tested. The test harness printed a
-missing `quicksave_map.ps1` warning because its temporary copy was run outside the harness directory; it nevertheless
-started the game, captured the frame and wrote the redirect log.
+**Redirect and editor round-trip proof (2026-12-15):** the Release Win32 build produced
+`bin\Release\EnhancedSCCT.asi`. The redirect was first checked with a stock map copy. The editor automation then
+loaded `Data\Maps\01_Lighthouse.scl`, saved it unchanged as `Data\Maps\Remake\01_Lighthouse.scl`, and exited. Both
+`Exec('MAP LOAD ...')` and `Exec('MAP SAVE ...')` returned `1`; the command file ended in `.done`. The saved map is
+3,621,663 bytes, retains the Unreal package version 100 / licensee 124 header and an appended `hkWorld` block. The
+game subsequently selected that file through the redirect, captured a level frame, walked forward, quicksaved and
+reloaded. See `artifacts/map-remake/lighthouse_editor_roundtrip_quit/EnhancedSCCT.log`,
+`artifacts/map-remake/lighthouse_roundtrip/01_Lighthouse.scl`, and
+`artifacts/lighthouse_remake_roundtrip/EnhancedSCCT.log` plus the before/after PNG captures.
 
-**Editor automation:** no reusable command-file automation has been implemented. `editor_launch.cpp` starts the editor
-DLL in the game process when `[Editor] Enabled=1`. The editor launched, `SCCTEd_Register()` returned a non-null class,
-and its report showed editor ticks advancing. Sending a console command did not produce a logged map load, so the
-round trip stopped before saving. Do not treat a successful editor launch as proof that a save is valid.
+**Editor automation:** `editor_launch.cpp` accepts `[Editor] CommandFile=EditorCommands.txt`. The UTF-8 command
+file is read relative to `System\plugins`, claimed as `.running`, and processed on the editor UI thread. Blank lines
+and lines starting with `#` or `;` are ignored. Each command and return value is logged; completion produces `.done`
+or `.done.failed`. `QUIT` posts a thread quit message after the commands finish. The ASI waits until the editor has
+ticked 60 times and startup modal dialogs are closed. It reads `GEditor` from `SCCTEd.dll`, locates the secondary
+`FExec` interface at object offset `+40`, verifies vtable slot 0 against the DLL's `Exec` address, and calls it with
+`GLog` as the output device. This interface adjustment is necessary; calling slot 56 on the primary vtable passed
+the wrong `this` pointer and hung inside `Exec`.
 
-**Risks and validation still required:** an editor save may rebuild or omit Havok collision and navigation data;
-inspect the saved file and test collision, AI patrol and old-save reload before relying on it. The redirect test only
-proves that an unchanged copy loads. A harmless visible edit and a colliding imported mesh remain unproven.
+The reusable runner is `tools/run_editor_map_commands.ps1`. Its default command file is:
+
+```text
+MAP LOAD FILE=..\Data\Maps\01_Lighthouse.scl
+MAP SAVE FILE=..\Data\Maps\Remake\01_Lighthouse.scl
+QUIT
+```
+
+Run it from the worktree with `powershell -File tools\run_editor_map_commands.ps1 -Asi bin\Release\EnhancedSCCT.asi`.
+Use `-CommandFile <path>` or `-Commands <line1>,<line2>` for another operation and `-Label <name>` to preserve a
+run's log and backups. It installs the worktree ASI and temporary `[Editor] Enabled=1` settings, starts
+`System\UnrealEd.exe`, closes startup `#32770` dialogs through `DialogGuard`, captures both logs, and restores the
+installed ASI, INI and log before releasing the game lock.
+
+**Remaining proof:** a visible colliding ASE mesh in a new package has not yet been added and tested. AI patrol and
+old-save reload also remain unchecked. Editor saves rewrite package offsets and rebuild Havok; a successful load and
+quicksave/reload prove the current saved block is usable for this run, but do not prove navigation rebuilds correctly
+or cover other AI routes and save states.
 
 **Files added to the game install for the editor:** `System\UnrealEd.exe`, `System\EdSplash.bmp`,
 `System\plugins\SCCTEd.dll`, and `System\plugins\SCCTUcc.dll`, copied from `build\game-validation\System`.
