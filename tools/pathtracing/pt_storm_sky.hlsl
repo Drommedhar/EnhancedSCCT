@@ -26,23 +26,6 @@ void StormViewCS(uint3 id : SV_DispatchThreadID)
     if (any(first >= halfSize))
         return;
 
-    bool open = false;
-    [unroll]
-    for (uint k = 0u; k < 4u; ++k)
-    {
-        const uint2 halfPixel = min(first + uint2(k & 1u, k >> 1u), halfSize - 1u);
-        const uint2 pixel = min(halfPixel * 2u, renderSize - 1u);
-        open = open || screen[S_LINEAR_DEPTH][pixel].x <= 0.0 || screen[S_EMISSIVE][pixel].a > 2.5;
-    }
-    if (!open)
-    {
-        stormSkyView[first] = 0.0;
-        if (first.x + 1u < halfSize.x) stormSkyView[first + uint2(1u, 0u)] = 0.0;
-        if (first.y + 1u < halfSize.y) stormSkyView[first + uint2(0u, 1u)] = 0.0;
-        if (first.x + 1u < halfSize.x && first.y + 1u < halfSize.y) stormSkyView[first + uint2(1u, 1u)] = 0.0;
-        return;
-    }
-
     const uint2 centre = min(first + 1u, halfSize - 1u);
     const float3 rayView = normalize(ViewRay(float2(centre) * 2.0 + 0.5));
     const float3 dir = normalize(mul(float4(rayView, 0.0), viewToWorld).xyz);
