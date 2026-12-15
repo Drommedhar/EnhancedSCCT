@@ -164,9 +164,18 @@ def recover(game, level, targets):
                 continue
 
 
-def complete(game, level, targets, meshes, missing):
-    recover(game, level, targets)
-    for ref, path in targets.items():
-        if path.exists() and path.stat().st_size:
-            meshes[ref] = f"meshes/{path.name}"
-            missing.remove(ref)
+def available(paths):
+    found = {
+        m: f"meshes/{p.name}"
+        for m, p in paths.items()
+        if p.is_file() and p.stat().st_size
+    }
+    return found, sorted(paths.keys() - found.keys())
+
+
+def previews(paths, game, level):
+    meshes, missing = available(paths)
+    if missing and game:
+        recover(Path(game), level, {m: paths[m] for m in missing})
+        return available(paths)
+    return meshes, missing
