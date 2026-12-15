@@ -6472,7 +6472,16 @@ namespace
         {
             const DrawPacket& draw = frame.draws[i];
             if (StormSky::Enabled() && draw.sky)
+            {
+                skyKeys.insert(draw.instanceKey);
+                if (const auto known = worldByKey.find(draw.instanceKey); known != worldByKey.end())
+                {
+                    worldInstances.erase(known->second);
+                    worldByKey.erase(known);
+                }
+                levelSky.erase(draw.instanceKey);
                 continue;
+            }
             if (!Traced(draw))
                 continue;
 
