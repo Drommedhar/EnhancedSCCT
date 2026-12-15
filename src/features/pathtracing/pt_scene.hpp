@@ -370,6 +370,12 @@ namespace pt
         void AddCookie(const SpotCookie& cookie);
         // A survey of the whole level was added to this frame's draws; it counts them
         void SetSurvey(uint32_t survey);
+        // A piece of the level the remake hides (scene.json hide rules, pt_backend_scene.cpp HideByRemakeRule), by the
+        // origin of its transform and its triangle count: the game draws it neither (its depth prepass too), so its
+        // depth does not stand in front of the remake's meshes behind it and fail the composite there (a sea tunnel
+        // through a hidden rock showed black). Still captured, as a stand-in is. Cleared with the level
+        void HideGameDraw(const Float3& anchor, uint32_t primitives);
+        void ClearHiddenGameDraws();
         void LevelChanged();
         void OnDeviceReset();
         // The game draws water, glass and reflective materials over the traced image instead of the tracer

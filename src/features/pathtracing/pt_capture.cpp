@@ -2828,6 +2828,29 @@ namespace
         return zones->StandIn({ m.m[3][0], m.m[3][1], m.m[3][2] });
     }
 
+    // The remake's hidden pieces (pt::Capture::HideGameDraw): the origin of each one's transform and its triangle count
+    std::mutex g_hiddenLock;
+    std::vector<std::pair<pt::Float3, uint32_t>> g_hiddenDraws;
+    std::atomic<bool> g_anyHidden{ false };
+
+    // One of them, drawn in the main view: the game draws it neither, as a stand-in
+    bool RemakeHiddenDraw(const uint8_t* self, int primitives)
+    {
+        if (!g_anyHidden.load(std::memory_order_relaxed) || !s.main || s.depth != 1 || s.translucent || self != s.renderInterface ||
+            primitives <= 0)
+            return false;
+        pt::Float4x4 m;
+        std::memcpy(&m, self + ri::LocalToWorld, sizeof(m));
+        std::lock_guard lock(g_hiddenLock);
+        for (const auto& [at, count] : g_hiddenDraws)
+        {
+            const float dx = m.m[3][0] - at.x, dy = m.m[3][1] - at.y, dz = m.m[3][2] - at.z;
+            if (count == static_cast<uint32_t>(primitives) && dx * dx + dy * dy + dz * dz <= 1.0f)
+                return true;
+        }
+        return false;
+    }
+
     // Around one of the engine's draws in the main view: its D3D draw asks SkipGameDraw first
     class GameDrawFilter
     {
@@ -2883,7 +2906,7 @@ namespace
             }
             return;
         }
-        const bool standIn = StandInDraw(self);
+        const bool standIn = StandInDraw(self) || RemakeHiddenDraw(self, primitives);
         {
             const bool sprite = SpriteDraw(self);
             if (sprite)
@@ -2941,7 +2964,7 @@ namespace
             }
             return;
         }
-        const bool standIn = StandInDraw(self);
+        const bool standIn = StandInDraw(self) || RemakeHiddenDraw(self, primitives);
         {
             const bool sprite = SpriteDraw(self);
             if (sprite)
@@ -3637,6 +3660,23 @@ namespace
         }
         shTranslucent.ccall<void>(list, a, b);
     }
+}
+
+void pt::Capture::HideGameDraw(const Float3& anchor, uint32_t primitives)
+{
+    std::lock_guard lock(g_hiddenLock);
+    for (const auto& [at, count] : g_hiddenDraws)
+        if (count == primitives && at.x == anchor.x && at.y == anchor.y && at.z == anchor.z)
+            return;
+    g_hiddenDraws.emplace_back(anchor, primitives);
+    g_anyHidden.store(true, std::memory_order_relaxed);
+}
+
+void pt::Capture::ClearHiddenGameDraws()
+{
+    std::lock_guard lock(g_hiddenLock);
+    g_hiddenDraws.clear();
+    g_anyHidden.store(false, std::memory_order_relaxed);
 }
 
 bool pt::Capture::GameDrawsTranslucency()

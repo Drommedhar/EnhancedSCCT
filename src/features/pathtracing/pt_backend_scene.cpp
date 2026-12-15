@@ -6640,7 +6640,12 @@ namespace
             if (!Traced(draw))
                 continue;
             if (HideByRemakeRule(draw, frame.env.meshZones.get()))
+            {
+                // The game draws it neither from the next frame on: its depth would cover the remake behind it
+                pt::Capture::HideGameDraw({ draw.localToWorld.m[3][0], draw.localToWorld.m[3][1], draw.localToWorld.m[3][2] },
+                    draw.primitiveCount);
                 continue;
+            }
 
             if (draw.dynamic)
             {
@@ -7513,6 +7518,7 @@ void pt::bk::SceneClear()
     remakeKeys.clear();
     remakeHideHits.clear();
     remakeHideSummaryLogged = false;
+    pt::Capture::ClearHiddenGameDraws();
     skyKeys.clear();
     levelSky.clear();
     lastSurvey = 0;
