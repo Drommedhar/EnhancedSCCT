@@ -1,5 +1,8 @@
 #include "stdafx.h"
+#include "config.hpp"
 #include "feature.hpp"
+#include "ue_reflect.hpp"
+#include <map>
 
 // An AI pawn following a navmesh path steers at a point GroundSpeed * 1.5 * frame time ahead of it. At high frame rates
 // that point is almost on top of the pawn, so a pawn pressed against another one keeps aiming into it instead of
@@ -16,8 +19,35 @@ namespace
 
     SafetyHookMid g_lookahead{};
 
+    // Debug.TraceAI (milliseconds, 0 off): which pawns followed a navmesh path since the last line and where they are.
+    // Map tests (tools/mapedit) read it to check that the AI still patrols an edited map.
+    Config::Value nTraceAI("Debug", "TraceAI", 0);
+
+    void TraceAI(const void* pawn)
+    {
+        static ULONGLONG last = 0;
+        static std::map<const void*, unsigned> steps;
+        steps[pawn]++;
+        const ULONGLONG now = GetTickCount64();
+        if (now - last < static_cast<ULONGLONG>(static_cast<int32_t>(nTraceAI)) || !ue::Validate())
+            return;
+        last = now;
+        static const ue::Property location = ue::FindProperty(ue::FindClass("Engine.Actor"), "Location", "StructProperty");
+        struct Vector { float x, y, z; };
+        for (const auto& [who, count] : steps)
+        {
+            const auto ref = ue::Reference(who);
+            const auto at = ue::Read<Vector>(ref.Open(), location);
+            if (at)
+                spdlog::info("TraceAI: pawn {} follows a path ({} steps) at {:.1f} {:.1f} {:.1f}", ref.index, count, at->x, at->y, at->z);
+        }
+        steps.clear();
+    }
+
     void Lookahead(SafetyHookContext& ctx)
     {
+        if (nTraceAI > 0)
+            TraceAI(reinterpret_cast<const void*>(ctx.ebp));
         auto level = *reinterpret_cast<uint8_t**>(ctx.ebp + Actor_Level);
         if (level == nullptr)
             return;

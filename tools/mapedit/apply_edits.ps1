@@ -1,0 +1,29 @@
+# Applies an edits bundle from the engine editor (edits.json, paste.t3d, meshes\*.ase; engine docs/map-bundle.md) in
+# SCCTEd: loads the source map (a new map deletes its actors first), imports the meshes, pastes the actors, rebuilds
+# BSP when brushes changed, applies lighting and saves a SEPARATE map file under Data\Maps\<Folder>\ (the original maps
+# stay untouched). With -After it reloads the saved map and exports it as T3D for checks. The test install must be in
+# place (game_install.ps1 -Install). Never pipe this through Select-Object -First.
+param(
+    [Parameter(Mandatory)][string]$Edits,
+    # Data\Maps\<Folder>\<Name>.scl; [MapRemake] Folder=<Folder> makes the game load it in place of the stock map
+    [string]$Folder = 'Remake',
+    [string]$Name = '',
+    [string]$After = '',
+    # Also runs PATHS BUILD (off: SCCT's AI navigation is NavMesh actors, which a mesh edit does not change)
+    [switch]$Paths,
+    [string]$Label = 'apply'
+)
+$ErrorActionPreference = 'Stop'
+$game = 'D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory'
+$Edits = [IO.Path]::GetFullPath($Edits)
+if ($Folder -match '\.\.|^[\\/]|:') { throw 'Folder must be a subfolder of Data\Maps' }
+New-Item -ItemType Directory -Force "$game\Data\Maps\$Folder" | Out-Null
+$commands = "$Edits\apply_commands.txt"
+$extra = @('--folder', $Folder)
+if ($Name) { $extra += @('--name', $Name) }
+if ($After) { $extra += @('--after', [IO.Path]::GetFullPath($After)) }
+if ($Paths) { $extra += '--paths' }
+python (Join-Path $PSScriptRoot 'bundle.py') apply $Edits $commands @extra
+if ($LASTEXITCODE) { throw 'writing the command file failed' }
+& powershell -NoProfile -File (Join-Path $PSScriptRoot 'run_editor.ps1') -CommandFile $commands -Label $Label
+exit $LASTEXITCODE

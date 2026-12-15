@@ -9,6 +9,8 @@ param(
     # After the walk: F5, the keys of SaveLoadWalk, F8, and Sam's position again
     [switch]$SaveLoad,
     [string]$SaveLoadWalk = "s:1500",
+    # Debug.TraceAI: every this many milliseconds, the pawns that followed a navmesh path and where (0 off)
+    [int]$TraceAI = 1000,
     # Seconds to wait at the level start before anything is sent (the briefing camera, the first objective)
     [int]$SettleSec = 4,
     [string]$Demo = "01_lighthouse.dem",
@@ -221,6 +223,8 @@ Sensitivity = 50
 EnableConsole = 1
 AllowMultipleInstances = 1
 TraceSam = 200
+TraceAI = $TraceAI
+TraceObjectives = 1
 
 [MapRemake]
 Enabled = $Remake
