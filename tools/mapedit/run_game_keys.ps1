@@ -79,9 +79,11 @@ public class MenuKeys {
             if (!Focus(game)) return false;
             byte vk = c == ' ' ? (byte)0x20 : c == '~' ? (byte)0x13 : c == '^' ? (byte)0x21 : c == '$' ? (byte)0x23 : c == '!' ? (byte)0x77 : c == '#' ? (byte)0x7A : c == '%' ? (byte)0x78 : c == '&' ? (byte)0x74 : (byte)Char.ToUpper(c);
             byte scan = c == ' ' ? (byte)0x39 : c == '~' ? (byte)0x45 : c == '^' ? (byte)0x49 : c == '$' ? (byte)0x4F : c == '!' ? (byte)0x42 : c == '#' ? (byte)0x57 : c == '%' ? (byte)0x43 : c == '&' ? (byte)0x3F : (byte)0x1F;
-            uint ext = (c == '^' || c == '$') ? 0x1u : 0u;
+            if (c == '@') { vk = 13; scan = 28; } // Enter
+            if (c == '>') { vk = 40; scan = 80; } // Down
+            uint ext = (c == '^' || c == '$' || c == '>') ? 0x1u : 0u;
             keybd_event(vk, scan, 0x8 | ext, UIntPtr.Zero);
-            Thread.Sleep(30);
+            Thread.Sleep(c == '@' || c == '>' ? 95 : 30);
             keybd_event(vk, scan, 0x8 | 0x2 | ext, UIntPtr.Zero);
             Thread.Sleep(350);
         }
