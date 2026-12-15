@@ -1,4 +1,5 @@
 """Compare Lighthouse AI in two stock visits and one expanded visit."""
+
 import argparse
 import math
 import re
@@ -28,7 +29,7 @@ def load(path, edited):
     if not stops or not positions:
         raise ValueError(f"{path} lacks itinerary samples")
     print(path.name, len(stops), "visits,", len(positions), "tags")
-    return stops, positions, early[positions['Stefano'][0][1]]
+    return stops, positions, early[positions["Stefano"][0][1]]
 
 
 def distance(points):

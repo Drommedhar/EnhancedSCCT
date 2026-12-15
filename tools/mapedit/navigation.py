@@ -51,8 +51,11 @@ def resolve_patrols(paste, level, routes, read_actors):
         if cls == "NavMeshActor"
     }
     placed = read_actors(paste)
-    local = {name: list(triangles(paste.parent, props, True))
-             for cls, name, props in placed if cls == "NavMeshActor"}
+    local = {
+        name: list(triangles(paste.parent, props, True))
+        for cls, name, props in placed
+        if cls == "NavMeshActor"
+    }
     meshes.update(local)
     actors = {name: props for _, name, props in placed}
     text = paste.read_text(encoding="utf-8")
@@ -87,7 +90,10 @@ def gameplay_commands(folder, edits, actors, object_path):
     """Resolve references after UnrealEd has renamed the pasted actors."""
     bindings = []
     classes = {a["class"] for a in edits["actors"]}
-    if edits["mode"] == "new" and {"NavMeshActor", "ECustomObjectiveInteraction"} <= classes:
+    if (
+        edits["mode"] == "new"
+        and {"NavMeshActor", "ECustomObjectiveInteraction"} <= classes
+    ):
         bindings.append("LevelInfo Patterns Objectives")
     fields = {
         "CurrentEAIZone",
@@ -99,8 +105,11 @@ def gameplay_commands(folder, edits, actors, object_path):
         "AlarmTriggerDev",
     }
     placed = actors(folder / edits["paste"])
-    local = {name: list(triangles(folder, props, True))
-             for cls, name, props in placed if cls == "NavMeshActor"}
+    local = {
+        name: list(triangles(folder, props, True))
+        for cls, name, props in placed
+        if cls == "NavMeshActor"
+    }
     for cls, name, props in placed:
         if cls == "NavMeshActor":
             bindings.append(f"{name} NavMesh Build")
@@ -109,10 +118,15 @@ def gameplay_commands(folder, edits, actors, object_path):
         goal = props.get("Default", "")
         if local and "GOAL_Wait" in goal and "Nav=" not in goal:
             location = components(props["Location"], "XYZ")
-            surfaces = [tag for tag, faces in local.items()
-                        if any(surface(location, face) for face in faces)]
+            surfaces = [
+                tag
+                for tag, faces in local.items()
+                if any(surface(location, face) for face in faces)
+            ]
             if len(surfaces) != 1:
-                raise ValueError(f"{name}: select one navmesh for idle goal, found {surfaces}")
+                raise ValueError(
+                    f"{name}: select one navmesh for idle goal, found {surfaces}"
+                )
             bindings.append(f"{name} GoalNav {surfaces[0]}")
         for key, value in props.items():
             field = key.split("(")[0]

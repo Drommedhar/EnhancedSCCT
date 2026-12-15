@@ -223,7 +223,13 @@ def cmd_apply(args):
         )
     name = args.name or edits["output"]
     lines = [f"MAP LOAD FILE=..\\Data\\Maps\\{edits['sourceMap']}.scl"]
-    level = None if edits["mode"] == "new" else Path(args.level) if args.level else source_level(edits)
+    level = (
+        None
+        if edits["mode"] == "new"
+        else Path(args.level)
+        if args.level
+        else source_level(edits)
+    )
     if level and not level.exists():
         sys.exit(f"{level} does not exist")
     if edits["mode"] == "new":
@@ -263,7 +269,11 @@ def cmd_apply(args):
         )
     if edits["rebuild"].get("bsp"):
         lines.append("MAP REBUILD")
-    if args.paths or edits.get("pendingPatrols") or any(a["class"] == "NavMeshActor" for a in edits["actors"]):
+    if (
+        args.paths
+        or edits.get("pendingPatrols")
+        or any(a["class"] == "NavMeshActor" for a in edits["actors"])
+    ):
         lines.append("NAVMESH BUILD")
     if edits["rebuild"].get("lighting"):
         lines += ["LIGHT APPLY", "SELECT NONE"]

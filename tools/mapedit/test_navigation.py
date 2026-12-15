@@ -1,4 +1,5 @@
 """Offline checks for SCCTEd command generation. Run with python tools/mapedit/test_navigation.py."""
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,17 +25,23 @@ class Navigation(unittest.TestCase):
             "    StaticMesh=StaticMesh'MyLevel.EnhancedEdits.Test'\n"
             "    Location=(X=20,Y=90,Z=40)\n    Rotation=(Yaw=16384)\nEnd Actor\n"
             "Begin Actor Class=EPeoplesVoiceSoldier Name=GP_Guard1\n"
-            "    Default=(GType=GOAL_Patrol,NameId=\"GP_Guard1_Patrol\")\n"
+            '    Default=(GType=GOAL_Patrol,NameId="GP_Guard1_Patrol")\n'
             "    Location=(X=10,Y=120,Z=140)\nEnd Actor\n"
             "Begin Actor Class=EInfoPoint Name=GP_One\n"
             "    Location=(X=-20,Y=150,Z=140)\nEnd Actor\n"
             "Begin Actor Class=EInfoPoint Name=GP_Two\n"
             "    Location=(X=-20,Y=310,Z=140)\nEnd Actor\nEnd Map\n"
         )
-        self.routes = [{"ID": "GP_Guard1_Patrol", "bCircular": True, "Info": [
-            {"Point": name, "SleepTime": i, "WaitFocus": "", "Anim": ""}
-            for i, name in enumerate(("GP_One", "GP_Two"))
-        ]}]
+        self.routes = [
+            {
+                "ID": "GP_Guard1_Patrol",
+                "bCircular": True,
+                "Info": [
+                    {"Point": name, "SleepTime": i, "WaitFocus": "", "Anim": ""}
+                    for i, name in enumerate(("GP_One", "GP_Two"))
+                ],
+            }
+        ]
 
     def test_sloped(self):
         face = ((0, 0, 0), (0, 10, 0), (10, 0, 10))
@@ -46,20 +53,39 @@ class Navigation(unittest.TestCase):
     def test_rotated_floor(self):
         resolve_patrols(self.paste, None, self.routes, actors)
         self.assertEqual(self.routes[0]["goalNav"], "GP_Nav1")
-        edits = {"mode": "new", "paste": "paste.t3d", "pendingPatrols": self.routes,
-                 "actors": [{"class": "NavMeshActor"}, {"class": "ECustomObjectiveInteraction"}]}
+        edits = {
+            "mode": "new",
+            "paste": "paste.t3d",
+            "pendingPatrols": self.routes,
+            "actors": [
+                {"class": "NavMeshActor"},
+                {"class": "ECustomObjectiveInteraction"},
+            ],
+        }
         commands = gameplay_commands(self.root, edits, actors, object_path)
         self.assertEqual(len(commands), 2)
-        self.assertEqual((self.root / "bindings.txt").read_text().splitlines(), [
-            "LevelInfo Patterns Objectives", "GP_Nav1 NavMesh Build", "GP_Guard1 GoalNav GP_Nav1"])
-        self.assertEqual((self.root / "patrol0.txt").read_text().splitlines(),
-                         ["GP_Guard1_Patrol", "GP_One 0 - -", "GP_Two 1 - -"])
+        self.assertEqual(
+            (self.root / "bindings.txt").read_text().splitlines(),
+            [
+                "LevelInfo Patterns Objectives",
+                "GP_Nav1 NavMesh Build",
+                "GP_Guard1 GoalNav GP_Nav1",
+            ],
+        )
+        self.assertEqual(
+            (self.root / "patrol0.txt").read_text().splitlines(),
+            ["GP_Guard1_Patrol", "GP_One 0 - -", "GP_Two 1 - -"],
+        )
 
     def test_idle_nav(self):
-        self.paste.write_text(self.paste.read_text().replace("GOAL_Patrol", "GOAL_Wait"))
+        self.paste.write_text(
+            self.paste.read_text().replace("GOAL_Patrol", "GOAL_Wait")
+        )
         edits = {"mode": "new", "paste": "paste.t3d", "actors": []}
         gameplay_commands(self.root, edits, actors, object_path)
-        self.assertIn("GP_Guard1 GoalNav GP_Nav1", (self.root / "bindings.txt").read_text())
+        self.assertIn(
+            "GP_Guard1 GoalNav GP_Nav1", (self.root / "bindings.txt").read_text()
+        )
 
     def test_unreachable(self):
         self.paste.write_text(self.paste.read_text().replace("Y=310", "Y=910"))

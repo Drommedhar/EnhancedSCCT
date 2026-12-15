@@ -1,4 +1,5 @@
 """Compare a recorded game event to an isolated stock event and a quiet control."""
+
 import argparse
 import wave
 from pathlib import Path
@@ -24,20 +25,24 @@ def spectrum(rate, samples):
     freq, power = signal.welch(samples, rate, nperseg=rate // 2)
     peaks = signal.find_peaks(power, distance=12)[0]
     strongest = peaks[np.argsort(power[peaks])[::-1][:6]]
-    print("RMS %.2f, strongest peaks (Hz)" % np.std(samples), freq[strongest].tolist())
+    print(f"RMS {np.std(samples):.2f}, strongest peaks (Hz)", freq[strongest].tolist())
     return np.sqrt(power)
 
 
 def compare(rate, event, reference, ref_spectrum):
     """Match the whole reference at every lag with full overlap."""
     spec = spectrum(rate, event)
-    cosine = np.dot(spec, ref_spectrum) / (np.linalg.norm(spec) * np.linalg.norm(ref_spectrum))
+    cosine = np.dot(spec, ref_spectrum) / (
+        np.linalg.norm(spec) * np.linalg.norm(ref_spectrum)
+    )
     dot = signal.correlate(event, reference, mode="valid")
     energy = np.cumsum(np.r_[0, event * event])
-    windows = energy[len(reference):] - energy[:-len(reference)]
+    windows = energy[len(reference) :] - energy[: -len(reference)]
     corr = dot / (np.linalg.norm(reference) * np.sqrt(np.maximum(windows, 1)))
     lag = np.argmax(corr)
-    print(f"spectrum cosine {cosine:.4f}, waveform correlation {corr[lag]:.4f} at +{lag/rate:.4f} s")
+    print(
+        f"spectrum cosine {cosine:.4f}, waveform correlation {corr[lag]:.4f} at +{lag / rate:.4f} s"
+    )
     return cosine, corr[lag]
 
 
