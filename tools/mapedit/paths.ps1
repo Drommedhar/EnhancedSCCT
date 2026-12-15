@@ -43,7 +43,7 @@ function Find-ScctSteamGame {
         $libraries.Add($root)
         $vdf = Join-Path $root 'steamapps\libraryfolders.vdf'
         if (Test-Path -LiteralPath $vdf) {
-            foreach ($m in [regex]::Matches((Get-Content -LiteralPath $vdf -Raw), '"path"\s+"([^"]+)"')) {
+            foreach ($m in [regex]::Matches((Get-Content -LiteralPath $vdf -Raw -Encoding UTF8), '"path"\s+"([^"]+)"')) {
                 $libraries.Add(($m.Groups[1].Value -replace '\\\\', '\'))
             }
         }
@@ -52,7 +52,7 @@ function Find-ScctSteamGame {
         $folder = 'Splintercell Chaos Theory'
         $manifest = Join-Path $library 'steamapps\appmanifest_13570.acf'
         if (Test-Path -LiteralPath $manifest) {
-            $m = [regex]::Match((Get-Content -LiteralPath $manifest -Raw), '"installdir"\s+"([^"]+)"')
+            $m = [regex]::Match((Get-Content -LiteralPath $manifest -Raw -Encoding UTF8), '"installdir"\s+"([^"]+)"')
             if ($m.Success) { $folder = $m.Groups[1].Value }
         }
         $game = Join-Path $library "steamapps\common\$folder"
