@@ -31,7 +31,6 @@ namespace GameUI
         uint8_t* viewport = nullptr;
         constexpr int limits[] = {30, 40, 50, 60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 300, 360, -1, 0};
         constexpr int filtering[] = {0, 2, 4, 8, 16};
-        constexpr int samples[] = {0, 2, 4};
         constexpr int distances[] = {1, 2, 4, 8};
         constexpr wchar_t driver[] = L"D3DDrv.D3DRenderDevice";
         constexpr wchar_t client[] = L"WinDrv.WindowsClient";
@@ -69,7 +68,6 @@ namespace GameUI
                 {
                 case ShaderModel: value = value >= 3; break;
                 case Anisotropy: value = Position(filtering, value); break;
-                case AntiAliasing: value = Position(samples, value); break;
                 case Brightness:
                 case Contrast: value = int(std::lround(_wtof(text) * 100)); break;
                 default: break;
@@ -95,7 +93,6 @@ namespace GameUI
                 {
                 case ShaderModel: value = index ? 3 : 1; break;
                 case Anisotropy: value = filtering[index]; break;
-                case AntiAliasing: value = samples[index]; break;
                 case Brightness:
                 case Contrast:
                     if (DisplayMode_Current() == 1) return SetWorldColor(key == Brightness, value);
@@ -343,7 +340,8 @@ namespace GameUI
         case VK_NEXT: case 0xcd: state.selected = adjacentGroup(state.selected, 1); break;
         case VK_LEFT: Change(-1); break;
         case VK_RIGHT: case VK_RETURN: case 0xc8: Change(1); break;
-        case VK_ESCAPE: case VK_RBUTTON: case 0xc9: case 0xcf: return KeyResult::Native;
+        case 0xc9: case 0xcf: return KeyResult::Back;
+        case VK_ESCAPE: case VK_RBUTTON: return KeyResult::Native;
         default: break;
         }
         return KeyResult::Handled;

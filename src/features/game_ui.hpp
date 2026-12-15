@@ -11,7 +11,7 @@ namespace GameUI
     bool GraphicsActive();
     void PausedCamera(IDirect3DDevice9*, IDirect3DSurface9*);
     void ReleaseTargets();
-    enum class KeyResult { Native, Handled, Activate };
+    enum class KeyResult { Native, Handled, Activate, Back };
     bool Enabled();
     struct SaveRow { std::string name, date; };
     void UpdateSaveList(uint8_t* list, std::vector<SaveRow> rows);
