@@ -93,6 +93,13 @@ namespace GameUI
         std::vector<uint32_t> pixels(w*h);
         if (game.activeLoad() != id) return;
         game.video(id, 1, EE_UI_VIDEO_OPEN, {w, h, movie->frames, movie->rate, movie->divisor});
+        // The native intro precedes LoadMap. Skip its black lead-in on the Lighthouse replay.
+        if (map == "01_lighthouse" && movie->divisor && movie->rate)
+        {
+            auto seek = Bink<void(__stdcall*)(Movie*, unsigned, unsigned)>("_BinkGoto@12");
+            auto scene = 1 + 2ull * movie->rate / movie->divisor;
+            if (scene < movie->frames) seek(movie.get(), unsigned(scene), 0);
+        }
         bool paused = false;
         while (game.activeLoad() == id && game.linked())
         {
