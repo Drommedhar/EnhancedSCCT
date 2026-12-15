@@ -10,9 +10,9 @@ bool StormSkyOn()
 float StormDensity(float3 p, float weather)
 {
     const float calmBase = 76000.0;
-    const float stormBase = 26000.0;
+    const float stormBase = 14000.0;
     const float calmTop = 142000.0;
-    const float stormTop = 76000.0;
+    const float stormTop = 56000.0;
     const float base = lerp(calmBase, stormBase, weather);
     const float top = lerp(calmTop, stormTop, weather);
     const float h = (p.z - cameraPos.z) / max(top, 1.0);
@@ -24,8 +24,8 @@ float StormDensity(float3 p, float weather)
     const float broad = SkyNoise(q) * 0.64 + SkyNoise(q * 2.03 + 11.7) * 0.36;
     const float baseHeight = base / max(top, 1.0);
     const float profile = saturate((h - baseHeight) * 10.0) * saturate((1.0 - h) * 3.2);
-    const float threshold = lerp(0.69, 0.47, weather);
-    float density = saturate((broad - threshold + profile * 0.09) * 7.0);
+    const float threshold = lerp(0.69, 0.53, weather);
+    float density = saturate((broad - threshold + profile * 0.09) * 9.0);
 
     const float scudHeight = (p.z - cameraPos.z - lerp(18000.0, 5000.0, weather)) / 13000.0;
     if (scudHeight > 0.0 && scudHeight < 1.0)
@@ -91,7 +91,7 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
         const float extinction = density * STORM_CLOUD_SIGMA;
         const float absorbed = 1.0 - exp(-extinction * stepLength);
         const float underside = saturate(0.45 + dir.z * 1.8);
-        const float3 ambient = float3(0.0008, 0.0011, 0.0015) * (0.3 + 0.7 * underside);
+        const float3 ambient = float3(0.0012, 0.0016, 0.0021) * (0.3 + 0.7 * underside);
         const float moonPhaseLight = pow(saturate(dot(-dir, STORM_MOON_DIR)), 3.0);
         const float3 source = ambient * (1.0 + density * 0.75) +
             STORM_MOON_LIGHT * moonThrough * (0.08 + 0.92 * moonPhaseLight) * (1.0 + density * 1.8);
@@ -112,7 +112,7 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
         const float flashLobe = exp(-flashAngle * flashAngle * 180.0) * stormFlash * weather;
         flashLight = float3(0.38, 0.47, 0.58) * flashLobe * (1.0 - transmittance);
     }
-    const float skyExposure = lerp(1.0, 0.14, weather);
+    const float skyExposure = lerp(1.0, 0.08, weather);
     return (clearSky * transmittance + cloudLight + haze + rainHaze) * skyExposure +
         moon * transmittance + flashLight;
 }

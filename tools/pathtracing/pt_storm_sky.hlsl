@@ -29,7 +29,7 @@ void StormViewCS(uint3 id : SV_DispatchThreadID)
     const uint2 centre = min(first + 1u, halfSize - 1u);
     const float3 rayView = normalize(ViewRay(float2(centre) * 2.0 + 0.5));
     const float3 dir = normalize(mul(float4(rayView, 0.0), viewToWorld).xyz);
-    const float3 colour = float3(1.0, 0.0, 1.0);
+    const float3 colour = LinearToGame(StormSkyRadiance(dir, 12u, 4.0 * pixelSpread));
     const float4 value = float4(colour, 1.0);
     stormSkyView[first] = value;
     if (first.x + 1u < halfSize.x) stormSkyView[first + uint2(1u, 0u)] = value;
