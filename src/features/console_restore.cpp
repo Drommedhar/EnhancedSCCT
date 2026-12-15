@@ -5,6 +5,7 @@
 #include "scct_globals.hpp"
 #include "script_call.hpp"
 #include "ue_reflect.hpp"
+#include <sstream>
 
 // Page Up switches between the cheats ghost (fly through walls) and walk, as if typed in the console.
 // SCCT removed the Console object but kept the class, so it is created on the first tilde and toggled
@@ -22,6 +23,7 @@ static Config::Value nTimeDemoTrace("General", "TimeDemoTrace", 0);
 // At most every this many milliseconds, on a key event, where Sam stands (TraceSam: ...): walking tests read it from the
 // log (tools/mapedit). Needs Debug.EnableConsole. 0: off
 static Config::Value nTraceSam("Debug", "TraceSam", 0);
+static Config::String traceStops("Debug", "TraceStops", "");
 
 namespace
 {
@@ -222,25 +224,58 @@ namespace
             invincible ? (*invincible ? "yes" : "no, the cheat did not set it") : "no bInvincible on his controller");
     }
 
+    // Optional solo test itinerary. Page Up enters the normal ghost mode before
+    // repositioning the player. The next Page Up restores walking as usual.
+    void TraceStop(void* actor)
+    {
+        static std::istringstream route{static_cast<const std::string&>(traceStops)};
+        std::array<float, 3> place{};
+        for (auto& axis : place)
+            if (!(route >> axis) || !std::isfinite(axis) || std::abs(axis) > 524288) return;
+        std::optional<bool> invincible;
+        void* pawn = PawnOf(actor, invincible);
+        if (!pawn) return;
+        auto ref = ue::Reference(pawn);
+        auto loc = ue::FindProperty(ref.type, "Location", "StructProperty");
+        auto collision = ue::ReadBool(ref.Open(), ue::FindProperty(ref.type,"bCollideActors","BoolProperty"));
+        if (collision.value_or(true) || !ue::Read<decltype(place)>(ref.Open(), loc))
+        {
+            spdlog::error("TraceStop: ghost mode required");
+            return;
+        }
+        if (!invincible.value_or(true)) ConsoleCommand(actor, L"invincible");
+        std::memcpy(static_cast<uint8_t*>(pawn) + loc.offset, place.data(), sizeof(place));
+        spdlog::info("TraceStop: moved in ghost mode to {} {} {}", place[0], place[1], place[2]);
+    }
+
     void TraceDevice(ue::ObjectRef ref, const char* name)
     {
         auto view = ref.Open();
         std::string fields;
-        for (auto key : {"Mesh", "StaticMesh", "SensorHeadMesh", "SensorBaseMesh", "Target", "AIZone",
-                         "Interaction", "Handle", "Glass", "Controller", "CurrentEAIZone"})
-        {
-            if (ue::FindPropertyOffset(ref.type, key) < 0) continue;
-            auto value = ue::Read<const void*>(view, ue::FindProperty(ref.type, key, "ObjectProperty"));
-            auto object = value && *value ? scct::NameAnsi(ue::Reference(*value).name) : nullptr;
-            fields += std::format(" {}={}", key, object ? object : "-");
-        }
-        for (auto key : {"bZoneIsInAlarm", "bGlassBroken", "bInexperienced", "bFixedPosition"})
-            if (ue::FindPropertyOffset(ref.type, key) >= 0)
-                if (auto flag = ue::ReadBool(view, ue::FindProperty(ref.type, key, "BoolProperty")))
+        static constexpr std::string_view objects[]{"Mesh", "StaticMesh", "SensorHeadMesh", "SensorBaseMesh",
+            "Target", "AIZone", "Interaction", "Handle", "Glass", "Controller", "CurrentEAIZone"};
+        static constexpr std::string_view flags[]{"bZoneIsInAlarm", "bGlassBroken", "bInexperienced", "bFixedPosition"};
+        ue::ForEachProperty(ref.address, [&](std::string_view key, std::string_view kind, ue::Property prop) {
+            if (kind == "ObjectProperty" && std::ranges::find(objects, key) != std::end(objects))
+            {
+                auto value = ue::Read<const void*>(view, prop);
+                auto object = value && *value ? scct::NameAnsi(ue::Reference(*value).name) : nullptr;
+                fields += std::format(" {}={}", key, object ? object : "-");
+            }
+            if (kind == "BoolProperty" && std::ranges::find(flags, key) != std::end(flags))
+                if (auto flag = ue::ReadBool(view, prop))
                     fields += std::format(" {}={}", key, *flag);
-        if (ue::FindPropertyOffset(ref.type, "eState") >= 0)
-            if (auto state = ue::Read<uint8_t>(view, ue::FindProperty(ref.type, "eState", "ByteProperty")))
-                fields += std::format(" state={}", *state);
+            if (key == "eState" && kind == "ByteProperty")
+                if (auto state = ue::Read<uint8_t>(view, prop))
+                    fields += std::format(" state={}", *state);
+        });
+        if (ue::IsA(ref.address, ue::FindClass("EAIPawn")))
+        {
+            struct { int channel, sequence; float frame, rate, count; } anim{};
+            if (GameScript::Call(const_cast<void*>(ref.address), L"GetAnimParams", &anim))
+                if (auto sequence = scct::NameAnsi(anim.sequence))
+                    fields += std::format(" anim={} frame={:.2f}", sequence, anim.frame);
+        }
         spdlog::info("TraceDevice: {} actor={}{}", name, scct::NameAnsi(ref.name), fields);
     }
 
@@ -338,6 +373,7 @@ namespace
             {
                 g_ghost = !g_ghost;
                 ConsoleCommand(actor, g_ghost ? L"ghost" : L"walk");
+                if (g_ghost && nTraceSam > 0) TraceStop(actor);
                 return 1;
             }
         }

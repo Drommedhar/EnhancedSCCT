@@ -42,7 +42,9 @@ try {
         throw 'Game crashed. See restore log'
     }
     $trace = "$work\game\$label.log"
-    if (!(Select-String -Quiet 'TraceSam: Sam at' $trace)) { throw 'No player trace' }
+    if ($LASTEXITCODE -or !(Select-String -Quiet 'TraceSam: Sam at' $trace) -or
+        !(Select-String -Quiet 'ButtonPrompts: interaction view' $trace) -or
+        !(Select-String -Quiet 'MapRemake: .* -> ' $trace)) { throw 'Edited gameplay did not start' }
     Select-String 'Trace(AI|Trigger|Device|Objectives|Sam):|MapRemake:' $trace | ForEach-Object Line | Set-Content "$Edits\trace.txt"
 }
 catch {

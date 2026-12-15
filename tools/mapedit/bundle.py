@@ -202,25 +202,6 @@ def keep_movers(t3d):
     return blocks
 
 
-# Level services a new map keeps from its source map: physics and sky zones, the ocean and weather, mission control,
-# music, speech and the OPSAT map. The doors stay too: the level's ENavMesh objects outlive their NavMeshActors and
-# check their door links on load (a deleted ESwingingDoor stops the game at "This NavMesh needs to be rebuild. Doors
-# have change."). Everything else (geometry, lights, volumes, AI, gameplay objects, the player start) goes.
-KEEP_IN_NEW_MAP = {
-    "DefaultPhysicsVolume",
-    "SkyZoneInfo",
-    "EOceanWaterInfo",
-    "XLightningCloud",
-    "EWeatherTrigger",
-    "WindEmitter",
-    "ELambert",
-    "EMusic",
-    "ESpeechDispatcher",
-    "E3DMapSystem",
-    "ESwingingDoor",
-}
-
-
 def source_level(edits):
     project = Path(edits.get("project", ""))
     map_json = project.parent / "map.json"
@@ -233,42 +214,6 @@ def source_level(edits):
     return level if level.exists() else None
 
 
-def clear_world(level, edits, lines):
-    # The new map keeps the source map's level settings and services; its world goes, class by class. ACTOR SELECT
-    # ALL would take bIsSpecial actors too, and SCCTEd's "delete bIsSpecial actors?" question (run_editor answers
-    # No) then cancels the whole delete.
-    if not level:
-        sys.exit(
-            "a new map needs the source map's level.t3d (--level, or the export_bundle.ps1 bundle)"
-        )
-    # Door portals point to source BSP brushes. Saving the game dereferences
-    # each cached portal, including deleted brushes (Lighthouse Brush123).
-    source_classes = {cls for cls, _, _ in actors(level)}
-    if "ESwingingDoor" in source_classes:
-        lines.append("PLUGIN CLEARDOORPORTALS")
-    keep = KEEP_IN_NEW_MAP.copy()
-    if edits.get("pendingPatrols"):
-        keep.add("NavMeshActor")
-    classes = sorted(source_classes - keep)
-    for cls in classes:
-        lines += [
-            "SELECT NONE",
-            f"ACTOR SELECT OFCLASS CLASS={cls}",
-            "ACTOR DELETE",
-        ]
-    # A class with a bIsSpecial actor (Brush: the builder brush) is refused whole: select the special actors and the
-    # kept services, invert, and delete what is left
-    kept = sorted(source_classes & keep)
-    lines += [
-        "SELECT NONE",
-        "ACTOR SELECT ALLSPECIAL",
-        *[f"ACTOR SELECT OFCLASS CLASS={cls}" for cls in kept],
-        "ACTOR SELECT INVERT",
-        "ACTOR DELETE",
-        "SELECT NONE",
-    ]
-
-
 def cmd_apply(args):
     edits_dir = Path(args.edits).resolve()
     edits = json.loads((edits_dir / "edits.json").read_text(encoding="utf-8"))
@@ -278,15 +223,11 @@ def cmd_apply(args):
         )
     name = args.name or edits["output"]
     lines = [f"MAP LOAD FILE=..\\Data\\Maps\\{edits['sourceMap']}.scl"]
-    level = Path(args.level) if args.level else source_level(edits)
+    level = None if edits["mode"] == "new" else Path(args.level) if args.level else source_level(edits)
     if level and not level.exists():
         sys.exit(f"{level} does not exist")
-    standalone = edits["mode"] == "new" and any(a["class"] == "NavMeshActor" for a in edits["actors"])
-    if standalone:
+    if edits["mode"] == "new":
         lines = ["MAP NEW", r"OBJ LOAD FILE=..\Data\Textures\01_LightHouse_TEX.utx"]
-        level = None
-    elif edits["mode"] == "new":
-        clear_world(level, edits, lines)
     for mesh in edits["meshes"]:
         lines.append(
             f"STATICMESH IMPORT PACKAGE={edits['package']} GROUP={edits['group']} "

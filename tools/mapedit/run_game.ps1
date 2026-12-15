@@ -4,6 +4,7 @@
 param(
     [string]$Map = "01_lighthouse",
     [switch]$Direct,
+    [string]$TraceStops = "",
     # [MapRemake] Enabled: the game opens Data\Maps\<RemakeFolder>\<map>.scl when it exists
     [int]$Remake = 0,
     [string]$RemakeFolder = "Remake",
@@ -124,6 +125,7 @@ if (Test-Path $lock) { Write-Output "ABORTED: the shared game lock $lock is held
 New-Item -ItemType Directory $lock | Out-Null
 # Never kill a game session the user is playing
 if (Get-Process splintercell3 -ErrorAction SilentlyContinue) {
+    [IO.Directory]::Delete($lock)
     Write-Output "ABORTED: splintercell3.exe is already running (user session)"
     exit 2
 }
@@ -226,6 +228,7 @@ Sensitivity = 50
 EnableConsole = 1
 AllowMultipleInstances = 1
 TraceSam = 200
+TraceStops = $TraceStops
 TraceAI = $TraceAI
 TraceObjectives = 1
 
@@ -378,7 +381,7 @@ if ($MenuKeys -eq "auto") { $MenuKeys = if ($QuickLoad) { "ssssssssss  " } elsei
 $menuSent = !$Direct -and $MenuKeys -eq ""
 $menuTries = 0
 # The level is in: the path tracer's first frame, or without it the game's first interaction view
-$levelIn = if ($Direct) { "TraceSam: Sam at|ButtonPrompts: interaction view" } elseif ($PathTracing -ne 0) { "PtCapture: first frame" } else { "ButtonPrompts: interaction view" }
+$levelIn = if ($PathTracing -ne 0) { "PtCapture: first frame" } else { "ButtonPrompts: interaction view" }
 $levelSent = $LevelKeys -eq ""
 $quickDone = $false
 $firstMark = $null
@@ -428,6 +431,11 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         $shot = 0
         foreach ($step in ($Walk.Split(',') | Where-Object { $_ })) {
             $kv = $step.Split(':')
+            if ($kv[0] -eq 'visit') {
+                if (!$TraceStops -or ![MenuKeys]::Send($proc.MainWindowHandle, '^^')) { throw 'Stop failed' }
+                Start-Sleep -Milliseconds ([int]$kv[1])
+                continue
+            }
             if ($kv[0] -eq 'mouse') {
                 Write-Output "MOUSE: $([MenuKeys]::Turn($proc.MainWindowHandle, [int]$kv[1], 1, 150))"
                 continue
@@ -566,6 +574,7 @@ if ($Demo -ne "") { $argsList += "-playtimedemo=$Demo" }
 $missionBytes = $null
 try {
 if ($Direct) {
+    if ($TraceStops -and $TraceStops -notmatch '^[0-9 .-]+$') { throw 'Invalid test coordinates' }
     if ($Map -notmatch '^[A-Za-z0-9_]+$') { throw 'Expected a mission name' }
     $missionFile = "$sys\Enhanced\Data\Maps\$Map.ini"
     $missionBytes = [IO.File]::ReadAllBytes($missionFile)
@@ -604,7 +613,7 @@ while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
         }
     }
     # Quick load (F8) once the map is in (after the briefing and equip screens the menu keys walk), then wait for the save's level
-    if ($QuickLoad -and !$quickDone -and (Test-Path $log) -and (Select-String -Path $log -Pattern $levelIn -Quiet)) {
+    if ($QuickLoad -and (!$Direct -or $menuSent) -and !$quickDone -and (Test-Path $log) -and (Select-String -Path $log -Pattern $levelIn -Quiet)) {
         $quickDone = $true
         Start-Sleep -Milliseconds 1500
         $proc.Refresh()
@@ -700,6 +709,9 @@ if ($dialogMsg) {
     Write-Output "NOT_CAPTURED (ExitCode=$($proc.ExitCode))"
 }
 
+if (Test-Path "$sys\SplinterCell3_0.log") {
+    Copy-Item "$sys\SplinterCell3_0.log" "$outDir\$Label.script.log" -Force
+}
 if (Test-Path "$outDir\$Label.log") {
     Write-Output "=== EnhancedSCCT.log ==="
     Select-String -Path "$outDir\$Label.log" -Pattern 'PathTracing|PtCapture|HdrMsaa|Reconstruct|error|warning' | Select-Object -Last 35
