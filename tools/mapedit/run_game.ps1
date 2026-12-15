@@ -280,6 +280,20 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 public class MenuKeys {
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct Bounds { public int Left, Top, Right, Bottom; }
+    struct Monitor { public int Size; public Bounds Area, Work; public int Flags; }
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, int flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr monitor, ref Monitor info);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Bounds rect);
+    [DllImport("user32.dll")] static extern uint GetWindowLongW(IntPtr hwnd, int index);
+    public static bool Borderless(IntPtr hwnd) {
+        Monitor info = new Monitor { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Monitor)) };
+        Bounds rect;
+        return GetMonitorInfoW(MonitorFromWindow(hwnd, 2), ref info) &&
+            GetWindowRect(hwnd, out rect) && rect.Equals(info.Area) &&
+            (GetWindowLongW(hwnd, -16) & 0x80C00000u) == 0x80000000u;
+    }
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -614,6 +628,14 @@ while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
     }
     # Quick load (F8) once the map is in (after the briefing and equip screens the menu keys walk), then wait for the save's level
     if ($QuickLoad -and (!$Direct -or $menuSent) -and !$quickDone -and (Test-Path $log) -and (Select-String -Path $log -Pattern $levelIn -Quiet)) {
+        if ($DisplayMode -eq 1) {
+            if (![MenuKeys]::Borderless($proc.MainWindowHandle)) {
+                $proc.Kill()
+                $proc.WaitForExit()
+                throw 'Expected a borderless fullscreen game on the entire monitor'
+            }
+            Write-Output 'BORDERLESS FULLSCREEN: monitor bounds and WS_POPUP verified'
+        }
         $quickDone = $true
         Start-Sleep -Milliseconds 1500
         $proc.Refresh()

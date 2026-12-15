@@ -1,0 +1,73 @@
+"""Compare Lighthouse AI in two stock visits and one expanded visit."""
+import argparse
+import math
+import re
+from collections import defaultdict
+from itertools import pairwise
+from pathlib import Path
+
+from compare_ai import SAMPLE, read_paths, separation, shared_prefix
+
+
+def load(path, edited):
+    read_paths(path, edited)
+    early = defaultdict(list)
+    positions = defaultdict(list)
+    stops = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if "TraceStop: moved in ghost mode to " in line:
+            stops.append(line.split(" to ")[-1])
+        sample = SAMPLE.search(line)
+        if sample and len(stops) <= 1:
+            count, x, y, z, actor = sample.groups()
+            early[actor].append((int(count), tuple(map(float, (x, y, z)))))
+        match = re.search(r"TraceAI: (\S+) actor=(\S+) at (\S+) (\S+) (\S+)", line)
+        if match:
+            name, actor, *xyz = match.groups()
+            positions[name].append((len(stops), actor, tuple(map(float, xyz))))
+    if not stops or not positions:
+        raise ValueError(f"{path} lacks itinerary samples")
+    print(path.name, len(stops), "visits,", len(positions), "tags")
+    return stops, positions, early[positions['Stefano'][0][1]]
+
+
+def distance(points):
+    return sum(math.dist(a[2], b[2]) for a, b in pairwise(points))
+
+
+def report(traces):
+    stops, stock, _ = traces[0]
+    for itinerary, positions, _ in traces[1:]:
+        if stops != itinerary:
+            raise ValueError("itineraries differ")
+        if stock.keys() - positions.keys():
+            raise ValueError(f"missing stock actors {stock.keys() - positions.keys()}")
+    print("pawn | samples/last visit/travel (stock, repeat, expanded) | initial spread")
+    for tag in sorted(stock):
+        runs = [positions[tag] for _, positions, _ in traces]
+        if any(len({s[1] for s in run}) != 1 for run in runs):
+            raise ValueError(f"ambiguous tag {tag}")
+        parts = [f"{len(run)}/{run[-1][0]}/{distance(run):.1f}" for run in runs]
+        spread = max(math.dist(runs[0][0][2], run[0][2]) for run in runs)
+        print(tag, *parts, f"{spread:.1f}", sep=" | ")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stock", type=Path)
+    parser.add_argument("repeat", type=Path)
+    parser.add_argument("expanded", type=Path)
+    args = parser.parse_args()
+    runs = [(args.stock, False), (args.repeat, False), (args.expanded, True)]
+    traces = [load(path, edited) for path, edited in runs]
+    report(traces)
+    track, repeat, expanded = (route for _, _, route in traces)
+    print("Stefano through first visit, ordered separation in game units")
+    for label, other in (("repeat", repeat), ("expanded", expanded)):
+        print(label, f"{separation(track, other):.1f}", track[-1][1], other[-1][1])
+        head = [shared_prefix(samples, 500) for samples in (track, other)]
+        print("first 500", f"{separation(*head):.1f}")
+
+
+if __name__ == "__main__":
+    main()
