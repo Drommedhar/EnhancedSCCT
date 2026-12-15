@@ -13,6 +13,7 @@
 #include <set>
 #include <span>
 #include "scctedit/properties.hpp"
+#include "scctedit/catalog.hpp"
 #include <unordered_map>
 
 // The live link with the engine editor (engine docs/scctedit.md). The engine editor starts this game process as
@@ -796,6 +797,10 @@ namespace
             Result(m.request_id, EE_SCED_FAILED, "no actor " + text(m.name));
             return;
         }
+        auto trans = Field<Object>(EditorHost::EditorEngine(), 0x198);
+        if (!trans) return;
+        EditorProperties::Invoke<void>(trans, 0x64, L"Transform actor", 1);
+        EditorProperties::Invoke<void>(actor, 0x1C);
         if (m.flags & EE_SCED_MOVE_LOCATION)
             Store(actor, g_fields.location.offset, std::array<float, 3>{m.location[0], m.location[1], m.location[2]});
         if (m.flags & EE_SCED_MOVE_ROTATION)
@@ -807,6 +812,7 @@ namespace
                 uniform = 1;
             Store(actor, g_fields.drawScale3D.offset, std::array<float, 3>{m.scale[0] / uniform, m.scale[1] / uniform, m.scale[2] / uniform});
         }
+        EditorProperties::Invoke<void>(trans, 0x68);
         // Reported back by the next scan, as any change in SCCTEd is
     }
 
@@ -882,6 +888,41 @@ namespace
         return 1;
     }
 
+    bool NativeCommand(uint32_t request, const std::string& line, const std::wstring& verb)
+    {
+        std::ostringstream rows;
+        std::istringstream input(line);
+        std::string word, kind, name;
+        input >> word >> word;
+        bool ok = true;
+        if (verb == L"CATALOG")
+        {
+            rows << EditorCatalog::List(PathOf);
+            auto group = FindProperty(g_actors.empty() ? nullptr : ClassOf(g_actors.begin()->first), "Group");
+            if (group)
+                for (auto& [actor, cached] : g_actors)
+                {
+                    auto text = scct::NameAnsi(Field<int>(actor, group.offset));
+                    if (text && *text && _stricmp(text, "None"))
+                        rows << "Group " << text << ' ' << NameOf(actor) << " 1\n";
+                }
+        }
+        else if (verb == L"CURRENT")
+        {
+            input >> kind >> name;
+            ok = EditorCatalog::Current(static_cast<Object>(EditorHost::EditorEngine()), kind, name, PathOf);
+        }
+        else if (verb == L"SURFACES" || verb == L"FACE")
+        {
+            int index = -1;
+            ok = (verb == L"SURFACES" || ((input >> index) && index >= 0))
+                && EditorCatalog::Surfaces(EditorLevel(), index, rows);
+        }
+        else return false;
+        Result(request, ok ? EE_SCED_DONE : EE_SCED_FAILED, ok ? rows.str() : line + " failed");
+        return true;
+    }
+
     void Control(const Packet& packet)
     {
         auto h = headerOf(packet);
@@ -930,6 +971,7 @@ namespace
             }
             auto wide = Wide(line);
             auto verb = EditorCommandFile::PluginVerb(wide);
+            if (NativeCommand(c.request_id, line, verb)) break;
             if (verb == L"GETPROP" || verb == L"SETPROP" || verb == L"PROPERTIES")
             {
                 PropertyRequest(c.request_id, line, verb);
@@ -946,6 +988,11 @@ namespace
             bool load = _stricmp(first.c_str(), "MAP") == 0 && _stricmp(second.c_str(), "LOAD") == 0;
             if (result && (load || EditorCommandFile::PluginVerb(wide) == L"SAVEMAP"))
                 g_mapFile = Utf8(EditorCommandFile::Value(wide, L"FILE"));
+            if (result && !_wcsicmp(wide.c_str(), L"MAP NEW"))
+            {
+                g_mapFile.clear();
+                g_snapshotWanted = true;
+            }
             if (result && load)
                 g_snapshotWanted = true;
             Result(c.request_id, result ? EE_SCED_DONE : EE_SCED_FAILED, std::format("{} -> {}", line, result));
