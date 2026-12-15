@@ -208,6 +208,10 @@ namespace GameUI
             if (context.page == Crc32("P_Controls_keyboard") &&
                 (row.id == Crc32("L_SensitivityMouse") || row.id == Crc32("L_SensitivityValue") ||
                  row.id == Crc32("L_InvertMouse") || row.id == Crc32("L_InvertMouseValue"))) return;
+            if (context.page == Crc32("P_Controls_joystick") &&
+                (row.id == Crc32("T_CurrentJoyTitle") || row.id == Crc32("T_UseJoystick") ||
+                 row.id == Crc32("L_UseJoystickValue") || row.id == Crc32("L_SensitivityJoystick") ||
+                 row.id == Crc32("L_JoySensitivityValue"))) return;
             if (row.kind != Kind::Text) row.enabled = (Field<uint8_t>(child, 0x4c) & 2) != 0;
             std::string text;
             switch (def.kind)
@@ -228,6 +232,7 @@ namespace GameUI
                 if (text.empty() || text == " ") return;
                 break;
             }
+            if (row.id == Crc32("B_CurrentJoystick") && !text.empty()) text = "Controller    " + text;
             CopyText(row.text, text.empty() ? def.name : text);
             out.controls[out.count++] = row;
         }

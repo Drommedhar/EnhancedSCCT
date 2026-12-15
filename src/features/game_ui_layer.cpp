@@ -202,7 +202,7 @@ namespace GameUI
     {
         if (!page || Read<uint32_t>(page, 0x14) != frame.page || frame.length) return KeyResult::Native;
         using namespace ee::gameui::menu;
-        Layout layout(controls);
+        Layout layout(controls,frame.page == Id("P_Controls_joystick"));
         int hit = layout.hit(frame.cursor_x, frame.cursor_y);
         if (hit < 0) return KeyResult::Handled;
         auto& row = controls.controls[hit];
