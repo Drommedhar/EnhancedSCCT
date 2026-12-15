@@ -251,7 +251,12 @@ def cmd_apply(args):
             sys.exit(
                 "a new map needs the source map's level.t3d (--level, or the export_bundle.ps1 bundle)"
             )
-        classes = sorted({cls for cls, _, _ in actors(level)} - KEEP_IN_NEW_MAP)
+        # Door portals point to source BSP brushes. Saving the game dereferences
+        # each cached portal, including deleted brushes (Lighthouse Brush123).
+        source_classes = {cls for cls, _, _ in actors(level)}
+        if "ESwingingDoor" in source_classes:
+            lines.append("PLUGIN CLEARDOORPORTALS")
+        classes = sorted(source_classes - KEEP_IN_NEW_MAP)
         for cls in classes:
             lines += [
                 "SELECT NONE",
@@ -260,7 +265,7 @@ def cmd_apply(args):
             ]
         # A class with a bIsSpecial actor (Brush: the builder brush) is refused whole: select the special actors and the
         # kept services, invert, and delete what is left
-        kept = sorted({cls for cls, _, _ in actors(level)} & KEEP_IN_NEW_MAP)
+        kept = sorted(source_classes & KEEP_IN_NEW_MAP)
         lines += [
             "SELECT NONE",
             "ACTOR SELECT ALLSPECIAL",
@@ -305,7 +310,8 @@ def cmd_apply(args):
             "ACTOR SELECT ALL",
             f'PLUGIN COPYT3D FILE="{Path(args.after).resolve()}"',
         ]
-    lines.append("QUIT")
+    # SCCTEd can fault on QUIT after MAP SAVE, even for an additive edit.
+    # The runner closes the editor once the plugin marks the last command done.
     Path(args.commands).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(
         f"{len(edits['meshes'])} meshes, {len(edits['actors'])} actors, {len(movers)} kept movers "

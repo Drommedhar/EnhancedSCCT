@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "config.hpp"
 #include "feature.hpp"
+#include "scct_globals.hpp"
 #include "ue_reflect.hpp"
 #include <map>
 
@@ -23,23 +24,32 @@ namespace
     // Map tests (tools/mapedit) read it to check that the AI still patrols an edited map.
     Config::Value nTraceAI("Debug", "TraceAI", 0);
 
-    void TraceAI(const void* pawn)
+    void TraceAI(const void* controller)
     {
         static ULONGLONG last = 0;
         static std::map<const void*, unsigned> steps;
-        steps[pawn]++;
+        steps[controller]++;
         const ULONGLONG now = GetTickCount64();
         if (now - last < static_cast<ULONGLONG>(static_cast<int32_t>(nTraceAI)) || !ue::Validate())
             return;
         last = now;
         static const ue::Property location = ue::FindProperty(ue::FindClass("Engine.Actor"), "Location", "StructProperty");
+        static const ue::Property controlled = ue::FindProperty(ue::FindClass("Engine.Controller"), "Pawn", "ObjectProperty");
         struct Vector { float x, y, z; };
         for (const auto& [who, count] : steps)
         {
-            const auto ref = ue::Reference(who);
+            // The steering hook receives the controller. Read its pawn for the map actor identity and position.
+            const auto pawn = ue::Read<const void*>(ue::Reference(who).Open(), controlled);
+            if (!pawn || !*pawn)
+                continue;
+            const auto ref = ue::Reference(*pawn);
             const auto at = ue::Read<Vector>(ref.Open(), location);
             if (at)
-                spdlog::info("TraceAI: pawn {} follows a path ({} steps) at {:.1f} {:.1f} {:.1f}", ref.index, count, at->x, at->y, at->z);
+            {
+                const char* name = scct::NameAnsi(ref.name);
+                spdlog::info("TraceAI: pawn {} follows a path ({} steps) at {:.1f} {:.1f} {:.1f} actor={}",
+                    ref.index, count, at->x, at->y, at->z, name ? name : "unknown");
+            }
         }
         steps.clear();
     }
