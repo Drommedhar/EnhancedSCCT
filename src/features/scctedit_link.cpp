@@ -2,6 +2,7 @@
 #include "common.hpp"
 #include "scct_globals.hpp"
 #include "editor_launch.hpp"
+#include "editor_command_file.hpp"
 #include "scctedit/ee_scctedit_transport.hpp"
 
 #include <atomic>
@@ -697,6 +698,95 @@ namespace
         Post(r, EE_SCED_RESULT);
     }
 
+    std::string Trim(std::string_view line)
+    {
+        auto begin = line.find_first_not_of(" \t\r");
+        if (begin == std::string_view::npos)
+            return {};
+        return std::string(line.substr(begin, line.find_last_not_of(" \t\r") - begin + 1));
+    }
+
+    // MAP SAVE drops plain Movers that have neither a brush nor a static mesh as degenerate. Lighthouse has three
+    // (Mover1/3/7, hidden and triggered by pattern events) and Mover1 carries the RemoveBlock blocker planes. The
+    // replacements keep every property and add a hidden static mesh without collision, which MAP SAVE keeps (the mod's
+    // tools/mapedit/bundle.py keep_movers does the same for the command file).
+    std::string KeptMovers(const std::string& t3d)
+    {
+        std::set<std::string> meshes;
+        for (auto& [actor, cached] : g_actors)
+            if (cached.message.mesh[0])
+                meshes.insert(cached.message.mesh);
+        auto collision = std::ranges::find_if(meshes, [](const std::string& m) { return m.ends_with("_COL"); });
+        std::string mesh = collision != meshes.end() ? *collision : meshes.empty() ? "" : *meshes.begin();
+        if (mesh.empty())
+            return {};
+        std::string kept, name;
+        std::vector<std::string> body;
+        bool inMover = false;
+        std::istringstream lines(t3d);
+        for (std::string raw; std::getline(lines, raw);)
+        {
+            auto line = Trim(raw);
+            if (!inMover)
+            {
+                constexpr std::string_view begin = "Begin Actor Class=Mover Name=";
+                if (line.starts_with(begin) && line.find(' ', begin.size()) == std::string::npos)
+                {
+                    inMover = true;
+                    name = line.substr(begin.size());
+                    body.clear();
+                }
+                continue;
+            }
+            if (line != "End Actor")
+            {
+                if (!line.empty())
+                    body.push_back(line);
+                continue;
+            }
+            inMover = false;
+            bool degenerate = std::ranges::none_of(body, [](const std::string& l) { return l.starts_with("Begin Brush") || l.starts_with("StaticMesh="); });
+            if (!degenerate)
+                continue;
+            kept += "Begin Actor Class=Mover Name=" + name + "\n";
+            for (auto& l : body)
+                if (!l.starts_with("Name=") && !l.starts_with("bHidden="))
+                    kept += l + "\n";
+            kept += "StaticMesh=StaticMesh'" + mesh + "'\nDrawType=DT_StaticMesh\nbHidden=True\n";
+            for (auto flag : {"Player", "NPC", "Havok", "Camera", "Proj", "EEV", "NPCShot"})
+                kept += std::string("ColFlag") + flag + "=ECF_None\n";
+            kept += "Name=\"" + name + "\"\nEnd Actor\n";
+            spdlog::info("EditorLink: SAVEMAP keeps mover {} (a hidden {} without collision)", name, mesh);
+        }
+        return kept.empty() ? kept : "Begin Map\n" + kept + "End Map\n";
+    }
+
+    // PLUGIN SAVEMAP FILE=<map>: MAP SAVE that keeps the brushless movers
+    int SaveMap(const std::wstring& command)
+    {
+        auto file = EditorCommandFile::Value(command, L"FILE");
+        if (file.empty())
+            return 0;
+        wchar_t folder[MAX_PATH]{};
+        GetTempPathW(MAX_PATH, folder);
+        std::wstring copied = std::wstring(folder) + L"EnhancedSCCT_movers.t3d", keep = std::wstring(folder) + L"EnhancedSCCT_keep_movers.t3d";
+        DeleteFileW(copied.c_str());
+        EditorHost::Execute(L"SELECT NONE");
+        EditorHost::Execute(L"ACTOR SELECT OFCLASS CLASS=Mover");
+        EditorHost::Execute(L"PLUGIN COPYT3D FILE=\"" + copied + L"\"");
+        std::ifstream in(copied, std::ios::binary);
+        std::string movers((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        EditorHost::Execute(L"SELECT NONE");
+        if (auto kept = KeptMovers(movers); !kept.empty())
+        {
+            std::ofstream(keep, std::ios::binary) << kept;
+            EditorHost::Execute(L"PLUGIN PASTET3D FILE=\"" + keep + L"\"");
+            EditorHost::Execute(L"SELECT NONE");
+        }
+        return EditorHost::Execute(L"MAP SAVE FILE=" + (file.find(L' ') != std::wstring::npos ? L"\"" + file + L"\"" : file));
+    }
+
     void ApplyMove(const ee_sced_move& m)
     {
         auto it = g_byId.find(m.actor_id);
@@ -771,7 +861,8 @@ namespace
                 g_quit = true;
                 break;
             }
-            int result = EditorHost::Execute(Wide(line));
+            auto wide = Wide(line);
+            int result = EditorCommandFile::PluginVerb(wide) == L"SAVEMAP" ? SaveMap(wide) : EditorHost::Execute(wide);
             Result(c.request_id, result ? EE_SCED_DONE : EE_SCED_FAILED, std::format("{} -> {}", line, result));
             break;
         }
