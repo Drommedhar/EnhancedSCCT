@@ -1067,17 +1067,21 @@ namespace
         Flush();
         spdlog::info("EditorLink: channel {} open, waiting for the engine editor", Utf8(g_channel));
 
-        ULONGLONG lastBeat = 0, lastDialogs = 0;
+        ULONGLONG lastBeat = 0, lastDialogs = 0, lastProbe = 0;
         while (!g_quit)
         {
             Receive();
             HWND frame = EditorHost::MainWindow();
-            if (frame && !IsWindow(frame))
-                frame = nullptr;
-            if (frame && !g_tickPending.exchange(true))
-                if (!PostMessageW(frame, EditorHost::LinkMessage, 0, 0))
-                    g_tickPending = false;
             auto now = GetTickCount64();
+            wchar_t cls[128]{};
+            // During startup the splash and browser dialogs can consume a posted
+            // message before normal dispatch starts. Retry only until the first ACK.
+            if (frame && GetClassNameW(frame, cls, 128) && std::wstring_view(cls).ends_with(L"WEditorFrame") &&
+                (!g_tickPending.exchange(true) || (!g_acked && now - lastProbe > 1000)))
+            {
+                lastProbe = now;
+                if (!PostMessageW(frame, EditorHost::LinkMessage, 0, 0)) g_tickPending = false;
+            }
             if (now - lastBeat >= EE_SIM_HEARTBEAT_MS)
             {
                 Post(ee_sced_snapshot_end{}, EE_SCED_HEARTBEAT);
