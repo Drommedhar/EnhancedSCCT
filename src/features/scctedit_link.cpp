@@ -903,8 +903,11 @@ namespace
                 for (auto& [actor, cached] : g_actors)
                 {
                     auto text = scct::NameAnsi(Field<int>(actor, group.offset));
-                    if (text && *text && _stricmp(text, "None"))
-                        rows << "Group " << text << ' ' << NameOf(actor) << " 1\n";
+                    if (!text || !*text) continue;
+                    std::istringstream names(text);
+                    for (std::string member; std::getline(names, member, ',');)
+                        if (!member.empty() && _stricmp(member.c_str(), "None"))
+                            rows << "Group " << member << ' ' << NameOf(actor) << " 1\n";
                 }
         }
         else if (verb == L"CURRENT")
