@@ -111,6 +111,7 @@ param(
     [string]$AfterLoadClicks = ""
 )
 . "$PSScriptRoot\quicksave_map.ps1"
+. "$PSScriptRoot\game_dialog.ps1"
 if ($Relief -eq '1') { $Relief = 'on' } elseif ($Relief -eq '0') { $Relief = 'off' }
 $ErrorActionPreference = 'Stop'
 
@@ -237,43 +238,6 @@ Enabled = $Remake
 Folder = $RemakeFolder
 "@
 [IO.File]::WriteAllText($ini, $iniContent)
-
-Add-Type @"
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-public class DialogGuard {
-    public delegate bool EnumProc(IntPtr h, IntPtr l);
-    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
-    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumProc p, IntPtr l);
-    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
-    public static string FindDialog(int targetPid) {
-        string found = null;
-        EnumWindows((h, l) => {
-            uint pid; GetWindowThreadProcessId(h, out pid);
-            if (pid == (uint)targetPid) {
-                var cls = new StringBuilder(128); GetClassName(h, cls, 128);
-                if (cls.ToString() == "#32770") {
-                    var sb = new StringBuilder(512); GetWindowText(h, sb, 512);
-                    var msg = new StringBuilder();
-                    msg.Append(sb.ToString());
-                    EnumChildWindows(h, (ch, cl) => {
-                        var csb = new StringBuilder(1024); GetWindowText(ch, csb, 1024);
-                        if (csb.Length > 0) msg.Append(" | ").Append(csb.ToString());
-                        return true;
-                    }, IntPtr.Zero);
-                    found = msg.ToString();
-                    return false;
-                }
-            }
-            return true;
-        }, IntPtr.Zero);
-        return found;
-    }
-}
-"@
 
 Add-Type @"
 using System;
@@ -627,7 +591,11 @@ $captured = $false
 $dialogMsg = $null
 $deadline = $start.AddSeconds($TimeoutSec)
 while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
-    $dlg = [DialogGuard]::FindDialog($proc.Id)
+    $dlg = Get-GameDialogState -Dialogs ([GameDialog]::Find($proc.Id))
+    if ($dlg -eq 'VerifiedSplash') {
+        Start-Sleep -Milliseconds 250
+        continue
+    }
     if ($dlg) {
         $dialogMsg = $dlg
         break
@@ -706,6 +674,9 @@ while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
     Start-Sleep -Milliseconds 250
 }
 
+if ($dlg -eq 'VerifiedSplash' -and !$proc.HasExited) {
+    $dialogMsg = 'Verified splash still active at the game timeout'
+}
 if (!$proc.HasExited) {
     $proc.Kill()
     $proc.WaitForExit(5000) | Out-Null
@@ -764,6 +735,7 @@ if (Test-Path "$outDir\$Label.reconstruct.log") {
     Write-Output "=== EnhancedSCCT_Reconstruct64.log ==="
     Get-Content "$outDir\$Label.reconstruct.log" | Select-Object -Last 30
 }
+if ($dialogMsg) { throw "Game stopped at dialog: $dialogMsg" }
 } catch {
     if ($proc -and $proc.HasExited) { Write-Output "NOT_CAPTURED (ExitCode=$($proc.ExitCode))" }
     throw
