@@ -1,6 +1,6 @@
 static const float3 STORM_MOON_DIR = float3(0.173, -0.646, 0.743);
 static const float3 STORM_MOON_LIGHT = float3(0.012, 0.015, 0.019);
-static const float STORM_CLOUD_SIGMA = 1.0 / 7200.0;
+static const float STORM_CLOUD_SIGMA = 1.0 / 24000.0;
 
 bool StormSkyOn()
 {
