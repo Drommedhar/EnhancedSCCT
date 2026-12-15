@@ -1,6 +1,7 @@
 #pragma once
 #include "objects.hpp"
 #include <iomanip>
+#include <cmath>
 
 // Steam SCCT UProperty virtuals and SCCTEd's own Edit Properties transaction.
 // All access is synchronous on the editor thread, including scratch value destruction.
@@ -20,6 +21,7 @@ namespace EditorProperties
         Object field, data;
         std::string name, type;
         uint16_t size;
+        int index;
         bool editable;
 
         std::string Options() const
@@ -52,18 +54,25 @@ namespace EditorProperties
             auto editor = static_cast<Object>(EditorHost::EditorEngine());
             auto trans = Field<Object>(editor, 0x198);
             if (!editable || !trans || value.empty() || value.size() > 65535) return false;
+            if (type == "FloatProperty")
+            {
+                wchar_t* tail = nullptr;
+                auto number = std::wcstof(value.c_str(), &tail);
+                if (!std::isfinite(number) || *tail) return false;
+            }
             std::vector<uint8_t> scratch(size_t(size) * Field<uint16_t>(field, 0x34));
             // Preserve unspecified struct members and other flags in a packed boolean word.
             if (type == "BoolProperty") std::memcpy(scratch.data(), data, size);
-            if (type == "StructProperty" && scratch.size() == size)
-                Invoke<void>(field, 0x9c, scratch.data(), data, Object{});
-            auto end = Invoke<const wchar_t*>(field, 0x8c, value.c_str(), scratch.data(), 2);
+            if (type == "StructProperty")
+                Invoke<void>(field, 0x9c, scratch.data(), data - index * size, Object{});
+            auto destination = scratch.data() + (type == "StructProperty" ? index * size : 0);
+            auto end = Invoke<const wchar_t*>(field, 0x8c, value.c_str(), destination, 2);
             bool ok = end && end == value.c_str() + value.size();
             if (ok)
             {
                 Invoke<void>(trans, 0x64, L"Edit Properties", 1);
                 Invoke<void>(actor, 0x1c);
-                std::swap_ranges(scratch.begin(), scratch.begin() + size, data);
+                std::swap_ranges(destination, destination + size, data);
                 Invoke<void>(trans, 0x68);
             }
             Invoke<void>(field, 0xa0, scratch.data());
@@ -96,7 +105,7 @@ namespace EditorProperties
                     if (dim > 1) name += std::format("({})", i);
                     // Location, StaticMesh and DrawScale are script const but editor writable.
                     bool editable = !(flags & 0x1000) && ((flags & 1) || !(flags & 2));
-                    if (visit(Item{p, actor + offset + i * size, name, type, size, editable}, flags)) return;
+                    if (visit(Item{p, actor + offset + i * size, name, type, size, i, editable}, flags)) return;
                 }
             }
         }

@@ -7,6 +7,7 @@
 #include "ue_reflect.hpp"
 #include "editor_command_file.hpp"
 #include "editor_launch.hpp"
+#include "pathtracing/pt_device.hpp"
 
 #include <atomic>
 #include <deque>
@@ -805,6 +806,9 @@ FEATURE(PostInit, EditorLaunch)
                       "not loaded, GIsEditor left at {}", scct::GIsEditor);
         return;
     }
+
+    if (CommandLineHas(L"-eelink=") || CommandLineHas(L"-eehidden"))
+        pt::Device::InstallEditor();
 
     auto dllPath = sAsiPath / "SCCTEd.dll";
     g_editorDll = LoadLibraryW(dllPath.c_str());
