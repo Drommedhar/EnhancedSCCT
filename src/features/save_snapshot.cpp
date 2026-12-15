@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "feature.hpp"
 #include "save_snapshot.hpp"
+#include "game_ui.hpp"
 #include <d3d9.h>
 #include <climits>
 #include <cmath>
@@ -107,6 +108,7 @@ namespace
         if (desc.Width == Field<UINT>(viewport, Viewport_SizeX) && desc.Height == Field<UINT>(viewport, Viewport_SizeY))
         {
             g_drawnLevel = level;
+            if (Field<void*>(level, Level_Pauser)) GameUI::PausedCamera(device, frame);
             if (!Field<void*>(level, Level_Pauser) &&
                 (g_shot || SUCCEEDED(device->CreateRenderTarget(Size, Size, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &g_shot, nullptr))))
             {
@@ -128,6 +130,7 @@ namespace
     // The device is reset or released after its render targets, ours goes with them
     void __fastcall ReleaseTargets_Hook(void* renDev, void*)
     {
+        GameUI::ReleaseTargets();
         if (g_shot)
             g_shot->Release();
         g_shot = nullptr;

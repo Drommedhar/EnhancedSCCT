@@ -231,13 +231,23 @@ void Producer::scene(uint32_t surface,uint32_t flags){
 uint32_t Producer::sceneShown() const {
     return isLinked?shownSurface.load():EE_UI_SURFACE_NONE;
 }
-bool Producer::layer(PixelView pixels,ee_ui_layer metadata){
+bool Producer::layer(ee_ui_layer metadata,const menu::Page* page){
     std::scoped_lock guard(lock);
     if(load || !isLinked || !currentScene.surface) return false;
     metadata.serial=currentScene.serial;
-    metadata.slot=nextVideo++%config.videoSlots;
+    if(!(acknowledged&EE_UI_CAP_SEMANTIC)) return false;
+    metadata.slot=UINT32_MAX;
     metadata.sequence=++frameSequence;
-    if(!writeSlot(metadata.slot,metadata.sequence,pixels)) return false;
+    if(page){
+        if(!menu::valid(*page) || sizeof(*page)+sizeof(ee_ui_slot)>slotBytes) return false;
+        metadata.slot=nextVideo++%config.videoSlots;
+        auto at=pixels+sizeof(ee_ui_pixels)+size_t(metadata.slot)*slotBytes;
+        auto header=reinterpret_cast<ee_ui_slot*>(at);
+        store(header->begin,metadata.sequence);
+        header->width=header->height=header->stride=header->format=0;
+        std::memcpy(at+sizeof(*header),page,sizeof(*page));
+        store(header->end,metadata.sequence);
+    }
     pendingLayer=packet(metadata,EE_UI_LAYER);
     SetEvent(wake.get());
     return true;

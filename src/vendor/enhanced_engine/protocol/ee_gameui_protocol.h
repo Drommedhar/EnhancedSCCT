@@ -1,7 +1,7 @@
 #ifndef EE_GAMEUI_PROTOCOL_H
 #define EE_GAMEUI_PROTOCOL_H
 
-/* Game UI presenter protocol v1.1. The game (producer) owns load, menu and HUD state; every choice is applied by
+/* Game UI presenter protocol v1.2. The game (producer) owns load, menu and HUD state; every choice is applied by
    the game through its own logic. Messages travel over the simulation transport v1 (ee_sim_shared rings and events)
    under the base name Local\EnhancedEngine.ui.NAME. Pixels travel in a separate mapping,
    Local\EnhancedEngine.ui.NAME.pixels.PID. Minor 1 only adds messages and capability bits: a 1.0 peer ignores
@@ -12,7 +12,7 @@
 
 #define EE_UI_MAGIC UINT32_C(0x49554545)
 #define EE_UI_MAJOR 1
-#define EE_UI_MINOR 1
+#define EE_UI_MINOR 2
 #define EE_UI_MESSAGE_BYTES 512
 #define EE_UI_HEARTBEAT_MS 250
 #define EE_UI_TIMEOUT_MS 1500
@@ -36,11 +36,11 @@ enum ee_ui_type {
 };
 enum ee_ui_capability {
     EE_UI_CAP_LOADING=1, EE_UI_CAP_BRIEFING=2, EE_UI_CAP_VIDEO=4, EE_UI_CAP_LOADOUT=8,
-    EE_UI_CAP_MENU=16, EE_UI_CAP_HUD=32, EE_UI_CAP_INPUT=64, EE_UI_CAP_PRELOAD=128, EE_UI_CAP_GRAPHICS=256
+    EE_UI_CAP_MENU=16, EE_UI_CAP_HUD=32, EE_UI_CAP_INPUT=64, EE_UI_CAP_PRELOAD=128, EE_UI_CAP_GRAPHICS=256, EE_UI_CAP_SEMANTIC=512
 };
 /* The 1.0 set every peer must support, and everything this version knows. */
 #define EE_UI_CAPABILITIES_REQUIRED 15
-#define EE_UI_CAPABILITIES 511
+#define EE_UI_CAPABILITIES 1023
 enum ee_ui_result { EE_UI_ACCEPTED=0, EE_UI_VERSION_MISMATCH=1, EE_UI_CAPABILITY_MISMATCH=2, EE_UI_BUSY=3 };
 enum ee_ui_window_flag { EE_UI_WINDOW_EXCLUSIVE=1, EE_UI_WINDOW_BORDERLESS=2 };
 /* PRELOAD: the load started before the game created its window (a map on the command line). The presenter shows
@@ -188,11 +188,9 @@ typedef struct ee_ui_display {
     uint32_t mode, width, height, reserved;
     int32_t monitor_left, monitor_top, monitor_right, monitor_bottom;
 } ee_ui_display;
-/* Live UI only. The game keeps focus and handles its own keyboard, mouse and SDL navigation.
-   The layer carries Magma's rasterized elements in a rotating pixel slot. A list can additionally supply
-   live UTF-8 labels separated by line feeds, plus focus and cursor in 640x480 page coordinates.
-   With GRAPHICS negotiated, SURFACE_GRAPHICS instead sends graphics::State in labels (ee_gameui_graphics.hpp)
-   and cursor coordinates in thousandths of the client. A transparent tile accompanies the state. */
+/* Minor 2. Live UI requires CAP_SEMANTIC. Lists, HUD and Graphics send inline state.
+   A complex menu uses a sequence-guarded slot for menu::Page. UINT32_MAX means inline only.
+   The game retains input and action authority. No drawn game controls cross this interface. */
 typedef struct ee_ui_layer {
     ee_ui_header header;
     uint64_t serial;

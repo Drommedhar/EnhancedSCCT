@@ -3,6 +3,7 @@
 // here blocks the calling thread: a worker owns the transport, and a missing, late or dead presenter turns the
 // current load back to the game's own UI. Build it into the game mod and into test producers unchanged.
 #include "../protocol/ee_gameui_protocol.h"
+#include "../protocol/ee_gameui_menu.hpp"
 #include "../sim/wire.hpp"
 #include <atomic>
 #include <deque>
@@ -79,7 +80,7 @@ public:
     // after the presenter is lost. The game hides its own HUD only while this reports HUD.
     void scene(uint32_t surface,uint32_t flags);
     uint32_t sceneShown() const;
-    bool layer(PixelView pixels,ee_ui_layer metadata);
+    bool layer(ee_ui_layer metadata,const menu::Page* page=nullptr);
     // Pad input read by the game while the presenter has the foreground.
     void input(uint32_t button,uint32_t state,float x=0,float y=0);
 private:

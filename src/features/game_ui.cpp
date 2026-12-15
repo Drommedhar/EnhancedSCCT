@@ -15,7 +15,7 @@ namespace GameUI
     using ee::sim::ensure;
 
     void Capture(uint8_t*, uint8_t*, bool);
-    void SendLayer(Producer&, uint8_t*, bool);
+    void SendLayer(Producer&, uint8_t*, uint8_t*, bool);
     void Media(Producer&, uint64_t, std::string, std::string, std::vector<std::string>);
     namespace
     {
@@ -230,7 +230,7 @@ namespace GameUI
                 auto window = game->linked() && viewport ? Field<uint8_t*>(viewport, 0x1f0) : nullptr;
                 if (window)
                     game->window(Field<HWND>(window, 4), DisplayMode_Current() == 0, DisplayMode_Current() == 1);
-                SendLayer(*game, device, trace);
+                SendLayer(*game, device, viewport, trace);
             }
             present.thiscall<void>(device, viewport, force);
             if (!game || !game->activeLoad()) return;
@@ -254,7 +254,7 @@ namespace GameUI
     void BeforeStack(uint8_t* stack)
     {
         if (!game || !scct::GEngine || !game->linked() || game->activeLoad() || DisplayMode_Current() == 0) return;
-        if ((game->capabilities() & (EE_UI_CAP_MENU | EE_UI_CAP_HUD)) == (EE_UI_CAP_MENU | EE_UI_CAP_HUD))
+        if (game->capabilities() & EE_UI_CAP_SEMANTIC)
             Capture(stack, Viewport(static_cast<uint8_t*>(scct::GEngine)), (game->capabilities() & EE_UI_CAP_GRAPHICS) != 0);
     }
 

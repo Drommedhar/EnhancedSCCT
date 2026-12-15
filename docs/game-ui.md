@@ -2,14 +2,15 @@
 
 ## State
 
-The completion pass on integration/gameui2 pairs with eng/gameui2. The 1.1
-bridge is off by default. It leaves keyboard, mouse and SDL input with the
-game except during a presented load. ShowHUD calls BeforeStack and the
-existing Present hook sends a layer through the worker. Supported main lists
-supply native row labels and focus. Other pages and HUD elements retain
-the game's raster text, controls and interaction state. The runtime draws
-the new frames, with native fallback until the current scene is acknowledged.
-Readback is limited to 921600 pixels and incurs GPU synchronization cost.
+The completion pass on integration/gameui2 pairs with eng/gameui2.
+The optional 1.2 bridge sends semantic menu and HUD state. The original
+Bink player and paused camera provide the backgrounds. The camera hook
+counts new frames while the level remains paused. Magma still processes
+actions. GPU copies preserve the game frame without reading UI pixels.
+The semantic build passed. Live validation is pending. The 1.1 retry in
+D:\SCCT-ui2\live7 changed FPSLimit 60 to 75, but still showed pause menu
+artwork, lost the intro link and missed native start HUD acknowledgements.
+The install was restored and all 876 entries verified.
 
 The 2026-12-15 Steam batch confirmed ten direct loads through the native
 mission manager. Menu-started loads are under investigation. The NoBriefing
@@ -46,7 +47,7 @@ cl /std:c++latest /O2 /MT /EHsc /Isrc /Iexternal\SDL3\include tools\game_ui_pad_
 build\pad.exe
 ```
 
-Live 1.1 verification is pending. See docs/gameui.md in the engine for details.
+Live 1.2 verification is pending. See docs/gameui.md in the engine for details.
 
 ## Historical setup and results for 1.0
 

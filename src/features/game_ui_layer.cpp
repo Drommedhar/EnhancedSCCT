@@ -5,48 +5,32 @@
 #include "vendor/enhanced_engine/gamelink/producer.hpp"
 #include <d3d9.h>
 #include <wrl/client.h>
-#include <cmath>
+#include "ue_reflect.hpp"
+#include "vendor/enhanced_engine/protocol/ee_gameui_hud.hpp"
+#include "enhanced_page.hpp"
 
 namespace GameUI
 {
     bool GraphicsSnapshot(ee_ui_layer&, uint8_t*, uint8_t*, bool);
+    bool MenuSnapshot(ee::gameui::menu::Page&, uint8_t*);
+    std::string MenuLabel(const uint8_t*);
+    bool HudSnapshot(ee_ui_layer&, uint8_t*, uint8_t*, uint8_t*);
     namespace
     {
         using Microsoft::WRL::ComPtr;
         using Surface = ComPtr<IDirect3DSurface9>;
-        Surface before;
+        Surface before, camera;
         ee_ui_layer frame{};
+        ee::gameui::menu::Page controls{};
         unsigned surface = 0;
-        constexpr uint32_t Id(std::string_view name)
-        {
-            uint32_t crc = ~0u;
-            for (unsigned char ch : name)
-            {
-                crc ^= ch;
-                for (int i = 0; i < 8; ++i)
-                    crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1)));
-            }
-            return ~crc;
-        }
+        bool captured = false, rendered = false;
+        constexpr auto Id = EnhancedPage::Crc32;
 
         template<typename T> T Read(const uint8_t* p, size_t offset)
         {
             T value;
             std::memcpy(&value, p + offset, sizeof value);
             return value;
-        }
-
-        // VC7.1 wstring has an eight-wide-character inline buffer.
-        std::string Label(const uint8_t* item)
-        {
-            auto length = Read<unsigned>(item, 16);
-            auto capacity = Read<unsigned>(item, 20);
-            if (!length || length > 128 || capacity < length) return {};
-            auto text = capacity < 8 ? reinterpret_cast<const wchar_t*>(item) : Read<const wchar_t*>(item, 0);
-            if (!text || !scct::IsReadable(text, (length + 1) * 2) || text[length]) return {};
-            char utf8[512];
-            auto count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, length, utf8, sizeof utf8, nullptr, nullptr);
-            return {utf8, size_t(count)};
         }
 
         void Rows(uint8_t* page)
@@ -65,8 +49,8 @@ namespace GameUI
                 std::string labels;
                 for (auto item = first; item + 0x3c <= last; item += 0x3c)
                 {
-                    auto name = Label(item + 4);
-                    if (name.empty()) name = Label(item);
+                    auto name = MenuLabel(item + 4);
+                    if (name.empty()) name = MenuLabel(item);
                     if (name.empty() || name.find_first_of("\r\n") != name.npos) return;
                     if (!labels.empty()) labels += '\n';
                     labels += name;
@@ -77,70 +61,141 @@ namespace GameUI
             }
         }
 
-        Surface Copy(IDirect3DDevice9* device, IDirect3DSurface9* src, UINT width, UINT height)
+        bool Copy(IDirect3DDevice9* device, IDirect3DSurface9* source, Surface& destination)
         {
-            Surface target;
-            D3DSURFACE_DESC d{};
-            if (FAILED(src->GetDesc(&d)) || (d.Format != D3DFMT_A8R8G8B8 && d.Format != D3DFMT_X8R8G8B8) ||
-                FAILED(device->CreateRenderTarget(width, height, d.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &target, nullptr)) ||
-                FAILED(device->StretchRect(src, nullptr, target.Get(), nullptr, D3DTEXF_LINEAR))) return {};
-            return target;
+            D3DSURFACE_DESC next{}, old{};
+            if (FAILED(source->GetDesc(&next))) return false;
+            if (destination && (FAILED(destination->GetDesc(&old)) || old.Width != next.Width ||
+                old.Height != next.Height || old.Format != next.Format)) destination.Reset();
+            if (!destination && FAILED(device->CreateRenderTarget(next.Width, next.Height, next.Format,
+                D3DMULTISAMPLE_NONE, 0, FALSE, &destination, nullptr))) return false;
+            return SUCCEEDED(device->StretchRect(source, nullptr, destination.Get(), nullptr, D3DTEXF_NONE));
         }
 
-        bool ReadPixels(IDirect3DDevice9* device, IDirect3DSurface9* src, UINT width, UINT height, std::vector<uint32_t>& pixels)
+        bool Preview(uint8_t* view, bool requested)
         {
-            auto scaled = Copy(device, src, width, height);
-            D3DSURFACE_DESC d{};
-            Surface copy;
-            D3DLOCKED_RECT lock{};
-            if (!scaled || FAILED(scaled->GetDesc(&d)) ||
-                FAILED(device->CreateOffscreenPlainSurface(width, height, d.Format, D3DPOOL_SYSTEMMEM, &copy, nullptr)) ||
-                FAILED(device->GetRenderTargetData(scaled.Get(), copy.Get())) ||
-                FAILED(copy->LockRect(&lock, nullptr, D3DLOCK_READONLY))) return false;
-            pixels.resize(width * height);
-            for (UINT y = 0; y < height; ++y)
-                std::memcpy(pixels.data() + y * width, static_cast<uint8_t*>(lock.pBits) + y * lock.Pitch, width * 4);
-            copy->UnlockRect();
-            return true;
+            static uint8_t* changed = nullptr;
+            auto actor = view ? Read<uint8_t*>(view, 0x30) : nullptr;
+            auto level = actor ? Read<uint8_t*>(actor, 0x78) : nullptr;
+            if (!level || !Read<void*>(level, 0x48c))
+            {
+                changed = nullptr;
+                return false;
+            }
+            if (!requested && !changed) return false;
+            static auto stop = ue::FindProperty(ue::FindClass("Engine.PlayerController"), "bStopRenderWorld", "BoolProperty");
+            if (stop.offset < 0 || !stop.mask) return false;
+            auto& word = EnhancedPage::Field<uint32_t>(actor, stop.offset);
+            if (requested)
+            {
+                if (word & stop.mask) changed = actor;
+                word &= ~stop.mask;
+            }
+            else
+            {
+                if (actor == changed) word |= stop.mask;
+                changed = nullptr;
+            }
+            return requested;
         }
 
-        bool Publish(ee::gameui::Producer& game, IDirect3DDevice9* device)
+        bool HudPage(uint32_t page)
         {
-            Surface back;
-            D3DSURFACE_DESC d{};
-            if (!device || !before || FAILED(before->GetDesc(&d)) ||
-                FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
-            double scale = std::min(1.0, std::sqrt(921600.0 / (double(d.Width) * d.Height)));
-            auto width = UINT(d.Width * scale), height = UINT(d.Height * scale);
-            static std::vector<uint32_t> shown, world;
-            if (surface == EE_UI_SURFACE_GRAPHICS || (frame.length && d.Width * 3 >= d.Height * 4))
+            constexpr uint32_t pages[] = {
+                Id("P_hud"), Id("P_hudCoop"), Id("P_Opsat"), Id("P_Goals"), Id("P_Notes"), Id("P_Datas"),
+                Id("P_Map"), Id("P_Equipment"), Id("P_Computer"), Id("P_Camera"), Id("P_Goals_details"),
+                Id("P_Email"), Id("P_Image"), Id("P_Sound"), Id("P_QuickInventory_pc"), Id("P_Sniper"),
+                Id("P_EEV"), Id("P_opticcable"), Id("P_KeyPad"), Id("P_map"), Id("P_QuickInventory_New"), Id("P_ChatIngame")
+            };
+            return std::find(std::begin(pages), std::end(pages), page) != std::end(pages);
+        }
+
+        unsigned Snapshot(uint8_t* view, uint8_t* page, uint8_t* hud, bool graphics)
+        {
+            if (GraphicsSnapshot(frame, view, page, graphics)) return EE_UI_SURFACE_GRAPHICS;
+            auto id = frame.page;
+            if (id == Id("P_MenuGameType") || id == Id("P_MenuSolo") || id == Id("P_Pause"))
             {
-                static constexpr uint32_t clear = 0;
-                game.scene(surface, frame.page);
-                if (!game.layer({1, 1, 4, &clear}, frame)) return false;
-                return surface != EE_UI_SURFACE_GRAPHICS || !GraphicsActive() ||
-                    SUCCEEDED(device->StretchRect(before.Get(), nullptr, back.Get(), nullptr, D3DTEXF_NONE));
+                Rows(page);
+                if (frame.length) return EE_UI_SURFACE_MENU;
             }
-            if (!ReadPixels(device, back.Get(), width, height, shown)) return false;
-            if (surface == EE_UI_SURFACE_HUD)
+            if (!HudPage(id) && MenuSnapshot(controls, page)) return EE_UI_SURFACE_MENU;
+            if (HudPage(id) || hud)
             {
-                if (!ReadPixels(device, before.Get(), width, height, world)) return false;
-                for (size_t i = 0; i < shown.size(); ++i)
-                    shown[i] = ((shown[i] ^ world[i]) & 0xffffff) ? (shown[i] | 0xff000000) : 0;
+                HudSnapshot(frame, view, page, hud);
+                return EE_UI_SURFACE_HUD;
             }
-            unsigned format = surface == EE_UI_SURFACE_HUD ? EE_UI_BGRA8 : EE_UI_BGRX8;
+            controls = {};
+            return EE_UI_SURFACE_MENU;
+        }
+
+        bool Publish(ee::gameui::Producer& game, IDirect3DDevice9* device, bool preview)
+        {
+            if (!device || !captured) return false;
             game.scene(surface, frame.page);
-            if (!game.layer({width, height, width * 4, shown.data(), format}, frame)) return false;
-            // Keep drawing natively until the presenter acknowledges this page.
-            if (game.sceneShown() == surface)
-                device->StretchRect(before.Get(), nullptr, back.Get(), nullptr, D3DTEXF_NONE);
-            return true;
+            bool complex = surface == EE_UI_SURFACE_MENU && !frame.length;
+            if (!game.layer(frame, complex ? &controls : nullptr)) return false;
+            if (game.sceneShown() != surface) return true;
+            Surface back;
+            if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
+            if (preview && !rendered) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, 0xff030906));
+            auto source = preview ? camera.Get() : before.Get();
+            return SUCCEEDED(device->StretchRect(source, nullptr, back.Get(), nullptr, D3DTEXF_NONE));
         }
+
+        void Trace(bool sent, bool preview, unsigned visible)
+        {
+            static unsigned previous = 0, acknowledged = 0, draws = 0, presents = 0;
+            static int selected = -1;
+            static auto start = ee::sim::qpc();
+            auto id = sent ? frame.page : 0;
+            if (previous != id || (frame.length && selected != frame.selection && surface != EE_UI_SURFACE_HUD))
+                spdlog::info("GameUI: layer {} page {} selection {} labels {} controls {}", sent ? surface : 0,
+                    id, frame.selection, frame.length, surface == EE_UI_SURFACE_MENU && !frame.length ? controls.count : 0);
+            if (sent && surface == EE_UI_SURFACE_HUD && (previous != id || presents == 0))
+            {
+                ee::gameui::hud::Header status;
+                std::string fields;
+                if (ee::gameui::hud::read(frame, status, [&](auto key, auto text) {
+                    fields += std::format(" {}:{}", int(key), text.size());
+                }))
+                    spdlog::info("GameUI: HUD {} health {} light {} noise {} fields{}", int(status.mode),
+                        status.health, status.light, status.noise, fields);
+            }
+            if (visible && acknowledged != visible)
+                spdlog::info("GameUI: shown page {} at {}", visible, GetTickCount64());
+            ++presents;
+            if (preview && rendered) ++draws;
+            auto elapsed = ee::sim::elapsedMs(start);
+            if (elapsed >= 1000 || previous != id)
+            {
+                if (presents > 1)
+                    spdlog::info("GameUI: page {} presents {} paused camera draws {} mean {:.3f} ms",
+                        previous, presents, draws, elapsed / presents);
+                presents = draws = 0;
+                start = ee::sim::qpc();
+            }
+            selected = frame.selection;
+            previous = id;
+            acknowledged = visible;
+        }
+    }
+
+    void PausedCamera(IDirect3DDevice9* device, IDirect3DSurface9* source)
+    {
+        if (GraphicsActive()) rendered = Copy(device, source, camera);
+    }
+
+    void ReleaseTargets()
+    {
+        before.Reset();
+        camera.Reset();
+        captured = rendered = false;
     }
 
     void Capture(uint8_t* stack, uint8_t* view, bool graphics)
     {
-        before.Reset();
+        captured = false;
         auto first = Read<uint8_t*>(stack, 4);
         auto last = Read<uint8_t*>(stack, 8);
         if (!view || !first || last <= first) return;
@@ -152,47 +207,28 @@ namespace GameUI
         if (frame.page == Id("P_LoadingScreen") || frame.page == Id("P_FadeBlack") || frame.page == Id("P_Movies")) return;
         frame.cursor_x = SDLController_InUse() ? -1 : Read<int16_t>(stack, 0x16);
         frame.cursor_y = Read<int16_t>(stack, 0x18);
-        if (frame.page == Id("P_MenuGameType") || frame.page == Id("P_MenuSolo") || frame.page == Id("P_Pause")) Rows(page);
-        surface = EE_UI_SURFACE_MENU;
+        uint8_t* hud = nullptr;
         for (auto entry = first; entry < last; entry += 8)
         {
             auto layer = Read<uint8_t*>(entry, 0);
-            if (layer && Read<uint32_t>(layer, 0x14) == Id("P_hud")) surface = EE_UI_SURFACE_HUD;
+            if (!layer) continue;
+            auto id = Read<uint32_t>(layer, 0x14);
+            if (id == Id("P_hud") || id == Id("P_hudCoop")) hud = layer;
         }
-        if (GraphicsSnapshot(frame, view, page, graphics)) surface = EE_UI_SURFACE_GRAPHICS;
+        surface = Snapshot(view, page, hud, graphics);
         auto device = Read<IDirect3DDevice9*>(renderer, 0x4d3c);
         Surface back;
-        D3DSURFACE_DESC d{};
-        if (device && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)) && SUCCEEDED(back->GetDesc(&d)))
-            before = Copy(device, back.Get(), d.Width, d.Height);
+        if (device && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
+            captured = Copy(device, back.Get(), before);
     }
 
-    void SendLayer(ee::gameui::Producer& game, uint8_t* renderer, bool trace)
+    void SendLayer(ee::gameui::Producer& game, uint8_t* renderer, uint8_t* view, bool trace)
     {
-        if (!game.linked())
-        {
-            before.Reset();
-            return;
-        }
-        static unsigned previous = 0, acknowledged = 0;
-        static int selected = -1;
-        bool sent = !game.activeLoad() && Publish(game, Read<IDirect3DDevice9*>(renderer, 0x4d3c));
+        bool active = game.linked() && !game.activeLoad() && captured;
+        bool preview = Preview(view, active && surface == EE_UI_SURFACE_GRAPHICS && GraphicsActive());
+        bool sent = active && Publish(game, Read<IDirect3DDevice9*>(renderer, 0x4d3c), preview);
         if (!sent) game.scene(EE_UI_SURFACE_NONE, 0);
-        auto id = sent ? frame.page : 0;
-        if (trace && before && !sent && !game.activeLoad())
-        {
-            static bool warned = false;
-            if (!warned) spdlog::warn("GameUI: layer readback unavailable");
-            warned = true;
-        }
-        if (trace && (previous != id || (frame.length && selected != frame.selection)))
-            spdlog::info("GameUI: layer {} page {} selection {} labels {}", sent ? surface : 0, id, frame.selection, frame.length);
-        auto visible = sent && game.sceneShown() == surface ? id : 0;
-        if (trace && visible && acknowledged != visible)
-            spdlog::info("GameUI: shown page {} at {}", visible, GetTickCount64());
-        selected = frame.selection;
-        acknowledged = visible;
-        previous = id;
-        before.Reset();
+        if (trace) Trace(sent, preview, sent && game.sceneShown() == surface ? frame.page : 0);
+        captured = rendered = false;
     }
 }
