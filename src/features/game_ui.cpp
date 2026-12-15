@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "game_ui.hpp"
+#include "game_ui_inventory.hpp"
 #include "display_mode.hpp"
 #include "elite_difficulty.hpp"
 #include "scct_globals.hpp"
@@ -124,6 +125,10 @@ namespace GameUI
             {
                 auto key = std::format(L"LoadOutType[{}]", offered[i]);
                 game->text(EE_UI_TEXT_LOADOUT_LABEL, i, Text(L"LOADOUT", key.c_str(), L"Localization\\PreGameMenus"));
+                auto detail = InventoryDetail(ini, offered[i], [](const wchar_t* item) {
+                    return Text(item, L"Name", L"Localization\\Equipments");
+                });
+                game->text(EE_UI_TEXT_LOADOUT_DETAIL, i, detail);
             }
             game->loadout(offered, offered.front());
             std::thread(Media, std::ref(*game), game->activeLoad(), Lower(mission), icon, people).detach();
@@ -149,13 +154,14 @@ namespace GameUI
                 mission = reinterpret_cast<const wchar_t*>(ctx.eax);
                 auto name = Lower(mission);
                 if (name.empty() || name.size() >= EE_UI_MAP_NAME) return;
-                auto ini = std::filesystem::absolute(L"Enhanced\\Data\\Maps\\" + mission + L".ini").wstring();
+                auto ini = std::filesystem::absolute(L"..\\Data\\Maps\\" + mission + L".ini").wstring();
+                if (!std::filesystem::exists(ini))
+                    ini = std::filesystem::absolute(L"Enhanced\\Data\\Maps\\" + mission + L".ini").wstring();
                 if (Setting(ini, L"BRIEFING", L"PersoName[0]").empty() && name != "09_seoultwo") return;
                 offered.clear();
-                constexpr const wchar_t* sections[] = {L"Echelon.EMissionManager", L"LOADOUT_STEALTH", L"LOADOUT_ASSAULT"};
                 wchar_t probe[4];
-                for (uint32_t i = 0; i < std::size(sections); ++i)
-                    if (GetPrivateProfileSectionW(sections[i], probe, std::size(probe), ini.c_str())) offered.push_back(i);
+                for (uint32_t i = 0; i < std::size(InventorySections); ++i)
+                    if (GetPrivateProfileSectionW(InventorySections[i], probe, std::size(probe), ini.c_str())) offered.push_back(i);
                 if (offered.empty()) return;
                 auto window = Window(engine);
                 preload = !window;
