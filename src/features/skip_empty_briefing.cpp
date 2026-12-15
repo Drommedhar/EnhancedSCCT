@@ -121,7 +121,7 @@ namespace
 
         if (presented)
         {
-            GameUI::Accept(loadout);
+            GameUI::Opened(loadout);
             return;
         }
 

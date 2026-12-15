@@ -17,7 +17,8 @@ namespace GameUI
     {
         Producer* game = nullptr;
         SafetyHookMid begin, package, actors, menus, loaded;
-        SafetyHookInline done, present;
+        SafetyHookInline done, present, loadoutTick;
+        uint8_t* pendingLoadout = nullptr;
         using Localize = const wchar_t*(__cdecl*)(const wchar_t*, const wchar_t*, const wchar_t*, const wchar_t*, int, int);
         Localize localize;
         using GetOption = const wchar_t*(__thiscall*)(void*, const wchar_t*, const wchar_t*);
@@ -123,7 +124,7 @@ namespace GameUI
         {
             if (!game || !game->linked()) return;
             game->abort(EE_UI_ABORT_FALLBACK);
-            page = nullptr;
+            page = pendingLoadout = nullptr;
             confirmed = finished = releasing = 0;
             sentKey = false;
             auto engine = reinterpret_cast<uint8_t*>(ctx.ebx);
@@ -192,6 +193,18 @@ namespace GameUI
             spdlog::info("GameUI: loading key at {}", GetTickCount64());
         }
 
+        bool __fastcall Tick(uint8_t* handler, void*, uint8_t* current, float delta)
+        {
+            auto result = loadoutTick.thiscall<bool>(handler, current, delta);
+            if (pendingLoadout == handler && current && current == Field<uint8_t*>(handler, 0x2c) &&
+                (current[0x20] & 2) && game->activeLoad())
+            {
+                pendingLoadout = nullptr;
+                Accept(handler);
+            }
+            return result;
+        }
+
         void __fastcall Present(uint8_t* device, void*, uint8_t* viewport, int force)
         {
             present.thiscall<void>(device, viewport, force);
@@ -215,7 +228,12 @@ namespace GameUI
     void Cancel()
     {
         if (game) game->abort(EE_UI_ABORT_FALLBACK);
-        page = nullptr;
+        page = pendingLoadout = nullptr;
+    }
+
+    void Opened(uint8_t* loadout)
+    {
+        pendingLoadout = loadout;
     }
 
     void Briefing(uint8_t* briefing, bool show, void* map)
@@ -233,7 +251,7 @@ namespace GameUI
 
     bool Ready(uint8_t* briefing)
     {
-        if (!game || page != briefing || !finished || releasing) return false;
+        if (!game || page != briefing || pendingLoadout || !finished || releasing) return false;
         Choice choice;
         return game->decide(choice) == Decision::Apply;
     }
@@ -291,6 +309,7 @@ namespace GameUI
         auto find = site("8B 4D 08 6A 00 68 ? ? ? ? E8 ? ? ? ? 85 C0 0F 85 ? ? ? ? 8B BB 7C 01 00 00");
         option = reinterpret_cast<GetOption>(injector::GetBranchDestination(find + 10).as_int());
         localize = reinterpret_cast<Localize>(site("81 EC 04 02 00 00 A1 ? ? ? ? 89 84 24 00 02 00 00 A1 ? ? ? ? 56 8B F0 81 E6 FF 00 00 00"));
+        auto tick = site("56 8B F1 8B 4E 10 68 ? ? ? ? E8 ? ? ? ? 8B 46 10 C6 40 14 01 32 C0 5E C2 08 00");
         auto refresh = site("56 8B F1 8B 46 10 33 C9 8A 48 0C 57 51 8B 48 04 E8 ? ? ? ? 8B 48 64 E8 ? ? ? ? 8B F8 85 FF 74 22 8B 8F C0 05 00 00");
         controllerFor = reinterpret_cast<Controller>(injector::GetBranchDestination(refresh + 0x18).as_int());
         refreshPage = reinterpret_cast<AcceptPage>(refresh);
@@ -308,7 +327,8 @@ namespace GameUI
         loaded = safetyhook::create_mid(last, [](SafetyHookContext&){ Progress(4); });
         done = safetyhook::create_inline(screenDone, Done);
         present = safetyhook::create_inline(frame, Present);
-        ensure(begin && package && actors && menus && loaded && done && present, "Game UI hook failed");
+        loadoutTick = safetyhook::create_inline(tick, Tick);
+        ensure(loadoutTick && begin && package && actors && menus && loaded && done && present, "Game UI hook failed");
         producer->start();
         game = producer.release();
         spdlog::info("GameUI: presenter enabled");
