@@ -3,12 +3,14 @@
 #
 #   game_install.ps1 -Install    needs a snapshot (snapshot.py save) taken while the install was untouched; its folder is
 #                                -Snapshot or "snapshot" in the settings file (paths.ps1)
+#   game_install.ps1 -Install -ProfileOnly    reserve the snapshot and park the profile for a launcher test
 #   game_install.ps1 -Restore    closes the game and the editor, puts the profile back, restores and verifies the snapshot
 #
 # The snapshot covers the install and the profile (every entry's size, mtime and SHA-256 plus a full copy).
 param(
     [switch]$Install,
     [switch]$Restore,
+    [switch]$ProfileOnly,
     [string]$Snapshot = '',
     [string]$Release = '',
     [string]$Asi = "$(Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)\bin\Release\EnhancedSCCT.asi"
@@ -26,19 +28,23 @@ $profilePath = $paths.Profile
 $original = "$profilePath.mapedit-original"
 $marker = "$Snapshot\installed.txt"
 
+function Get-InstallProcesses {
+    Get-Process splintercell3, UnrealEd, EnhancedSCCT_Reconstruct64 -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith("$sys\", [StringComparison]::OrdinalIgnoreCase) }
+}
+
 function Stop-Game {
-    foreach ($name in 'splintercell3', 'UnrealEd', 'EnhancedSCCT_Reconstruct64') {
-        Get-Process $name -ErrorAction SilentlyContinue | ForEach-Object {
-            Write-Output "stopping $name $($_.Id)"
-            $_.Kill(); $_.WaitForExit(10000) | Out-Null
-        }
+    Get-InstallProcesses | ForEach-Object {
+        Write-Output "stopping $($_.Name) $($_.Id)"
+        $_.Kill()
+        $_.WaitForExit(10000) | Out-Null
     }
 }
 
 if ($Install) {
     if (-not (Test-Path "$Snapshot\snapshot.json")) { throw "no snapshot in $Snapshot" }
     if (Test-Path $marker) { throw 'already installed (installed.txt exists); restore first' }
-    if (Get-Process splintercell3, UnrealEd -ErrorAction SilentlyContinue) { throw 'the game or the editor is running' }
+    if (Get-InstallProcesses) { throw 'the game or the editor is running' }
     if (Test-Path $original) { throw "$original exists" }
     if (Get-ScctInstallKind $paths) { throw 'the launcher has the mod installed; restore it first (EnhancedLauncher.exe)' }
     if (-not $Release -or -not (Test-Path "$Release\plugins\SCCTEd.dll")) { throw 'no Enhanced SCCT release: pass -Release <release>\System or set "release" in the settings file' }
@@ -48,6 +54,10 @@ if ($Install) {
     # The profile: the original moves aside, the game gets a copy that is thrown away
     [IO.Directory]::Move($profilePath, $original)
     Copy-Item $original $profilePath -Recurse
+    if ($ProfileOnly) {
+        Write-Output 'PROFILE READY: launcher will install the mod'
+        return
+    }
     # The release (with its editor), this repository's data, then this worktree's plugin
     Copy-Item "$Release\*" $sys -Recurse -Force
     Copy-Item "$repo\data\System\*" $sys -Recurse -Force
