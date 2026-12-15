@@ -20,7 +20,8 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 # Windows PowerShell leaves $PSScriptRoot empty in a child script's parameter defaults: pass them
 $runnerArgs = @('-Out', "$repo\build\mapedit", '-Asi', "$repo\bin\Release\EnhancedSCCT.asi")
-$game = 'D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory'
+. "$PSScriptRoot\paths.ps1"
+$game = (Get-ScctPaths).Game
 $Edits = [IO.Path]::GetFullPath($Edits)
 if ($Folder -match '\.\.|^[\\/]|:') { throw 'Folder must be a subfolder of Data\Maps' }
 New-Item -ItemType Directory -Force "$game\Data\Maps\$Folder" | Out-Null

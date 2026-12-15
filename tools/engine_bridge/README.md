@@ -16,10 +16,11 @@ This example drives a separate Enhanced Runtime window with the game’s camera 
    Diagnostics = 0
    ```
 
-4. From the mod repository root, start the live receiver. Adjust the executable path to your engine build.
+4. From the mod repository root, start the live receiver. Set `$engine` to your engine checkout (the mod's parent folder when it is the engine's `mod\EnhancedSCCT` submodule).
 
    ```powershell
-   & D:\git\EnhancedSCCTEngine\build\EnhancedRuntime.exe --bridge EnhancedEngine --sim-root "$PWD\tools\engine_bridge" --alignment
+   $engine = Resolve-Path ..\..
+   & "$engine\build\EnhancedRuntime.exe" --bridge EnhancedEngine --sim-root "$PWD\tools\engine_bridge" --alignment
    ```
 
 5. Launch the game and enter Lighthouse. The scene filename travels in the initial snapshot. The receiver resolves it below `--sim-root`. Match the runtime client aspect ratio to the game projection. The windowed runtime takes outer window dimensions. The Lighthouse timedemo uses 4:3. The briefing sends no poses. Close and reopen the runtime to reconnect. Disable the bridge and restart the game to remove the hook.

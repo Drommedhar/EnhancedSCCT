@@ -3,11 +3,13 @@
 param([string]$Map = "01_lighthouse", [string[]]$Steps = @("15:", "3:s", "3:s"), [string]$Label = "menu", [int]$Remake = 1)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$sys = "D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory\System"
+. "$PSScriptRoot\paths.ps1"
+$paths = Get-ScctPaths
+$sys = $paths.System
 $out = "$repo\build\mapedit\game\$Label"
 New-Item -ItemType Directory -Force $out | Out-Null
-if (-not (Test-Path 'D:\SCCT-mapedit-snapshot\installed.txt')) { throw 'the test install is not in place' }
-$lock = 'D:\git\EnhancedSCCT\.wt\game.lock'
+if ((Get-ScctInstallKind $paths) -ne 'test') { throw 'the test install is not in place' }
+$lock = $paths.Lock
 if (Test-Path $lock) { throw "lock $lock held" }
 New-Item -ItemType Directory $lock | Out-Null
 try {

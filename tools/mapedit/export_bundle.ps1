@@ -5,8 +5,9 @@
 param(
     [string]$Map = '01_Lighthouse',
     [string]$Out = "$(Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)\build\mapedit\bundle\01_Lighthouse",
-    # extract_textures.py output (all_mesh_textures.csv and the PNGs); empty skips textures
-    [string]$Textures = 'D:\git\EnhancedSCCT\build\extracted_textures',
+    # extract_textures.py output (all_mesh_textures.csv and the PNGs; default: "textures" in the settings file, else
+    # build\extracted_textures when it exists); empty skips textures
+    [string]$Textures = 'auto',
     # A level material for new meshes (must resolve in SCCTEd)
     [string]$Material = '',
     [string]$Label = 'bundle'
@@ -15,7 +16,10 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 # Windows PowerShell leaves $PSScriptRoot empty in a child script's parameter defaults: pass them
 $runnerArgs = @('-Out', "$repo\build\mapedit", '-Asi', "$repo\bin\Release\EnhancedSCCT.asi")
-$game = 'D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory'
+. "$PSScriptRoot\paths.ps1"
+$paths = Get-ScctPaths
+$game = $paths.Game
+if ($Textures -eq 'auto') { $Textures = if (Test-Path -LiteralPath "$($paths.Textures)\all_mesh_textures.csv") { $paths.Textures } else { '' } }
 $helper = Join-Path $PSScriptRoot 'bundle.py'
 $runner = Join-Path $PSScriptRoot 'run_editor.ps1'
 $Out = [IO.Path]::GetFullPath($Out)

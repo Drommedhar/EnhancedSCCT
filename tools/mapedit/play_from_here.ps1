@@ -17,14 +17,16 @@ try {
     if ($data.sourceMap -ne '01_Lighthouse' -or !(Test-Path -LiteralPath $Level)) {
         throw 'Play requires the source Lighthouse level.t3d'
     }
-    if (!(Test-Path D:\SCCT-mapedit-snapshot\installed.txt) -or
-        (Get-Process splintercell3,UnrealEd -ErrorAction Ignore)) { throw 'Need an idle mapedit test install' }
+    . "$PSScriptRoot\paths.ps1"
+    $installKind = Get-ScctInstallKind (Get-ScctPaths)
+    if (!$installKind) { throw 'Install the mod first (EnhancedLauncher.exe Install)' }
+    if (Get-Process splintercell3,UnrealEd -ErrorAction Ignore) { throw 'Close the game and SCCTEd first' }
     $folder = if ($data.mode -eq 'new') { 'Template' } else { 'Remake' }
     $after = "$Edits\reload.t3d"
     'Applying through SCCTEd' | Set-Content $log
     & "$PSScriptRoot\apply_edits.ps1" -Edits $Edits -Folder $folder -Name 01_Lighthouse -Level $Level -After $after -StartAt "$Edits\camera.txt" -Label $label -Paths >> $log
     if ($LASTEXITCODE -or !(Select-String -Quiet 'EDITOR_COMMANDS_DONE' $log)) {
-        if (Select-String -Quiet 'EDITOR_EXITED|COMMANDS_TIMEOUT' $log) {
+        if ($installKind -eq 'test' -and (Select-String -Quiet 'EDITOR_EXITED|COMMANDS_TIMEOUT' $log)) {
             & "$PSScriptRoot\game_install.ps1" -Restore > "$work\$label.restore"
         }
         throw "Apply failed. See $work\$label"
@@ -38,8 +40,8 @@ try {
     'Starting Lighthouse from the menu' | Add-Content $log
     & pwsh -NoProfile -File "$PSScriptRoot\run_game.ps1" -LevelStart -Demo '' -Remake 1 -RemakeFolder $folder -TraceAI 150 -DisplayMode 1 -SettleSec 20 -TimeoutSec 300 -Label $label -Walk $Walk -AfterMs ($PlaySeconds * 1000) -Interactive >> $log
     if (Select-String -Quiet 'ExitCode=-(?!1\))' $log) {
-        & "$PSScriptRoot\game_install.ps1" -Restore > "$work\$label.restore"
-        throw 'Game crashed. See restore log'
+        if ($installKind -eq 'test') { & "$PSScriptRoot\game_install.ps1" -Restore > "$work\$label.restore" }
+        throw "Game crashed. See $work\game\$label.log"
     }
     $trace = "$work\game\$label.log"
     if (!(Select-String -Quiet 'TraceSam: Sam at' $trace)) { throw 'No player trace' }
