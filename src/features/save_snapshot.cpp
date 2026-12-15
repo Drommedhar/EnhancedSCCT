@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "feature.hpp"
 #include "save_snapshot.hpp"
+#include "game_ui.hpp"
 #include <d3d9.h>
 #include <climits>
 #include <cmath>
@@ -107,6 +108,7 @@ namespace
         if (desc.Width == Field<UINT>(viewport, Viewport_SizeX) && desc.Height == Field<UINT>(viewport, Viewport_SizeY))
         {
             g_drawnLevel = level;
+            if (Field<void*>(level, Level_Pauser)) GameUI::PausedCamera(device, frame);
             if (!Field<void*>(level, Level_Pauser) &&
                 (g_shot || SUCCEEDED(device->CreateRenderTarget(Size, Size, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &g_shot, nullptr))))
             {
@@ -128,6 +130,7 @@ namespace
     // The device is reset or released after its render targets, ours goes with them
     void __fastcall ReleaseTargets_Hook(void* renDev, void*)
     {
+        GameUI::ReleaseTargets();
         if (g_shot)
             g_shot->Release();
         g_shot = nullptr;
@@ -319,6 +322,27 @@ namespace
         return result;
     }
 
+    void PublishSaveNames(uint8_t* profile, uint8_t* list)
+    {
+        if (!GameUI::Enabled()) return;
+        auto records = Field<uint8_t*>(profile, Profile_Saves);
+        int count = Field<int32_t>(profile, Profile_SaveCount);
+        std::vector<std::string> names;
+        if (records && count > 0 && count <= 4096)
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                auto& name = Field<GameFString>(records + i * RecordSize, 0);
+                if (!name.data || name.count <= 0 || name.count > name.max || name.count > 4096) break;
+                int length = name.count - int(name.data[name.count - 1] == 0);
+                std::string text(length * 4, 0);
+                text.resize(WideCharToMultiByte(CP_UTF8, 0, name.data, length, text.data(), int(text.size()), nullptr, nullptr));
+                names.push_back(std::move(text));
+            }
+        }
+        GameUI::UpdateSaveList(list, std::move(names));
+    }
+
     void ShowSnapshot(uint8_t* handler)
     {
         auto menus = Field<uint8_t*>(handler, Handler_Menus);
@@ -326,6 +350,7 @@ namespace
         auto list = Field<uint8_t*>(handler, Load_List);
         auto picture = Field<uint8_t*>(handler, Load_Picture);
         auto package = Field<void*>(handler, Handler_Package);
+        if (profile && list) PublishSaveNames(profile, list);
         if (!profile || !list || !picture || !package)
             return;
 

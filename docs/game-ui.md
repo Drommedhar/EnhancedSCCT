@@ -1,6 +1,60 @@
 # Optional game UI presenter
 
-## Setup
+## State
+
+The completion pass on integration/gameui2 pairs with eng/gameui2.
+The 1.2 batch at D:\SCCT-ui2\semantic3 verified the main menu,
+profile, save names, difficulty, menu-started gameplay, native starts,
+HUD notice fade and held inventory. The original Bink region had 90
+distinct frames and 67 exact stock RGB matches. The stand-in passed
+pages, flow and crash recovery in semantic2. All 876 files matched
+after restoration.
+
+The canvas movie branch normally skips camera dispatch. While the
+presenter shows Graphics on a paused viewport, draw selects the world
+path for that viewport. The native input stack and pause stay in place.
+Diagnostics = 1 under EngineBridge enables per-interval tracing.
+The 60 to 75 FPS change showed fresh world renders behind Graphics.
+Level time stayed at 12.795899 with input depth 1 through W and mouse
+input. Position and rotation held through release. Depth returned to
+zero and the clock advanced on resume. Control binding alignment, save
+columns and visible graphics changes still need live validation.
+
+The localized loadout inventory
+test passed all 32 selections against the mission data and engine renderer.
+The grouped Graphics producer builds. Live inventory and Graphics checks
+and timedemo measurements are pending. The 39 Graphics settings use six
+groups. Page Up and Page Down or the controller shoulders switch groups.
+Arrow keys or the D-pad select and adjust options. The page shows the
+running renderer's restrictions even when the saved path tracing or relief
+choice is pending a restart. Emissive lighting forces the traced light meter.
+The shared header's availability checks passed in the hidden x86 stand-in.
+
+Use `-borderless` for all visible tests, optionally after a solo map argument.
+User windowed mode follows the game client.
+The first load can use DISPLAY before the game creates its HWND. The native
+mission callback and manager checks still control loadout acceptance. The presenter
+checks the Enhanced map INI first. A [General] Flag=NoBriefing bypasses the
+entire briefing and loadout session even when the map has speakers and kits.
+This leaves the native start and HUD intact for Seoul Two and direct starts
+with UseCustomEquipment=false.
+The movie thread opens Bink track 0 after the popup appears, using BinkWait
+and BinkPause for audio and picture. An optional native loading video stays
+muted while the presenter has the briefing. The D-pad and left stick select a loadout
+or scroll. A or Start confirms, B cancels, X pauses and the shoulders select a
+speaker. An intro skip button held into the briefing needs to be released.
+
+The standalone virtual pad regression passed with SDL3 on Win32. From an
+x86 Visual Studio developer prompt at the mod root, run
+
+```bat
+cl /std:c++latest /O2 /MT /EHsc /Isrc /Iexternal\SDL3\include tools\game_ui_pad_test.cpp /Fobuild\pad.obj external\SDL3\SDL3-static.lib user32.lib advapi32.lib version.lib bcrypt.lib gdi32.lib winmm.lib imm32.lib ole32.lib oleaut32.lib uuid.lib setupapi.lib shell32.lib cfgmgr32.lib ws2_32.lib iphlpapi.lib delayimp.lib winhttp.lib /Fe:build\pad.exe
+build\pad.exe
+```
+
+Live 1.2 verification is pending. See docs/gameui.md in the engine for details.
+
+## Historical setup and results for 1.0
 
 Build Release Win32 as for the [engine bridge](engine-bridge.md). Use a matched runtime
 built from the engine's eng/gameui branch. Install EnhancedSCCT.asi and EnhancedSCCT.ini

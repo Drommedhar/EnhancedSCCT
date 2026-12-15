@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "feature.hpp"
 #include "loading_video.hpp"
+#include "game_ui.hpp"
 #include "scct_globals.hpp"
 
 #include <atomic>
@@ -98,10 +99,18 @@ namespace
         // here, muted, since each jump restarts the sound
         g_binkGoto(bink, bink->frames, 0);
         g_binkGoto(bink, 1, 0);
-        g_binkSetVolume(bink, 0, MovieVolume);
+        // Keep the native loop ready for fallback without mixing two movie tracks.
+        bool muted = GameUI::Presenting();
+        g_binkSetVolume(bink, 0, muted ? 0 : MovieVolume);
 
         while (!g_stop)
         {
+            bool briefing = GameUI::Presenting();
+            if (muted != briefing)
+            {
+                muted = briefing;
+                g_binkSetVolume(bink, 0, muted ? 0 : MovieVolume);
+            }
             if (g_binkWait(bink))
             {
                 Sleep(1);

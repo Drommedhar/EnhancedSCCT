@@ -11,5 +11,5 @@ bool DisplayMode_Change(int32_t mode, int32_t width, int32_t height);
 // Windowed startup uses this pair. Changes made while windowed use the windowed pair.
 void DisplayMode_KeepResolution(int32_t width, int32_t height);
 
-// Returns the monitor size used by borderless mode.
+// Borderless mode uses the monitor dimensions even when the video menu lists a smaller resolution.
 bool DisplayMode_NativeSize(int32_t& width, int32_t& height);

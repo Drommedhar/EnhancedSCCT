@@ -139,7 +139,7 @@ namespace
 
         // A LOADOUT click of the player's own leaves nothing to do
         const bool presented = GameUI::Ready(briefing);
-        if ((briefing == g_pending || presented) && page && Field<uint32_t>(page, Page_Id) == P_Briefing && (Field<uint8_t>(page, Page_Flags) & 2) &&
+        if (((briefing == g_pending && !GameUI::WaitingForChoice()) || presented) && page && Field<uint32_t>(page, Page_Id) == P_Briefing && (Field<uint8_t>(page, Page_Flags) & 2) &&
             !Field<uint8_t>(briefing, Briefing_Closing))
         {
             g_pending = nullptr;

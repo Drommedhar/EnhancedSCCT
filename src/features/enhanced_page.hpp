@@ -71,6 +71,7 @@ namespace EnhancedPage
     uint8_t* Child(uint8_t* handler, uint32_t id);
     void Handled(uint8_t* handler);
     void SetModified(uint8_t* handler, bool modified);
+    bool FocusTab(uint8_t* page, uint32_t id);
     void Focus(uint8_t* handler, uint32_t id);
     bool Visible(uint8_t* handler, uint32_t id);
     void Show(uint8_t* handler, uint32_t id, bool visible);
@@ -91,6 +92,7 @@ namespace EnhancedPage
     // A dropdown: the text on its button, its list's items and the one picked
     void SetLabel(uint8_t* handler, uint32_t button, const std::wstring& text);
     void FillList(uint8_t* handler, uint32_t list, const std::vector<std::wstring>& items);
+    bool FocusListItem(uint8_t* page, uint32_t id, int index);
     void SelectItem(uint8_t* handler, uint32_t list, int index);
     int  SelectedItem(uint8_t* handler, uint32_t list);
 

@@ -19,3 +19,7 @@ void EnhancedGraphics_Shown(uint8_t* page);
 
 // PATH TRACING as the page shows it, saved or not: the Path tracing page's rows are greyed while it is unchecked
 bool EnhancedGraphics_PathTracingShown();
+
+// Use the same warning and file download prompts from the presenter.
+bool EnhancedGraphics_RequestTracing(bool on);
+void EnhancedGraphics_PresenterTick();

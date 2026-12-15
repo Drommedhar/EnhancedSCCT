@@ -1,7 +1,9 @@
 #include "stdafx.h"
 #include "game_ui.hpp"
+#include "game_ui_inventory.hpp"
 #include "display_mode.hpp"
 #include "elite_difficulty.hpp"
+#include "enhanced_graphics.hpp"
 #include "scct_globals.hpp"
 #include "vendor/enhanced_engine/gamelink/producer.hpp"
 #include <thread>
@@ -12,12 +14,19 @@ namespace GameUI
     using namespace ee::gameui;
     using ee::sim::ensure;
 
+    void PrepareDepth(SafetyHookContext&);
+    void SelectCamera(SafetyHookContext&);
+    void SelectWorld(SafetyHookContext&);
+    void WorldDrawn(SafetyHookContext&);
+    void Capture(uint8_t*, uint8_t*, bool);
+    void SendLayer(Producer&, uint8_t*, uint8_t*, bool);
     void Media(Producer&, uint64_t, std::string, std::string, std::vector<std::string>);
     namespace
     {
         Producer* game = nullptr;
         SafetyHookMid begin, package, actors, menus, loaded;
         SafetyHookInline done, present;
+        SafetyHookMid depth, camera, worldGate, worldDrawn;
         uint8_t* pendingLoadout = nullptr;
         uint8_t* loadoutPage = nullptr;
         uint8_t* loadingPage = nullptr;
@@ -42,6 +51,7 @@ namespace GameUI
         ULONGLONG started = 0, finished = 0, confirmed = 0;
         bool releasing = false;
         bool sentKey = false;
+        bool preload = false;
         uint8_t* pendingScreen = nullptr;
 
         template<class T> T& Field(uint8_t* object, size_t offset)
@@ -83,13 +93,6 @@ namespace GameUI
             return result;
         }
 
-        std::wstring Setting(const std::wstring& ini, const wchar_t* section, const std::wstring& key)
-        {
-            wchar_t value[256]{};
-            GetPrivateProfileStringW(section, key.c_str(), L"", value, std::size(value), ini.c_str());
-            return value;
-        }
-
         std::string Lower(const std::wstring& key)
         {
             std::string result;
@@ -121,6 +124,10 @@ namespace GameUI
             {
                 auto key = std::format(L"LoadOutType[{}]", offered[i]);
                 game->text(EE_UI_TEXT_LOADOUT_LABEL, i, Text(L"LOADOUT", key.c_str(), L"Localization\\PreGameMenus"));
+                auto detail = InventoryDetail(ini, offered[i], [](const wchar_t* item) {
+                    return Text(item, L"Name", L"Localization\\Equipments");
+                });
+                game->text(EE_UI_TEXT_LOADOUT_DETAIL, i, detail);
             }
             game->loadout(offered, offered.front());
             std::thread(Media, std::ref(*game), game->activeLoad(), Lower(mission), icon, people).detach();
@@ -128,7 +135,9 @@ namespace GameUI
 
         void Begin(SafetyHookContext& ctx)
         {
+            if (trace) spdlog::info("GameUI: load event connected {}", game && game->linked());
             if (!game || !game->linked()) return;
+            game->scene(EE_UI_SURFACE_NONE, 0);
             game->abort(EE_UI_ABORT_FALLBACK);
             page = pendingLoadout = nullptr;
             confirmed = finished = 0;
@@ -137,6 +146,9 @@ namespace GameUI
             top = pendingScreen = nullptr;
             auto engine = reinterpret_cast<uint8_t*>(ctx.ebx);
             auto url = *reinterpret_cast<void**>(ctx.ebp + 8);
+            if (trace && engine && ctx.eax)
+                spdlog::info("GameUI: load map {} net {} save {}", Lower(reinterpret_cast<const wchar_t*>(ctx.eax)),
+                    Field<int>(engine, 0xa8), option(url, L"load", nullptr) != nullptr);
             if (!ctx.eax || !engine || Field<int>(engine, 0xa8) || wcsstr(GetCommandLineW(), L"-playtimedemo")) return;
             if (option(url, L"load", nullptr)) return;
             inventoryApplied = false;
@@ -146,17 +158,33 @@ namespace GameUI
                 auto name = Lower(mission);
                 if (name.empty() || name.size() >= EE_UI_MAP_NAME) return;
                 auto ini = std::filesystem::absolute(L"Enhanced\\Data\\Maps\\" + mission + L".ini").wstring();
-                if (Setting(ini, L"BRIEFING", L"PersoName[0]").empty()) return;
+                if (!std::filesystem::exists(ini))
+                    ini = std::filesystem::absolute(L"..\\Data\\Maps\\" + mission + L".ini").wstring();
+                if (!HasBriefing(ini))
+                {
+                    if (trace) spdlog::info("GameUI: native start without presenter briefing for {}", name);
+                    return;
+                }
                 offered.clear();
-                constexpr const wchar_t* sections[] = {L"Echelon.EMissionManager", L"LOADOUT_STEALTH", L"LOADOUT_ASSAULT"};
                 wchar_t probe[4];
-                for (uint32_t i = 0; i < std::size(sections); ++i)
-                    if (GetPrivateProfileSectionW(sections[i], probe, std::size(probe), ini.c_str())) offered.push_back(i);
+                for (uint32_t i = 0; i < std::size(InventorySections); ++i)
+                    if (GetPrivateProfileSectionW(InventorySections[i], probe, std::size(probe), ini.c_str())) offered.push_back(i);
                 if (offered.empty()) return;
-                game->window(Window(engine), DisplayMode_Current() == 0);
-                if (!game->beginLoad(name, EE_UI_LOAD_SOLO | EE_UI_LOAD_BRIEFING | EE_UI_LOAD_VIDEO | EE_UI_LOAD_LOADOUT)) return;
+                auto window = Window(engine);
+                preload = !window;
+                auto mode = DisplayMode_Current();
+                if (!window)
+                {
+                    if (wcsstr(GetCommandLineW(), L"-windowed")) mode = EE_UI_DISPLAY_WINDOWED;
+                    if (wcsstr(GetCommandLineW(), L"-borderless")) mode = EE_UI_DISPLAY_BORDERLESS;
+                    MONITORINFO info{sizeof info};
+                    GetMonitorInfoW(MonitorFromPoint({}, MONITOR_DEFAULTTOPRIMARY), &info);
+                    game->display({uint32_t(mode), 1024, 768, info.rcMonitor});
+                }
+                game->window(window, mode == 0, mode == 1);
+                if (!game->beginLoad(name, EE_UI_LOAD_SOLO | EE_UI_LOAD_BRIEFING | EE_UI_LOAD_VIDEO | EE_UI_LOAD_LOADOUT | EE_UI_LOAD_PRELOAD)) return;
                 started = GetTickCount64();
-                spdlog::info("GameUI: begin {} at {}", name, started);
+                spdlog::info("GameUI: begin {} at {} preload {} mode {} choices {}", name, started, preload, mode, offered.size());
                 Content(ini);
             }
             catch (const std::exception& e)
@@ -181,7 +209,7 @@ namespace GameUI
         void __fastcall Done(uint8_t* screen, void*, bool wait)
         {
             done.thiscall<void>(screen, wait);
-            if (!game || !wait || sentKey || !game->presenting() || !screen[0x5d]) return;
+            if (!game || !wait || sentKey || !game->activeLoad() || !screen[0x5d]) return;
             pendingScreen = screen;
             loadingPage = Field<uint8_t*>(screen, 4);
         }
@@ -202,6 +230,13 @@ namespace GameUI
 
         void __fastcall Present(uint8_t* device, void*, uint8_t* viewport, int force)
         {
+            if (game)
+            {
+                auto window = game->linked() && viewport ? Field<uint8_t*>(viewport, 0x1f0) : nullptr;
+                if (window)
+                    game->window(Field<HWND>(window, 4), DisplayMode_Current() == 0, DisplayMode_Current() == 1);
+                SendLayer(*game, device, viewport, trace);
+            }
             present.thiscall<void>(device, viewport, force);
             if (!game || !game->activeLoad()) return;
             if (releasing && playing)
@@ -221,6 +256,38 @@ namespace GameUI
         }
     }
 
+    void BeforeStack(uint8_t* stack)
+    {
+        if (!game || !scct::GEngine || !game->linked() || game->activeLoad() || DisplayMode_Current() == 0) return;
+        if (game->capabilities() & EE_UI_CAP_SEMANTIC)
+            Capture(stack, Viewport(static_cast<uint8_t*>(scct::GEngine)), (game->capabilities() & EE_UI_CAP_GRAPHICS) != 0);
+    }
+
+    bool Enabled()
+    {
+        return game && (game->capabilities() & EE_UI_CAP_SEMANTIC);
+    }
+
+    bool MenuActive()
+    {
+        return game && !game->activeLoad() && game->sceneShown() == EE_UI_SURFACE_MENU;
+    }
+
+    bool GraphicsActive()
+    {
+        return game && !game->activeLoad() && game->sceneShown() == EE_UI_SURFACE_GRAPHICS;
+    }
+
+    bool Presenting()
+    {
+        return game && game->presenting();
+    }
+
+    bool WaitingForChoice()
+    {
+        return game && game->activeLoad() && page;
+    }
+
     void Playing()
     {
         if (!inventoryApplied) return;
@@ -233,6 +300,7 @@ namespace GameUI
 
     bool MenuTick(uint8_t* current)
     {
+        if (GraphicsActive()) EnhancedGraphics_PresenterTick();
         if (!game || !game->activeLoad()) return false;
         bool stable = top == current;
         top = current;
@@ -282,7 +350,7 @@ namespace GameUI
 
     bool Ready(uint8_t* briefing)
     {
-        if (!game || page != briefing || top != Field<uint8_t*>(briefing, 0x20) || pendingLoadout || !finished || !sentKey || releasing) return false;
+        if (!game || !game->activeLoad() || page != briefing || top != Field<uint8_t*>(briefing, 0x20) || pendingLoadout || !finished || (!sentKey && !preload) || releasing) return false;
         Choice choice;
         return game->decide(choice) == Decision::Apply;
     }
@@ -351,7 +419,16 @@ namespace GameUI
         auto screenDone = site("53 8A 5C 24 08 84 DB 56 6A 01 8B F1 68 ? ? ? ? 74 16 A1 ? ? ? ? 8B 4E 04");
         auto ctor = site("C7 06 ? ? ? ? C7 46 28 ? ? ? ? C7 86 EC 40 00 00 01 00 00 00");
         auto frame = (*reinterpret_cast<void***>(ctor + 2))[60];
-        auto producer = std::make_unique<Producer>(ProducerConfig{{channel.begin(), channel.end()}});
+        auto producer = std::make_unique<Producer>(ProducerConfig{{channel.begin(), channel.end()}, 3, 6, 921600});
+        auto clear = site("8B 56 58 8B 82 88 00 00 00 8B 96 90 00 00 00 8B 8E 90 01 00 00 52");
+        auto canvas = site("39 A8 88 00 00 00 75 43 8B 4E 5C 3B CD 74 1D E8");
+        auto scene = site("8B 4E 04 8B 51 30 F6 82 98 03 00 00 10 74 0F 8B 0D");
+        auto drawn = site("55 6A 01 57 8B CE E8 ? ? ? ? 8B 0D ? ? ? ? 3B EB 5D 0F 85");
+        depth = safetyhook::create_mid(clear + 9, PrepareDepth);
+        camera = safetyhook::create_mid(canvas + 6, SelectCamera);
+        worldGate = safetyhook::create_mid(scene + 13, SelectWorld);
+        if (diagnostics) worldDrawn = safetyhook::create_mid(drawn + 11, WorldDrawn);
+        ensure(depth && camera && worldGate && (!diagnostics || worldDrawn), "Game UI camera hook failed");
         begin = safetyhook::create_mid(first, Begin);
         package = safetyhook::create_mid(world, [](SafetyHookContext&){ Progress(1); });
         actors = safetyhook::create_mid(setup, [](SafetyHookContext&){ Progress(2); });

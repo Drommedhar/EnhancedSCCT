@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "game_ui.hpp"
 #include "enhanced_graphics.hpp"
 #include "enhanced_page.hpp"
 #include "config.hpp"
@@ -57,6 +58,7 @@ namespace
 
     Config::Value bPtWarned("PathTracing", "NoticeAccepted", 0);
 
+    bool         g_presenterPrompt = false;
     int          g_pendingBox = 0;          // opened at the page's next tick
     bool         g_restartOffered = false;
     uint8_t*     g_handler = nullptr;       // the page's handler, as of its last Bind
@@ -221,6 +223,14 @@ namespace
         {
             PtFiles_StartDownload();
         }
+        if (g_presenterPrompt)
+        {
+            if (yes && g_pendingBox) return;
+            g_presenterPrompt = false;
+            if (yes && (box == Box_Download || !FilesMissing())) PathTracing_Set(true);
+            g_shown.pathTracing = Saved().pathTracing;
+            return;
+        }
         Changed(self);
         Focus(self, PathTracingRow.control);
     }
@@ -248,6 +258,7 @@ namespace
     bool __fastcall OnBind(uint8_t* self, void*)
     {
         // The handler answers its own message box
+        g_presenterPrompt = false;
         g_handler = self;
         auto& listener = Field<uintptr_t*>(self, Handler_BoxListener);
         if (listener && listener != g_listenerVTable)
@@ -377,6 +388,7 @@ bool EnhancedGraphics_FillVTable(uintptr_t* vtable)
 
 void EnhancedGraphics_Shown(uint8_t* page)
 {
+    if (GameUI::GraphicsActive()) return;
     auto self = g_handler;
     if (!self || Field<uint8_t*>(self, Handler_Page) != page)
         return;
@@ -399,4 +411,25 @@ void EnhancedGraphics_Shown(uint8_t* page)
 
     if (g_pendingBox)
         OpenBox(self, std::exchange(g_pendingBox, 0));
+}
+
+bool EnhancedGraphics_RequestTracing(bool on)
+{
+    if (!g_handler || !Field<bool>(g_handler, 0x3c) || g_presenterPrompt) return false;
+    g_pendingBox = 0;
+    if (on) AskNext();
+    if (g_pendingBox)
+    {
+        g_presenterPrompt = true;
+        return true;
+    }
+    if (!PathTracing_Set(on)) return false;
+    g_shown.pathTracing = on;
+    return true;
+}
+
+void EnhancedGraphics_PresenterTick()
+{
+    if (g_handler && g_presenterPrompt && g_pendingBox && !OpenBox(g_handler, std::exchange(g_pendingBox, 0)))
+        g_presenterPrompt = false;
 }
