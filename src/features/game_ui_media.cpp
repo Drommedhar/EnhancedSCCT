@@ -94,7 +94,7 @@ namespace GameUI
         unsigned track = 0;
         tracks(1, &track);
         std::unique_ptr<Movie, decltype(close)> movie(open(path.c_str(), 0x4000), close);
-        ensure(movie && movie->width && movie->height && uint64_t(movie->width)*movie->height <= 640*480, "No supported intro video");
+        ensure(movie && movie->rate && movie->divisor && movie->width && movie->height && uint64_t(movie->width)*movie->height <= 640*480, "No supported intro video");
         volume(movie.get(), track, 0x4000);
         auto w = movie->width, h = movie->height;
         std::vector<uint32_t> pixels(w*h);

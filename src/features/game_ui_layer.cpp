@@ -165,8 +165,14 @@ namespace GameUI
 
     void SendLayer(ee::gameui::Producer& game, uint8_t* renderer, bool trace)
     {
-        static unsigned previous = 0;
-        bool sent = game.linked() && !game.activeLoad() && Publish(game, Read<IDirect3DDevice9*>(renderer, 0x4d3c));
+        if (!game.linked())
+        {
+            before.Reset();
+            return;
+        }
+        static unsigned previous = 0, acknowledged = 0;
+        static int selected = -1;
+        bool sent = !game.activeLoad() && Publish(game, Read<IDirect3DDevice9*>(renderer, 0x4d3c));
         if (!sent) game.scene(EE_UI_SURFACE_NONE, 0);
         auto id = sent ? frame.page : 0;
         if (trace && before && !sent && !game.activeLoad())
@@ -175,8 +181,13 @@ namespace GameUI
             if (!warned) spdlog::warn("GameUI: layer readback unavailable");
             warned = true;
         }
-        if (trace && previous != id)
+        if (trace && (previous != id || (frame.length && selected != frame.selection)))
             spdlog::info("GameUI: layer {} page {} selection {} labels {}", sent ? surface : 0, id, frame.selection, frame.length);
+        auto visible = sent && game.sceneShown() == surface ? id : 0;
+        if (trace && visible && acknowledged != visible)
+            spdlog::info("GameUI: shown page {} at {}", visible, GetTickCount64());
+        selected = frame.selection;
+        acknowledged = visible;
         previous = id;
         before.Reset();
     }

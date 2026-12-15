@@ -217,9 +217,9 @@ namespace GameUI
 
         void __fastcall Present(uint8_t* device, void*, uint8_t* viewport, int force)
         {
-            if (game && game->linked())
+            if (game)
             {
-                auto window = viewport ? Field<uint8_t*>(viewport, 0x1f0) : nullptr;
+                auto window = game->linked() && viewport ? Field<uint8_t*>(viewport, 0x1f0) : nullptr;
                 if (window)
                     game->window(Field<HWND>(window, 4), DisplayMode_Current() == 0, DisplayMode_Current() == 1);
                 SendLayer(*game, device, trace);
