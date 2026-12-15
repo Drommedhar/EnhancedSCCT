@@ -1,6 +1,6 @@
 static const float3 STORM_MOON_DIR = float3(0.173, -0.646, 0.743);
 static const float3 STORM_MOON_LIGHT = float3(0.012, 0.015, 0.019);
-static const float STORM_CLOUD_SIGMA = 1.0 / 24000.0;
+static const float STORM_CLOUD_SIGMA = 1.0 / 90000.0;
 
 bool StormSkyOn()
 {
@@ -91,7 +91,7 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
         const float extinction = density * STORM_CLOUD_SIGMA;
         const float absorbed = 1.0 - exp(-extinction * stepLength);
         const float underside = saturate(0.45 + dir.z * 1.8);
-        const float3 ambient = float3(0.018, 0.023, 0.030) * (0.3 + 0.7 * underside);
+        const float3 ambient = float3(0.040, 0.052, 0.068) * (0.3 + 0.7 * underside);
         const float moonPhaseLight = pow(saturate(dot(dir, STORM_MOON_DIR)), 3.0);
         const float3 source = ambient * (1.0 + density * 0.75) +
             STORM_MOON_LIGHT * moonThrough * (0.08 + 0.92 * moonPhaseLight) * (1.0 + density * 1.8);
@@ -112,7 +112,7 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
         const float flashLobe = exp(-flashAngle * flashAngle * 180.0) * stormFlash * weather;
         flashLight = float3(0.38, 0.47, 0.58) * flashLobe * (1.0 - transmittance);
     }
-    const float skyExposure = lerp(1.0, 0.14, weather);
+    const float skyExposure = lerp(1.0, 0.20, weather);
     return (clearSky * transmittance + cloudLight + haze + rainHaze) * skyExposure +
         moon * transmittance + flashLight;
 }
