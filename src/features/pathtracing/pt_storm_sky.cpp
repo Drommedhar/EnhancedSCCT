@@ -41,6 +41,12 @@ float pt::StormSky::Weather(const std::string& zone)
 
 void pt::StormSky::ObserveCloudFlash(float x, float y, float z)
 {
+    static bool logged = false;
+    if (!logged)
+    {
+        spdlog::info("PathTracing: captured GFX_CloudFlash_Add for the storm sky");
+        logged = true;
+    }
     flashPosition[0] = x;
     flashPosition[1] = y;
     flashPosition[2] = z;
