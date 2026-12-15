@@ -23,7 +23,12 @@ namespace GameUI
         using GetOption = const wchar_t*(__thiscall*)(void*, const wchar_t*, const wchar_t*);
         GetOption option;
         using AcceptPage = void(__thiscall*)(void*);
-        AcceptPage acceptPage;
+        AcceptPage acceptPage, refreshPage;
+        using Controller = uint8_t*(__thiscall*)(void*, int);
+        Controller controllerFor;
+        uint8_t playerIndex = 0;
+        bool checkReload = false;
+        bool inventoryApplied = false;
         const uint32_t* pressKey;
         uint8_t* page = nullptr;
         std::wstring mission;
@@ -37,13 +42,26 @@ namespace GameUI
             return *reinterpret_cast<T*>(object + offset);
         }
 
-        HWND Window(uint8_t* engine)
+        uint8_t* Viewport(uint8_t* engine)
         {
             auto client = Field<uint8_t*>(engine, 0x44);
             if (!client || Field<int>(client, 0x30) < 1) return nullptr;
-            auto view = *Field<uint8_t**>(client, 0x2c);
+            return *Field<uint8_t**>(client, 0x2c);
+        }
+
+        HWND Window(uint8_t* engine)
+        {
+            auto view = Viewport(engine);
             auto window = view ? Field<uint8_t*>(view, 0x1f0) : nullptr;
             return window ? Field<HWND>(window, 4) : nullptr;
+        }
+
+        // The solo page resolves its player by index through the viewport's player list.
+        uint8_t* Manager(uint8_t* view)
+        {
+            auto players = view ? Field<void*>(view, 0x64) : nullptr;
+            auto controller = players ? controllerFor(players, playerIndex) : nullptr;
+            return controller ? Field<uint8_t*>(controller, 0x5c0) : nullptr;
         }
 
         std::string Text(const wchar_t* group, const wchar_t* key, const wchar_t* package)
@@ -110,8 +128,14 @@ namespace GameUI
             sentKey = false;
             auto engine = reinterpret_cast<uint8_t*>(ctx.ebx);
             auto url = *reinterpret_cast<void**>(ctx.ebp + 8);
-            if (!ctx.eax || !engine || Field<int>(engine, 0xa8) || option(url, L"load", nullptr) ||
-                wcsstr(GetCommandLineW(), L"-playtimedemo")) return;
+            checkReload = false;
+            if (!ctx.eax || !engine || Field<int>(engine, 0xa8) || wcsstr(GetCommandLineW(), L"-playtimedemo")) return;
+            if (option(url, L"load", nullptr))
+            {
+                checkReload = inventoryApplied;
+                return;
+            }
+            inventoryApplied = false;
             try
             {
                 mission = reinterpret_cast<const wchar_t*>(ctx.eax);
@@ -140,6 +164,12 @@ namespace GameUI
 
         void Progress(unsigned step)
         {
+            if (step == 4 && checkReload)
+            {
+                checkReload = false;
+                if (auto manager = Manager(Viewport(static_cast<uint8_t*>(scct::GEngine))))
+                    spdlog::info("GameUI: restored mission manager loadout {}", manager[0x84]);
+            }
             if (!game || !game->activeLoad()) return;
             game->progress(step / 5.f, step, 5);
             spdlog::info("GameUI: step {} at {}", step, GetTickCount64());
@@ -210,7 +240,28 @@ namespace GameUI
             game->abort(EE_UI_ABORT_FALLBACK);
             return;
         }
-        Field<int>(loadout, 0x28) = choice.loadout;
+        playerIndex = menusObject[0x0c];
+        auto engine = static_cast<uint8_t*>(scct::GEngine);
+        auto manager = engine ? Manager(Viewport(engine)) : nullptr;
+        auto owner = manager ? Field<uint8_t*>(manager, 0x28) : nullptr;
+        if (!owner || !Field<void*>(owner, 0x4a0))
+        {
+            game->abort(EE_UI_ABORT_FALLBACK);
+            return;
+        }
+
+        // Accept alone closes the menu. A stock row change rebuilds the inventory first.
+        if (Field<int>(loadout, 0x28) != int(choice.loadout))
+        {
+            Field<int>(loadout, 0x28) = choice.loadout;
+            refreshPage(loadout);
+        }
+        if (manager[0x84] != choice.loadout)
+        {
+            game->abort(EE_UI_ABORT_FALLBACK);
+            return;
+        }
+        inventoryApplied = true;
         releasing = 2;
         acceptPage(loadout);
         spdlog::info("GameUI: accepted {} at {}", choice.loadout, GetTickCount64());
@@ -232,6 +283,9 @@ namespace GameUI
         auto find = site("8B 4D 08 6A 00 68 ? ? ? ? E8 ? ? ? ? 85 C0 0F 85 ? ? ? ? 8B BB 7C 01 00 00");
         option = reinterpret_cast<GetOption>(injector::GetBranchDestination(find + 10).as_int());
         localize = reinterpret_cast<Localize>(site("81 EC 04 02 00 00 A1 ? ? ? ? 89 84 24 00 02 00 00 A1 ? ? ? ? 56 8B F0 81 E6 FF 00 00 00"));
+        auto refresh = site("56 8B F1 8B 46 10 33 C9 8A 48 0C 57 51 8B 48 04 E8 ? ? ? ? 8B 48 64 E8 ? ? ? ? 8B F8 85 FF 74 22 8B 8F C0 05 00 00");
+        controllerFor = reinterpret_cast<Controller>(injector::GetBranchDestination(refresh + 0x18).as_int());
+        refreshPage = reinterpret_cast<AcceptPage>(refresh);
         acceptPage = reinterpret_cast<AcceptPage>(site("56 8B F1 57 8B BE 80 00 00 00 8D 4E 1C 51 E8 ? ? ? ? 8B 4E 10 68 ? ? ? ? 89 BE 80"));
         auto key = site("8B 44 24 04 8B 40 04 56 8B F1 3B 05 ? ? ? ? 75 2E 8A 46 55 84 C0 74 21 8B 0D ? ? ? ? 8B 11 6A 00 6A 19 FF 52 14 8B 46 FC 8B 4E 10 6A 00 6A 01 6A 00 50 E8 ? ? ? ? B0 01 5E C2 08 00 32 C0 5E C2 08 00 CC CC CC CC CC CC CC CC CC CC 8B 44 24 04");
         pressKey = *reinterpret_cast<const uint32_t**>(key + 12);
