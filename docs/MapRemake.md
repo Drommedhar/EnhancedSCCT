@@ -79,9 +79,9 @@ file is read relative to `System\plugins`, claimed as `.running`, and processed 
 and lines starting with `#` or `;` are ignored. Each command and return value is logged; completion produces `.done`
 or `.done.failed`. `QUIT` posts a thread quit message after the commands finish. The ASI waits until the editor has
 ticked 60 times and startup modal dialogs are closed. It reads `GEditor` from `SCCTEd.dll`, locates the secondary
-`FExec` interface at object offset `+40`, verifies vtable slot 0 against the DLL's `Exec` address, and calls it with
-`GLog` as the output device. This interface adjustment is necessary; calling slot 56 on the primary vtable passed
-the wrong `this` pointer and hung inside `Exec`.
+`FExec` interface at object offset `+40`, verifies vtable slot 0 against the DLL's `Exec` address, and passes the
+`FOutputDevice` object stored in the game's `GLog` global. This interface adjustment is necessary; calling slot 56
+on the primary vtable passed the wrong `this` pointer and hung inside `Exec`.
 
 The reusable runner is `tools/run_editor_map_commands.ps1`. Its default command file is:
 
@@ -97,10 +97,19 @@ run's log and backups. It installs the worktree ASI and temporary `[Editor] Enab
 `System\UnrealEd.exe`, closes startup `#32770` dialogs through `DialogGuard`, captures both logs, and restores the
 installed ASI, INI and log before releasing the game lock.
 
-**Remaining proof:** a visible colliding ASE mesh in a new package has not yet been added and tested. AI patrol and
-old-save reload also remain unchecked. Editor saves rewrite package offsets and rebuild Havok; a successful load and
-quicksave/reload prove the current saved block is usable for this run, but do not prove navigation rebuilds correctly
-or cover other AI routes and save states.
+**Step 4 status (not proven):** `data/MapRemake/RemakeBox.ase` is a small bright red box based on the editor's
+`TexPropCube.ase` fixture. Two editor imports crashed during the first import log call. The dump showed the call
+through `FOutputDevice::Serialize` using the address of the `GLog` global slot as an object, so its apparent vtable
+was actually data. `EditorOutputDevice()` now dereferences the global slot to pass the stored object pointer and logs
+the object's vtable and first `Serialize` entry before each command. The corrected build succeeded, but runtime
+confirmation is still required: the shared `D:\git\EnhancedSCCT\.wt\game.lock` remained present with no
+`splintercell3.exe` process for the full 30-minute retry window. `run_editor_map_commands.ps1` timed out before
+acquiring it and made no install changes. Do not treat the ASE import, package save, visible actor, or collision as
+proven. Retry `artifacts/map-remake/EditorCommands.addbox.txt` through
+`tools/run_editor_map_commands.ps1` after the lock is released, then test the saved map in game by walking into the
+box. AI patrol and old-save reload also remain unchecked. Editor saves rewrite package offsets and rebuild Havok;
+the earlier quicksave/reload proves the unchanged round-trip block loaded for that run, but does not prove navigation
+rebuilds correctly or cover other AI routes and save states.
 
 **Files added to the game install for the editor:** `System\UnrealEd.exe`, `System\EdSplash.bmp`,
 `System\plugins\SCCTEd.dll`, and `System\plugins\SCCTUcc.dll`, copied from `build\game-validation\System`.

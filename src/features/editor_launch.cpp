@@ -268,8 +268,8 @@ namespace
         if (pattern.size() != 1)
             return nullptr;
 
-        auto store = pattern.get_first<void**>(0x0B);
-        return scct::IsReadable(store, sizeof(*store)) ? *store : nullptr;
+        auto* global = *pattern.get_first<void**>(0x0B);
+        return global && scct::IsReadable(global, sizeof(*global)) ? *global : nullptr;
     }
 
     void FinishEditorCommandFile(bool success)
@@ -311,6 +311,12 @@ namespace
         void* engine = EditorEngineObject();
         auto exec = engine ? EditorExec(engine) : nullptr;
         auto output = EditorOutputDevice();
+        auto outputVtable = output && scct::IsReadable(output, sizeof(uintptr_t))
+            ? *static_cast<uintptr_t*>(output)
+            : 0;
+        auto outputSerialize = outputVtable && scct::IsReadable(reinterpret_cast<void*>(outputVtable), sizeof(uintptr_t))
+            ? *reinterpret_cast<uintptr_t*>(outputVtable)
+            : 0;
         if (!exec || !output)
         {
             spdlog::error("EditorCommands: GEditor, Exec, or GLog is unavailable; command '{}' was not executed", Utf8(command));
@@ -323,10 +329,10 @@ namespace
             return;
         }
 
-        spdlog::info("EditorCommands: executing '{}' through UEditorEngine::Exec at {:08X} on GEditor {:08X} (GEngine {:08X}), GLog {:08X}",
+        spdlog::info("EditorCommands: executing '{}' through UEditorEngine::Exec at {:08X} on GEditor {:08X} (GEngine {:08X}), GLog {:08X}, vtable {:08X}, Serialize {:08X}",
             Utf8(command),
             reinterpret_cast<uintptr_t>(exec), reinterpret_cast<uintptr_t>(engine),
-            reinterpret_cast<uintptr_t>(scct::GEngine), reinterpret_cast<uintptr_t>(output));
+            reinterpret_cast<uintptr_t>(scct::GEngine), reinterpret_cast<uintptr_t>(output), outputVtable, outputSerialize);
         int result = exec(static_cast<uint8_t*>(engine) + EditorEngineExecThisOffset, command.c_str(), output);
         spdlog::info("EditorCommands: Exec('{}') -> {}", Utf8(command), result);
 
