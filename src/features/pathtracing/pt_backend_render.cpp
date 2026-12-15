@@ -1926,22 +1926,6 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
 
     const Float4x4 viewToWorld = Inverse(frame.camera.worldToView);
     const Float3 camPos{ viewToWorld.m[3][0], viewToWorld.m[3][1], viewToWorld.m[3][2] };
-    if (StormSky::Enabled())
-    {
-        static uint64_t nextStormMoonViewLog = 0;
-        if (frame.index >= nextStormMoonViewLog)
-        {
-            const Float3 right = Normalize3({ viewToWorld.m[0][0], viewToWorld.m[0][1], viewToWorld.m[0][2] }, { 1, 0, 0 });
-            const Float3 up = Normalize3({ viewToWorld.m[1][0], viewToWorld.m[1][1], viewToWorld.m[1][2] }, { 0, 0, 1 });
-            const Float3 forward = Normalize3({ viewToWorld.m[2][0], viewToWorld.m[2][1], viewToWorld.m[2][2] }, { 0, 1, 0 });
-            constexpr Float3 moon{ 0.173f, -0.646f, 0.743f };
-            spdlog::info("PathTracing: storm moon view right {:.3f}, up {:.3f}, forward {:.3f}",
-                moon.x * right.x + moon.y * right.y + moon.z * right.z,
-                moon.x * up.x + moon.y * up.y + moon.z * up.z,
-                moon.x * forward.x + moon.y * forward.y + moon.z * forward.z);
-            nextStormMoonViewLog = frame.index + 60;
-        }
-    }
 
     const bool reset = historyReset || settings.denoise != lastDenoise || settings.debugView != lastDebugView ||
         frame.camera.vision != lastVision || !frame.camera.valid || !historyValid;

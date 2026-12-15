@@ -1,6 +1,6 @@
 static const float3 STORM_MOON_DIR = float3(0.173, -0.646, 0.743);
 static const float3 STORM_MOON_LIGHT = float3(0.012, 0.015, 0.019);
-static const float STORM_CLOUD_SIGMA = 1.0 / 5200.0;
+static const float STORM_CLOUD_SIGMA = 1.0 / 7200.0;
 
 bool StormSkyOn()
 {
@@ -59,11 +59,11 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
 
     const float cosMoon = dot(dir, STORM_MOON_DIR);
     const float moonAngle = acos(saturate(cosMoon));
-    const float moonRadius = max(0.0105, footprint * 0.75);
-    const float moonDisc = 1.0 - smoothstep(0.30, 0.34, moonAngle);
+    const float moonRadius = max(0.014, footprint * 0.75);
+    const float moonDisc = 1.0 - smoothstep(moonRadius * 0.82, moonRadius, moonAngle);
     const float3 moonRight = normalize(cross(STORM_MOON_DIR, float3(0.0, 0.0, 1.0)));
-    const float moonPhase = smoothstep(-0.20, 0.20, dot(dir, moonRight) / max(moonRadius, 1e-4));
-    const float3 moon = STORM_MOON_LIGHT * moonDisc * moonPhase * 3.5;
+    const float moonPhase = smoothstep(-0.40, 0.0, dot(dir, moonRight) / max(moonRadius, 1e-4));
+    const float3 moon = STORM_MOON_LIGHT * moonDisc * moonPhase * 14.0;
     const float3 clearSky = float3(0.0038, 0.0058, 0.0090) * (0.5 + 0.5 * saturate(elevation * 3.0));
 
     const float start = lerp(18000.0, 5000.0, weather) / max(elevation, 0.008);
@@ -114,7 +114,7 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
     }
     const float skyExposure = lerp(1.0, 0.14, weather);
     return (clearSky * transmittance + cloudLight + haze + rainHaze) * skyExposure +
-        moon * 40.0 + flashLight;
+        moon * transmittance + flashLight;
 }
 
 float3 StormMoonLight(float3 pos, out float3 toMoon)
