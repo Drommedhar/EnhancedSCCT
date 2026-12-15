@@ -80,7 +80,8 @@ bool Producer::beginLoad(std::string_view map,uint32_t flags){
     loadGeneration=generation;
     loadStarted=sim::qpc();
     nextImage=0;
-    handedOver=false;
+    ready=false;
+    offered={};
     latest={};
     command=0;
     pendingProgress.reset();
@@ -162,15 +163,20 @@ void Producer::loadout(std::span<const uint32_t> types,uint32_t current){
     if(!load) return;
     ee_ui_loadout message{{},load,uint32_t(std::min<size_t>(types.size(),EE_UI_LOADOUTS)),current};
     std::copy_n(types.begin(),message.count,message.types);
+    offered=message;
     enqueue(message,EE_UI_LOADOUT);
 }
 void Producer::endLoad(bool ok){
     std::scoped_lock guard(lock);
-    if(load) enqueue(ee_ui_load_end{{},load,uint32_t(ok?EE_UI_LOAD_OK:EE_UI_LOAD_FAILED)},EE_UI_LOAD_END);
+    if(!load) return;
+    ready=ok;
+    pendingProgress.reset();
+    enqueue(ee_ui_load_end{{},load,uint32_t(ok?EE_UI_LOAD_OK:EE_UI_LOAD_FAILED)},EE_UI_LOAD_END);
+    if(!ok) load=0;
 }
 Decision Producer::decide(Choice& choice){
     std::scoped_lock guard(lock);
-    if(!load || handedOver) return Decision::Stock;
+    if(!load) return Decision::Stock;
     bool lost=!isLinked || generation!=loadGeneration;
     bool late=shownLoad!=load && sim::elapsedMs(loadStarted)>config.showTimeoutMs;
     if(lost || late){
@@ -178,7 +184,7 @@ Decision Producer::decide(Choice& choice){
         load=0;
         return Decision::Stock;
     }
-    if(shownLoad!=load || latest.load!=load || !(latest.flags&EE_UI_CHOICE_CONFIRMED)) return Decision::Wait;
+    if(!ready || shownLoad!=load || latest.load!=load || !(latest.flags&EE_UI_CHOICE_CONFIRMED)) return Decision::Wait;
     choice=latest;
     return Decision::Apply;
 }
@@ -186,7 +192,6 @@ void Producer::handover(){
     std::scoped_lock guard(lock);
     if(!load) return;
     enqueue(ee_ui_handover{{},load,sim::qpc()},EE_UI_HANDOVER);
-    handedOver=true;
     load=0;
 }
 void Producer::abort(uint32_t reason){
@@ -236,7 +241,9 @@ void Producer::receive(const sim::Packet& p,uint64_t session,sim::Handle& presen
         ee_ui_choice choice;
         std::memcpy(&choice,p.data(),sizeof choice);
         std::scoped_lock guard(lock);
-        if(choice.load_id==load) latest={choice.load_id,choice.loadout,choice.flags};
+        auto last=offered.types+offered.count;
+        if(choice.load_id==load && std::find(offered.types,last,choice.loadout)!=last)
+            latest={choice.load_id,choice.loadout,choice.flags};
     }
     else if(h.type==EE_UI_VIDEO_CONTROL && h.size>=sizeof(ee_ui_video_control)){
         ee_ui_video_control video;
@@ -250,6 +257,30 @@ sim::Packet Producer::greeting(uint64_t session) const {
     auto size=uint32_t(sizeof(ee_ui_pixels)+uint64_t(slotBytes)*(config.videoSlots+config.imageSlots));
     return packet(ee_ui_hello{{},session,EE_UI_CAPABILITIES,EE_UI_CAPABILITIES,EE_UI_MINOR,EE_UI_MINOR,
         GetCurrentProcessId(),uint64_t(uintptr_t(gameWindow)),size},EE_UI_HELLO);
+}
+bool Producer::send(sim::Channel& channel,uint64_t session,uint64_t& sequence,sim::Packet& p){
+    uint64_t next=sequence+1,time=uint64_t(sim::elapsedMs(session)*1000);
+    std::memcpy(p.data()+offsetof(ee_ui_header,sequence),&next,sizeof next);
+    std::memcpy(p.data()+offsetof(ee_ui_header,time_us),&time,sizeof time);
+    if(!channel.publish(p)) return false;
+    sequence=next;
+    return true;
+}
+void Producer::flush(sim::Channel& channel,uint64_t session,uint64_t& sequence){
+    std::unique_lock guard(lock);
+    if(windowDirty){
+        auto message=packet(ee_ui_window{{},uint64_t(uintptr_t(gameWindow)),windowFlags},EE_UI_WINDOW);
+        if(send(channel,session,sequence,message)) windowDirty=false;
+    }
+    while(!queue.empty() && send(channel,session,sequence,queue.front())) queue.pop_front();
+    if(queue.empty() && pendingProgress && send(channel,session,sequence,*pendingProgress)) pendingProgress.reset();
+    if(queue.empty() && pendingFrame && send(channel,session,sequence,*pendingFrame)) pendingFrame.reset();
+    bool keep=load && shownLoad==load && gameWindow;
+    HWND game=gameWindow;
+    guard.unlock();
+    // The game window comes forward when the player returns to it (taskbar, alt-tab) during a presented load.
+    if(keep && GetForegroundWindow()==game)
+        if(auto hwnd=presenterWindow.load(); hwnd && IsWindowVisible(hwnd)) SetForegroundWindow(hwnd);
 }
 void Producer::run(){
     sim::Channel channel;
@@ -270,14 +301,6 @@ void Producer::run(){
         pendingProgress.reset();
         pendingFrame.reset();
     };
-    auto send=[&](sim::Packet& p){
-        uint64_t next=sequence+1,time=uint64_t(sim::elapsedMs(session)*1000);
-        std::memcpy(p.data()+offsetof(ee_ui_header,sequence),&next,sizeof next);
-        std::memcpy(p.data()+offsetof(ee_ui_header,time_us),&time,sizeof time);
-        if(!channel.publish(p)) return false;
-        sequence=next;
-        return true;
-    };
     while(!quit){
         WaitForSingleObject(wake.get(),20);
         HANDLE owner=OpenMutexW(SYNCHRONIZE,FALSE,receiver.c_str());
@@ -293,7 +316,7 @@ void Producer::run(){
                 sequence=control=0;
                 helloAt=session;
                 auto hello=greeting(session);
-                sim::ensure(send(hello),"Game UI ring refused HELLO");
+                sim::ensure(send(channel,session,sequence,hello),"Game UI ring refused HELLO");
             }
             sim::Packet p;
             for(uint32_t i=0;i<EE_SIM_RING_SLOTS && channel.response(p);i++){
@@ -313,22 +336,9 @@ void Producer::run(){
             if(!acked) continue;
             if(sim::elapsedMs(beat)>=EE_UI_HEARTBEAT_MS*0.6){
                 auto heartbeat=packet(ee_ui_header{},EE_UI_HEARTBEAT);
-                if(send(heartbeat)) beat=sim::qpc();
+                if(send(channel,session,sequence,heartbeat)) beat=sim::qpc();
             }
-            std::unique_lock guard(lock);
-            if(windowDirty){
-                auto message=packet(ee_ui_window{{},uint64_t(uintptr_t(gameWindow)),windowFlags},EE_UI_WINDOW);
-                if(send(message)) windowDirty=false;
-            }
-            while(!queue.empty() && send(queue.front())) queue.pop_front();
-            if(queue.empty() && pendingProgress && send(*pendingProgress)) pendingProgress.reset();
-            if(queue.empty() && pendingFrame && send(*pendingFrame)) pendingFrame.reset();
-            bool keep=load && !handedOver && shownLoad==load && gameWindow;
-            HWND game=gameWindow;
-            guard.unlock();
-            // The game window comes forward when the player returns to it (taskbar, alt-tab) during a presented load.
-            if(keep && GetForegroundWindow()==game)
-                if(auto hwnd=presenterWindow.load(); hwnd && IsWindowVisible(hwnd)) SetForegroundWindow(hwnd);
+            flush(channel,session,sequence);
         }
         catch(const std::exception&){
             drop();
@@ -336,7 +346,7 @@ void Producer::run(){
     }
     if(session && acked){
         auto goodbye=packet(ee_ui_header{},EE_UI_GOODBYE);
-        send(goodbye);
+        send(channel,session,sequence,goodbye);
     }
     drop();
 }

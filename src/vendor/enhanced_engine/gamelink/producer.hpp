@@ -84,7 +84,8 @@ private:
     bool windowDirty=false;
     uint64_t load=0,loadGeneration=0,loadStarted=0,loadCount=0;
     uint32_t nextImage=0;
-    bool handedOver=false;
+    bool ready=false;
+    ee_ui_loadout offered{};
     Choice latest;
 
     template<class T> void enqueue(T message,uint16_t type);
@@ -92,5 +93,7 @@ private:
     bool writeSlot(uint32_t slot,uint32_t sequence,PixelView view);
     static DWORD WINAPI entry(void* self);
     void run();
+    void flush(sim::Channel& channel,uint64_t session,uint64_t& sequence);
+    static bool send(sim::Channel& channel,uint64_t session,uint64_t& sequence,sim::Packet& packet);
 };
 }
