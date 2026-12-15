@@ -36,6 +36,17 @@ def distance(points):
     return sum(math.dist(a[2], b[2]) for a, b in pairwise(points))
 
 
+def stop_deltas(tag, runs):
+    last = [{visit: xyz for visit, _, xyz in run if visit} for run in runs]
+    common = set.intersection(*(set(samples) for samples in last))
+    if not common:
+        raise ValueError(f"{tag}: no common visits")
+    differences = [
+        max(math.dist(last[0][i], samples[i]) for i in common) for samples in last[1:]
+    ]
+    return f"{len(common)} | {differences[0]:.1f} | {differences[1]:.1f}"
+
+
 def report(traces):
     stops, stock, _ = traces[0]
     for itinerary, positions, _ in traces[1:]:
@@ -43,14 +54,17 @@ def report(traces):
             raise ValueError("itineraries differ")
         if stock.keys() - positions.keys():
             raise ValueError(f"missing stock actors {stock.keys() - positions.keys()}")
-    print("pawn | samples/last visit/travel (stock, repeat, expanded) | initial spread")
+    print(
+        "pawn | samples/last visit/travel (stock, repeat, expanded) | initial spread"
+        " | common visits | max stock drift | max expanded drift"
+    )
     for tag in sorted(stock):
         runs = [positions[tag] for _, positions, _ in traces]
         if any(len({s[1] for s in run}) != 1 for run in runs):
             raise ValueError(f"ambiguous tag {tag}")
         parts = [f"{len(run)}/{run[-1][0]}/{distance(run):.1f}" for run in runs]
         spread = max(math.dist(runs[0][0][2], run[0][2]) for run in runs)
-        print(tag, *parts, f"{spread:.1f}", sep=" | ")
+        print(tag, *parts, f"{spread:.1f}", stop_deltas(tag, runs), sep=" | ")
 
 
 def main():
@@ -65,6 +79,8 @@ def main():
     track, repeat, expanded = (route for _, _, route in traces)
     print("Stefano through first visit, ordered separation in game units")
     for label, other in (("repeat", repeat), ("expanded", expanded)):
+        if not track or not other:
+            raise ValueError(f"Missing Stefano steering samples for {label} comparison")
         print(label, f"{separation(track, other):.1f}", track[-1][1], other[-1][1])
         head = [shared_prefix(samples, 500) for samples in (track, other)]
         print("first 500", f"{separation(*head):.1f}")
