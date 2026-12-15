@@ -3138,9 +3138,10 @@ namespace
             }
             s.nextTranslucentDraws.clear();
         }
-        // The sky zone as the previous frame drew it
-        for (const auto& sd : s.nextSkyDraws)
-            pt::Capture::AddDraw(sd);
+        // The storm sky is the backdrop in place of the sky zone, including its distant scenery.
+        if (!pt::StormSky::Enabled())
+            for (const auto& sd : s.nextSkyDraws)
+                pt::Capture::AddDraw(sd);
         s.nextSkyDraws.clear();
         // The frame holds what they use now
         pt::Capture::ReleaseCarried();
