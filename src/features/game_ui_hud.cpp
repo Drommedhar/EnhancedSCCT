@@ -65,8 +65,7 @@ void readList(Writer& out,Node list){
     int start=std::clamp(int(selected)-3,0,std::max(0,count-7));
     for(int i=start;i<std::min(count,start+7);++i){
         auto row=reinterpret_cast<Node>(first+i*stride);
-        auto text=caption(row,4);
-        if(text.empty()) text=caption(row,0);
+        auto text=caption(row,0);
         out.add(i==selected?Field::Selected:Field::Row,text);
     }
 }
@@ -79,7 +78,8 @@ void readPlay(Header& h,Writer& out,Node page){
     h.teammate=gauge(team,Crc32("fond_life"),Crc32("meter_life"));
     h.light=gauge(panel,Crc32("stealthbar"),Crc32("indicator_stealth"),true);
     if(auto slider=element(page,Crc32("Slider_soundmeter"))) h.noise=fraction(get<float>(slider,0x8c),22);
-    h.reticle=element(page,Crc32("A_reticules"))!=nullptr;
+    auto sight=area(page,Crc32("A_reticules"));
+    h.reticle=element(sight,Crc32("reticule_mire")) || element(sight,Crc32("target"));
     auto names=area(panel,Crc32("AInst_WeaponName"));
     out.add(Field::Item,caption(element(names,Crc32("T_primaryfire"))));
     out.add(Field::Secondary,caption(element(names,Crc32("T_secondaryfire"))));
