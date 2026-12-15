@@ -3221,7 +3221,8 @@ namespace
         const auto& frame = pt::Capture::Current();
         const bool traced = pt::Backend::RenderAndComposite(device, frame, target, true, pt::Raster::Resolve(device));
         s.tracedView = s.tracedView || traced;
-        s.glassOverSkyPending = traced && s.depth > 1;   // composited as the sky zone starts: it will draw over the glass
+        // The storm sky uses the same post sky-zone pass even when no traced glass needs it.
+        s.glassOverSkyPending = (traced || pt::StormSky::Enabled()) && s.depth > 1;
 
         if (++s.composites == 300)
             pt::FogSurvey::Report();
