@@ -3209,8 +3209,13 @@ namespace
 
     void Composite()
     {
-        if (!s.main || !s.dirty)
+        if (!s.main)
             return;
+        if (!s.dirty)
+        {
+            s.glassOverSkyPending = pt::StormSky::Enabled() && s.depth > 1;
+            return;
+        }
         s.dirty = false;
         s.composited = true;
 
