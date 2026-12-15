@@ -21,7 +21,13 @@ if not exist src\reconstructor mkdir src\reconstructor
 ) > src\reconstructor\reconstruct_shaders.h
 del src\reconstructor\PtComposeCS.tmp src\reconstructor\PtFinalizeAlphaCS.tmp
 
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+if not defined VS (
+    echo Visual Studio with the C++ tools not found
+    exit /b 1
+)
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 if not exist bin\Release mkdir bin\Release
 if not exist build\reconstructor mkdir build\reconstructor
 

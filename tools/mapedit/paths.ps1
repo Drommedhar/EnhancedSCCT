@@ -23,8 +23,9 @@ function Get-ScctConfig {
     return [pscustomobject]@{}
 }
 
-# Splinter Cell Chaos Theory is Steam app 13570; its library is in libraryfolders.vdf
-function Find-ScctSteamGame {
+# The Steam folders from the registry; ENHANCED_SCCT_STEAM (';' separated) replaces them in the engine's tests
+function Get-ScctSteamRoots {
+    if ($env:ENHANCED_SCCT_STEAM) { return @($env:ENHANCED_SCCT_STEAM -split ';' | Where-Object { $_ }) }
     $steam = @()
     foreach ($key in 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam', 'HKLM:\SOFTWARE\Valve\Steam') {
         $value = (Get-ItemProperty -LiteralPath $key -Name InstallPath -ErrorAction Ignore).InstallPath
@@ -32,8 +33,13 @@ function Find-ScctSteamGame {
     }
     $user = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam' -Name SteamPath -ErrorAction Ignore).SteamPath
     if ($user) { $steam += $user -replace '/', '\' }
+    return $steam
+}
+
+# Splinter Cell Chaos Theory is Steam app 13570; its library is in libraryfolders.vdf
+function Find-ScctSteamGame {
     $libraries = [Collections.Generic.List[string]]::new()
-    foreach ($root in $steam) {
+    foreach ($root in Get-ScctSteamRoots) {
         $libraries.Add($root)
         $vdf = Join-Path $root 'steamapps\libraryfolders.vdf'
         if (Test-Path -LiteralPath $vdf) {
@@ -58,7 +64,8 @@ function Find-ScctSteamGame {
 function Get-ScctPaths {
     $config = Get-ScctConfig
     $mod = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-    $data = Join-Path $env:LOCALAPPDATA 'EnhancedSCCT'
+    # The backup and the lock live beside the settings file
+    $data = Split-Path (Get-ScctConfigFile) -Parent
     $game = if ($config.game) { $config.game } else { Find-ScctSteamGame }
     if (-not $game -or -not (Test-Path -LiteralPath "$game\System\splintercell3.exe")) {
         throw "Splinter Cell Chaos Theory was not found through Steam; set ""game"" in $(Get-ScctConfigFile)"
