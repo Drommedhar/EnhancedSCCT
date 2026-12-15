@@ -258,6 +258,11 @@ namespace GameUI
             Capture(stack, Viewport(static_cast<uint8_t*>(scct::GEngine)), (game->capabilities() & EE_UI_CAP_GRAPHICS) != 0);
     }
 
+    bool MenuActive()
+    {
+        return game && !game->activeLoad() && game->sceneShown() == EE_UI_SURFACE_MENU;
+    }
+
     bool GraphicsActive()
     {
         return game && !game->activeLoad() && game->sceneShown() == EE_UI_SURFACE_GRAPHICS;

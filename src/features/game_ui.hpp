@@ -12,6 +12,8 @@ namespace GameUI
     void PausedCamera(IDirect3DDevice9*, IDirect3DSurface9*);
     void ReleaseTargets();
     enum class KeyResult { Native, Handled, Activate };
+    bool MenuActive();
+    KeyResult MenuClick(uint8_t* page);
     KeyResult GraphicsKey(uint8_t* page, int key);
     bool Presenting();
     bool WaitingForChoice();

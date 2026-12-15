@@ -204,9 +204,10 @@ namespace
             s_heldFor[key] = s_nextRepeat[key] = 0.0f;
 
         auto top = TopPage(self);
-        if (key >= 0 && key < 256 && GameUI::GraphicsActive())
+        bool click = key == IK_LeftMouse && GameUI::MenuActive();
+        if (click || (key >= 0 && key < 256 && GameUI::GraphicsActive()))
         {
-            auto action = GameUI::GraphicsKey(top, key);
+            auto action = click ? GameUI::MenuClick(top) : GameUI::GraphicsKey(top, key);
             if (action != GameUI::KeyResult::Native)
             {
                 s_swallowRelease[key] = true;

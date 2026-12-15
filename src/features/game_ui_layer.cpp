@@ -135,7 +135,6 @@ namespace GameUI
             game.scene(surface, frame.page);
             bool complex = surface == EE_UI_SURFACE_MENU && !frame.length;
             if (!game.layer(frame, complex ? &controls : nullptr)) return false;
-            if (game.sceneShown() != surface) return true;
             Surface back;
             if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
             if (preview && !rendered) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, 0xff030906));
@@ -181,6 +180,24 @@ namespace GameUI
         }
     }
 
+    KeyResult MenuClick(uint8_t* page)
+    {
+        if (!page || Read<uint32_t>(page, 0x14) != frame.page || frame.length) return KeyResult::Native;
+        using namespace ee::gameui::menu;
+        Layout layout(controls);
+        int hit = layout.hit(frame.cursor_x, frame.cursor_y);
+        if (hit < 0) return KeyResult::Handled;
+        auto& row = controls.controls[hit];
+        if (!row.enabled || row.kind == Kind::Text) return KeyResult::Handled;
+        if (row.kind == Kind::Item)
+        {
+            if (EnhancedPage::FocusListItem(page, row.id, row.value) && row.focused) return KeyResult::Activate;
+            return KeyResult::Handled;
+        }
+        if (!EnhancedPage::FocusTab(page, row.id)) return KeyResult::Handled;
+        return row.kind == Kind::Button || row.kind == Kind::Check ? KeyResult::Activate : KeyResult::Handled;
+    }
+
     void PausedCamera(IDirect3DDevice9* device, IDirect3DSurface9* source)
     {
         if (GraphicsActive()) rendered = Copy(device, source, camera);
@@ -204,7 +221,7 @@ namespace GameUI
         if (!page || !renderer) return;
         frame = {};
         frame.page = Read<uint32_t>(page, 0x14);
-        if (frame.page == Id("P_LoadingScreen") || frame.page == Id("P_FadeBlack") || frame.page == Id("P_Movies")) return;
+        if (frame.page == Id("P_FadeBlack") || frame.page == Id("P_Movies")) return;
         frame.cursor_x = SDLController_InUse() ? -1 : Read<int16_t>(stack, 0x16);
         frame.cursor_y = Read<int16_t>(stack, 0x18);
         uint8_t* hud = nullptr;

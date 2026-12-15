@@ -25,4 +25,24 @@ inline bool valid(const Page& page){
     }
     return true;
 }
+struct Layout {
+    unsigned first, last;
+    float width;
+    explicit Layout(const Page& page){
+        unsigned focus=0;
+        for(unsigned i=0;i<page.count;i++) if(page.controls[i].focused) focus=i;
+        unsigned columns=page.count>12?2:1, capacity=12*columns;
+        first=focus/capacity*capacity;
+        last=page.count<first+capacity?page.count:first+capacity;
+        width=466.f/columns;
+    }
+    float left(unsigned i) const {return 87+width*((i-first)/12);}
+    float top(unsigned i) const {return 112+24.f*((i-first)%12);}
+    int hit(int x,int y) const {
+        for(unsigned i=first;i<last;i++){
+            if(x>=left(i) && x<left(i)+width-4 && y>=top(i) && y<top(i)+23) return int(i);
+        }
+        return -1;
+    }
+};
 }

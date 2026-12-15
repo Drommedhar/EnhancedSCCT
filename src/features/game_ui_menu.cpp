@@ -15,7 +15,6 @@ namespace GameUI
     {
         using namespace ee::gameui::menu;
         using EnhancedPage::Field;
-        using EnhancedPage::Crc32;
         struct Definition
         {
             Kind kind;
@@ -96,8 +95,9 @@ namespace GameUI
     std::string MenuLabel(const uint8_t* item)
     {
         if (!scct::IsReadable(item, 24)) return {};
-        auto length = Field<unsigned>(const_cast<uint8_t*>(item), 16);
-        auto capacity = Field<unsigned>(const_cast<uint8_t*>(item), 20);
+        uint32_t length, capacity;
+        std::memcpy(&length, item + 16, sizeof length);
+        std::memcpy(&capacity, item + 20, sizeof capacity);
         if (!length || length > 4096 || capacity < length) return {};
         auto text = capacity < 8 ? reinterpret_cast<const wchar_t*>(item) : *reinterpret_cast<const wchar_t* const*>(item);
         if (!text || !scct::IsReadable(text, (length + 1) * 2) || text[length]) return {};
@@ -148,7 +148,8 @@ namespace GameUI
                 break;
             case Kind::Edit:
                 text = MenuLabel(element + 0x6c);
-                if (def.name.find("Password") != std::string::npos) text.assign(text.size(), '*');
+                if (def.name.find("Password") != std::string::npos || def.name.find("Pass") != std::string::npos)
+                    text.assign(text.size(), '*');
                 break;
             case Kind::Text:
                 text = MenuLabel(element + 0x38);

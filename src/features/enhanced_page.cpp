@@ -223,6 +223,15 @@ namespace EnhancedPage
         g_listLayout(list);
     }
 
+    bool FocusListItem(uint8_t* page, uint32_t id, int index)
+    {
+        if (!FocusTab(page, id)) return false;
+        auto list = Element(g_findChild(page, id));
+        if (!list || !g_listSelect) return false;
+        g_listSelect(list, index, 0, 0);
+        return true;
+    }
+
     void SelectItem(uint8_t* handler, uint32_t id, int index)
     {
         if (auto list = Element(Child(handler, id)))
