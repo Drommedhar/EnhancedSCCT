@@ -13,6 +13,7 @@
 #include <set>
 #include <span>
 #include "scctedit/properties.hpp"
+#include "scctedit/dialogs.hpp"
 #include <unordered_map>
 
 // The live link with the engine editor (engine docs/scctedit.md). The engine editor starts this game process as
@@ -453,51 +454,6 @@ namespace
         return EE_SCED_WINDOW_OTHER;
     }
 
-    // A message box: a dialog with only static text, an icon and the standard buttons
-    bool IsMessageBox(HWND window)
-    {
-        wchar_t cls[64]{};
-        GetClassNameW(window, cls, 64);
-        if (wcscmp(cls, L"#32770") != 0)
-            return false;
-        struct Probe { bool onlyBoxParts = true; int buttons = 0, children = 0; } probe;
-        EnumChildWindows(window, [](HWND child, LPARAM data) -> BOOL {
-            auto& p = *reinterpret_cast<Probe*>(data);
-            wchar_t k[64]{}, text[64]{};
-            GetClassNameW(child, k, 64);
-            GetWindowTextW(child, text, 64);
-            static const std::set<std::wstring> boxButtons{L"OK", L"&OK", L"Cancel", L"&Yes", L"&No", L"&Retry", L"&Abort", L"&Ignore", L"&Help"};
-            ++p.children;
-            if (!wcscmp(k, L"Button"))
-            {
-                ++p.buttons;
-                p.onlyBoxParts &= boxButtons.contains(text);
-            }
-            else if (wcscmp(k, L"Static") != 0)
-                p.onlyBoxParts = false;
-            return TRUE;
-        }, reinterpret_cast<LPARAM>(&probe));
-        return probe.onlyBoxParts && probe.buttons > 0 && probe.children <= 8;
-    }
-
-    std::wstring DialogText(HWND window)
-    {
-        wchar_t title[256]{};
-        GetWindowTextW(window, title, 256);
-        std::wstring text = title;
-        EnumChildWindows(window, [](HWND child, LPARAM data) -> BOOL {
-            wchar_t kind[32]{};
-            GetClassNameW(child, kind, 32);
-            if (wcscmp(kind, L"Static")) return TRUE;
-            wchar_t t[8192]{};
-            GetWindowTextW(child, t, 1024);
-            if (t[0])
-                *reinterpret_cast<std::wstring*>(data) += std::wstring(L"\n") + t;
-            return TRUE;
-        }, reinterpret_cast<LPARAM>(&text));
-        return text;
-    }
-
     void Undecorate(HWND window)
     {
         auto style = GetWindowLongW(window, GWL_STYLE);
@@ -591,7 +547,7 @@ namespace
 
         for (HWND window : search.found)
         {
-            if (g_windows.contains(window) || !IsWindowVisible(window) || IsMessageBox(window))
+            if (g_windows.contains(window) || !IsWindowVisible(window) || EditorDialogs::IsMessageBox(window))
                 continue;
             wchar_t titleW[128]{}, clsW[64]{};
             GetWindowTextW(window, titleW, 128);
@@ -882,6 +838,44 @@ namespace
         return 1;
     }
 
+    void Command(const ee_sced_command& c)
+    {
+        static std::string partial;
+        static uint32_t request = 0;
+        if (request != c.request_id) partial.clear();
+        request = c.request_id;
+        partial += text(c.text);
+        if (c.flags == EE_SCED_MORE) return;
+        auto line = std::exchange(partial, {});
+        if (_stricmp(line.c_str(), "QUIT") == 0)
+        {
+            Result(c.request_id, EE_SCED_DONE, "quitting");
+            g_quit = true;
+            return;
+        }
+        auto wide = Wide(line);
+        auto verb = EditorCommandFile::PluginVerb(wide);
+        if (verb == L"GETPROP" || verb == L"SETPROP" || verb == L"PROPERTIES")
+        {
+            PropertyRequest(c.request_id, line, verb);
+            return;
+        }
+        if (!_wcsicmp(wide.c_str(), L"PATHS BUILD")) wide = L"NAVMESH BUILD";
+        int result;
+        if (verb == L"SAVEMAP") result = SaveMap(wide);
+        else if (!_wcsicmp(wide.c_str(), L"PLAYMAP") || !_wcsnicmp(wide.c_str(), L"HOOK PLAYMAP", 12))
+            result = PlayLevel(wide.find(L"USECAMBOOL=TRUE") != wide.npos);
+        else result = EditorHost::Execute(wide);
+        std::string first, second;
+        std::istringstream(line) >> first >> second;
+        bool load = _stricmp(first.c_str(), "MAP") == 0 && _stricmp(second.c_str(), "LOAD") == 0;
+        if (result && (load || EditorCommandFile::PluginVerb(wide) == L"SAVEMAP"))
+            g_mapFile = Utf8(EditorCommandFile::Value(wide, L"FILE"));
+        if (result && load)
+            g_snapshotWanted = true;
+        Result(c.request_id, result ? EE_SCED_DONE : EE_SCED_FAILED, std::format("{} -> {}", line, result));
+    }
+
     void Control(const Packet& packet)
     {
         auto h = headerOf(packet);
@@ -913,44 +907,8 @@ namespace
             break;
         }
         case EE_SCED_COMMAND:
-        {
-            auto c = read<ee_sced_command>(packet);
-            static std::string partial;
-            static uint32_t request = 0;
-            if (request != c.request_id) partial.clear();
-            request = c.request_id;
-            partial += text(c.text);
-            if (c.flags == EE_SCED_MORE) break;
-            auto line = std::exchange(partial, {});
-            if (_stricmp(line.c_str(), "QUIT") == 0)
-            {
-                Result(c.request_id, EE_SCED_DONE, "quitting");
-                g_quit = true;
-                break;
-            }
-            auto wide = Wide(line);
-            auto verb = EditorCommandFile::PluginVerb(wide);
-            if (verb == L"GETPROP" || verb == L"SETPROP" || verb == L"PROPERTIES")
-            {
-                PropertyRequest(c.request_id, line, verb);
-                break;
-            }
-            if (!_wcsicmp(wide.c_str(), L"PATHS BUILD")) wide = L"NAVMESH BUILD";
-            int result;
-            if (verb == L"SAVEMAP") result = SaveMap(wide);
-            else if (!_wcsicmp(wide.c_str(), L"PLAYMAP") || !_wcsnicmp(wide.c_str(), L"HOOK PLAYMAP", 12))
-                result = PlayLevel(wide.find(L"USECAMBOOL=TRUE") != wide.npos);
-            else result = EditorHost::Execute(wide);
-            std::string first, second;
-            std::istringstream(line) >> first >> second;
-            bool load = _stricmp(first.c_str(), "MAP") == 0 && _stricmp(second.c_str(), "LOAD") == 0;
-            if (result && (load || EditorCommandFile::PluginVerb(wide) == L"SAVEMAP"))
-                g_mapFile = Utf8(EditorCommandFile::Value(wide, L"FILE"));
-            if (result && load)
-                g_snapshotWanted = true;
-            Result(c.request_id, result ? EE_SCED_DONE : EE_SCED_FAILED, std::format("{} -> {}", line, result));
+            Command(read<ee_sced_command>(packet));
             break;
-        }
         case EE_SCED_MOVE:
             ApplyMove(read<ee_sced_move>(packet));
             break;
@@ -1014,55 +972,7 @@ namespace
         }
     }
 
-    struct Dialog
-    {
-        uint64_t token;
-        uint32_t buttons;
-        std::wstring text;
-    };
-    std::map<HWND, Dialog> g_dialogs;
-    bool g_extracted = false;
-
-    void Announce(HWND window)
-    {
-        static uint64_t next = 1;
-        Dialog box{next++, 0, DialogText(window)};
-        for (int id = IDOK; id <= IDCONTINUE; ++id)
-            if (auto button = GetDlgItem(window, id); button && IsWindowVisible(button) && IsWindowEnabled(button))
-                box.buttons |= 1u << id;
-        if (!box.buttons) return;
-        auto message = Utf8(box.text);
-        spdlog::info("EditorLink: dialog {} waits: {}", box.token, message);
-        ee_sced_dialog d{};
-        d.hwnd = box.token;
-        d.buttons = box.buttons;
-        std::string_view rest(message);
-        do
-        {
-            d.open = rest.size() >= sizeof d.text ? 2 : 1;
-            copyText(d.text, rest);
-            Post(d, EE_SCED_DIALOG);
-            if (d.open == 1) break;
-            rest.remove_prefix(sizeof d.text - 1);
-        } while (!rest.empty());
-        g_dialogs.emplace(window, std::move(box));
-    }
-
-    void Answer(const ee_sced_dialog& answer)
-    {
-        if (answer.buttons > IDCONTINUE) return;
-        for (auto& [window, box] : g_dialogs)
-        {
-            if (box.token != answer.hwnd || !(box.buttons & (1u << answer.buttons))) continue;
-            auto button = GetDlgItem(window, answer.buttons);
-            if (!button || !IsWindowEnabled(button) || !IsMessageBox(window) || DialogText(window) != box.text) return;
-            if (!PostMessageW(button, BM_CLICK, 0, 0)) return;
-            spdlog::info("EditorLink: editor answered {} with {}", box.token, answer.buttons);
-            if (answer.buttons == IDOK && box.text.find(L"Extraction complete") != std::wstring::npos)
-                g_extracted = true;
-            return;
-        }
-    }
+    EditorDialogs::Dialogs g_prompts{{}, false, &Post<ee_sced_dialog>, &Utf8};
 
     // Only the worker reads the controls ring. A modal command blocks the UI tick.
     void Receive()
@@ -1071,44 +981,12 @@ namespace
         while (g_link.receive(packet))
         {
             auto type = headerOf(packet).type;
-            if (type == EE_SCED_ANSWER) Answer(read<ee_sced_dialog>(packet));
+            if (type == EE_SCED_ANSWER) g_prompts.Answer(read<ee_sced_dialog>(packet));
             else if (type != EE_SCED_EDITOR_HEARTBEAT)
             {
                 std::lock_guard lock(g_inLock);
                 g_inbox.push_back(packet);
             }
-        }
-    }
-
-    void ScanDialogs()
-    {
-        struct Search { DWORD pid; std::vector<HWND> found; } search{GetCurrentProcessId(), {}};
-        EnumWindows([](HWND window, LPARAM data) -> BOOL {
-            auto& s = *reinterpret_cast<Search*>(data);
-            DWORD pid = 0;
-            GetWindowThreadProcessId(window, &pid);
-            if (pid == s.pid && IsWindowVisible(window) && IsMessageBox(window))
-                s.found.push_back(window);
-            return TRUE;
-        }, reinterpret_cast<LPARAM>(&search));
-        for (auto it = g_dialogs.begin(); it != g_dialogs.end();)
-        {
-            if (std::ranges::find(search.found, it->first) != search.found.end() && DialogText(it->first) == it->second.text)
-            {
-                ++it;
-                continue;
-            }
-            ee_sced_dialog closed{};
-            closed.hwnd = it->second.token;
-            Post(closed, EE_SCED_DIALOG);
-            it = g_dialogs.erase(it);
-        }
-        for (auto window : search.found)
-            if (!g_dialogs.contains(window)) Announce(window);
-        if (g_extracted && search.found.empty())
-        {
-            Sleep(2000);
-            TerminateProcess(GetCurrentProcess(), EE_SCED_EXIT_RESTART);
         }
     }
 
@@ -1121,7 +999,7 @@ namespace
         }
         while (!EditorHost::Ready() || !EditorHost::MainWindow())
         {
-            ScanDialogs();
+            g_prompts.Scan();
             Receive();
             Flush();
             Sleep(100);
@@ -1155,7 +1033,7 @@ namespace
             }
             if (now - lastDialogs >= 250)
             {
-                ScanDialogs();
+                g_prompts.Scan();
                 lastDialogs = now;
             }
             Flush();

@@ -30,7 +30,7 @@ public static partial class MapEditDialogs {
         if (desktop == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
         var startup = new Startup { size = Marshal.SizeOf(typeof(Startup)), desktop = Name };
         var app = System.IO.Path.Combine(folder, "SplinterCell3.exe");
-        var line = new StringBuilder("\"" + app + "\" -editor");
+        var line = new StringBuilder("\"" + app + "\" -editor -eehidden");
         ProcessHandles handles;
         if (!CreateProcess(app, line, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, folder, ref startup, out handles))
             throw new System.ComponentModel.Win32Exception();

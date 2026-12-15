@@ -60,16 +60,16 @@ def sha256(path):
     return h.hexdigest()
 
 
+def mesh_refs(level):
+    return sorted(
+        {object_path(p["StaticMesh"]) for _, _, p in actors(level) if "StaticMesh" in p}
+    )
+
+
 def cmd_meshes(args):
     bundle = Path(args.bundle).resolve()
     (bundle / "meshes").mkdir(parents=True, exist_ok=True)
-    meshes = sorted(
-        {
-            object_path(p["StaticMesh"])
-            for _, _, p in actors(args.t3d)
-            if "StaticMesh" in p
-        }
-    )
+    meshes = mesh_refs(args.t3d)
     lines = [f"MAP LOAD FILE=..\\Data\\Maps\\{args.map_file}"]
     for mesh in meshes:
         lines.append(
@@ -82,9 +82,7 @@ def cmd_meshes(args):
 def cmd_manifest(args):
     bundle = Path(args.bundle).resolve()
     level = bundle / "level.t3d"
-    refs = sorted(
-        {object_path(p["StaticMesh"]) for _, _, p in actors(level) if "StaticMesh" in p}
-    )
+    refs = mesh_refs(level)
     meshes, missing = {}, []
     for mesh in refs:
         path = bundle / "meshes" / file_name(mesh)
@@ -93,13 +91,10 @@ def cmd_manifest(args):
         else:
             missing.append(mesh)
     if missing and args.game:
-        from package_mesh import recover
+        from package_mesh import complete
+
         targets = {ref: bundle / "meshes" / file_name(ref) for ref in missing}
-        recover(Path(args.game), args.map_file, targets)
-        for ref, path in targets.items():
-            if path.exists() and path.stat().st_size:
-                meshes[ref] = f"meshes/{path.name}"
-                missing.remove(ref)
+        complete(Path(args.game), args.map_file, targets, meshes, missing)
     # Material names and bitmaps as SCCTEd's exporter writes them
     materials = {}
     for rel in meshes.values():
@@ -323,7 +318,7 @@ def cmd_apply(args):
             "Begin Map\n" + "\n".join(movers) + "\nEnd Map\n", encoding="latin-1"
         )
         lines += ["SELECT NONE", f'PLUGIN PASTET3D FILE="{path}"', "SELECT NONE"]
-    elif edits["mode"] != "new":
+    elif not level and edits["mode"] != "new":
         print(
             "warning: the source bundle's level.t3d was not found; MAP SAVE will drop brushless movers"
         )
