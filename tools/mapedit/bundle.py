@@ -169,7 +169,11 @@ def cmd_apply(args):
         classes = sorted({cls for cls, _, _ in actors(level)} - KEEP_IN_NEW_MAP)
         for cls in classes:
             lines += ["SELECT NONE", f"ACTOR SELECT OFCLASS CLASS={cls}", "ACTOR DELETE"]
-        lines.append("SELECT NONE")
+        # A class with a bIsSpecial actor (Brush: the builder brush) is refused whole: select the special actors and the
+        # kept services, invert, and delete what is left
+        kept = sorted({cls for cls, _, _ in actors(level)} & KEEP_IN_NEW_MAP)
+        lines += ["SELECT NONE", "ACTOR SELECT ALLSPECIAL", *[f"ACTOR SELECT OFCLASS CLASS={cls}" for cls in kept],
+                  "ACTOR SELECT INVERT", "ACTOR DELETE", "SELECT NONE"]
     for mesh in edits["meshes"]:
         lines.append(f'STATICMESH IMPORT PACKAGE={edits["package"]} GROUP={edits["group"]} '
                      f'FILE="{edits_dir / mesh["file"]}" NAME={mesh["name"]}')
