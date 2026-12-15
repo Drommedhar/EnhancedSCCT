@@ -3,6 +3,8 @@
 #include <wincodec.h>
 #include <wrl/client.h>
 #include <array>
+#include <SDL3/SDL.h>
+#include <thread>
 
 #pragma comment(lib, "windowscodecs.lib")
 
@@ -87,8 +89,13 @@ namespace GameUI
         auto pause = Bink<int(__stdcall*)(Movie*, int)>("_BinkPause@8");
         auto copy = Bink<int(__stdcall*)(Movie*, void*, int, unsigned, unsigned, unsigned, unsigned)>("_BinkCopyToBuffer@28");
         auto path = "..\\Data\\Videos\\" + map + "_intro.bik";
-        std::unique_ptr<Movie, decltype(close)> movie(open(path.c_str(), 0), close);
+        auto tracks = Bink<void(__stdcall*)(unsigned, unsigned*)>("_BinkSetSoundTrack@8");
+        auto volume = Bink<void(__stdcall*)(Movie*, unsigned, int)>("_BinkSetVolume@12");
+        unsigned track = 0;
+        tracks(1, &track);
+        std::unique_ptr<Movie, decltype(close)> movie(open(path.c_str(), 0x4000), close);
         ensure(movie && movie->width && movie->height && uint64_t(movie->width)*movie->height <= 640*480, "No supported intro video");
+        volume(movie.get(), track, 0x4000);
         auto w = movie->width, h = movie->height;
         std::vector<uint32_t> pixels(w*h);
         if (game.activeLoad() != id) return;
@@ -101,6 +108,8 @@ namespace GameUI
             if (scene < movie->frames) seek(movie.get(), unsigned(scene), 0);
         }
         bool paused = false;
+        auto initial = movie->current;
+        auto clock = ee::sim::qpc();
         while (game.activeLoad() == id && game.linked())
         {
             auto cmd = game.videoCommand();
@@ -112,17 +121,51 @@ namespace GameUI
             }
             if (paused || wait(movie.get()))
             {
-                Sleep(4);
+                Sleep(1);
                 continue;
             }
             decode(movie.get());
             constexpr unsigned Surface32 = 3;
             copy(movie.get(), pixels.data(), w*4, h, 0, 0, Surface32);
             if (game.activeLoad() != id || !game.videoFrame(id, 1, movie->current, {w, h, w*4, pixels.data(), EE_UI_BGRX8})) break;
+            if (movie->current == initial || (movie->current - initial) % 30 == 0)
+                spdlog::info("GameUI: Bink track {} frame {} media {} ms elapsed {} ms", track, movie->current,
+                    (movie->current - initial) * 1000. * movie->divisor / movie->rate, ee::sim::elapsedMs(clock));
             if (movie->current >= movie->frames) break;
             advance(movie.get());
         }
         if (game.activeLoad() == id) game.video(id, 1, EE_UI_VIDEO_ENDED);
+    }
+
+    void Pad(Producer& game, uint64_t id)
+    {
+        constexpr SDL_GamepadButton buttons[] = {
+            SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT,
+            SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST,
+            SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
+            SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_WEST
+        };
+        bool down[std::size(buttons)]{};
+        while (game.activeLoad() == id && game.linked())
+        {
+            if (SDL_WasInit(SDL_INIT_GAMEPAD) && game.presenting())
+            {
+                SDL_UpdateGamepads();
+                int count = 0;
+                auto ids = SDL_GetGamepads(&count);
+                SDL_LockJoysticks();
+                auto pad = count ? SDL_GetGamepadFromID(ids[0]) : nullptr;
+                for (unsigned i = 0; pad && i < std::size(buttons); ++i)
+                {
+                    bool held = SDL_GetGamepadButton(pad, buttons[i]);
+                    if (held && !down[i]) game.input(i + 1, EE_UI_INPUT_PRESS);
+                    down[i] = held;
+                }
+                SDL_UnlockJoysticks();
+                SDL_free(ids);
+            }
+            Sleep(12);
+        }
     }
 
     void Media(Producer& game, uint64_t id, std::string map, std::string icon, std::vector<std::string> people)
@@ -131,6 +174,7 @@ namespace GameUI
         std::lock_guard lock(decoder);
         if (game.activeLoad() != id) return;
         auto com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        std::thread(Pad, std::ref(game), id).detach();
         try
         {
             Archive archive;
@@ -142,7 +186,8 @@ namespace GameUI
                     images += archive.Send(game, id, factory.Get(), "NewGame\\" + people[i], EE_UI_IMAGE_PERSON, i);
                 spdlog::info("GameUI: {} images", images);
             }
-            if (game.activeLoad() == id) Video(game, id, map);
+            while (game.activeLoad() == id && game.linked() && !game.presenting()) Sleep(4);
+            if (game.activeLoad() == id && game.presenting()) Video(game, id, map);
         }
         catch (const std::exception& e)
         {

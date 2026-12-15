@@ -62,20 +62,31 @@ template<class T> void Producer::enqueue(T message,uint16_t type){
     queue.push_back(packet(message,type));
     SetEvent(wake.get());
 }
-void Producer::window(HWND game,bool exclusive){
+void Producer::window(HWND game,bool exclusive,bool borderless){
     std::scoped_lock guard(lock);
-    uint32_t flags=exclusive?EE_UI_WINDOW_EXCLUSIVE:0;
+    uint32_t flags=(exclusive?EE_UI_WINDOW_EXCLUSIVE:0)|(borderless?EE_UI_WINDOW_BORDERLESS:0);
     if(game==gameWindow && flags==windowFlags) return;
     gameWindow=game;
     windowFlags=flags;
     windowDirty=true;
     SetEvent(wake.get());
 }
+void Producer::display(const DisplayInfo& info){
+    std::scoped_lock guard(lock);
+    auto [mode,width,height,monitor]=info;
+    ee_ui_display message{{},mode,width,height,0,monitor.left,monitor.top,monitor.right,monitor.bottom};
+    if(displayInfo && !std::memcmp(&*displayInfo,&message,sizeof message)) return;
+    displayInfo=message;
+    if(acknowledged&EE_UI_CAP_PRELOAD) enqueue(message,EE_UI_DISPLAY);
+}
 bool Producer::beginLoad(std::string_view map,uint32_t flags){
     std::scoped_lock guard(lock);
     if(load) enqueue(ee_ui_abort{{},load,EE_UI_ABORT_FALLBACK},EE_UI_ABORT);
     load=0;
-    if(!isLinked || !gameWindow || (windowFlags&EE_UI_WINDOW_EXCLUSIVE)) return false;
+    bool preload=!gameWindow && (flags&EE_UI_LOAD_PRELOAD) && (acknowledged&EE_UI_CAP_PRELOAD) && displayInfo;
+    if(!isLinked || (!gameWindow && !preload) || (windowFlags&EE_UI_WINDOW_EXCLUSIVE)) return false;
+    if(!preload) flags&=~uint32_t(EE_UI_LOAD_PRELOAD);
+    pendingLayer.reset();
     load=++loadCount;
     loadGeneration=generation;
     loadStarted=sim::qpc();
@@ -208,6 +219,37 @@ bool Producer::presenting() const {
     std::scoped_lock guard(lock);
     return load && isLinked && generation==loadGeneration && shownLoad==load;
 }
+void Producer::scene(uint32_t surface,uint32_t flags){
+    std::scoped_lock guard(lock);
+    if(currentScene.surface==surface && currentScene.flags==flags && currentScene.serial) return;
+    currentScene={{},++sceneSerial,surface,flags};
+    shownSurface=EE_UI_SURFACE_NONE;
+    pendingLayer.reset();
+    sceneDirty=true;
+    SetEvent(wake.get());
+}
+uint32_t Producer::sceneShown() const {
+    return isLinked?shownSurface.load():EE_UI_SURFACE_NONE;
+}
+bool Producer::layer(PixelView pixels,ee_ui_layer metadata){
+    std::scoped_lock guard(lock);
+    if(load || !isLinked || !currentScene.surface) return false;
+    metadata.serial=currentScene.serial;
+    metadata.slot=nextVideo++%config.videoSlots;
+    metadata.sequence=++frameSequence;
+    if(!writeSlot(metadata.slot,metadata.sequence,pixels)) return false;
+    pendingLayer=packet(metadata,EE_UI_LAYER);
+    SetEvent(wake.get());
+    return true;
+}
+void Producer::input(uint32_t button,uint32_t state,float x,float y){
+    std::scoped_lock guard(lock);
+    if(isLinked && (acknowledged&EE_UI_CAP_INPUT)) enqueue(ee_ui_input{{},button,state,x,y},EE_UI_INPUT);
+}
+void Producer::resend(){
+    if(displayInfo && (acknowledged&EE_UI_CAP_PRELOAD)) queue.push_back(packet(*displayInfo,EE_UI_DISPLAY));
+    sceneDirty=currentScene.serial!=0;
+}
 
 void Producer::receive(const sim::Packet& p,uint64_t session,sim::Handle& presenter,bool& acked){
     auto h=sim::decode<ee_ui_header>(p);
@@ -216,16 +258,24 @@ void Producer::receive(const sim::Packet& p,uint64_t session,sim::Handle& presen
         ee_ui_ack ack{};
         sim::ensure(h.size>=sizeof ack,"Truncated game UI ACK");
         std::memcpy(&ack,p.data(),sizeof ack);
-        sim::ensure(!acked && ack.session_id==session && ack.result==EE_UI_ACCEPTED && ack.major==EE_UI_MAJOR && (ack.capabilities&EE_UI_CAPABILITIES)==EE_UI_CAPABILITIES,"Game UI presenter refused the session");
+        sim::ensure(!acked && ack.session_id==session && ack.result==EE_UI_ACCEPTED && ack.major==EE_UI_MAJOR &&
+            (ack.capabilities&EE_UI_CAPABILITIES_REQUIRED)==EE_UI_CAPABILITIES_REQUIRED,"Game UI presenter refused the session");
         presenter.reset(OpenProcess(SYNCHRONIZE,FALSE,ack.presenter_pid));
         sim::ensure(presenter.get()!=nullptr,"Game UI presenter process not found");
         presenterWindow=reinterpret_cast<HWND>(uintptr_t(ack.presenter_window));
         AllowSetForegroundWindow(ack.presenter_pid);
         acked=true;
         std::scoped_lock guard(lock);
+        acknowledged=ack.minor>=1?ack.capabilities&EE_UI_CAPABILITIES:ack.capabilities&EE_UI_CAPABILITIES_REQUIRED;
         windowDirty=true;
+        resend();
         ++generation;
         isLinked=true;
+    }
+    else if(h.type==EE_UI_SCENE_SHOWN && h.size>=sizeof(ee_ui_scene_shown)){
+        auto shown=sim::decode<ee_ui_scene_shown>(p);
+        std::scoped_lock guard(lock);
+        if(shown.serial==currentScene.serial && (!shown.surface || shown.surface==currentScene.surface)) shownSurface=shown.surface;
     }
     else if(h.type==EE_UI_SHOWN && h.size>=sizeof(ee_ui_shown)){
         ee_ui_shown shown;
@@ -255,7 +305,7 @@ void Producer::receive(const sim::Packet& p,uint64_t session,sim::Handle& presen
 sim::Packet Producer::greeting(uint64_t session) const {
     std::scoped_lock guard(lock);
     auto size=uint32_t(sizeof(ee_ui_pixels)+uint64_t(slotBytes)*(config.videoSlots+config.imageSlots));
-    return packet(ee_ui_hello{{},session,EE_UI_CAPABILITIES,EE_UI_CAPABILITIES,EE_UI_MINOR,EE_UI_MINOR,
+    return packet(ee_ui_hello{{},session,EE_UI_CAPABILITIES,EE_UI_CAPABILITIES_REQUIRED,0,EE_UI_MINOR,
         GetCurrentProcessId(),uint64_t(uintptr_t(gameWindow)),size},EE_UI_HELLO);
 }
 bool Producer::send(sim::Channel& channel,uint64_t session,uint64_t& sequence,sim::Packet& p){
@@ -273,6 +323,11 @@ void Producer::flush(sim::Channel& channel,uint64_t session,uint64_t& sequence){
         if(send(channel,session,sequence,message)) windowDirty=false;
     }
     while(!queue.empty() && send(channel,session,sequence,queue.front())) queue.pop_front();
+    if(queue.empty() && sceneDirty){
+        auto message=packet(currentScene,EE_UI_SCENE);
+        if(send(channel,session,sequence,message)) sceneDirty=false;
+    }
+    if(queue.empty() && !sceneDirty && pendingLayer && send(channel,session,sequence,*pendingLayer)) pendingLayer.reset();
     if(queue.empty() && pendingProgress && send(channel,session,sequence,*pendingProgress)) pendingProgress.reset();
     if(queue.empty() && pendingFrame && send(channel,session,sequence,*pendingFrame)) pendingFrame.reset();
     bool keep=load && shownLoad==load && gameWindow;
@@ -295,11 +350,14 @@ void Producer::run(){
         acked=false;
         isLinked=false;
         presenterWindow=nullptr;
+        acknowledged=0;
+        shownSurface=EE_UI_SURFACE_NONE;
         std::scoped_lock guard(lock);
         load=0;
         queue.clear();
         pendingProgress.reset();
         pendingFrame.reset();
+        pendingLayer.reset();
     };
     while(!quit){
         WaitForSingleObject(wake.get(),20);

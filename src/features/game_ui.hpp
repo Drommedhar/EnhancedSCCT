@@ -4,6 +4,8 @@ namespace GameUI
 {
     void Install(const std::string& channel, bool diagnostics);
     void Playing();
+    void BeforeStack(uint8_t* stack);
+    bool WaitingForChoice();
     void Briefing(uint8_t* briefing, bool show, void* map);
     bool Ready(uint8_t* briefing);
     bool MenuTick(uint8_t* current);
