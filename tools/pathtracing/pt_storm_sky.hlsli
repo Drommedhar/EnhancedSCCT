@@ -66,7 +66,7 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
     const float3 moon = STORM_MOON_LIGHT * moonDisc * moonPhase * 3.5;
     const float3 clearSky = float3(0.0038, 0.0058, 0.0090) * (0.5 + 0.5 * saturate(elevation * 3.0));
 
-    const float start = lerp(76000.0, 26000.0, weather) / max(elevation, 0.008);
+    const float start = lerp(18000.0, 5000.0, weather) / max(elevation, 0.008);
     const float end = min(lerp(142000.0, 76000.0, weather) / max(elevation, 0.008), start + 220000.0);
     if (start > 1800000.0)
         return clearSky + haze + moon;
