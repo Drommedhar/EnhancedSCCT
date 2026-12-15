@@ -109,7 +109,8 @@ void Producer::text(uint32_t kind,uint32_t index,std::string_view utf8){
         offset+=chunk.length;
     }while(offset<total);
 }
-bool Producer::writeSlot(uint32_t slot,uint32_t sequence,uint32_t width,uint32_t height,uint32_t stride,const void* source,uint32_t format){
+bool Producer::writeSlot(uint32_t slot,uint32_t sequence,PixelView view){
+    auto [width,height,stride,source,format]=view;
     if(!source || !width || !height || stride<width*4 || uint64_t(width)*height>config.slotPixels) return false;
     auto at=pixels+sizeof(ee_ui_pixels)+size_t(slot)*slotBytes;
     auto header=reinterpret_cast<ee_ui_slot*>(at);
@@ -123,31 +124,33 @@ bool Producer::writeSlot(uint32_t slot,uint32_t sequence,uint32_t width,uint32_t
     store(header->end,sequence);
     return true;
 }
-bool Producer::image(uint32_t kind,uint32_t index,uint32_t width,uint32_t height,uint32_t stride,const void* source,uint32_t format){
+bool Producer::image(uint64_t expected,uint32_t kind,uint32_t index,PixelView view){
     std::scoped_lock guard(lock);
-    if(!load || nextImage>=config.imageSlots) return false;
+    if(!load || load!=expected || nextImage>=config.imageSlots) return false;
     uint32_t slot=config.videoSlots+nextImage;
     uint32_t sequence=++frameSequence;
-    if(!writeSlot(slot,sequence,width,height,stride,source,format)) return false;
+    if(!writeSlot(slot,sequence,view)) return false;
+    auto [width,height,stride,source,format]=view;
     nextImage++;
     enqueue(ee_ui_image{{},load,kind,index,slot,sequence,width,height,width*4,format},EE_UI_IMAGE);
     return true;
 }
-void Producer::video(uint32_t id,uint32_t state,uint32_t width,uint32_t height,uint32_t frames,uint32_t rateNum,uint32_t rateDen){
+void Producer::video(uint64_t expected,uint32_t id,uint32_t state,VideoInfo info){
     std::scoped_lock guard(lock);
-    if(!load) return;
+    if(!load || load!=expected) return;
+    auto [width,height,frames,rateNum,rateDen]=info;
     if(state!=EE_UI_VIDEO_OPEN) pendingFrame.reset();
     enqueue(ee_ui_video{{},load,id,state,width,height,frames,rateNum,rateDen},EE_UI_VIDEO);
 }
-bool Producer::videoFrame(uint32_t id,uint32_t frame,uint32_t width,uint32_t height,uint32_t stride,const void* source,uint32_t format){
+bool Producer::videoFrame(uint64_t expected,uint32_t id,uint32_t frame,PixelView view){
     uint64_t current;
     {
         std::scoped_lock guard(lock);
         current=load;
     }
-    if(!current || !isLinked) return false;
+    if(!current || current!=expected || !isLinked) return false;
     uint32_t slot=nextVideo++%config.videoSlots,sequence=++frameSequence;
-    if(!writeSlot(slot,sequence,width,height,stride,source,format)) return false;
+    if(!writeSlot(slot,sequence,view)) return false;
     std::scoped_lock guard(lock);
     if(load!=current) return false;
     pendingFrame=packet(ee_ui_video_frame{{},load,id,frame,slot,sequence},EE_UI_VIDEO_FRAME);
@@ -201,6 +204,53 @@ bool Producer::presenting() const {
     return load && isLinked && generation==loadGeneration && shownLoad==load;
 }
 
+void Producer::receive(const sim::Packet& p,uint64_t session,sim::Handle& presenter,bool& acked){
+    auto h=sim::decode<ee_ui_header>(p);
+    sim::ensure(acked || h.type==EE_UI_ACK,"Expected presenter ACK");
+    if(h.type==EE_UI_ACK){
+        ee_ui_ack ack{};
+        sim::ensure(h.size>=sizeof ack,"Truncated game UI ACK");
+        std::memcpy(&ack,p.data(),sizeof ack);
+        sim::ensure(!acked && ack.session_id==session && ack.result==EE_UI_ACCEPTED && ack.major==EE_UI_MAJOR && (ack.capabilities&EE_UI_CAPABILITIES)==EE_UI_CAPABILITIES,"Game UI presenter refused the session");
+        presenter.reset(OpenProcess(SYNCHRONIZE,FALSE,ack.presenter_pid));
+        sim::ensure(presenter.get()!=nullptr,"Game UI presenter process not found");
+        presenterWindow=reinterpret_cast<HWND>(uintptr_t(ack.presenter_window));
+        AllowSetForegroundWindow(ack.presenter_pid);
+        acked=true;
+        std::scoped_lock guard(lock);
+        windowDirty=true;
+        ++generation;
+        isLinked=true;
+    }
+    else if(h.type==EE_UI_SHOWN && h.size>=sizeof(ee_ui_shown)){
+        ee_ui_shown shown;
+        std::memcpy(&shown,p.data(),sizeof shown);
+        shownLoad=shown.load_id;
+    }
+    else if(h.type==EE_UI_HIDDEN && h.size>=sizeof(ee_ui_hidden)){
+        auto hidden=sim::decode<ee_ui_hidden>(p);
+        std::scoped_lock guard(lock);
+        if(hidden.load_id==load) load=0;
+    }
+    else if(h.type==EE_UI_CHOICE && h.size>=sizeof(ee_ui_choice)){
+        ee_ui_choice choice;
+        std::memcpy(&choice,p.data(),sizeof choice);
+        std::scoped_lock guard(lock);
+        if(choice.load_id==load) latest={choice.load_id,choice.loadout,choice.flags};
+    }
+    else if(h.type==EE_UI_VIDEO_CONTROL && h.size>=sizeof(ee_ui_video_control)){
+        ee_ui_video_control video;
+        std::memcpy(&video,p.data(),sizeof video);
+        std::scoped_lock guard(lock);
+        if(video.load_id==load) command=video.command;
+    }
+}
+sim::Packet Producer::greeting(uint64_t session) const {
+    std::scoped_lock guard(lock);
+    auto size=uint32_t(sizeof(ee_ui_pixels)+uint64_t(slotBytes)*(config.videoSlots+config.imageSlots));
+    return packet(ee_ui_hello{{},session,EE_UI_CAPABILITIES,EE_UI_CAPABILITIES,EE_UI_MINOR,EE_UI_MINOR,
+        GetCurrentProcessId(),uint64_t(uintptr_t(gameWindow)),size},EE_UI_HELLO);
+}
 void Producer::run(){
     sim::Channel channel;
     sim::Handle presenter;
@@ -215,6 +265,7 @@ void Producer::run(){
         isLinked=false;
         presenterWindow=nullptr;
         std::scoped_lock guard(lock);
+        load=0;
         queue.clear();
         pendingProgress.reset();
         pendingFrame.reset();
@@ -241,12 +292,7 @@ void Producer::run(){
                 session=sim::qpc();
                 sequence=control=0;
                 helloAt=session;
-                auto hello=packet(ee_ui_hello{{},session,EE_UI_CAPABILITIES,EE_UI_CAP_LOADING,EE_UI_MINOR,EE_UI_MINOR,
-                    GetCurrentProcessId(),0,uint32_t(sizeof(ee_ui_pixels)+uint64_t(slotBytes)*(config.videoSlots+config.imageSlots))},EE_UI_HELLO);
-                {
-                    std::scoped_lock guard(lock);
-                    reinterpret_cast<ee_ui_hello*>(hello.data())->game_window=uint64_t(uintptr_t(gameWindow));
-                }
+                auto hello=greeting(session);
                 sim::ensure(send(hello),"Game UI ring refused HELLO");
             }
             sim::Packet p;
@@ -255,44 +301,7 @@ void Producer::run(){
                 std::memcpy(&h,p.data(),sizeof h);
                 sim::ensure(h.magic==EE_UI_MAGIC && h.major==EE_UI_MAJOR && h.size>=sizeof h && h.size<=p.size() &&
                     h.sequence==++control,"Invalid game UI control");
-                if(h.type==EE_UI_ACK){
-                    ee_ui_ack ack{};
-                    sim::ensure(h.size>=sizeof ack,"Truncated game UI ACK");
-                    std::memcpy(&ack,p.data(),sizeof ack);
-                    sim::ensure(!acked && ack.session_id==session && ack.result==EE_UI_ACCEPTED,"Game UI presenter refused the session");
-                    presenter.reset(OpenProcess(SYNCHRONIZE,FALSE,ack.presenter_pid));
-                    sim::ensure(presenter.get()!=nullptr,"Game UI presenter process not found");
-                    presenterWindow=reinterpret_cast<HWND>(uintptr_t(ack.presenter_window));
-                    AllowSetForegroundWindow(ack.presenter_pid);
-                    acked=true;
-                    presenterBeat=sim::qpc();
-                    std::scoped_lock guard(lock);
-                    windowDirty=true;
-                    ++generation;
-                    isLinked=true;
-                }
-                else if(h.type==EE_UI_SHOWN && h.size>=sizeof(ee_ui_shown)){
-                    ee_ui_shown shown;
-                    std::memcpy(&shown,p.data(),sizeof shown);
-                    shownLoad=shown.load_id;
-                }
-                else if(h.type==EE_UI_HIDDEN && h.size>=sizeof(ee_ui_hidden)){
-                    auto hidden=sim::decode<ee_ui_hidden>(p);
-                    std::scoped_lock guard(lock);
-                    if(hidden.load_id==load) load=0;
-                }
-                else if(h.type==EE_UI_CHOICE && h.size>=sizeof(ee_ui_choice)){
-                    ee_ui_choice choice;
-                    std::memcpy(&choice,p.data(),sizeof choice);
-                    std::scoped_lock guard(lock);
-                    if(choice.load_id==load) latest={choice.load_id,choice.loadout,choice.flags};
-                }
-                else if(h.type==EE_UI_VIDEO_CONTROL && h.size>=sizeof(ee_ui_video_control)){
-                    ee_ui_video_control video;
-                    std::memcpy(&video,p.data(),sizeof video);
-                    std::scoped_lock guard(lock);
-                    if(video.load_id==load) command=video.command;
-                }
+                receive(p,session,presenter,acked);
                 if(acked) presenterBeat=sim::qpc();
             }
             bool dead=acked?WaitForSingleObject(presenter.get(),0)!=WAIT_TIMEOUT || sim::elapsedMs(presenterBeat)>EE_UI_TIMEOUT_MS

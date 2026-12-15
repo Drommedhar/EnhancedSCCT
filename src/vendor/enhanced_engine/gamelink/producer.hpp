@@ -20,6 +20,14 @@ struct ProducerConfig {
     uint32_t videoSlots=3,imageSlots=6,slotPixels=640*480;
     uint32_t showTimeoutMs=2000;
 };
+struct PixelView {
+    uint32_t width,height,stride;
+    const void* source;
+    uint32_t format=EE_UI_BGRA8;
+};
+struct VideoInfo {
+    uint32_t width,height,frames,rateNum,rateDen;
+};
 struct Choice {
     uint64_t load=0;
     uint32_t loadout=0,flags=0;
@@ -42,10 +50,10 @@ public:
     bool beginLoad(std::string_view map,uint32_t flags);
     void progress(float value,uint32_t step,uint32_t steps);
     void text(uint32_t kind,uint32_t index,std::string_view utf8);
-    bool image(uint32_t kind,uint32_t index,uint32_t width,uint32_t height,uint32_t stride,const void* pixels,uint32_t format=EE_UI_BGRA8);
-    void video(uint32_t id,uint32_t state,uint32_t width=0,uint32_t height=0,uint32_t frames=0,uint32_t rateNum=0,uint32_t rateDen=1);
+    bool image(uint64_t expected,uint32_t kind,uint32_t index,PixelView view);
+    void video(uint64_t expected,uint32_t id,uint32_t state,VideoInfo info={});
     // Safe from a decoder thread. Frames larger than a slot are refused.
-    bool videoFrame(uint32_t id,uint32_t frame,uint32_t width,uint32_t height,uint32_t stride,const void* pixels,uint32_t format=EE_UI_BGRX8);
+    bool videoFrame(uint64_t expected,uint32_t id,uint32_t frame,PixelView view);
     uint32_t videoCommand() const { return command.load(); }
     void loadout(std::span<const uint32_t> types,uint32_t current);
     void endLoad(bool ok);
@@ -56,7 +64,8 @@ public:
     bool presenting() const;
 
 private:
-    struct Slots;
+    sim::Packet greeting(uint64_t session) const;
+    void receive(const sim::Packet& p,uint64_t session,sim::Handle& presenter,bool& acked);
     ProducerConfig config;
     std::wstring base;
     sim::Handle wake,thread,map;
@@ -80,7 +89,7 @@ private:
 
     template<class T> void enqueue(T message,uint16_t type);
     template<class T> sim::Packet packet(T message,uint16_t type) const;
-    bool writeSlot(uint32_t slot,uint32_t sequence,uint32_t width,uint32_t height,uint32_t stride,const void* source,uint32_t format);
+    bool writeSlot(uint32_t slot,uint32_t sequence,PixelView view);
     static DWORD WINAPI entry(void* self);
     void run();
 };

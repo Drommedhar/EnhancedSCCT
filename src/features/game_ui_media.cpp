@@ -34,7 +34,7 @@ namespace GameUI
                 table.clear();
         }
 
-        bool Send(Producer& game, IWICImagingFactory* factory, const std::string& texture, unsigned kind, unsigned index)
+        bool Send(Producer& game, uint64_t id, IWICImagingFactory* factory, const std::string& texture, unsigned kind, unsigned index)
         {
             const auto key = "Data\\Magma\\DataPC\\Textures\\" + texture + ".dds" + '\0';
             auto match = table.find(key);
@@ -61,7 +61,7 @@ namespace GameUI
                 return false;
             std::vector<BYTE> pixels(w*h*4);
             return SUCCEEDED(source->CopyPixels(nullptr, w*4, pixels.size(), pixels.data())) &&
-                game.image(kind, index, w, h, w*4, pixels.data());
+                game.image(id, kind, index, {w, h, w*4, pixels.data()});
         }
     };
 
@@ -92,7 +92,7 @@ namespace GameUI
         auto w = movie->width, h = movie->height;
         std::vector<uint32_t> pixels(w*h);
         if (game.activeLoad() != id) return;
-        game.video(1, EE_UI_VIDEO_OPEN, w, h, movie->frames, movie->rate, movie->divisor);
+        game.video(id, 1, EE_UI_VIDEO_OPEN, {w, h, movie->frames, movie->rate, movie->divisor});
         bool paused = false;
         while (game.activeLoad() == id && game.linked())
         {
@@ -111,11 +111,11 @@ namespace GameUI
             decode(movie.get());
             constexpr unsigned Surface32 = 3;
             copy(movie.get(), pixels.data(), w*4, h, 0, 0, Surface32);
-            if (game.activeLoad() != id || !game.videoFrame(1, movie->current, w, h, w*4, pixels.data())) break;
+            if (game.activeLoad() != id || !game.videoFrame(id, 1, movie->current, {w, h, w*4, pixels.data(), EE_UI_BGRX8})) break;
             if (movie->current >= movie->frames) break;
             advance(movie.get());
         }
-        if (game.activeLoad() == id) game.video(1, EE_UI_VIDEO_ENDED);
+        if (game.activeLoad() == id) game.video(id, 1, EE_UI_VIDEO_ENDED);
     }
 
     void Media(Producer& game, uint64_t id, std::string map, std::string icon, std::vector<std::string> people)
@@ -130,9 +130,9 @@ namespace GameUI
             ComPtr<IWICImagingFactory> factory;
             if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))))
             {
-                unsigned images = archive.Send(game, factory.Get(), "Maps\\" + icon, EE_UI_IMAGE_MAP, 0);
+                unsigned images = archive.Send(game, id, factory.Get(), "Maps\\" + icon, EE_UI_IMAGE_MAP, 0);
                 for (unsigned i = 0; i < people.size() && game.activeLoad() == id; ++i)
-                    images += archive.Send(game, factory.Get(), "NewGame\\" + people[i], EE_UI_IMAGE_PERSON, i);
+                    images += archive.Send(game, id, factory.Get(), "NewGame\\" + people[i], EE_UI_IMAGE_PERSON, i);
                 spdlog::info("GameUI: {} images", images);
             }
             if (game.activeLoad() == id) Video(game, id, map);
@@ -140,7 +140,7 @@ namespace GameUI
         catch (const std::exception& e)
         {
             spdlog::warn("GameUI: {}", e.what());
-            if (game.activeLoad() == id) game.video(1, EE_UI_VIDEO_FAILED);
+            if (game.activeLoad() == id) game.video(id, 1, EE_UI_VIDEO_FAILED);
         }
         if (SUCCEEDED(com)) CoUninitialize();
     }
