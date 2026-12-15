@@ -358,6 +358,7 @@ if ($QuickLoad) { $Demo = "" }
 if ($MenuKeys -eq "auto") { $MenuKeys = if ($QuickLoad) { "ssssssssss  " } elseif ($Demo -eq "") { "sss  " } else { "" } }
 $menuSent = !$Direct -and $MenuKeys -eq ""
 $menuTries = 0
+$menuReady = $null
 # The level is in: the path tracer's first frame, or without it the game's first interaction view
 $levelIn = if ($PathTracing -ne 0) { "PtCapture: first frame" } else { "ButtonPrompts: interaction view" }
 $levelSent = $LevelKeys -eq ""
@@ -433,7 +434,9 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         foreach ($step in ($Walk.Split(',') | Where-Object { $_ })) {
             $kv = $step.Split(':')
             if ($kv[0] -eq 'visit') {
-                if (!$TraceStops -or ![MenuKeys]::Send($proc.MainWindowHandle, '^^')) { throw 'Stop failed' }
+                if (!$TraceStops -or ![MenuKeys]::Send($proc.MainWindowHandle, '^')) { throw 'Visit failed' }
+                if ($kv.Count -eq 3) { Start-Sleep -Milliseconds ([int]$kv[2]) }
+                if (![MenuKeys]::Send($proc.MainWindowHandle, '^')) { throw 'Could not resume walking' }
                 Start-Sleep -Milliseconds ([int]$kv[1])
                 continue
             }
@@ -602,8 +605,13 @@ while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
     }
     # The main menu is up once the HUD is set up; give it a moment, then walk it into the map
     if (!$menuSent -and (Test-Path $log) -and (Select-String -Path $log -Pattern "WidescreenHUD:" -Quiet)) {
-        Start-Sleep -Seconds 4
+        if (!$menuReady) { $menuReady = (Get-Date).AddSeconds(4) }
+        if ((Get-Date) -lt $menuReady) { Start-Sleep -Milliseconds 250; continue }
         $proc.Refresh()
+        if ($DisplayMode -eq 1 -and ![MenuKeys]::Borderless($proc.MainWindowHandle)) {
+            Start-Sleep -Milliseconds 250
+            continue
+        }
         if ($proc.MainWindowHandle -ne [IntPtr]::Zero) {
             if ($Direct) {
                 $menuSent = [MenuKeys]::Focus($proc.MainWindowHandle)
@@ -613,12 +621,17 @@ while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
                 Write-Output "MENU_KEYS: sent=$menuSent"
             }
             $menuTries++
-            if ($menuTries -ge 5) { $menuSent = $true }
+            $menuReady = (Get-Date).AddSeconds(4)
+            if ($menuTries -ge 5 -and !$menuSent) {
+                $dialogMsg = 'Could not focus the game after five attempts'
+                break
+            }
         }
     }
     # Quick load (F8) once the map is in (after the briefing and equip screens the menu keys walk), then wait for the save's level
     if ($QuickLoad -and (!$Direct -or $menuSent) -and !$quickDone -and (Test-Path $log) -and (Select-String -Path $log -Pattern $levelIn -Quiet)) {
         if ($DisplayMode -eq 1) {
+            $proc.Refresh()
             if (![MenuKeys]::Borderless($proc.MainWindowHandle)) {
                 $proc.Kill()
                 $proc.WaitForExit()
@@ -676,6 +689,8 @@ while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
 
 if ($dlg -eq 'VerifiedSplash' -and !$proc.HasExited) {
     $dialogMsg = 'Verified splash still active at the game timeout'
+} elseif (!$dialogMsg -and !$menuSent -and !$proc.HasExited) {
+    $dialogMsg = 'Game window never became ready for input'
 }
 if (!$proc.HasExited) {
     $proc.Kill()

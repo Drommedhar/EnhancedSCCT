@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from compare_ai import common_distance, separation
 from mission_trace import check_objectives, load, report, stop_deltas
 
 
@@ -44,6 +45,24 @@ class MissionTrace(unittest.TestCase):
         edited[0].pop()
         with self.assertRaisesRegex(ValueError, "itineraries"):
             report([stock, stock, edited])
+
+    def test_unequal_coverage(self):
+        short = [(1, (0, 0, 0)), (1, (7, 0, 0))]
+        long = [(1, (0, 0, 0)), (1, (10, 0, 0))]
+        self.assertEqual(separation(short, long), 3)
+        self.assertEqual(common_distance(long, short), (7, 0))
+        self.assertEqual(common_distance(short, long), (7, 0))
+        self.assertEqual(common_distance(short, short), (7, 0))
+
+    def test_positions_without_steering(self):
+        lines = log("Pawn0", False).splitlines()
+        self.path.write_text(
+            "\n".join(line for line in lines if "follows a path" not in line)
+        )
+        self.assertEqual(load(self.path, False)[2], [])
+        self.assertEqual(
+            load(self.path, False, positions_only=True)[2], [(0, (520.0, 0.0, 0.0))]
+        )
 
     def test_extraction(self):
         def write(order):

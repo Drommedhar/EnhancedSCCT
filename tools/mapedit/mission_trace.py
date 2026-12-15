@@ -7,16 +7,16 @@ from collections import defaultdict
 from itertools import pairwise
 from pathlib import Path
 
-from compare_ai import SAMPLE, read_paths, separation, shared_prefix
+from compare_ai import SAMPLE, checked_log, separation, shared_prefix
 
 
-def load(path, edited):
-    read_paths(path, edited)
+def load(path, edited, positions_only=False):
+    text = checked_log(path, edited)
     early = defaultdict(list)
     positions = defaultdict(list)
     stops = []
     nearest = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in text.splitlines():
         if "TraceStop: moved in ghost mode to " in line:
             stops.append(tuple(map(float, line.split(" to ")[-1].split())))
             nearest.append(math.inf)
@@ -41,7 +41,11 @@ def load(path, edited):
     print(
         "Closest recorded player distance per visit:", *(round(d, 1) for d in nearest)
     )
-    return stops, positions, early[positions["Stefano"][0][1]]
+    if positions_only:
+        track = [(0, xyz) for visit, _, xyz in positions["Stefano"] if visit == 1]
+    else:
+        track = early[positions["Stefano"][0][1]]
+    return stops, positions, track
 
 
 def distance(points):
@@ -109,18 +113,24 @@ def main():
         action="store_true",
         help="also require all three primary outcomes and extraction in every log",
     )
+    parser.add_argument(
+        "--positions",
+        action="store_true",
+        help="compare sampled positions at visit one instead of steering hook samples",
+    )
     args = parser.parse_args()
     runs = [(args.stock, False), (args.repeat, False), (args.expanded, True)]
-    traces = [load(path, edited) for path, edited in runs]
+    traces = [load(path, edited, args.positions) for path, edited in runs]
     report(traces)
     if args.require_extraction:
         for path, _ in runs:
             check_objectives(path)
     track, repeat, expanded = (route for _, _, route in traces)
-    print("Stefano through first visit, ordered separation in game units")
+    source = "positions" if args.positions else "steering"
+    print(f"Stefano first visit {source}, ordered separation in game units")
     for label, other in (("repeat", repeat), ("expanded", expanded)):
         if not track or not other:
-            raise ValueError(f"Missing Stefano steering samples for {label} comparison")
+            raise ValueError(f"Missing Stefano {source} samples for {label} comparison")
         print(label, f"{separation(track, other):.1f}", track[-1][1], other[-1][1])
         head = [shared_prefix(samples, 500) for samples in (track, other)]
         print("first 500", f"{separation(*head):.1f}")
