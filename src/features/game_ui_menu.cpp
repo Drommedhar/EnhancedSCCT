@@ -126,7 +126,7 @@ namespace GameUI
             int first;
         };
 
-        // All binding lists use the same native row index, including blank cells and group titles.
+        // All columns scroll as a unit, including group headings and empty key slots.
         Context TableContext(uint8_t* page)
         {
             Context result{Field<uint32_t>(page, 0x14), Field<uint8_t*>(page, 0x24), 0};
@@ -134,7 +134,7 @@ namespace GameUI
             auto role = TableRole(result.page, Field<uint32_t>(result.focus, 4));
             if (role < Role::Primary || role > Role::SaveName) return result;
             auto list = Field<uint8_t*>(result.focus, 8);
-            if (list) result.first = std::max(0, Field<int16_t>(list, 0xa8) - 4);
+            if (list) result.first = std::max(0, Field<int16_t>(list, 0xa8) - (role == Role::SaveName ? 4 : 7));
             return result;
         }
     }
@@ -174,7 +174,7 @@ namespace GameUI
             bool focused = row.focused;
             bool table = row.role != Role::Generic;
             auto start = table ? firstRow : std::clamp(current - 5, 0, std::max(0, total - 12));
-            int visible = table ? 10 : 12;
+            int visible = !table ? 12 : row.role == Role::SaveName ? 10 : 17;
             for (int i = start; i < std::min(total, start + visible) && out.count < std::size(out.controls); ++i)
             {
                 auto item = first + i * 0x3c;
@@ -205,6 +205,9 @@ namespace GameUI
             if (!element || !(Field<uint8_t>(child, 0x18) & 1)) return;
             Control row{Field<uint32_t>(child, 4), def.kind, uint8_t(context.focus == child), 1};
             row.role = TableRole(context.page, row.id);
+            if (context.page == Crc32("P_Controls_keyboard") &&
+                (row.id == Crc32("L_SensitivityMouse") || row.id == Crc32("L_SensitivityValue") ||
+                 row.id == Crc32("L_InvertMouse") || row.id == Crc32("L_InvertMouseValue"))) return;
             if (row.kind != Kind::Text) row.enabled = (Field<uint8_t>(child, 0x4c) & 2) != 0;
             std::string text;
             switch (def.kind)

@@ -19,12 +19,27 @@ Level time stayed at 12.795899 with input depth 1 through W and mouse
 input. Position and rotation held through release. Depth returned to
 zero and the clock advanced on resume.
 
-D:\SCCT-ui2\shadow1 shows live Low to High to Low on Battery and
-Displace. Color and depth targets both changed from 512 to 2048 and
-back, confirmed with D3D9 descriptors. Displace changed 234,030 world
-pixels (54,966 by at least 10 in an RGB channel) and restored exactly.
-Battery restored within 3 per channel. Larger levels still require
-the soft-shadow target to change too.
+D:\SCCT-ui2\watch2 records the watched Displace run. The paused camera
+rendered 4,820 times at level time 2.102948. Changing shadows from 512 to
+2048 changed 232,969 world pixels, 54,660 by at least 10 in an RGB channel.
+Returning to 512 restored the world exactly. A second sweep verified the
+color and depth targets at every power of two from 512 through 16384,
+with filter widths 256, 256, 256, 512, 1024 and 2048. Every saved index
+matched. The final restored frame differed by at most 2 per channel.
+A failed resize keeps the previous targets and dimensions.
+
+The same run changed brightness from 50 to 85 and contrast from 50 to
+75 separately. The changes affected 2,101,874 and 2,043,426 pixels
+outside the panel and both restored exactly. A 75 brightness setting
+also shifted gameplay world pixels by about 64 levels. Lighthouse held
+the clock at 12.801446 across 826 paused world draws, including held W
+and mouse input. All 90 menu video samples were distinct and 80 matched
+stock RGB hashes at 2560 x 1440. The restore check matched 876 files.
+
+The original briefing Bink, mission image and speaker portraits are
+installed mission content. The new layout uses them directly at runtime.
+The game supplies semantic labels, values and selection for controls.
+No old menu surfaces, control textures or screenshots are used as artwork.
 
 The watched Lighthouse run in D:\SCCT-ui2\watch1 found the native
 brightness and contrast commands had no effect in borderless mode.
@@ -33,7 +48,8 @@ percentages under [Graphics]. A D3D9 pass adjusts the world texture
 before the presenter draws the interface. At 50/50 it bypasses that
 pass. Exclusive fullscreen retains the original commands. Hidden tests
 check action bindings and save columns by native record index, including
-gaps. Live color and table checks are pending.
+gaps. The load list showed real save names and times. The Controls page
+needs a live scroll check after joining adjacent binding and action rows.
 
 The localized loadout inventory
 test passed all 32 selections against the mission data and engine renderer.
@@ -91,7 +107,7 @@ the stock UI. Set Diagnostics to 1 under [EngineBridge] for a periodic log of th
 mission manager type after a presented selection. Leave it at zero for normal play.
 
 The runtime follows the game client. Use Tab to change the briefing speaker, the wheel
-to scroll, Space to pause or resume video, 1–3 to select and Enter to confirm.
+to scroll, Space to pause or resume video, 1â€“3 to select and Enter to confirm.
 Click targets cover the transcript, video, loadout rows and confirmation strip.
 Escape cancels presentation. Return GameUI to zero and restart the game to disable it.
 
@@ -115,7 +131,7 @@ directory and decodes DDS with Windows Imaging Component. The already loaded bin
 decodes the map intro from Data\Videos. The native intro precedes LoadMap.
 During loading the presenter replays the clip, skipping the initial two-second
 black fade on Lighthouse. The current slots support six images and video
-up to 640×480 pixels. Media failures leave the text and selection usable. No extraction
+up to 640Ã—480 pixels. Media failures leave the text and selection usable. No extraction
 or game assets are required in either source checkout.
 
 ## Applying the choice

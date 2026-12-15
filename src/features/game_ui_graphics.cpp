@@ -111,6 +111,22 @@ namespace GameUI
             return false;
         }
 
+        bool SaveShadowLevel(int level)
+        {
+            auto ini = GameIniPath();
+            auto saved = [&] { return int(GetPrivateProfileIntW(client, L"ShadowQuality", -1, ini.c_str())); };
+            int previous = saved();
+            if (ini.empty() || !WriteProperty(ShadowQuality, level)) return false;
+            if (saved() != level)
+                WritePrivateProfileStringW(client, L"ShadowQuality", std::to_wstring(level).c_str(), ini.c_str());
+            int actual = saved();
+            spdlog::info("GameUI: shadow requested {} saved {}", level, actual);
+            if (actual == level) return true;
+            if (!WriteProperty(ShadowQuality, previous < 0 ? state.values[ShadowQuality] : previous))
+                spdlog::error("GameUI: failed to roll back shadow setting");
+            return false;
+        }
+
         void ReadRenderer()
         {
             RECT rect{};
@@ -189,13 +205,7 @@ namespace GameUI
             case ShadowQuality:
             {
                 auto renderer = Field<uint8_t*>(viewport, 0x60);
-                unsigned size = ShadowResolution_Width(renderer);
-                if (!size || size > 2048 || n > 2) return WriteProperty(key, n);
-                if (!ShadowResolution_Resize(renderer, n)) return false;
-                if (WriteProperty(key, n)) return true;
-                if (!ShadowResolution_Resize(renderer, size == 512 ? 0 : size == 1024 ? 1 : 2))
-                    spdlog::error("GameUI: could not restore shadow targets");
-                return false;
+                return ShadowResolution_Resize(renderer, n, SaveShadowLevel);
             }
             case SMAA: return Smaa_Set(n != 0);
             case TurnOffDistanceScale: return TurnOffDistance_Set(float(distances[n]));

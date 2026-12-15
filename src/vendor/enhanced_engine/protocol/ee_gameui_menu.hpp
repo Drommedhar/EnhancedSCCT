@@ -25,6 +25,7 @@ inline bool valid(const Page& page){
     if(page.count>128 || page.name[59]) return false;
     for(unsigned i=0;i<page.count;i++){
         auto& control=page.controls[i];
+        if(control.role>=Role::Heading && control.role<=Role::SaveTime && (control.value<0 || control.value>=4096)) return false;
         if(control.kind>Kind::Edit || control.text[242] || control.role>Role::TimeHeader) return false;
     }
     return true;
@@ -57,12 +58,30 @@ struct Layout {
         for(unsigned i=first;i<last;i++)
             cells[i]={87+width*((i-first)/12),112+24.f*((i-first)%12),width-4,23};
     }
+    // The keyboard page interleaves action labels and their key slots on adjacent native lines.
+    // Keep the original value for clicks, and anchor a slot to its label even with empty columns.
+    int bindingRow(const Page& page,const Control& item) const {
+        int position=-1;
+        bool matched=false;
+        for(unsigned i=0;i<page.count;i++){
+            auto& label=page.controls[i];
+            if(label.role!=Role::Heading && label.role!=Role::Action) continue;
+            if(label.value<=item.value) ++position;
+            if(label.value==item.value || (label.role==Role::Action && item.value==label.value+1)) matched=true;
+        }
+        return matched?position:-1;
+    }
     void table(const Page& page,int base){
         last=page.count;
         unsigned tab=0,footer=0;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
-            float y=(saves?136.f:154.f)+(float(c.value)-base)*18;
+            float y=136.f+(float(c.value)-base)*18;
+            if(c.role>=Role::Heading && c.role<=Role::Third){
+                int row=bindingRow(page,c);
+                if(row<0 || row>=10) continue;
+                y=154.f+row*18;
+            }
             switch(c.role){
             case Role::Tab: cells[i]={87+116.f*tab++,106,112,21}; break;
             case Role::Heading: cells[i]={87,y,462,17}; break;
@@ -75,7 +94,9 @@ struct Layout {
             case Role::SaveName: cells[i]={87,y,263,17}; break;
             case Role::SaveTime: cells[i]={352,y,197,17}; break;
             default:
-                cells[i]={87+116.f*(footer%4),338+22.f*(footer/4),112,21};
+                if(bindings && footer>=4)
+                    cells[i]={87+154.f*((footer-4)%3),360+22.f*((footer-4)/3),150,21};
+                else cells[i]={87+116.f*(footer%4),338+22.f*(footer/4),112,21};
                 ++footer;
             }
         }
