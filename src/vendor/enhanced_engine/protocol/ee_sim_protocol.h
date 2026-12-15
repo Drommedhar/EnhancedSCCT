@@ -19,13 +19,13 @@ enum ee_sim_type {
     EE_SIM_HELLO=1, EE_SIM_ACK, EE_SIM_BIND_SCENE, EE_SIM_BIND_VISUAL,
     EE_SIM_SPAWN, EE_SIM_DESTROY, EE_SIM_TRANSFORM, EE_SIM_VISIBILITY,
     EE_SIM_CAMERA, EE_SIM_LIGHT, EE_SIM_FRAME_BEGIN, EE_SIM_FRAME_END,
-    EE_SIM_HEARTBEAT, EE_SIM_GOODBYE, EE_SIM_SNAPSHOT_REQUEST
+    EE_SIM_HEARTBEAT, EE_SIM_GOODBYE, EE_SIM_SNAPSHOT_REQUEST, EE_SIM_DEVICE_WINDOW
 };
 enum ee_sim_capability {
     EE_SIM_CAP_ENTITIES=1, EE_SIM_CAP_CAMERA=2, EE_SIM_CAP_LIGHTS=4,
-    EE_SIM_CAP_SNAPSHOT=8
+    EE_SIM_CAP_SNAPSHOT=8, EE_SIM_CAP_DEVICE_WINDOW=16
 };
-#define EE_SIM_CAPABILITIES 15
+#define EE_SIM_CAPABILITIES 31
 enum ee_sim_result { EE_SIM_ACCEPTED=0, EE_SIM_VERSION_MISMATCH=1, EE_SIM_CAPABILITY_MISMATCH=2 };
 enum ee_sim_axes { EE_SIM_RIGHT_HANDED_Y_UP=1, EE_SIM_LEFT_HANDED_Z_UP=2 };
 enum ee_sim_light_kind { EE_SIM_LIGHT_REMOVE=0, EE_SIM_LIGHT_SUN=1, EE_SIM_LIGHT_AMBIENT=2, EE_SIM_LIGHT_POINT=3 };
@@ -100,6 +100,10 @@ typedef struct ee_sim_snapshot_request {
     ee_sim_header header;
     uint64_t session_id;
 } ee_sim_snapshot_request;
+typedef struct ee_sim_device_window {
+    ee_sim_header header;
+    uint32_t window_id;
+} ee_sim_device_window;
 #pragma pack(pop)
 
 /* Transport counters are naturally aligned 32-bit words. Use Win32 Interlocked operations. */
@@ -133,6 +137,7 @@ EE_SIM_ASSERT(light, sizeof(ee_sim_light)==72);
 EE_SIM_ASSERT(begin, sizeof(ee_sim_frame_begin)==44);
 EE_SIM_ASSERT(end, sizeof(ee_sim_frame_end)==48);
 EE_SIM_ASSERT(snapshot, sizeof(ee_sim_snapshot_request)==40);
+EE_SIM_ASSERT(device_window, sizeof(ee_sim_device_window)==36);
 EE_SIM_ASSERT(ring, sizeof(ee_sim_ring)==131136 && offsetof(ee_sim_ring,slots)==64);
 EE_SIM_ASSERT(shared, sizeof(ee_sim_shared)==262336 && offsetof(ee_sim_shared,controls)==131200);
 #undef EE_SIM_ASSERT
