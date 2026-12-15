@@ -11,6 +11,8 @@ param(
     [string]$After = '',
     # Also runs PATHS BUILD (off: SCCT's AI navigation is NavMesh actors, which a mesh edit does not change)
     [switch]$Paths,
+    # The source map's level.t3d; a new map deletes its world class by class (default: export_bundle.ps1's bundle)
+    [string]$Level = '',
     [string]$Label = 'apply'
 )
 $ErrorActionPreference = 'Stop'
@@ -26,6 +28,11 @@ $extra = @('--folder', $Folder)
 if ($Name) { $extra += @('--name', $Name) }
 if ($After) { $extra += @('--after', [IO.Path]::GetFullPath($After)) }
 if ($Paths) { $extra += '--paths' }
+if (-not $Level) {
+    $source = (Get-Content "$Edits\edits.json" -Raw | ConvertFrom-Json).sourceMap
+    $Level = "$repo\build\mapedit\bundle\$source\level.t3d"
+}
+if (Test-Path $Level) { $extra += @('--level', [IO.Path]::GetFullPath($Level)) }
 python (Join-Path $PSScriptRoot 'bundle.py') apply $Edits $commands @extra
 if ($LASTEXITCODE) { throw 'writing the command file failed' }
 & powershell -NoProfile -File (Join-Path $PSScriptRoot 'run_editor.ps1') @runnerArgs -CommandFile $commands -Label $Label

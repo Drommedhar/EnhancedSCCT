@@ -4,7 +4,7 @@
       Writes the SCCTEd command file that exports every static mesh the level references as ASE.
   bundle.py manifest <bundle dir> <map> <map file> [--textures <extracted_textures dir>] [--material <name>]
       Copies the base textures of the exported meshes' materials and writes bundle.json with file hashes.
-  bundle.py apply <edits dir> <commands.txt> [--folder Remake] [--name <map file name>] [--after <t3d>]
+  bundle.py apply <edits dir> <commands.txt> [--folder Remake] [--name <map file name>] [--after <t3d>] [--level <t3d>]
       Writes the SCCTEd command file that applies an edits bundle and saves a separate map file.
   bundle.py actors <a.t3d> <b.t3d>
       Compares two levels' actor lists (class, name, placement, mesh) and prints the differences. Movers are matched
@@ -135,6 +135,12 @@ def keep_movers(t3d):
     return blocks
 
 
+# Level services a new map keeps from its source map: physics and sky zones, the ocean and weather, mission control,
+# music, speech and the OPSAT map. Everything else (geometry, lights, volumes, AI, gameplay objects, the player start) goes.
+KEEP_IN_NEW_MAP = {"DefaultPhysicsVolume", "SkyZoneInfo", "EOceanWaterInfo", "XLightningCloud", "EWeatherTrigger",
+                   "WindEmitter", "ELambert", "EMusic", "ESpeechDispatcher", "E3DMapSystem"}
+
+
 def source_level(edits):
     project = Path(edits.get("project", ""))
     map_json = project.parent / "map.json"
@@ -151,16 +157,25 @@ def cmd_apply(args):
         sys.exit("not an edits bundle (edits.json format enhanced-map-edits, version 1)")
     name = args.name or edits["output"]
     lines = [f"MAP LOAD FILE=..\\Data\\Maps\\{edits['sourceMap']}.scl"]
+    level = Path(args.level) if args.level else source_level(edits)
+    if level and not level.exists():
+        sys.exit(f"{level} does not exist")
     if edits["mode"] == "new":
-        # The new map keeps the source map's level settings; every actor that can be deleted goes.
-        lines += ["ACTOR SELECT ALL", "ACTOR DELETE", "SELECT NONE"]
+        # The new map keeps the source map's level settings and services; its world goes, class by class. ACTOR SELECT
+        # ALL would take bIsSpecial actors too, and SCCTEd's "delete bIsSpecial actors?" question (run_editor answers
+        # No) then cancels the whole delete.
+        if not level:
+            sys.exit("a new map needs the source map's level.t3d (--level, or the export_bundle.ps1 bundle)")
+        classes = sorted({cls for cls, _, _ in actors(level)} - KEEP_IN_NEW_MAP)
+        for cls in classes:
+            lines += ["SELECT NONE", f"ACTOR SELECT OFCLASS CLASS={cls}", "ACTOR DELETE"]
+        lines.append("SELECT NONE")
     for mesh in edits["meshes"]:
         lines.append(f'STATICMESH IMPORT PACKAGE={edits["package"]} GROUP={edits["group"]} '
                      f'FILE="{edits_dir / mesh["file"]}" NAME={mesh["name"]}')
     if edits.get("paste"):
         lines += ["SELECT NONE", f'PLUGIN PASTET3D FILE="{edits_dir / edits["paste"]}"', "SELECT NONE"]
-    level = source_level(edits) if edits["mode"] != "new" else None
-    movers = keep_movers(level) if level else []
+    movers = keep_movers(level) if level and edits["mode"] != "new" else []
     if movers:
         path = edits_dir / "keep_movers.t3d"
         path.write_text("Begin Map\n" + "\n".join(movers) + "\nEnd Map\n", encoding="latin-1")
@@ -220,6 +235,7 @@ def main():
     p.add_argument("edits"); p.add_argument("commands")
     p.add_argument("--folder", default="Remake"); p.add_argument("--name"); p.add_argument("--after")
     p.add_argument("--paths", action="store_true")
+    p.add_argument("--level", help="the source map's level.t3d (default: the bundle the project was imported from)")
     p = sub.add_parser("actors")
     p.add_argument("a"); p.add_argument("b"); p.add_argument("--json")
     args = parser.parse_args()

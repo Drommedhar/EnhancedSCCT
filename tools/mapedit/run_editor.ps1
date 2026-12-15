@@ -21,6 +21,7 @@ if (-not (Test-Path 'D:\SCCT-mapedit-snapshot\installed.txt')) { throw 'the test
 
 Add-Type @'
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class MapEditDialogs {
@@ -32,34 +33,89 @@ public static class MapEditDialogs {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-    // Closes the process's visible dialogs (startup tips, questions, errors) and returns their title and text
-    public static string Close(int targetPid) {
-        var found = new StringBuilder();
+    public class Dialog {
+        public IntPtr Handle; public string Title = ""; public string Text = ""; public bool Modal;
+        public Dictionary<string, IntPtr> Buttons = new Dictionary<string, IntPtr>();
+    }
+    static readonly HashSet<string> BoxButtons = new HashSet<string> { "OK", "&OK", "Cancel", "&Yes", "&No", "&Retry", "&Abort", "&Ignore", "&Help" };
+    // The process's visible dialogs (#32770). Modal: a message box (only static text, an icon and message box buttons)
+    public static List<Dialog> Scan(int targetPid) {
+        var found = new List<Dialog>();
         EnumWindows((h, l) => {
             uint pid; GetWindowThreadProcessId(h, out pid);
             if (pid != (uint)targetPid || !IsWindowVisible(h)) return true;
             var cls = new StringBuilder(128); GetClassName(h, cls, cls.Capacity);
             if (cls.ToString() != "#32770") return true;
-            var title = new StringBuilder(512); GetWindowText(h, title, title.Capacity);
-            found.Append(title.ToString());
-            var text = new StringBuilder(); IntPtr yes = IntPtr.Zero;
+            var d = new Dialog { Handle = h };
+            var title = new StringBuilder(512); GetWindowText(h, title, title.Capacity); d.Title = title.ToString();
+            var text = new StringBuilder(); bool onlyBoxParts = true; int children = 0;
             EnumChildWindows(h, (c, cl) => {
                 var t = new StringBuilder(1024); GetWindowText(c, t, 1024);
+                var k = new StringBuilder(64); GetClassName(c, k, k.Capacity);
+                children++;
                 if (t.Length > 0) text.Append(" | ").Append(t.ToString());
-                if (t.ToString() == "&Yes") yes = c;
+                if (k.ToString() == "Button") { if (!d.Buttons.ContainsKey(t.ToString())) d.Buttons[t.ToString()] = c; if (!BoxButtons.Contains(t.ToString())) onlyBoxParts = false; }
+                else if (k.ToString() != "Static") onlyBoxParts = false;
                 return true;
             }, IntPtr.Zero);
-            found.Append(text).Append("\n");
-            // The first start's "extract dynamic-pc.umd?" question is Yes/No, which ignores WM_CLOSE: answer Yes so
-            // the stock packages are on disk (the restore removes them again)
-            if (yes != IntPtr.Zero && text.ToString().Contains("extract dynamic-pc.umd")) PostMessage(yes, 0x00F5, IntPtr.Zero, IntPtr.Zero);
-            else PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+            d.Text = text.ToString();
+            d.Modal = onlyBoxParts && d.Buttons.Count > 0 && children <= 8;
+            found.Add(d);
             return true;
         }, IntPtr.Zero);
-        return found.ToString();
+        return found;
+    }
+    public static void Close(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
+    public static bool Click(Dialog d, string button) {
+        IntPtr b; if (!d.Buttons.TryGetValue(button, out b)) return false;
+        PostMessage(b, 0x00F5, IntPtr.Zero, IntPtr.Zero); return true;
     }
 }
 '@
+
+# SCCTEd's dialogs, answered by rule so a run never waits on one:
+# - Progress windows are left alone.
+# - Modal message boxes:
+#   - The first start after game_install.ps1 -Install asks to extract dynamic-pc.umd (Yes/No, which ignores WM_CLOSE):
+#     Yes (the restore removes the extracted files again). Its "Extraction complete" box: OK.
+#   - ACTOR DELETE on a selection with bIsSpecial actors asks to continue: No. Those are actors the level depends on;
+#     map commands select by class (bundle.py apply) so they are never meant to go, and No keeps the whole selection.
+#   - Any other modal dialog fails the run: its text is logged and the editor is closed.
+# - SCCTEd's modeless tool windows (Startup Tip, Map Check, Geometry Tools, the untitled navmesh panels, ...) are
+#   closed: the plugin only runs the command file while no dialog is visible.
+# - Any other dialog fails the run the same way.
+$toolWindows = @('', 'Startup Tip', 'Set Surface Types', 'Select Static Meshes', 'Select Lights', 'Search for Actors',
+    'Scale Lights', 'Map Check', 'Geometry Tools', 'Find')
+function Resolve-EditorDialogs([int]$editorId) {
+    foreach ($d in [MapEditDialogs]::Scan($editorId)) {
+        $line = "$($d.Title)$($d.Text)"
+        $key = "$($d.Handle)|$line"
+        $seen = $script:dialogsSeen.Contains($key)
+        if (-not $seen) { [void]$script:dialogsSeen.Add($key); Add-Content "$artifact\dialogs.txt" $line }
+        if ($d.Title -eq 'Progress') { continue }
+        if (-not $d.Modal -and $toolWindows -contains $d.Title) {
+            if (-not $seen) { Write-Output "CLOSED_TOOL_WINDOW: $($d.Title)" }
+            [MapEditDialogs]::Close($d.Handle)
+        } elseif (-not $d.Modal) {
+            Write-Output "DIALOG_UNKNOWN: $($line -replace '\s+', ' ')"
+            $script:unknownDialog = $line
+            return
+        } elseif ($line -match 'extract dynamic-pc\.umd') {
+            if (-not $seen) { Write-Output 'DIALOG_UMD_EXTRACT: Yes' }
+            [void][MapEditDialogs]::Click($d, '&Yes')
+        } elseif ($line -match 'Extraction complete') {
+            if (-not $seen) { Write-Output "DIALOG_UMD_EXTRACTED: OK"; $script:umdExtracted = $true }
+            [MapEditDialogs]::Close($d.Handle)
+        } elseif ($line -match 'flaged bIsSpecial') {
+            if (-not $seen) { Write-Output 'DIALOG_SPECIAL_DELETE: No (bIsSpecial actors are kept; the selection is left)' }
+            [void][MapEditDialogs]::Click($d, '&No')
+        } else {
+            Write-Output "DIALOG_UNKNOWN: $($line -replace '\s+', ' ')"
+            $script:unknownDialog = $line
+            return
+        }
+    }
+}
 
 $heldLock = $false
 $result = 1
@@ -97,14 +153,17 @@ Folder = Remake
     $launched = $started
     $editor = $null
     $restarted = $false
+    $dialogsSeen = [Collections.Generic.HashSet[string]]::new()
+    $umdExtracted = $false
+    $unknownDialog = $null
     while ((Get-Date) -lt $deadline) {
         $editor = Get-Process splintercell3 -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $launched } | Select-Object -First 1
         if ($editor) {
-            $closed = [MapEditDialogs]::Close($editor.Id)
-            if ($closed) { Add-Content "$artifact\dialogs.txt" $closed; Write-Output "CLOSED_DIALOG: $($closed.Trim())" }
-            # The first start after game_install.ps1 -Install extracts dynamic-pc.umd (run_editor answers Yes
-            # above); the plugin never dispatches the command file in that session, so start the editor once more
-            if (-not $restarted -and $closed -match 'Extraction complete') {
+            Resolve-EditorDialogs $editor.Id
+            if ($unknownDialog) { break }
+            # After the first start's extraction the plugin never dispatches the command file in that session, so
+            # start the editor once more
+            if (-not $restarted -and $umdExtracted) {
                 $restarted = $true
                 Write-Output 'UMD_EXTRACTED: restarting the editor for the command file'
                 Start-Sleep -Seconds 3
@@ -121,7 +180,8 @@ Folder = Remake
         if (-not $editor -and (Get-Date) -gt $launched.AddSeconds(20)) { Write-Output 'EDITOR_EXITED'; break }
         Start-Sleep -Milliseconds 250
     }
-    if ((Test-Path $done) -and -not (Test-Path $failed)) { $result = 0; Write-Output "EDITOR_COMMANDS_DONE: $Label" }
+    if ($unknownDialog) { Write-Output "EDITOR_COMMANDS_FAILED: $Label (an unknown modal dialog; see dialogs.txt)" }
+    elseif ((Test-Path $done) -and -not (Test-Path $failed)) { $result = 0; Write-Output "EDITOR_COMMANDS_DONE: $Label" }
     elseif (Test-Path $failed) { Write-Output "EDITOR_COMMANDS_FAILED: $Label" }
     else { Write-Output "EDITOR_COMMANDS_TIMEOUT: $Label" }
 } finally {
