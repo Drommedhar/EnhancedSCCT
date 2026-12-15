@@ -48,8 +48,17 @@ percentages under [Graphics]. A D3D9 pass adjusts the world texture
 before the presenter draws the interface. At 50/50 it bypasses that
 pass. Exclusive fullscreen retains the original commands. Hidden tests
 check action bindings and save columns by native record index, including
-gaps. The load list showed real save names and times. The Controls page
-needs a live scroll check after joining adjacent binding and action rows.
+gaps. D:\SCCT-ui2\table3\pages shows four aligned movement bindings,
+focus advancing to Up and scrolling to the Actions group. Load and
+next-save show one highlight across both name and time. The last visible
+action may store its key on the next native line. The producer now reads
+that extra key slot. A live recheck of the final row is pending.
+
+In D:\SCCT-ui2\semantic3\on, Bink held frame 154 for 1,625 ms. After
+subtracting that pause the range of elapsed time minus track time across
+five markers was 19.42 ms. The game session audio meter was active before
+and after the hold. It combines all audio, so this check cannot establish
+the exact speaker-to-display offset.
 
 The localized loadout inventory
 test passed all 32 selections against the mission data and engine renderer.
@@ -107,7 +116,7 @@ the stock UI. Set Diagnostics to 1 under [EngineBridge] for a periodic log of th
 mission manager type after a presented selection. Leave it at zero for normal play.
 
 The runtime follows the game client. Use Tab to change the briefing speaker, the wheel
-to scroll, Space to pause or resume video, 1â€“3 to select and Enter to confirm.
+to scroll, Space to pause or resume video, 1Ã¢â‚¬â€œ3 to select and Enter to confirm.
 Click targets cover the transcript, video, loadout rows and confirmation strip.
 Escape cancels presentation. Return GameUI to zero and restart the game to disable it.
 
@@ -131,7 +140,7 @@ directory and decodes DDS with Windows Imaging Component. The already loaded bin
 decodes the map intro from Data\Videos. The native intro precedes LoadMap.
 During loading the presenter replays the clip, skipping the initial two-second
 black fade on Lighthouse. The current slots support six images and video
-up to 640Ã—480 pixels. Media failures leave the text and selection usable. No extraction
+up to 640Ãƒâ€”480 pixels. Media failures leave the text and selection usable. No extraction
 or game assets are required in either source checkout.
 
 ## Applying the choice
