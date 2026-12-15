@@ -13,6 +13,7 @@
 #include <set>
 #include <span>
 #include "scctedit/properties.hpp"
+#include "scctedit/catalog.hpp"
 #include "scctedit/dialogs.hpp"
 #include <unordered_map>
 
@@ -752,6 +753,10 @@ namespace
             Result(m.request_id, EE_SCED_FAILED, "no actor " + text(m.name));
             return;
         }
+        auto trans = Field<Object>(EditorHost::EditorEngine(), 0x198);
+        if (!trans) return;
+        EditorProperties::Invoke<void>(trans, 0x64, L"Transform actor", 1);
+        EditorProperties::Invoke<void>(actor, 0x1C);
         if (m.flags & EE_SCED_MOVE_LOCATION)
             Store(actor, g_fields.location.offset, std::array<float, 3>{m.location[0], m.location[1], m.location[2]});
         if (m.flags & EE_SCED_MOVE_ROTATION)
@@ -763,6 +768,7 @@ namespace
                 uniform = 1;
             Store(actor, g_fields.drawScale3D.offset, std::array<float, 3>{m.scale[0] / uniform, m.scale[1] / uniform, m.scale[2] / uniform});
         }
+        EditorProperties::Invoke<void>(trans, 0x68);
         // Reported back by the next scan, as any change in SCCTEd is
     }
 
@@ -838,6 +844,78 @@ namespace
         return 1;
     }
 
+    // The toolbar still emits BRUSH FROM, but the shipping BRUSH parser
+    // (+CDBE7) has no FROM case. Use the same CSG entry as ADD/SUBTRACT
+    // (+CEF0D), with the builder as destination for operations 3 and 4.
+    bool IntersectBuilder(bool outside)
+    {
+        auto dll = reinterpret_cast<Object>(GetModuleHandleW(L"SCCTEd.dll"));
+        constexpr uint8_t entry[]{0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x81, 0xEC, 0xB8, 0x02, 0x00, 0x00};
+        if (!dll || !scct::IsReadable(dll + 0xE0EA0, sizeof entry) ||
+            std::memcmp(dll + 0xE0EA0, entry, sizeof entry)) return false;
+        auto editor = static_cast<Object>(EditorHost::EditorEngine());
+        auto trans = Field<Object>(editor, 0x198);
+        auto level = EditorLevel();
+        auto world = Field<Object>(level, 0x80);
+        EditorCatalog::Array actors(level, LevelActors, sizeof(Object));
+        auto builder = Field<Object>(actors.At(1), 0);
+        auto model = Field<Object>(builder, 0x190);
+        auto polys = Field<Object>(model, 0x54);
+        if (!trans || !world || world == model || !EditorCatalog::Derives(ClassOf(builder), "Brush") ||
+            Field<int>(polys, 0x2C) <= 0) return false;
+        using Csg = int(__thiscall*)(Object, Object, Object, uint32_t, int, int, int);
+        auto csg = reinterpret_cast<Csg>(dll + 0xE0EA0);
+        EditorProperties::Invoke<void>(trans, 0x64, outside ? L"Deintersect" : L"Intersect", 1);
+        EditorProperties::Invoke<void>(builder, 0x1C);
+        EditorProperties::Invoke<void>(model, 0x1C);
+        EditorProperties::Invoke<void>(polys, 0x1C);
+        int result = csg(editor, builder, world, 0, outside ? 4 : 3, 0, 1);
+        EditorProperties::Invoke<void>(trans, 0x68);
+        return result != 0;
+    }
+
+    bool NativeCommand(uint32_t request, const std::string& line, const std::wstring& verb)
+    {
+        std::ostringstream rows;
+        std::istringstream input(line);
+        std::string word, kind, name;
+        input >> word >> word;
+        bool ok = true;
+        if (verb == L"CATALOG")
+        {
+            rows << EditorCatalog::List(PathOf);
+            auto group = FindProperty(g_actors.empty() ? nullptr : ClassOf(g_actors.begin()->first), "Group");
+            if (group)
+                for (auto& [actor, cached] : g_actors)
+                {
+                    auto text = scct::NameAnsi(Field<int>(actor, group.offset));
+                    if (!text || !*text) continue;
+                    std::istringstream names(text);
+                    for (std::string member; std::getline(names, member, ',');)
+                        if (!member.empty() && _stricmp(member.c_str(), "None"))
+                            rows << "Group " << member << ' ' << NameOf(actor) << " 1\n";
+                }
+        }
+        else if (verb == L"INTERSECT" || verb == L"DEINTERSECT")
+            ok = IntersectBuilder(verb == L"DEINTERSECT");
+        else if (verb == L"BUILDER")
+            ok = EditorCatalog::Builder(EditorLevel(), g_fields.location.offset, PathOf, rows);
+        else if (verb == L"CURRENT")
+        {
+            input >> kind >> name;
+            ok = EditorCatalog::Current(static_cast<Object>(EditorHost::EditorEngine()), kind, name, PathOf);
+        }
+        else if (verb == L"SURFACES" || verb == L"FACE")
+        {
+            int index = -1;
+            ok = (verb == L"SURFACES" || ((input >> index) && index >= 0))
+                && EditorCatalog::Surfaces(EditorLevel(), index, rows);
+        }
+        else return false;
+        Result(request, ok ? EE_SCED_DONE : EE_SCED_FAILED, ok ? rows.str() : line + " failed");
+        return true;
+    }
+
     void Command(const ee_sced_command& c)
     {
         static std::string partial;
@@ -855,6 +933,7 @@ namespace
         }
         auto wide = Wide(line);
         auto verb = EditorCommandFile::PluginVerb(wide);
+        if (NativeCommand(c.request_id, line, verb)) return;
         if (verb == L"GETPROP" || verb == L"SETPROP" || verb == L"PROPERTIES")
         {
             PropertyRequest(c.request_id, line, verb);
@@ -871,6 +950,11 @@ namespace
         bool load = _stricmp(first.c_str(), "MAP") == 0 && _stricmp(second.c_str(), "LOAD") == 0;
         if (result && (load || EditorCommandFile::PluginVerb(wide) == L"SAVEMAP"))
             g_mapFile = Utf8(EditorCommandFile::Value(wide, L"FILE"));
+        if (result && !_wcsicmp(wide.c_str(), L"MAP NEW"))
+        {
+            g_mapFile.clear();
+            g_snapshotWanted = true;
+        }
         if (result && load)
             g_snapshotWanted = true;
         Result(c.request_id, result ? EE_SCED_DONE : EE_SCED_FAILED, std::format("{} -> {}", line, result));

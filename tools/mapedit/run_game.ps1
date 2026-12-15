@@ -24,7 +24,7 @@ param(
     [int]$PathTracing = 0,
     [string]$Upscaler = "auto",
     [string]$Quality = "quality",
-    [int]$DisplayMode = 0,
+    [int]$DisplayMode = 1,
     [string]$Label = "baseline_lighthouse_split",
     [int]$TimeoutSec = 45,
     [int]$FpsLimit = 60,
@@ -276,6 +276,18 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 public class MenuKeys {
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct Monitor { public int size; public Rect full, work; public int flags; }
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window, int flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr monitor, ref Monitor info);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect bounds);
+    [DllImport("user32.dll")] static extern uint GetWindowLongW(IntPtr window, int field);
+    public static bool Borderless(IntPtr window) {
+        var info = new Monitor { size = Marshal.SizeOf(typeof(Monitor)) };
+        Rect bounds;
+        return GetMonitorInfoW(MonitorFromWindow(window, 2), ref info) && GetWindowRect(window, out bounds)
+            && info.full.Equals(bounds) && (GetWindowLongW(window, -16) & 0x80C00000u) == 0x80000000u;
+    }
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -392,6 +404,11 @@ Remove-Item "$sys\plugins\pt_dump_*.bmp" -Force -ErrorAction SilentlyContinue
 # After a save is loaded: the relief wait, the walk, the turns, the burst and the dumps, under $lbl in $outDir. False
 # when a burst without dumps ends the run (BurstDump off)
 function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
+    if ($DisplayMode -eq 1) {
+        $proc.Refresh()
+        if (![MenuKeys]::Borderless($proc.MainWindowHandle)) { throw "Expected borderless fullscreen before capture" }
+        Write-Output "PASS borderless fullscreen"
+    }
     # The diced relief (virtual geometry) starts only once the relief bakes have gone quiet, well after a quick load, and
     # a frame taken before it shows no relief at all (every frame of the runs up to 2026-12-12 did). Wait until its
     # first sections are diced and the log has had no bake, batch or dicing line for 6 s (dicing logs every 300 frames)
@@ -421,7 +438,7 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
     }
     if ($Walk -ne "" -or $Interactive) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-        $grab = { param($name) $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($bm); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $bm.Save("$outDir\$lbl.$name.png"); $g.Dispose(); $bm.Dispose() }
+        $grab = { param($name) $r = [System.Windows.Forms.Screen]::FromHandle($proc.MainWindowHandle).Bounds; $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($bm); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $bm.Save("$outDir\$lbl.$name.png"); $g.Dispose(); $bm.Dispose() }
         & $grab "before"
         $shot = 0
         foreach ($step in ($Walk.Split(',') | Where-Object { $_ })) {
@@ -460,7 +477,7 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
     if ($PreTurn -ne 0) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
         [MenuKeys]::Focus($proc.MainWindowHandle) | Out-Null
-    $r0 = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $r0 = [System.Windows.Forms.Screen]::FromHandle($proc.MainWindowHandle).Bounds
     $bm0 = New-Object System.Drawing.Bitmap $r0.Width, $r0.Height
     $g0 = [System.Drawing.Graphics]::FromImage($bm0); $g0.CopyFromScreen($r0.Location, [System.Drawing.Point]::Empty, $r0.Size); $g0.Dispose()
     $bm0.Save("$outDir\$lbl.start.png"); $bm0.Dispose()
@@ -472,7 +489,7 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         [MenuKeys]::Focus($proc.MainWindowHandle) | Out-Null
         $burstDir = "$outDir\$lbl.burst"
         New-Item -ItemType Directory -Force -Path $burstDir | Out-Null
-        $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $r = [System.Windows.Forms.Screen]::FromHandle($proc.MainWindowHandle).Bounds
         $frames = @()
         # BurstWalk: the key of each frame
         $walkKeys = @()
@@ -511,7 +528,7 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
     }
     if ($SaveLoad) {
         Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-        $grab2 = { param($name) $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($bm); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $bm.Save("$outDir\$lbl.$name.png"); $g.Dispose(); $bm.Dispose() }
+        $grab2 = { param($name) $r = [System.Windows.Forms.Screen]::FromHandle($proc.MainWindowHandle).Bounds; $bm = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($bm); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $bm.Save("$outDir\$lbl.$name.png"); $g.Dispose(); $bm.Dispose() }
         Write-Output "QUICKSAVE: sent=$([MenuKeys]::Send($proc.MainWindowHandle, '&'))"
         Start-Sleep -Seconds 6
         foreach ($step in $SaveLoadWalk.Split(',') | Where-Object { $_ }) {
@@ -564,6 +581,7 @@ if ($Demo -ne "") { $argsList += "-playtimedemo=$Demo" }
 $start = Get-Date
 $proc = Start-Process -FilePath "$sys\splintercell3.exe" -WorkingDirectory $sys -ArgumentList $argsList -PassThru
 
+try {
 $captured = $false
 $dialogMsg = $null
 $deadline = $start.AddSeconds($TimeoutSec)
@@ -634,6 +652,7 @@ while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
     Start-Sleep -Milliseconds 250
 }
 
+} finally {
 if (!$proc.HasExited) {
     $proc.Kill()
     $proc.WaitForExit(5000) | Out-Null
@@ -648,6 +667,7 @@ Get-Process EnhancedSCCT_Reconstruct64 -ErrorAction SilentlyContinue | Stop-Proc
 Start-Sleep -Milliseconds 200
 if ($null -ne $userIniBackup) { [IO.File]::WriteAllText($ini, $userIniBackup); Remove-Item $iniBackupFile -Force -ErrorAction SilentlyContinue }
 if ($null -ne $userLevelIni) { [IO.File]::WriteAllBytes($levelIniFile, $userLevelIni); Remove-Item $levelIniBackupFile -Force -ErrorAction SilentlyContinue }
+}
 
 # The first save's part of the log: up to the first chained load
 if (Test-Path $log) {
