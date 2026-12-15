@@ -7,7 +7,8 @@
   bundle.py apply <edits dir> <commands.txt> [--folder Remake] [--name <map file name>] [--after <t3d>]
       Writes the SCCTEd command file that applies an edits bundle and saves a separate map file.
   bundle.py actors <a.t3d> <b.t3d>
-      Compares two levels' actor lists (class, name, placement, mesh) and prints the differences.
+      Compares two levels' actor lists (class, name, placement, mesh) and prints the differences. Movers are matched
+      by Tag, since the kept movers (keep_movers) are renamed by the paste.
 """
 import argparse
 import csv
@@ -111,6 +112,38 @@ def cmd_manifest(args):
           f"{len(materials)} materials, {len(textures)} textures")
 
 
+# SCCTEd's MAP SAVE removes plain Movers with neither a brush nor a static mesh as degenerate. Lighthouse has three
+# (Mover1/3/7, hidden and triggered by pattern events); Mover1 carries the RemoveBlock blocker planes, so dropping it
+# changes the game. The replacements keep every stock property and add a hidden static mesh with no collision, which
+# MAP SAVE keeps (a brush cannot be pasted onto a Mover: its Brush reference is refused).
+NO_COLLISION = [f"ColFlag{k}=ECF_None" for k in ("Player", "NPC", "Havok", "Camera", "Proj", "EEV", "NPCShot")]
+
+
+def keep_movers(t3d):
+    text = Path(t3d).read_text(encoding="latin-1")
+    # A collision plane if the level has one (never drawn: the movers stay hidden), else any of its meshes
+    meshes = sorted({p["StaticMesh"] for _, _, p in actors(t3d) if "StaticMesh" in p})
+    mesh = next((m for m in meshes if "_COL'" in m), meshes[0] if meshes else None)
+    blocks = []
+    for name, body in re.findall(r"^Begin Actor Class=Mover Name=(\S+)\s*$(.*?)^End Actor", text, re.S | re.M):
+        if "Begin Brush" in body or re.search(r"^\s*StaticMesh=", body, re.M) or not mesh:
+            continue
+        props = [line.strip() for line in body.splitlines() if line.strip() and not line.strip().startswith("Name=")]
+        props = [line for line in props if not line.startswith("bHidden=")]
+        props += [f"StaticMesh={mesh}", "DrawType=DT_StaticMesh", "bHidden=True"] + NO_COLLISION
+        blocks.append("\n".join([f"Begin Actor Class=Mover Name={name}", *props, f'Name="{name}"', "End Actor"]))
+    return blocks
+
+
+def source_level(edits):
+    project = Path(edits.get("project", ""))
+    map_json = project.parent / "map.json"
+    if not project.name or not map_json.exists():
+        return None
+    level = Path(json.loads(map_json.read_text(encoding="utf-8")).get("bundle", "")) / "level.t3d"
+    return level if level.exists() else None
+
+
 def cmd_apply(args):
     edits_dir = Path(args.edits).resolve()
     edits = json.loads((edits_dir / "edits.json").read_text(encoding="utf-8"))
@@ -126,6 +159,14 @@ def cmd_apply(args):
                      f'FILE="{edits_dir / mesh["file"]}" NAME={mesh["name"]}')
     if edits.get("paste"):
         lines += ["SELECT NONE", f'PLUGIN PASTET3D FILE="{edits_dir / edits["paste"]}"', "SELECT NONE"]
+    level = source_level(edits) if edits["mode"] != "new" else None
+    movers = keep_movers(level) if level else []
+    if movers:
+        path = edits_dir / "keep_movers.t3d"
+        path.write_text("Begin Map\n" + "\n".join(movers) + "\nEnd Map\n", encoding="latin-1")
+        lines += ["SELECT NONE", f'PLUGIN PASTET3D FILE="{path}"', "SELECT NONE"]
+    elif edits["mode"] != "new":
+        print("warning: the source bundle's level.t3d was not found; MAP SAVE will drop brushless movers")
     if edits["rebuild"].get("bsp"):
         lines.append("MAP REBUILD")
     if args.paths:
@@ -138,16 +179,25 @@ def cmd_apply(args):
         lines += [f"MAP LOAD FILE={saved}", "ACTOR SELECT ALL", f'PLUGIN COPYT3D FILE="{Path(args.after).resolve()}"']
     lines.append("QUIT")
     Path(args.commands).write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"{len(edits['meshes'])} meshes, {len(edits['actors'])} actors -> Data\\Maps\\{args.folder}\\{name}.scl")
+    print(f"{len(edits['meshes'])} meshes, {len(edits['actors'])} actors, {len(movers)} kept movers "
+          f"-> Data\\Maps\\{args.folder}\\{name}.scl")
 
 
 def key(cls, name, p):
+    if cls == "Mover":
+        # A kept mover gains a hidden placeholder mesh and a new name; its placement, tag and keys are what matter
+        return (cls, p.get("Tag", name), p.get("Location", ""), p.get("Rotation", ""), p.get("KeyPos(1)", ""),
+                p.get("InitialState", ""))
     return (cls, name, p.get("Location", ""), p.get("Rotation", ""), p.get("StaticMesh", ""), p.get("DrawScale3D", ""))
 
 
+def identity(cls, name, p):
+    return f"Mover:{p['Tag']}" if cls == "Mover" and "Tag" in p else name
+
+
 def cmd_actors(args):
-    a = {name: key(cls, name, p) for cls, name, p in actors(args.a)}
-    b = {name: key(cls, name, p) for cls, name, p in actors(args.b)}
+    a = {identity(cls, name, p): key(cls, name, p) for cls, name, p in actors(args.a)}
+    b = {identity(cls, name, p): key(cls, name, p) for cls, name, p in actors(args.b)}
     only_a = sorted(set(a) - set(b))
     only_b = sorted(set(b) - set(a))
     changed = sorted(n for n in set(a) & set(b) if a[n] != b[n])
