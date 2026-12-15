@@ -112,7 +112,9 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
         const float flashLobe = exp(-flashAngle * flashAngle * 180.0) * stormFlash * weather;
         flashLight = float3(0.38, 0.47, 0.58) * flashLobe * (1.0 - transmittance);
     }
-    return (clearSky + moon) * transmittance + cloudLight + haze + rainHaze + flashLight;
+    const float skyExposure = lerp(1.0, 0.14, weather);
+    return (clearSky * transmittance + cloudLight + haze + rainHaze) * skyExposure +
+        moon * transmittance + flashLight;
 }
 
 float3 StormMoonLight(float3 pos, out float3 toMoon)
