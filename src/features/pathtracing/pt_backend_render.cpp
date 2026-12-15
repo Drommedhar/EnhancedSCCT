@@ -1374,6 +1374,7 @@ namespace
     constexpr uint32_t TransferOceanDepth  = 0x8000u;
     // With it and the composite after it: the ocean up to the sky zone's dome, over the dark rows its edge ends in
     constexpr uint32_t TransferOceanHorizon = 0x10000u;
+    constexpr uint32_t TransferStormSky = 0x20000u;
 
     void WriteNullRasterViews()
     {
@@ -2701,7 +2702,8 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     if (settings.debugView != Debug_Normals && settings.debugView != Debug_Material && visionResponse == 0u)
         transferMode = (format == DXGI_FORMAT_R16G16B16A16_FLOAT) ? 1u : 2u;
     if (glassOverSky)
-        transferMode |= TransferGlassOverSky | (physicalSky ? TransferPhysicalSky : 0u);
+        transferMode |= TransferGlassOverSky | (physicalSky ? TransferPhysicalSky : 0u) |
+            (physicalSky && StormSky::Enabled() ? TransferStormSky : 0u);
     // What the opaque pass drew that the traced image must not replace: unlit surfaces and effects
     else if (finalLighting && !modulateSensor)
     {
