@@ -278,11 +278,11 @@ public class MenuKeys {
         Thread.Sleep(120);
         return true;
     }
-    public static bool LeftClick(IntPtr game) {
+    public static bool ClickButton(IntPtr game, bool right) {
         if (!Focus(game)) return false;
-        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(right ? 0x0008u : 0x0002u, 0, 0, 0, UIntPtr.Zero);
         Thread.Sleep(100);
-        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(right ? 0x0010u : 0x0004u, 0, 0, 0, UIntPtr.Zero);
         return true;
     }
     // Relative mouse moves into the game's window: steps of dx every ms milliseconds
@@ -449,8 +449,9 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
                 Write-Output "MOUSE: $([MenuKeys]::Turn($proc.MainWindowHandle, [int]$kv[1], 1, 150))"
                 continue
             }
-            if ($kv[0] -eq 'click') {
-                Write-Output "CLICK: $([MenuKeys]::LeftClick($proc.MainWindowHandle))"
+            if ($kv[0] -in 'click','rightclick') {
+                $right = $kv[0] -eq 'rightclick'
+                Write-Output "$($kv[0]): $([MenuKeys]::ClickButton($proc.MainWindowHandle, $right))"
                 Start-Sleep -Milliseconds ([int]$kv[1])
                 continue
             }

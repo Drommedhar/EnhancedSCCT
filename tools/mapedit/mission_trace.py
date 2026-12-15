@@ -7,7 +7,7 @@ from collections import defaultdict
 from itertools import pairwise
 from pathlib import Path
 
-from compare_ai import SAMPLE, checked_log, separation, shared_prefix
+from compare_ai import SAMPLE, checked_log, common_distance, separation, shared_prefix
 
 
 def load(path, edited, positions_only=False):
@@ -132,8 +132,13 @@ def main():
         if not track or not other:
             raise ValueError(f"Missing Stefano {source} samples for {label} comparison")
         print(label, f"{separation(track, other):.1f}", track[-1][1], other[-1][1])
-        head = [shared_prefix(samples, 500) for samples in (track, other)]
-        print("first 500", f"{separation(*head):.1f}")
+        length, deviation = common_distance(track, other)
+        if length == 0:
+            raise ValueError(f"No common travel for {label} comparison")
+        print(f"shared {length:.1f} units: {deviation:.1f}")
+        if length > 500:
+            head = [shared_prefix(samples, 500) for samples in (track, other)]
+            print("first 500", f"{separation(*head):.1f}")
 
 
 if __name__ == "__main__":
