@@ -8,6 +8,19 @@ namespace GameUI
         L"Echelon.EMissionManager", L"LOADOUT_STEALTH", L"LOADOUT_ASSAULT"
     };
 
+    inline std::wstring Setting(const std::wstring& ini, const wchar_t* section, const std::wstring& key)
+    {
+        wchar_t value[256]{};
+        GetPrivateProfileStringW(section, key.c_str(), L"", value, std::size(value), ini.c_str());
+        return value;
+    }
+
+    inline bool HasBriefing(const std::wstring& ini)
+    {
+        if (_wcsicmp(Setting(ini, L"General", L"Flag").c_str(), L"NoBriefing") == 0) return false;
+        return !Setting(ini, L"BRIEFING", L"PersoName[0]").empty();
+    }
+
     // Display only. The stock page includes the initial clip and the camera from
     // EMissionManager.InitInventory in addition to the map's extra quantities.
     template<class LocalizedName>

@@ -16,6 +16,16 @@ int wmain(int argc, wchar_t** argv)
 {
     if (argc != 2) return 1;
     auto data = std::filesystem::absolute(argv[1]);
+    auto lighthouse = data / "Maps" / "01_Lighthouse.ini";
+    auto seoul = data / "Maps" / "09_SeoulTwo.ini";
+    if (!GameUI::HasBriefing(lighthouse) || GameUI::HasBriefing(seoul)) return 3;
+    auto direct = std::filesystem::temp_directory_path() / ("gameui-direct-" + std::to_string(GetCurrentProcessId()) + ".ini");
+    std::filesystem::copy_file(lighthouse, direct);
+    bool skipped = WritePrivateProfileStringW(L"General", L"Flag", L"NoBriefing", direct.c_str()) &&
+        WritePrivateProfileStringW(L"General", L"UseCustomEquipment", L"false", direct.c_str()) &&
+        !GameUI::Setting(direct, L"BRIEFING", L"PersoName[0]").empty() && !GameUI::HasBriefing(direct);
+    std::filesystem::remove(direct);
+    if (!skipped) return 4;
     auto locale = data / L"System" / L"Localization";
     for (auto& file : std::filesystem::directory_iterator(data / L"Maps"))
     {

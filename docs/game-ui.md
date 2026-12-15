@@ -12,7 +12,8 @@ the new frames, with native fallback until the current scene is acknowledged.
 Readback is limited to 921600 pixels and incurs GPU synchronization cost.
 
 The 2026-12-15 Steam batch confirmed ten direct loads through the native
-mission manager. Seoul Two and menu-started loads are under investigation.
+mission manager. Menu-started loads are under investigation. The NoBriefing
+change needs a live recheck.
 The game install verified clean on release. The localized loadout inventory
 test passed all 32 selections against the mission data and engine renderer.
 The grouped Graphics producer builds. Live inventory and Graphics checks
@@ -21,8 +22,11 @@ and timedemo measurements are pending. See D:\SCCT-ui2\RESUME.md.
 Use `-borderless` for all visible tests, optionally after a solo map argument.
 User windowed mode follows the game client.
 The first load can use DISPLAY before the game creates its HWND. The native
-mission callback and manager checks still control loadout acceptance. Seoul
-Two has no briefing characters so its video and loadout are used directly.
+mission callback and manager checks still control loadout acceptance. The presenter
+checks the Enhanced map INI first. A [General] Flag=NoBriefing bypasses the
+entire briefing and loadout session even when the map has speakers and kits.
+This leaves the native start and HUD intact for Seoul Two and direct starts
+with UseCustomEquipment=false.
 The movie thread opens Bink track 0 after the popup appears, using BinkWait
 and BinkPause for audio and picture. An optional native loading video stays
 muted while the presenter has the briefing. The D-pad and left stick select a loadout

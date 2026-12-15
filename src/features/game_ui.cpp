@@ -87,13 +87,6 @@ namespace GameUI
             return result;
         }
 
-        std::wstring Setting(const std::wstring& ini, const wchar_t* section, const std::wstring& key)
-        {
-            wchar_t value[256]{};
-            GetPrivateProfileStringW(section, key.c_str(), L"", value, std::size(value), ini.c_str());
-            return value;
-        }
-
         std::string Lower(const std::wstring& key)
         {
             std::string result;
@@ -158,10 +151,14 @@ namespace GameUI
                 mission = reinterpret_cast<const wchar_t*>(ctx.eax);
                 auto name = Lower(mission);
                 if (name.empty() || name.size() >= EE_UI_MAP_NAME) return;
-                auto ini = std::filesystem::absolute(L"..\\Data\\Maps\\" + mission + L".ini").wstring();
+                auto ini = std::filesystem::absolute(L"Enhanced\\Data\\Maps\\" + mission + L".ini").wstring();
                 if (!std::filesystem::exists(ini))
-                    ini = std::filesystem::absolute(L"Enhanced\\Data\\Maps\\" + mission + L".ini").wstring();
-                if (Setting(ini, L"BRIEFING", L"PersoName[0]").empty() && name != "09_seoultwo") return;
+                    ini = std::filesystem::absolute(L"..\\Data\\Maps\\" + mission + L".ini").wstring();
+                if (!HasBriefing(ini))
+                {
+                    if (trace) spdlog::info("GameUI: native start without presenter briefing for {}", name);
+                    return;
+                }
                 offered.clear();
                 wchar_t probe[4];
                 for (uint32_t i = 0; i < std::size(InventorySections); ++i)
