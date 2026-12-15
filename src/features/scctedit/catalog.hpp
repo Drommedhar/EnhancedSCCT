@@ -94,6 +94,33 @@ namespace EditorCatalog
         }
     };
 
+    // Builder is the reserved level actor at index one (MAP BRUSH GET, +19887A).
+    // SCCTEd's FPoly holds at most 16 vertices between +30 and PolyFlags at +F0.
+    template<class Path>
+    bool Builder(Object level, size_t location, Path path, std::ostringstream& rows)
+    {
+        Array actors(level, LevelActors, sizeof(Object));
+        auto builder = Field<Object>(actors.At(1), 0);
+        if (!location || !Derives(ClassOf(builder), "Brush")) return false;
+        auto model = Field<Object>(builder, 0x190);
+        Array polys(Field<Object>(model, 0x54), 0x28, 0x1A0);
+        if (!polys.values.ArrayNum || polys.values.ArrayNum > 65536) return false;
+        rows << std::setprecision(9);
+        for (int k = 0; k < 3; ++k) rows << Field<float>(builder, location + 4 * k) << ' ';
+        rows << '\n';
+        for (int i = 0; i < polys.values.ArrayNum; ++i)
+        {
+            auto poly = polys.At(i);
+            int count = Raw<int>(poly, 0x100);
+            if (count < 3 || count > 16) return false;
+            auto texture = Raw<Object>(poly, 0xF8);
+            rows << (texture ? path(texture) : "-") << ' ' << count;
+            for (int j = 0; j < count * 3; ++j) rows << ' ' << Raw<float>(poly, 0x30 + 4 * j);
+            rows << '\n';
+        }
+        return true;
+    }
+
     inline float Texel(Object p, Object base, Object axis)
     {
         float value = 0;

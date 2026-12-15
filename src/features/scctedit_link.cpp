@@ -866,6 +866,8 @@ namespace
                             rows << "Group " << member << ' ' << NameOf(actor) << " 1\n";
                 }
         }
+        else if (verb == L"BUILDER")
+            ok = EditorCatalog::Builder(EditorLevel(), g_fields.location.offset, PathOf, rows);
         else if (verb == L"CURRENT")
         {
             input >> kind >> name;
