@@ -136,9 +136,11 @@ def keep_movers(t3d):
 
 
 # Level services a new map keeps from its source map: physics and sky zones, the ocean and weather, mission control,
-# music, speech and the OPSAT map. Everything else (geometry, lights, volumes, AI, gameplay objects, the player start) goes.
+# music, speech and the OPSAT map. The doors stay too: the level's ENavMesh objects outlive their NavMeshActors and
+# check their door links on load (a deleted ESwingingDoor stops the game at "This NavMesh needs to be rebuild. Doors
+# have change."). Everything else (geometry, lights, volumes, AI, gameplay objects, the player start) goes.
 KEEP_IN_NEW_MAP = {"DefaultPhysicsVolume", "SkyZoneInfo", "EOceanWaterInfo", "XLightningCloud", "EWeatherTrigger",
-                   "WindEmitter", "ELambert", "EMusic", "ESpeechDispatcher", "E3DMapSystem"}
+                   "WindEmitter", "ELambert", "EMusic", "ESpeechDispatcher", "E3DMapSystem", "ESwingingDoor"}
 
 
 def source_level(edits):
