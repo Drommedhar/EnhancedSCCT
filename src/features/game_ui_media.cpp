@@ -3,7 +3,7 @@
 #include <wincodec.h>
 #include <wrl/client.h>
 #include <array>
-#include <SDL3/SDL.h>
+#include "game_ui_pad.hpp"
 #include <thread>
 
 #pragma comment(lib, "windowscodecs.lib")
@@ -139,13 +139,7 @@ namespace GameUI
 
     void Pad(Producer& game, uint64_t id)
     {
-        constexpr SDL_GamepadButton buttons[] = {
-            SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT,
-            SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST,
-            SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
-            SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_WEST
-        };
-        bool down[std::size(buttons)]{};
+        PadEdges edges;
         while (game.activeLoad() == id && game.linked())
         {
             if (SDL_WasInit(SDL_INIT_GAMEPAD) && game.presenting())
@@ -154,13 +148,9 @@ namespace GameUI
                 int count = 0;
                 auto ids = SDL_GetGamepads(&count);
                 SDL_LockJoysticks();
-                auto pad = count ? SDL_GetGamepadFromID(ids[0]) : nullptr;
-                for (unsigned i = 0; pad && i < std::size(buttons); ++i)
-                {
-                    bool held = SDL_GetGamepadButton(pad, buttons[i]);
-                    if (held && !down[i]) game.input(i + 1, EE_UI_INPUT_PRESS);
-                    down[i] = held;
-                }
+                SDL_Gamepad* pad = nullptr;
+                for (int i = 0; !pad && i < count; ++i) pad = SDL_GetGamepadFromID(ids[i]);
+                edges.sample(pad, [&](unsigned button){ game.input(button, EE_UI_INPUT_PRESS); });
                 SDL_UnlockJoysticks();
                 SDL_free(ids);
             }

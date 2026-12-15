@@ -1,6 +1,36 @@
 # Optional game UI presenter
 
-## Setup
+## State
+
+The completion pass on integration/gameui2 pairs with eng/gameui2. The 1.1
+bridge is off by default. It leaves keyboard, mouse and SDL input with the
+game except during a presented load. ShowHUD calls BeforeStack and the
+existing Present hook sends a layer through the worker. Supported main lists
+supply native row labels and focus. Other pages and HUD elements retain
+the game's raster text, controls and interaction state. The runtime draws
+the new frames, with native fallback until the current scene is acknowledged.
+Readback is limited to 921600 pixels and incurs GPU synchronization cost.
+
+Use `-windowed` or `-borderless`, optionally after a solo map argument.
+The first load can use DISPLAY before the game creates its HWND. The native
+mission callback and manager checks still control loadout acceptance. Seoul
+Two has no briefing characters so its video and loadout are used directly.
+The movie thread opens Bink track 0 after the popup appears, using BinkWait
+and BinkPause for audio and picture. The D-pad and left stick select a loadout
+or scroll. A or Start confirms, B cancels, X pauses and the shoulders select a
+speaker. An intro skip button held into the briefing needs to be released.
+
+The standalone virtual pad regression passed with SDL3 on Win32. From an
+x86 Visual Studio developer prompt at the mod root, run
+
+```bat
+cl /std:c++latest /O2 /MT /EHsc /Isrc /Iexternal\SDL3\include tools\game_ui_pad_test.cpp /Fobuild\pad.obj external\SDL3\SDL3-static.lib user32.lib advapi32.lib version.lib bcrypt.lib gdi32.lib winmm.lib imm32.lib ole32.lib oleaut32.lib uuid.lib setupapi.lib shell32.lib cfgmgr32.lib ws2_32.lib iphlpapi.lib delayimp.lib winhttp.lib /Fe:build\pad.exe
+build\pad.exe
+```
+
+Live 1.1 verification is pending. See docs/gameui.md in the engine for details.
+
+## Historical setup and results for 1.0
 
 Build Release Win32 as for the [engine bridge](engine-bridge.md). Use a matched runtime
 built from the engine's eng/gameui branch. Install EnhancedSCCT.asi and EnhancedSCCT.ini

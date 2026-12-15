@@ -64,8 +64,9 @@ namespace GameUI
                 std::string labels;
                 for (auto item = first; item + 0x3c <= last; item += 0x3c)
                 {
-                    auto name = Label(item);
-                    if (name.empty()) return;
+                    auto name = Label(item + 4);
+                    if (name.empty()) name = Label(item);
+                    if (name.empty() || name.find_first_of("\r\n") != name.npos) return;
                     if (!labels.empty()) labels += '\n';
                     labels += name;
                 }
@@ -111,6 +112,12 @@ namespace GameUI
             double scale = std::min(1.0, std::sqrt(921600.0 / (double(d.Width) * d.Height)));
             auto width = UINT(d.Width * scale), height = UINT(d.Height * scale);
             static std::vector<uint32_t> shown, world;
+            if (frame.length && d.Width * 3 >= d.Height * 4)
+            {
+                static constexpr uint32_t clear = 0;
+                game.scene(surface, frame.page);
+                return game.layer({1, 1, 4, &clear}, frame);
+            }
             if (!ReadPixels(device, back.Get(), width, height, shown)) return false;
             if (surface == EE_UI_SURFACE_HUD)
             {
@@ -162,6 +169,12 @@ namespace GameUI
         bool sent = game.linked() && !game.activeLoad() && Publish(game, Read<IDirect3DDevice9*>(renderer, 0x4d3c));
         if (!sent) game.scene(EE_UI_SURFACE_NONE, 0);
         auto id = sent ? frame.page : 0;
+        if (trace && before && !sent && !game.activeLoad())
+        {
+            static bool warned = false;
+            if (!warned) spdlog::warn("GameUI: layer readback unavailable");
+            warned = true;
+        }
         if (trace && previous != id)
             spdlog::info("GameUI: layer {} page {} selection {} labels {}", sent ? surface : 0, id, frame.selection, frame.length);
         previous = id;

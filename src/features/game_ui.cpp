@@ -44,6 +44,7 @@ namespace GameUI
         ULONGLONG started = 0, finished = 0, confirmed = 0;
         bool releasing = false;
         bool sentKey = false;
+        bool preload = false;
         uint8_t* pendingScreen = nullptr;
 
         template<class T> T& Field(uint8_t* object, size_t offset)
@@ -157,6 +158,7 @@ namespace GameUI
                     if (GetPrivateProfileSectionW(sections[i], probe, std::size(probe), ini.c_str())) offered.push_back(i);
                 if (offered.empty()) return;
                 auto window = Window(engine);
+                preload = !window;
                 auto mode = DisplayMode_Current();
                 if (!window)
                 {
@@ -169,7 +171,7 @@ namespace GameUI
                 game->window(window, mode == 0, mode == 1);
                 if (!game->beginLoad(name, EE_UI_LOAD_SOLO | EE_UI_LOAD_BRIEFING | EE_UI_LOAD_VIDEO | EE_UI_LOAD_LOADOUT | EE_UI_LOAD_PRELOAD)) return;
                 started = GetTickCount64();
-                spdlog::info("GameUI: begin {} at {}", name, started);
+                spdlog::info("GameUI: begin {} at {} preload {} mode {} choices {}", name, started, preload, mode, offered.size());
                 Content(ini);
             }
             catch (const std::exception& e)
@@ -194,7 +196,7 @@ namespace GameUI
         void __fastcall Done(uint8_t* screen, void*, bool wait)
         {
             done.thiscall<void>(screen, wait);
-            if (!game || !wait || sentKey || !game->presenting() || !screen[0x5d]) return;
+            if (!game || !wait || sentKey || !game->activeLoad() || !screen[0x5d]) return;
             pendingScreen = screen;
             loadingPage = Field<uint8_t*>(screen, 4);
         }
@@ -218,7 +220,8 @@ namespace GameUI
             if (game && game->linked())
             {
                 auto window = viewport ? Field<uint8_t*>(viewport, 0x1f0) : nullptr;
-                if (window) game->window(Field<HWND>(window, 4), DisplayMode_Current() == 0, DisplayMode_Current() == 1);
+                if (window)
+                    game->window(Field<HWND>(window, 4), DisplayMode_Current() == 0, DisplayMode_Current() == 1);
                 SendLayer(*game, device, trace);
             }
             present.thiscall<void>(device, viewport, force);
@@ -313,7 +316,7 @@ namespace GameUI
 
     bool Ready(uint8_t* briefing)
     {
-        if (!game || !game->activeLoad() || page != briefing || top != Field<uint8_t*>(briefing, 0x20) || pendingLoadout || !finished || !sentKey || releasing) return false;
+        if (!game || !game->activeLoad() || page != briefing || top != Field<uint8_t*>(briefing, 0x20) || pendingLoadout || !finished || (!sentKey && !preload) || releasing) return false;
         Choice choice;
         return game->decide(choice) == Decision::Apply;
     }
