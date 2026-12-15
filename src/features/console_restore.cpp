@@ -228,21 +228,36 @@ namespace
         if (GetTickCount64() < next) return;
         next = GetTickCount64() + 500;
         const auto tag = ue::FindProperty(ue::FindClass("Actor"), "Tag", "NameProperty");
-        for (auto [cls, flag] : { std::pair{"EAIVolume", "bAllReadyBeenTrigged"},
-                                  std::pair{"ESoundTrigger", "bAlreadyVisited"} })
-        {
-            auto type = ue::FindClass(cls);
-            if (!type) continue;
-            auto triggered = ue::FindProperty(type, flag, "BoolProperty");
-            ue::ForEachObjectOfClass(type, [&](ue::ObjectRef ref) {
-                auto view = ref.Open();
-                auto id = ue::Read<int>(view, tag);
-                auto name = id ? scct::NameAnsi(*id) : nullptr;
-                if (name && std::string_view(name).starts_with("GP_"))
-                    if (auto state = ue::ReadBool(view, triggered))
-                        spdlog::info("TraceTrigger: {} {} {}={}", cls, name, flag, *state);
-            });
-        }
+        const auto volume = ue::FindClass("EAIVolume"), sound = ue::FindClass("ESoundTrigger");
+        const auto ammo = ue::FindClass("EAmmoFn7"), door = ue::FindClass("ESwingingDoor");
+        const auto zone = ue::FindClass("EAIZone"), soldier = ue::FindClass("EPeoplesVoiceSoldier");
+        const ue::UClass* types[]{volume, sound, ammo, door, zone, soldier};
+        unsigned pickups = 0;
+        ue::ForEachObjectOfClass(types, [&](ue::ObjectRef ref) {
+            auto view = ref.Open();
+            auto id = ue::Read<int>(view, tag);
+            auto name = id ? scct::NameAnsi(*id) : nullptr;
+            if (!name || !std::string_view(name).starts_with("GP_")) return;
+            if (ref.type == soldier)
+            {
+                auto xyz = ue::Read<std::array<float, 3>>(view, ue::FindProperty(ref.type, "Location", "StructProperty"));
+                if (xyz) spdlog::info("TraceAI: {} actor={} at {:.1f} {:.1f} {:.1f}", name, scct::NameAnsi(ref.name),
+                                      xyz->at(0), xyz->at(1), xyz->at(2));
+            }
+            else if (ref.type == ammo) ++pickups;
+            else if (ref.type == door)
+            {
+                auto status = ue::Read<uint8_t>(view, ue::FindProperty(ref.type, "eStatus", "ByteProperty"));
+                if (status) spdlog::info("TraceTrigger: {} door status={}", name, *status);
+            }
+            else if (ref.type == zone || ref.type == volume || ref.type == sound)
+            {
+                auto flag = ref.type == zone ? "bEnabled" : ref.type == volume ? "bAllReadyBeenTrigged" : "bAlreadyVisited";
+                if (auto state = ue::ReadBool(view, ue::FindProperty(ref.type, flag, "BoolProperty")))
+                    spdlog::info("TraceTrigger: {} {}={}", name, flag, *state);
+            }
+        });
+        spdlog::info("TraceTrigger: authored EAmmoFn7 remaining={}", pickups);
     }
 
     void TraceSam(void* viewport)

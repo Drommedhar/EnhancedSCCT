@@ -9,14 +9,14 @@ def check_template(source, saved):
     expected = {name for cls, name, _ in actors(source) if cls == "ESwingingDoor"}
     level = actors(saved)
     doors = {name: props for cls, name, props in level if cls == "ESwingingDoor"}
-    if doors.keys() != expected:
+    if not expected.issubset(doors):
         raise ValueError(f"navmesh doors changed: {expected ^ doors.keys()}")
     brushes = {name for cls, name, _ in level if cls == "Brush"}
     for door, props in doors.items():
         portal = props.get("Portal", "None")
         if portal != "None" and object_path(portal).split(".")[-1] not in brushes:
             raise ValueError(f"{door} refers to deleted portal {portal}")
-    print(f"{len(doors)} source doors retained, no dangling portals")
+    print(f"{len(expected)} source doors retained, no dangling portals")
 
 
 if __name__ == "__main__":

@@ -417,6 +417,11 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         & $grab "before"
         foreach ($step in ($Walk.Split(',') | Where-Object { $_ })) {
             $kv = $step.Split(':')
+            if ($kv[0] -eq 'use') {
+                Write-Output "USE: $([MenuKeys]::Send($proc.MainWindowHandle, ' '))"
+                Start-Sleep -Milliseconds ([int]$kv[1])
+                continue
+            }
             Write-Output "WALK $step : $([MenuKeys]::Hold($proc.MainWindowHandle, $kv[0][0], [int]$kv[1]))"
         }
         if ($Interactive) {

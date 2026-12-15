@@ -20,6 +20,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from navigation import gameplay_commands, resolve_patrols
+
 ACTOR = re.compile(
     r"^Begin Actor Class=(\S+) Name=(\S+)\s*$(.*?)^End Actor", re.DOTALL | re.MULTILINE
 )
@@ -231,36 +233,40 @@ def source_level(edits):
     return level if level.exists() else None
 
 
-def gameplay_commands(folder, edits):
-    """Resolve references after UnrealEd has renamed the pasted actors."""
-    bindings = []
-    fields = {"CurrentEAIZone", "Members", "Portals", "AssociatedEAIZone",
-              "FrontOpener", "AlarmTriggerDev"}
-    for _, name, props in actors(folder / edits["paste"]):
-        if not name.startswith("GP_"):
-            continue
-        for key, value in props.items():
-            field = key.split("(")[0]
-            target = object_path(value).removeprefix("MyLevel.")
-            if field in fields and target.startswith("GP_"):
-                bindings.append(f"{name} {field} {target}")
-                if field == "FrontOpener":
-                    bindings.append(f"{target} LinkedDoor {name}")
-    commands = []
-    if bindings:
-        path = folder / "bindings.txt"
-        path.write_text("\n".join(bindings) + "\n", encoding="ascii")
-        commands.append(f'PLUGIN BIND FILE="{path}"')
-    for index, route in enumerate(edits.get("pendingPatrols", [])):
-        if not route["bCircular"] or len(route["Info"]) < 2:
-            raise ValueError(f"Expected a circular patrol with two or more points: {route['ID']}")
-        path = folder / f"patrol{index}.txt"
-        rows = [route["ID"]]
-        for point in route["Info"]:
-            rows.append(f'{point["Point"]} {point["SleepTime"]} {point["WaitFocus"] or "-"} {point["Anim"] or "-"}')
-        path.write_text("\n".join(rows) + "\n", encoding="ascii")
-        commands.append(f'PLUGIN PATROL FILE="{path}"')
-    return commands
+def clear_world(level, edits, lines):
+    # The new map keeps the source map's level settings and services; its world goes, class by class. ACTOR SELECT
+    # ALL would take bIsSpecial actors too, and SCCTEd's "delete bIsSpecial actors?" question (run_editor answers
+    # No) then cancels the whole delete.
+    if not level:
+        sys.exit(
+            "a new map needs the source map's level.t3d (--level, or the export_bundle.ps1 bundle)"
+        )
+    # Door portals point to source BSP brushes. Saving the game dereferences
+    # each cached portal, including deleted brushes (Lighthouse Brush123).
+    source_classes = {cls for cls, _, _ in actors(level)}
+    if "ESwingingDoor" in source_classes:
+        lines.append("PLUGIN CLEARDOORPORTALS")
+    keep = KEEP_IN_NEW_MAP.copy()
+    if edits.get("pendingPatrols"):
+        keep.add("NavMeshActor")
+    classes = sorted(source_classes - keep)
+    for cls in classes:
+        lines += [
+            "SELECT NONE",
+            f"ACTOR SELECT OFCLASS CLASS={cls}",
+            "ACTOR DELETE",
+        ]
+    # A class with a bIsSpecial actor (Brush: the builder brush) is refused whole: select the special actors and the
+    # kept services, invert, and delete what is left
+    kept = sorted(source_classes & keep)
+    lines += [
+        "SELECT NONE",
+        "ACTOR SELECT ALLSPECIAL",
+        *[f"ACTOR SELECT OFCLASS CLASS={cls}" for cls in kept],
+        "ACTOR SELECT INVERT",
+        "ACTOR DELETE",
+        "SELECT NONE",
+    ]
 
 
 def cmd_apply(args):
@@ -276,51 +282,30 @@ def cmd_apply(args):
     if level and not level.exists():
         sys.exit(f"{level} does not exist")
     if edits["mode"] == "new":
-        # The new map keeps the source map's level settings and services; its world goes, class by class. ACTOR SELECT
-        # ALL would take bIsSpecial actors too, and SCCTEd's "delete bIsSpecial actors?" question (run_editor answers
-        # No) then cancels the whole delete.
-        if not level:
-            sys.exit(
-                "a new map needs the source map's level.t3d (--level, or the export_bundle.ps1 bundle)"
-            )
-        # Door portals point to source BSP brushes. Saving the game dereferences
-        # each cached portal, including deleted brushes (Lighthouse Brush123).
-        source_classes = {cls for cls, _, _ in actors(level)}
-        if "ESwingingDoor" in source_classes:
-            lines.append("PLUGIN CLEARDOORPORTALS")
-        keep = KEEP_IN_NEW_MAP.copy()
-        if edits.get("pendingPatrols"):
-            keep.add("NavMeshActor")
-        classes = sorted(source_classes - keep)
-        for cls in classes:
-            lines += [
-                "SELECT NONE",
-                f"ACTOR SELECT OFCLASS CLASS={cls}",
-                "ACTOR DELETE",
-            ]
-        # A class with a bIsSpecial actor (Brush: the builder brush) is refused whole: select the special actors and the
-        # kept services, invert, and delete what is left
-        kept = sorted(source_classes & keep)
-        lines += [
-            "SELECT NONE",
-            "ACTOR SELECT ALLSPECIAL",
-            *[f"ACTOR SELECT OFCLASS CLASS={cls}" for cls in kept],
-            "ACTOR SELECT INVERT",
-            "ACTOR DELETE",
-            "SELECT NONE",
-        ]
+        clear_world(level, edits, lines)
     for mesh in edits["meshes"]:
         lines.append(
             f"STATICMESH IMPORT PACKAGE={edits['package']} GROUP={edits['group']} "
             f'FILE="{edits_dir / mesh["file"]}" NAME={mesh["name"]}'
         )
     if edits.get("paste"):
+        paste = edits_dir / edits["paste"]
+        if edits.get("pendingPatrols"):
+            if not level:
+                raise ValueError(
+                    "A patrol needs the source bundle with navigation meshes"
+                )
+            paste = resolve_patrols(paste, level, edits["pendingPatrols"], actors)
         lines += [
             "SELECT NONE",
-            f'PLUGIN PASTET3D FILE="{edits_dir / edits["paste"]}"',
+            f'PLUGIN PASTET3D FILE="{paste}"',
             "SELECT NONE",
         ]
-    bindings = gameplay_commands(edits_dir, edits) if edits.get("paste") else []
+    bindings = (
+        gameplay_commands(edits_dir, edits, actors, object_path)
+        if edits.get("paste")
+        else []
+    )
     if args.start:
         bindings.append(f'PLUGIN STARTAT FILE="{Path(args.start).resolve()}"')
     lines.extend(bindings)
@@ -345,7 +330,12 @@ def cmd_apply(args):
     lines.append(f"MAP SAVE FILE={saved}")
     if bindings or args.after:
         lines.append(f"MAP LOAD FILE={saved}")
-        lines.extend(line.replace("PLUGIN ", "PLUGIN CHECK", 1).replace("CHECKSTARTAT ", "CHECKSTART ") for line in bindings)
+        lines.extend(
+            line.replace("PLUGIN ", "PLUGIN CHECK", 1).replace(
+                "CHECKSTARTAT ", "CHECKSTART "
+            )
+            for line in bindings
+        )
     if args.after:
         lines += [
             "ACTOR SELECT ALL",
