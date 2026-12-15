@@ -601,7 +601,7 @@ $captured = $false
 $dialogMsg = $null
 $deadline = $start.AddSeconds($TimeoutSec)
 while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
-    $dlg = Get-GameDialogState -Dialogs ([GameDialog]::Find($proc.Id))
+    $dlg = Get-GameDialogState -Dialogs ([GameDialog]::Find($proc.Id)) -Log "$outDir\$Label.splash.jsonl"
     if ($dlg -eq 'VerifiedSplash') {
         Start-Sleep -Milliseconds 250
         continue
