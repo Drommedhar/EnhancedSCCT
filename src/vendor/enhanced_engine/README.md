@@ -1,1 +1,1 @@
-Protocol and transport from EnhancedSCCTEngine src/ at 865c369888f41d0d22a5ee641813aca5bf211a89 (eng/sim). Keep these three files in sync when updating the wire ABI.
+Protocol and transport from EnhancedSCCTEngine src/ at 787e7a306c538b5d1c76d8b568078defec34f8b4 (main). Keep these three files in sync when updating the wire ABI.
