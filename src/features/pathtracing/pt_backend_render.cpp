@@ -2668,9 +2668,9 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
     }
 
 
-    const bool stormSkyTransfer = glassOverSky && StormSky::Enabled() && frame.camera.sky.valid && finalLighting &&
+    const bool stormSkyTransferEligible = glassOverSky && StormSky::Enabled() && frame.camera.sky.valid && finalLighting &&
         !Capture::GameDrawsTranslucency();
-    const bool physicalSky = glassOverSky && (skyActive || stormSkyTransfer) && finalLighting && visionResponse == 0u;
+    const bool physicalSky = glassOverSky && (skyActive || stormSkyTransferEligible) && finalLighting && visionResponse == 0u;
     // Over the sky zone, whose depths are its own camera's, the physical sky draws without the depth test (the fog's
     // sky passes it at depth 0: composite.hlsl)
     ID3D12PipelineState* pso = CompositePipeline(format, depthFormat, desc.SampleDesc, modulateSensor,
