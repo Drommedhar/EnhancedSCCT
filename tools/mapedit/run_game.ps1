@@ -3,6 +3,7 @@
 # quickload after the walk (-SaveLoad), no dumps without path tracing. Never pipe this through Select-Object -First.
 param(
     [string]$Map = "01_lighthouse",
+    [switch]$Direct,
     # [MapRemake] Enabled: the game opens Data\Maps\<RemakeFolder>\<map>.scl when it exists
     [int]$Remake = 0,
     [string]$RemakeFolder = "Remake",
@@ -369,14 +370,15 @@ public class MenuKeys {
     }
 }
 "@
+if ($Direct) { $MenuKeys = ""; $LevelStart = $true }
 if ($LevelStart) { $QuickLoad = $true }
 # A quick load walks the menu into the map: never the timedemo
 if ($QuickLoad) { $Demo = "" }
 if ($MenuKeys -eq "auto") { $MenuKeys = if ($QuickLoad) { "ssssssssss  " } elseif ($Demo -eq "") { "sss  " } else { "" } }
-$menuSent = $MenuKeys -eq ""
+$menuSent = !$Direct -and $MenuKeys -eq ""
 $menuTries = 0
 # The level is in: the path tracer's first frame, or without it the game's first interaction view
-$levelIn = if ($PathTracing -ne 0) { "PtCapture: first frame" } else { "ButtonPrompts: interaction view" }
+$levelIn = if ($Direct) { "TraceSam: Sam at|ButtonPrompts: interaction view" } elseif ($PathTracing -ne 0) { "PtCapture: first frame" } else { "ButtonPrompts: interaction view" }
 $levelSent = $LevelKeys -eq ""
 $quickDone = $false
 $firstMark = $null
@@ -561,6 +563,18 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
 $argsList = @($Map)
 if ($Demo -ne "") { $argsList += "-playtimedemo=$Demo" }
 
+$missionBytes = $null
+try {
+if ($Direct) {
+    if ($Map -notmatch '^[A-Za-z0-9_]+$') { throw 'Expected a mission name' }
+    $missionFile = "$sys\Enhanced\Data\Maps\$Map.ini"
+    $missionBytes = [IO.File]::ReadAllBytes($missionFile)
+    $text = [Text.Encoding]::Latin1.GetString($missionBytes)
+    if ($text -notmatch '(?im)^\[General\]\r?$') { throw 'Missing mission settings' }
+    $text = $text -replace '(?im)^Flag=.*\n','' -replace '(?im)^UseCustomEquipment=.*\n',''
+    $text = $text -replace '(?im)^\[General\]', "[General]`r`nFlag=NoBriefing`r`nUseCustomEquipment=false"
+    [IO.File]::WriteAllBytes($missionFile, [Text.Encoding]::Latin1.GetBytes($text))
+}
 $start = Get-Date
 $proc = Start-Process -FilePath "$sys\splintercell3.exe" -WorkingDirectory $sys -ArgumentList $argsList -PassThru
 
@@ -578,8 +592,13 @@ while ((Get-Date) -lt $deadline -and !$proc.HasExited) {
         Start-Sleep -Seconds 4
         $proc.Refresh()
         if ($proc.MainWindowHandle -ne [IntPtr]::Zero) {
-            $menuSent = [MenuKeys]::Send($proc.MainWindowHandle, $MenuKeys)
-            Write-Output "MENU_KEYS: sent=$menuSent"
+            if ($Direct) {
+                $menuSent = [MenuKeys]::Focus($proc.MainWindowHandle)
+                Write-Output "DIRECT: map=$Map focus=$menuSent"
+            } else {
+                $menuSent = [MenuKeys]::Send($proc.MainWindowHandle, $MenuKeys)
+                Write-Output "MENU_KEYS: sent=$menuSent"
+            }
             $menuTries++
             if ($menuTries -ge 5) { $menuSent = $true }
         }
@@ -689,4 +708,7 @@ if (Test-Path "$outDir\$Label.reconstruct.log") {
     Write-Output "=== EnhancedSCCT_Reconstruct64.log ==="
     Get-Content "$outDir\$Label.reconstruct.log" | Select-Object -Last 30
 }
-if (Test-Path $lock) { [IO.Directory]::Delete($lock) }
+} finally {
+    if ($null -ne $missionBytes) { [IO.File]::WriteAllBytes($missionFile, $missionBytes) }
+    if (Test-Path $lock) { [IO.Directory]::Delete($lock) }
+}

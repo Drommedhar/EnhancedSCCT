@@ -222,6 +222,28 @@ namespace
             invincible ? (*invincible ? "yes" : "no, the cheat did not set it") : "no bInvincible on his controller");
     }
 
+    void TraceDevice(ue::ObjectRef ref, const char* name)
+    {
+        auto view = ref.Open();
+        std::string fields;
+        for (auto key : {"Mesh", "StaticMesh", "SensorHeadMesh", "SensorBaseMesh", "Target", "AIZone",
+                         "Interaction", "Handle", "Glass", "Controller", "CurrentEAIZone"})
+        {
+            if (ue::FindPropertyOffset(ref.type, key) < 0) continue;
+            auto value = ue::Read<const void*>(view, ue::FindProperty(ref.type, key, "ObjectProperty"));
+            auto object = value && *value ? scct::NameAnsi(ue::Reference(*value).name) : nullptr;
+            fields += std::format(" {}={}", key, object ? object : "-");
+        }
+        for (auto key : {"bZoneIsInAlarm", "bGlassBroken", "bInexperienced", "bFixedPosition"})
+            if (ue::FindPropertyOffset(ref.type, key) >= 0)
+                if (auto flag = ue::ReadBool(view, ue::FindProperty(ref.type, key, "BoolProperty")))
+                    fields += std::format(" {}={}", key, *flag);
+        if (ue::FindPropertyOffset(ref.type, "eState") >= 0)
+            if (auto state = ue::Read<uint8_t>(view, ue::FindProperty(ref.type, "eState", "ByteProperty")))
+                fields += std::format(" state={}", *state);
+        spdlog::info("TraceDevice: {} actor={}{}", name, scct::NameAnsi(ref.name), fields);
+    }
+
     void TraceGameplay()
     {
         static ULONGLONG next = 0;
@@ -230,20 +252,24 @@ namespace
         const auto tag = ue::FindProperty(ue::FindClass("Actor"), "Tag", "NameProperty");
         const auto volume = ue::FindClass("EAIVolume"), sound = ue::FindClass("ESoundTrigger");
         const auto ammo = ue::FindClass("EAmmoFn7"), door = ue::FindClass("ESwingingDoor");
-        const auto zone = ue::FindClass("EAIZone"), soldier = ue::FindClass("EPeoplesVoiceSoldier");
+        const auto zone = ue::FindClass("EAIZone"), pawn = ue::FindClass("EAIPawn");
         const auto keypad = ue::FindClass("EKeyPad");
-        const ue::UClass* types[]{volume, sound, ammo, door, zone, soldier, keypad};
+        const ue::UClass* types[]{volume, sound, ammo, door, zone, pawn, keypad, ue::FindClass("ESensor"), ue::FindClass("EAlarmPanel")};
         unsigned pickups = 0;
         ue::ForEachObjectOfClass(types, [&](ue::ObjectRef ref) {
             auto view = ref.Open();
             auto id = ue::Read<int>(view, tag);
             auto name = id ? scct::NameAnsi(*id) : nullptr;
-            if (!name || (ref.type != soldier && !std::string_view(name).starts_with("GP_"))) return;
-            if (ref.type == soldier || ref.type == keypad)
+            bool ai = ue::IsA(ref.address, pawn);
+            bool authored = name && std::string_view(name).starts_with("GP_");
+            if (!name || (!ai && !authored)) return;
+            if (authored && ref.type != volume && ref.type != sound && ref.type != ammo)
+                TraceDevice(ref, name);
+            if (ai || ref.type == keypad)
             {
                 auto xyz = ue::Read<std::array<float, 3>>(view, ue::FindProperty(ref.type, "Location", "StructProperty"));
                 if (xyz) spdlog::info("{}: {} actor={} at {:.1f} {:.1f} {:.1f}",
-                                      ref.type == soldier ? "TraceAI" : "TraceTrigger", name, scct::NameAnsi(ref.name),
+                                      ai ? "TraceAI" : "TraceTrigger", name, scct::NameAnsi(ref.name),
                                       xyz->at(0), xyz->at(1), xyz->at(2));
             }
             else if (ref.type == ammo) ++pickups;

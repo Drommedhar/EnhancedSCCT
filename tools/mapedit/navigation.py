@@ -7,11 +7,12 @@ def components(text, keys):
     return [float(values.get(key, 0)) for key in keys]
 
 
-def triangles(folder, props):
+def triangles(folder, props, local=False):
     mesh = re.fullmatch(r"StaticMesh'([\w.]+)'", props.get("StaticMesh", ""))
     if not mesh:
         return
-    file = folder / "meshes" / (mesh[1] + ".ase")
+    stem = mesh[1].split(".")[-1] if local else mesh[1]
+    file = folder / "meshes" / (stem + ".ase")
     if not file.exists():
         return
     x, y, z = components(props.get("Location", ""), "XYZ")
@@ -46,10 +47,14 @@ def resolve_patrols(paste, level, routes, read_actors):
     """Match the entire route to one source mesh and write a separate paste for the runner."""
     meshes = {
         name: list(triangles(level.parent, props))
-        for cls, name, props in read_actors(level)
+        for cls, name, props in (read_actors(level) if level else [])
         if cls == "NavMeshActor"
     }
-    actors = {name: props for _, name, props in read_actors(paste)}
+    placed = read_actors(paste)
+    local = {name: list(triangles(paste.parent, props, True))
+             for cls, name, props in placed if cls == "NavMeshActor"}
+    meshes.update(local)
+    actors = {name: props for _, name, props in placed}
     text = paste.read_text(encoding="utf-8")
     for route in routes:
         guard = route["ID"].removesuffix("_Patrol")
@@ -67,7 +72,9 @@ def resolve_patrols(paste, level, routes, read_actors):
             raise ValueError(
                 f"{guard}: select one navmesh covering all points, found {candidates}"
             )
-        if not nav:
+        if candidates[0] in local:
+            route["goalNav"] = candidates[0]
+        elif not nav:
             text = text.replace(
                 goal, goal[:-1] + f",Nav=NavMeshActor'MyLevel.{candidates[0]}')"
             )
@@ -79,15 +86,21 @@ def resolve_patrols(paste, level, routes, read_actors):
 def gameplay_commands(folder, edits, actors, object_path):
     """Resolve references after UnrealEd has renamed the pasted actors."""
     bindings = []
+    classes = {a["class"] for a in edits["actors"]}
+    if edits["mode"] == "new" and {"NavMeshActor", "ECustomObjectiveInteraction"} <= classes:
+        bindings.append("LevelInfo Patterns Objectives")
     fields = {
         "CurrentEAIZone",
+        "AIZone",
         "Members",
         "Portals",
         "AssociatedEAIZone",
         "FrontOpener",
         "AlarmTriggerDev",
     }
-    for _, name, props in actors(folder / edits["paste"]):
+    for cls, name, props in actors(folder / edits["paste"]):
+        if cls == "NavMeshActor":
+            bindings.append(f"{name} NavMesh Build")
         if not name.startswith("GP_"):
             continue
         for key, value in props.items():
@@ -97,6 +110,10 @@ def gameplay_commands(folder, edits, actors, object_path):
                 bindings.append(f"{name} {field} {target}")
                 if field == "FrontOpener":
                     bindings.append(f"{target} LinkedDoor {name}")
+    for route in edits.get("pendingPatrols", []):
+        if "goalNav" in route:
+            guard = route["ID"].removesuffix("_Patrol")
+            bindings.append(f"{guard} GoalNav {route['goalNav']}")
     commands = []
     if bindings:
         path = folder / "bindings.txt"

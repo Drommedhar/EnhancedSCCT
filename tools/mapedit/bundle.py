@@ -281,7 +281,11 @@ def cmd_apply(args):
     level = Path(args.level) if args.level else source_level(edits)
     if level and not level.exists():
         sys.exit(f"{level} does not exist")
-    if edits["mode"] == "new":
+    standalone = edits["mode"] == "new" and any(a["class"] == "NavMeshActor" for a in edits["actors"])
+    if standalone:
+        lines = ["MAP NEW", r"OBJ LOAD FILE=..\Data\Textures\01_LightHouse_TEX.utx"]
+        level = None
+    elif edits["mode"] == "new":
         clear_world(level, edits, lines)
     for mesh in edits["meshes"]:
         lines.append(
@@ -291,10 +295,6 @@ def cmd_apply(args):
     if edits.get("paste"):
         paste = edits_dir / edits["paste"]
         if edits.get("pendingPatrols"):
-            if not level:
-                raise ValueError(
-                    "A patrol needs the source bundle with navigation meshes"
-                )
             paste = resolve_patrols(paste, level, edits["pendingPatrols"], actors)
         lines += [
             "SELECT NONE",
@@ -322,7 +322,7 @@ def cmd_apply(args):
         )
     if edits["rebuild"].get("bsp"):
         lines.append("MAP REBUILD")
-    if args.paths or edits.get("pendingPatrols"):
+    if args.paths or edits.get("pendingPatrols") or any(a["class"] == "NavMeshActor" for a in edits["actors"]):
         lines.append("NAVMESH BUILD")
     if edits["rebuild"].get("lighting"):
         lines += ["LIGHT APPLY", "SELECT NONE"]
