@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "common.hpp"
+#include "ue_reflect.hpp"
+#include <fstream>
 #include "scct_globals.hpp"
 #include "editor_launch.hpp"
 #include "editor_command_file.hpp"
@@ -1096,4 +1098,239 @@ void StartEditorLink(const std::wstring& channel)
     else
         CloseHandle(thread);
     spdlog::info("EditorLink: linking with the engine editor on {}", Utf8(channel));
+}
+
+namespace
+{
+    // Engine.LevelInfo.sPatrol, checked against the loaded array's inner struct.
+    struct Route
+    {
+        int id, circular;
+        scct::ScctTArray info;
+        int backward, waitAnim, walkAnim;
+        float speed;
+    };
+
+    struct Stop
+    {
+        Object point, focus;
+        int wait, anim;
+    };
+
+    int ExistingName(const std::string& value)
+    {
+        if (value == "-") return 0;
+        for (int i = 1; i < scct::FNameNames.ArrayNum; ++i)
+            if (auto text = scct::NameAnsi(i); text && !_stricmp(text, value.c_str()))
+                return i;
+        spdlog::error("Patrol: unknown name {}", value);
+        return -1;
+    }
+
+    Object TaggedActor(const std::string& tag, std::span<Object> actors, const char* cls = "Engine.EInfoPoint")
+    {
+        auto field = ue::FindProperty(ue::FindClass("Engine.Actor"), "Tag", "NameProperty");
+        auto type = ue::FindClass(cls);
+        Object match = nullptr;
+        int name = ExistingName(tag);
+        if (!type || field.offset < 0 || name <= 0) return nullptr;
+        for (auto actor : actors)
+            if (actor && Field<int>(actor, field.offset) == name && ue::IsA(actor, type))
+            {
+                if (match) return nullptr;
+                match = actor;
+            }
+        if (!match) spdlog::error("Patrol: no {} tagged {}", cls, tag);
+        return match;
+    }
+
+    bool ReadStops(std::istream& input, std::span<Object> actors, std::vector<Stop>& stops)
+    {
+        std::string point, focus, anim;
+        int wait;
+        while (input >> point)
+        {
+            if (!(input >> wait >> focus >> anim) || wait < 0 || wait > 3600 || stops.size() >= 4096)
+                return false;
+            Stop stop{ TaggedActor(point, actors), focus == "-" ? nullptr : TaggedActor(focus, actors),
+                       wait, ExistingName(anim) };
+            if (!stop.point || (!stop.focus && focus != "-") || stop.anim < 0) return false;
+            stops.push_back(stop);
+        }
+        return input.eof() && stops.size() >= 2;
+    }
+
+    template<class T>
+    bool RoutineValue(ue::ObjectRef info, const char* name, const char* kind, T expected, bool verify)
+    {
+        auto field = ue::FindProperty(info.type, name, kind);
+        auto view = info.Open();
+        auto value = ue::Read<T>(view, field);
+        if (!value) return false;
+        if (!verify) std::memcpy(const_cast<std::byte*>(view.data()) + field.offset, &expected, sizeof(T));
+        return !verify || *value == expected;
+    }
+
+    bool Routine(Object obj, const Stop& stop, bool verify)
+    {
+        if (!obj || !ue::IsA(obj, ue::FindClass("Engine.EPatrolInfo"))) return false;
+        auto info = ue::Reference(obj);
+        spdlog::info("Patrol: {} point={} wait={} focus={} anim={}", NameOf(obj), NameOf(stop.point),
+                     stop.wait, stop.focus ? NameOf(stop.focus) : "-", stop.anim);
+        return RoutineValue(info, "Point", "ObjectProperty", stop.point, true) &&
+            RoutineValue(info, "SleepTime", "FloatProperty", float(stop.wait), verify) &&
+            RoutineValue(info, "RandomStopPercentage", "FloatProperty", 1.f, verify) &&
+            RoutineValue(info, "WaitFocus", "ObjectProperty", stop.focus, verify) &&
+            RoutineValue(info, "Anim", "NameProperty", stop.anim, verify) &&
+            RoutineValue(info, "AnimPercent", "IntProperty", stop.anim ? 100 : 0, verify) &&
+            RoutineValue(info, "Cycle", "IntProperty", stop.anim ? 1 : 0, verify);
+    }
+
+    template<class T>
+    bool Append(scct::ScctTArray& array, std::span<T> items)
+    {
+        using Resize = void*(__thiscall*)(void*, void*, size_t, const wchar_t*);
+        auto heap = scct::GMalloc;
+        if (!heap || items.empty()) return false;
+        auto count = array.ArrayNum + items.size();
+        auto data = (*reinterpret_cast<Resize**>(heap))[1](heap, array.Data, count * sizeof(T), L"FArray");
+        if (!data) return false;
+        std::memcpy(static_cast<T*>(data) + array.ArrayNum, items.data(), items.size_bytes());
+        array = {data, int(count), int(count)};
+        return true;
+    }
+
+    bool AddRoute(scct::ScctTArray& routes, int id, std::span<const Stop> stops)
+    {
+        // SCCTEd 1.0 Patrol Tool's MakePatrolInfo(EInfoPoint*), including point registration.
+        auto dll = reinterpret_cast<Object>(GetModuleHandleW(L"SCCTEd.dll"));
+        if (!dll || Field<uint32_t>(dll, 0x16f5a5) != 0x8b575653 ||
+            Field<uint32_t>(dll, 0x16f64c) != 0xc35bc38b) return false;
+        auto make = reinterpret_cast<Object(__cdecl*)(Object)>(dll + 0x16f5a0);
+        std::vector<Object> entries;
+        for (auto& stop : stops)
+        {
+            auto info = make(stop.point);
+            if (!Routine(info, stop, false)) return false;
+            entries.push_back(info);
+        }
+        Route route{id, 1};
+        return Append(route.info, std::span(entries)) && Append(routes, std::span(&route, 1));
+    }
+
+    bool CheckRoute(const Route& route, std::span<const Stop> stops)
+    {
+        if (!(route.circular & 1) || route.info.ArrayNum != int(stops.size()) ||
+            !scct::IsReadable(route.info.Data, stops.size() * sizeof(Object))) return false;
+        for (size_t i = 0; i < stops.size(); ++i)
+            if (!Routine(static_cast<Object*>(route.info.Data)[i], stops[i], true)) return false;
+        return true;
+    }
+
+    scct::ScctTArray* LevelPatrols(Object levelInfo)
+    {
+        for (auto cls = ClassOf(levelInfo); cls; cls = Field<Object>(cls, FieldSuper))
+            for (auto p = Field<Object>(cls, StructChildren); p; p = Field<Object>(p, FieldNext))
+            {
+                if (strcmp(NameOf(p), "Patrols") || strcmp(NameOf(ClassOf(p)), "ArrayProperty")) continue;
+                auto inner = Field<Object>(p, 0x54);
+                auto size = Field<uint16_t>(inner, 0x36);
+                auto offset = Field<uint16_t>(p, PropertyOffset);
+                spdlog::info("Patrol: inner={} size={} offset={}", NameOf(ClassOf(inner)), size, offset);
+                if (size != sizeof(Route) || strcmp(NameOf(ClassOf(inner)), "StructProperty") ||
+                    strcmp(NameOf(Field<Object>(inner, 0x54)), "sPatrol") ||
+                    offset + sizeof(scct::ScctTArray) > Field<uint32_t>(cls, 0x4c)) return nullptr;
+                return reinterpret_cast<scct::ScctTArray*>(levelInfo + offset);
+            }
+        return nullptr;
+    }
+}
+
+bool EditorHost::Patrol(const std::wstring& file, bool verify)
+{
+    std::ifstream input{std::filesystem::path(file)};
+    std::string name;
+    auto actors = Field<scct::ScctTArray>(EditorLevel(), LevelActors);
+    if (!(input >> name) || actors.ArrayNum < 1 || actors.ArrayNum > 200000 ||
+        !scct::IsReadable(actors.Data, actors.ArrayNum * sizeof(Object))) return false;
+    std::span level(static_cast<Object*>(actors.Data), size_t(actors.ArrayNum));
+    auto routes = LevelPatrols(level.front());
+    int id = ExistingName(name);
+    std::vector<Stop> stops;
+    if (!routes || id <= 0 || routes->ArrayNum < 0 || routes->ArrayNum > 65535 ||
+        routes->ArrayNum > routes->ArrayMax || !ReadStops(input, level, stops)) return false;
+    spdlog::info("Patrol: {} ({} points), {} routes before", name, stops.size(), routes->ArrayNum);
+    if (routes->ArrayNum && !scct::IsReadable(routes->Data, routes->ArrayNum * sizeof(Route))) return false;
+    for (int i = 0; i < routes->ArrayNum; ++i)
+    {
+        auto& route = static_cast<Route*>(routes->Data)[i];
+        if (route.id == id) return verify && CheckRoute(route, stops);
+    }
+    return !verify && AddRoute(*routes, id, stops);
+}
+
+namespace
+{
+    struct Relation
+    {
+        const char* source;
+        const char* property;
+        const char* target;
+        bool array = false;
+    };
+
+    constexpr Relation Relations[] = {
+        {"EAIZone", "Members", "Pawn", true},
+        {"EAIZone", "Portals", "EAIVolume", true},
+        {"EAIZone", "AlarmTriggerDev", "EAlarmPanel", true},
+        {"Pawn", "CurrentEAIZone", "EAIZone"},
+        {"EAIVolume", "AssociatedEAIZone", "EAIZone"},
+        {"ESwingingDoor", "FrontOpener", "EKeyPad"},
+        {"EKeyPad", "LinkedDoor", "ESwingingDoor"},
+    };
+
+    bool BindLink(std::span<Object> actors, const Relation& relation, const std::string& from,
+                  const std::string& to, bool verify)
+    {
+        auto source = TaggedActor(from, actors, relation.source);
+        auto target = TaggedActor(to, actors, relation.target);
+        if (!source || !target) return false;
+        auto ref = ue::Reference(source);
+        auto field = ue::FindProperty(ref.type, relation.property, relation.array ? "ArrayProperty" : "ObjectProperty");
+        if (field.offset < 0) return false;
+        spdlog::info("Gameplay: {}.{} -> {}", NameOf(source), relation.property, NameOf(target));
+        if (!relation.array)
+        {
+            auto current = ue::Read<Object>(ref.Open(), field);
+            if (!current || (*current && *current != target)) return false;
+            if (!verify) std::memcpy(source + field.offset, &target, sizeof target);
+            return !verify || *current == target;
+        }
+        auto current = ue::Read<scct::ScctTArray>(ref.Open(), field);
+        if (!current || current->ArrayNum < 0 || current->ArrayNum > 4096 ||
+            current->ArrayNum > current->ArrayMax) return false;
+        if (current->ArrayNum && !scct::IsReadable(current->Data, current->ArrayNum * sizeof(Object))) return false;
+        for (int i = 0; i < current->ArrayNum; ++i)
+            if (static_cast<Object*>(current->Data)[i] == target) return true;
+        if (verify || !Append(*current, std::span(&target, 1))) return false;
+        std::memcpy(source + field.offset, &*current, sizeof *current);
+        return true;
+    }
+}
+
+bool EditorHost::Bind(const std::wstring& file, bool verify)
+{
+    std::ifstream input{std::filesystem::path(file)};
+    auto actors = Field<scct::ScctTArray>(EditorLevel(), LevelActors);
+    if (!input || actors.ArrayNum < 1 || actors.ArrayNum > 200000 ||
+        !scct::IsReadable(actors.Data, actors.ArrayNum * sizeof(Object))) return false;
+    std::span level(static_cast<Object*>(actors.Data), size_t(actors.ArrayNum));
+    std::string from, field, to;
+    while (input >> from)
+    {
+        if (!(input >> field >> to)) return false;
+        auto relation = std::ranges::find(Relations, field, &Relation::property);
+        if (relation == std::end(Relations) || !BindLink(level, *relation, from, to, verify)) return false;
+    }
+    return input.eof();
 }

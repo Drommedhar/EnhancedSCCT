@@ -231,6 +231,38 @@ def source_level(edits):
     return level if level.exists() else None
 
 
+def gameplay_commands(folder, edits):
+    """Resolve references after UnrealEd has renamed the pasted actors."""
+    bindings = []
+    fields = {"CurrentEAIZone", "Members", "Portals", "AssociatedEAIZone",
+              "FrontOpener", "AlarmTriggerDev"}
+    for _, name, props in actors(folder / edits["paste"]):
+        if not name.startswith("GP_"):
+            continue
+        for key, value in props.items():
+            field = key.split("(")[0]
+            target = object_path(value).removeprefix("MyLevel.")
+            if field in fields and target.startswith("GP_"):
+                bindings.append(f"{name} {field} {target}")
+                if field == "FrontOpener":
+                    bindings.append(f"{target} LinkedDoor {name}")
+    commands = []
+    if bindings:
+        path = folder / "bindings.txt"
+        path.write_text("\n".join(bindings) + "\n", encoding="ascii")
+        commands.append(f'PLUGIN BIND FILE="{path}"')
+    for index, route in enumerate(edits.get("pendingPatrols", [])):
+        if not route["bCircular"] or len(route["Info"]) < 2:
+            raise ValueError(f"Expected a circular patrol with two or more points: {route['ID']}")
+        path = folder / f"patrol{index}.txt"
+        rows = [route["ID"]]
+        for point in route["Info"]:
+            rows.append(f'{point["Point"]} {point["SleepTime"]} {point["WaitFocus"] or "-"} {point["Anim"] or "-"}')
+        path.write_text("\n".join(rows) + "\n", encoding="ascii")
+        commands.append(f'PLUGIN PATROL FILE="{path}"')
+    return commands
+
+
 def cmd_apply(args):
     edits_dir = Path(args.edits).resolve()
     edits = json.loads((edits_dir / "edits.json").read_text(encoding="utf-8"))
@@ -256,7 +288,10 @@ def cmd_apply(args):
         source_classes = {cls for cls, _, _ in actors(level)}
         if "ESwingingDoor" in source_classes:
             lines.append("PLUGIN CLEARDOORPORTALS")
-        classes = sorted(source_classes - KEEP_IN_NEW_MAP)
+        keep = KEEP_IN_NEW_MAP.copy()
+        if edits.get("pendingPatrols"):
+            keep.add("NavMeshActor")
+        classes = sorted(source_classes - keep)
         for cls in classes:
             lines += [
                 "SELECT NONE",
@@ -265,7 +300,7 @@ def cmd_apply(args):
             ]
         # A class with a bIsSpecial actor (Brush: the builder brush) is refused whole: select the special actors and the
         # kept services, invert, and delete what is left
-        kept = sorted(source_classes & KEEP_IN_NEW_MAP)
+        kept = sorted(source_classes & keep)
         lines += [
             "SELECT NONE",
             "ACTOR SELECT ALLSPECIAL",
@@ -285,6 +320,8 @@ def cmd_apply(args):
             f'PLUGIN PASTET3D FILE="{edits_dir / edits["paste"]}"',
             "SELECT NONE",
         ]
+    bindings = gameplay_commands(edits_dir, edits) if edits.get("paste") else []
+    lines.extend(bindings)
     movers = keep_movers(level) if level and edits["mode"] != "new" else []
     if movers:
         path = edits_dir / "keep_movers.t3d"
@@ -298,15 +335,17 @@ def cmd_apply(args):
         )
     if edits["rebuild"].get("bsp"):
         lines.append("MAP REBUILD")
-    if args.paths:
-        lines.append("PATHS BUILD")
+    if args.paths or edits.get("pendingPatrols"):
+        lines.append("NAVMESH BUILD")
     if edits["rebuild"].get("lighting"):
         lines += ["LIGHT APPLY", "SELECT NONE"]
     saved = f"..\\Data\\Maps\\{args.folder}\\{name}.scl"
     lines.append(f"MAP SAVE FILE={saved}")
+    if bindings or args.after:
+        lines.append(f"MAP LOAD FILE={saved}")
+        lines.extend(line.replace("PLUGIN ", "PLUGIN CHECK", 1) for line in bindings)
     if args.after:
         lines += [
-            f"MAP LOAD FILE={saved}",
             "ACTOR SELECT ALL",
             f'PLUGIN COPYT3D FILE="{Path(args.after).resolve()}"',
         ]

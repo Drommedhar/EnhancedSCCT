@@ -9,7 +9,7 @@ param(
     [string]$Folder = 'Remake',
     [string]$Name = '',
     [string]$After = '',
-    # Also runs PATHS BUILD (off: SCCT's AI navigation is NavMesh actors, which a mesh edit does not change)
+    # Rebuild existing navigation meshes. Automatic for authored patrols.
     [switch]$Paths,
     # The source map's level.t3d; a new map deletes its world class by class (default: export_bundle.ps1's bundle)
     [string]$Level = '',

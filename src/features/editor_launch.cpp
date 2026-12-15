@@ -475,6 +475,10 @@ namespace
         auto verb = EditorCommandFile::PluginVerb(command);
         if (verb.empty())
             return exec(execThis, command.c_str(), output);
+        if (verb == L"BIND" || verb == L"CHECKBIND")
+            return EditorHost::Bind(EditorCommandFile::Value(command, L"FILE"), verb == L"CHECKBIND");
+        if (verb == L"PATROL" || verb == L"CHECKPATROL")
+            return EditorHost::Patrol(EditorCommandFile::Value(command, L"FILE"), verb == L"CHECKPATROL");
         if (verb == L"CLEARDOORPORTALS")
             return ClearDoorPortals();
         if (verb == L"COPYT3D")
