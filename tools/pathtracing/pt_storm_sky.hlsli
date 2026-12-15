@@ -24,7 +24,7 @@ float StormDensity(float3 p, float weather)
     const float broad = SkyNoise(q) * 0.52 + SkyNoise(q * 2.03 + 11.7) * 0.31 + SkyNoise(q * 4.13 - 6.4) * 0.17;
     const float baseHeight = base / max(top, 1.0);
     const float profile = saturate((h - baseHeight) * 10.0) * saturate((1.0 - h) * 3.2);
-    const float threshold = lerp(0.70, 0.56, weather);
+    const float threshold = lerp(0.70, 0.52, weather);
     float density = saturate((broad - threshold + profile * 0.12) * 10.0);
 
     const float scudHeight = (p.z - cameraPos.z - lerp(18000.0, 5000.0, weather)) / 13000.0;
@@ -91,8 +91,8 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
         const float extinction = density * STORM_CLOUD_SIGMA;
         const float absorbed = 1.0 - exp(-extinction * stepLength);
         const float underside = saturate(0.45 + dir.z * 1.8);
-        const float3 ambient = float3(0.012, 0.016, 0.022) * (0.3 + 0.7 * underside);
-        const float moonPhaseLight = pow(saturate(dot(-dir, STORM_MOON_DIR)), 3.0);
+        const float3 ambient = float3(0.018, 0.023, 0.030) * (0.3 + 0.7 * underside);
+        const float moonPhaseLight = pow(saturate(dot(dir, STORM_MOON_DIR)), 3.0);
         const float3 source = ambient * (1.0 + density * 0.75) +
             STORM_MOON_LIGHT * moonThrough * (0.08 + 0.92 * moonPhaseLight) * (1.0 + density * 1.8);
         cloudLight += transmittance * absorbed * source;
@@ -112,7 +112,7 @@ float3 StormSkyRadiance(float3 direction, uint steps, float footprint)
         const float flashLobe = exp(-flashAngle * flashAngle * 180.0) * stormFlash * weather;
         flashLight = float3(0.38, 0.47, 0.58) * flashLobe * (1.0 - transmittance);
     }
-    const float skyExposure = lerp(1.0, 0.08, weather);
+    const float skyExposure = lerp(1.0, 0.14, weather);
     return (clearSky * transmittance + cloudLight + haze + rainHaze) * skyExposure +
         moon * transmittance + flashLight;
 }
