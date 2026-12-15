@@ -338,3 +338,14 @@ fault (run `test_saves\runs\remake_merged`). Open points:
 - **A dark vertical sliver** sits in the remake cliff in the open-sea view; it is not in the run before the sky merge.
 - Not merged: the sky worktree's uncommitted moon disc (`smoothstep(0.30, 0.34, moonAngle)`, a fixed 17-degree disc)
   and the editor's collision-box tooling (WIP commit on `remake/scl`, unproven).
+
+## Playable Lighthouse geometry through SCCTEd
+
+Use `tools\mapedit` with the matching EnhancedSCCTEngine build. See its `docs/map-editing.md` for the walkthrough and `docs/map-bundle.md` for the v1 manifests. The workflow changes collision and the saved level. The renderer's material overrides remain separate.
+
+1. Reserve the shared install, close the game and editor, then run `game_install.ps1 -Install` with a clean snapshot and Release Win32 build. The scripts use machine-specific paths and a disposable profile. Keep the reservation until restore verifies both the install and profile.
+2. Run `export_bundle.ps1 -Map 01_Lighthouse`. Import `build\mapedit\bundle\01_Lighthouse` into EnhancedEditor. The base is locked. Use the edits layer, then **Map → Export edits**. Keep the bundle local. Missing OPSAT and fan meshes affect preview only.
+3. Run `apply_edits.ps1 -Edits <project>\edits -After build\mapedit\after.t3d`. Keep the source level.t3d available so the tool can preserve the three trigger movers. Compare the reload with `python tools\mapedit\bundle.py actors build\mapedit\bundle\01_Lighthouse\level.t3d build\mapedit\after.t3d`. The output is `Data\Maps\Remake\01_Lighthouse.scl`.
+4. Use `run_game.ps1 -LevelStart -Demo '' -Remake 1 -SettleSec 20 -Walk w:3500 -SaveLoad -Label ramp -TimeoutSec 300` in PowerShell 7. Check the redirect and TraceSam positions in `build\mapedit\game\ramp.log`. Start through the menus. An older save restores its own level. Use `-Remake 0` for stock comparisons and `-TraceAI 500` for path samples when guards are active.
+5. For a template use `-Folder Template -Name 01_Lighthouse` on apply and `-RemakeFolder Template` on the game run. Verify the reloaded doors with `python tools\mapedit\check_template.py build\mapedit\bundle\01_Lighthouse\level.t3d build\mapedit\after.t3d` before testing saves. Keep the runner active until it closes SCCTEd. Template command files avoid the editor's QUIT crash.
+6. Run `game_install.ps1 -Restore` immediately after a crash or when finished. Generated SCLs inside the install disappear on restore. Keep projects and evidence in the worktree.
