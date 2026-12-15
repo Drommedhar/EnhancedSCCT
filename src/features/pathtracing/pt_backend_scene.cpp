@@ -6471,6 +6471,8 @@ namespace
         for (uint32_t i = 0; i < frame.draws.size(); i++)
         {
             const DrawPacket& draw = frame.draws[i];
+            if (StormSky::Enabled() && draw.sky)
+                continue;
             if (!Traced(draw))
                 continue;
 
