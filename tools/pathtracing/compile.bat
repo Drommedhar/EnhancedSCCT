@@ -2,6 +2,9 @@
 setlocal
 cd /d "%~dp0"
 
+python embed_sources.py
+if errorlevel 1 exit /b 1
+
 rem dxc from the newest Windows SDK; dxil.dll next to it signs the output
 set DXC=
 for /f "delims=" %%d in ('dir /b /ad /o-n "%ProgramFiles(x86)%\Windows Kits\10\bin\10.*"') do (

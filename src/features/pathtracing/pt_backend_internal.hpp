@@ -194,9 +194,26 @@ namespace pt::bk
         // A mesh the game rebuilds each frame (a swinging cloth): its vertices of the last frame in the vertex arena, where
         // they still are; NoPrevVertices without (pt_primary.hlsl MotionVector: it moves as they did, not only as a whole)
         uint32_t prevVertexBase;
+        uint32_t materialIndex;  // 0: preserve the game's and loose-set material path
     };
     constexpr uint32_t NoPrevVertices = 0xFFFFFFFFu;
-    static_assert(sizeof(InstanceRecord) == 480);
+    static_assert(sizeof(InstanceRecord) == 484);
+
+    // Kept in lockstep with PtMaterialRecord in common.hlsli. Texture indices refer to the bindless heap.
+    struct PtMaterialRecord
+    {
+        uint32_t type;
+        uint32_t flags;
+        uint32_t albedoTexture, normalTexture, heightTexture, roughnessTexture;
+        uint32_t metallicTexture, opacityTexture, emissiveTexture, customFunction;
+        float albedo[4];
+        float factors[4];   // roughness, metallic, opacity, alphaRef
+        float effects[4];   // normalStrength, heightScale, transmission, specular
+        float uvScaleOffset[4];
+        float emissive[4];
+        float params[8][4];
+    };
+    static_assert(sizeof(PtMaterialRecord) == 248);
     static_assert(MaxTextures + TextureBase < 0xFFFF, "a texture slot fits pbrTextures' 16 bits");
     constexpr uint32_t NoSlot16 = 0xFFFF;
     constexpr uint32_t InstLooseFlag = 8192;   // INST_FLAG_LOOSE in common.hlsli
@@ -453,6 +470,20 @@ namespace pt::bk
     enum class LooseState { None, Pending, Ready };
     uint32_t LoosePending();   // sets and meshes asked of the loader's workers and not taken yet
     void LooseUpdate(List* list);   // once a frame before the scene: settings, then the uploads of what was decoded since
+    void MaterialLibraryUpdate(List* list);
+    uint32_t MaterialByName(std::string_view name);
+    uint32_t MaterialTypeOf(uint32_t index);
+    // A material's glow colour (its emissive times its strength, before any emissive map): the camera and bounces read it
+    // from the instance record's emissive, which WriteInstance adds it to (in the shader it spilled pt_primary.hlsl)
+    bool MaterialGlowOf(uint32_t index, float glow[3]);
+    uint32_t MaterialForGameName(std::string_view name);
+    // A glTF mesh's material ("<file>:<material>"): the library's material of that name, else the level's
+    // Material.<name> binding, as a game material's (the remake names its meshes' materials Remake_Cliff, ...)
+    uint32_t MaterialForMeshName(std::string_view name);
+    bool MaterialReliefInfo(uint32_t index, const void*& normalKey, const void*& heightKey, ReliefReader& reader,
+        std::string& materialName);
+    void ValidateMaterialBindings(uint64_t frameIndex);
+    void CopyMaterialRecords(PtMaterialRecord* destination, uint32_t capacity, uint32_t& count);
     // The set that replaces a material's base texture (the game's D3D9 texture), once it is on the GPU
     LooseState LooseStateOf(IDirect3DBaseTexture9* baseTexture);
     const LooseMaterial* LooseByTexture(IDirect3DBaseTexture9* baseTexture);
@@ -521,6 +552,7 @@ namespace pt::bk
     {
         // markerTlas: the flat markers of relief ReliefPassed traces (pt_primary.hlsl): their own, or the scene's
         D3D12_GPU_VIRTUAL_ADDRESS tlas = 0, markerTlas = 0, vertices = 0, indices = 0, instances = 0, lights = 0, lightGrid = 0;
+        D3D12_GPU_VIRTUAL_ADDRESS materials = 0;
         Float3 lightGridOrigin{}, lightGridScale{};
         uint32_t lightCount = 0;
         uint32_t instanceCount = 0;

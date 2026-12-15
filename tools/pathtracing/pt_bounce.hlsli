@@ -73,7 +73,34 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
     if (dot(n, face) < 0.0)
         n = -n;
 
-    const float3 baseColor = saturate(SampleAlbedo(inst, t.uv, 2.0).rgb);
+    float3 baseColor = saturate(SampleAlbedo(inst, t.uv, 2.0).rgb);
+    float materialRoughness = -1.0;
+    float materialMetallic = -1.0;
+    if (inst.materialIndex != 0u)
+    {
+        const float3 hitPosition = h.relief ? mul(h.objectToWorld, float4(h.reliefLocal, 1.0)).xyz
+            : mul(h.objectToWorld, float4(t.p0, 1.0)).xyz + e1 * h.bary.x + e2 * h.bary.y;
+        PtMaterialInput input = (PtMaterialInput)0;
+        input.worldPosition = hitPosition;
+        input.shadingNormal = n;
+        input.geometricNormal = face;
+        const bool hasFrame = PtBuildMaterialFrame(t.uv0, t.uv1, t.uv2, e1, e2, n, input.tangent, input.bitangent);
+        input.uv = t.uv;
+        input.vertexColour = 1.0;
+        input.time = float(frameIndex);
+        input.rain = saturate(inst.wetness);
+        input.rayKind = 2u;
+        input.lod = 2.0;   // as the bounce reads the game's maps (SampleAlbedo at 2)
+        const PtMaterialOutput output = PtEvaluateMaterial(ptMaterials[inst.materialIndex], input, PT_EVAL_BOUNCE);
+        baseColor = saturate(output.albedo);
+        if (hasFrame)
+        {
+            const float3 mapped = normalize(input.tangent * output.normal.x + input.bitangent * output.normal.y + n * output.normal.z);
+            n = dot(mapped, face) > 0.0 ? mapped : normalize(mapped + face * (0.05 - dot(mapped, face)));
+        }
+        materialRoughness = output.roughness;
+        materialMetallic = output.metallic;
+    }
 
     float3 emissive = max(inst.emissive, 0.0);
     if (inst.emissiveMaskScale > 0.0 && inst.emissiveTexture != NO_TEXTURE)
@@ -91,6 +118,12 @@ BounceHit ShadeBounce(Hit h, float3 rayDir)
     const float envRefl = saturate(inst.envReflectivity);
     ScctSpec spec = ScctSpecular(inst, inst.specularStrength, inst.specularExponent, envRefl, wet);
     LooseSpecular(inst, t.uv, 2.0, baseColor, envRefl, wet, spec.roughness, spec.metallic, spec.F0);
+    if (inst.materialIndex != 0u)
+    {
+        spec.roughness = max(materialRoughness, 0.01);
+        spec.metallic = materialMetallic;
+        spec.F0 = lerp(0.04, baseColor, spec.metallic);
+    }
     const bool pbr = (inst.flags & INST_FLAG_PBR) != 0u;
     if (pbr)
         spec.F0 = PbrF0(baseColor, spec.metallic);
@@ -363,9 +396,28 @@ float3 GlassLayerLights(InstanceRecord li, float3 pos, float3 n, uint receiverMa
     return traced;
 }
 
+// A glass layer's texel (SampleTexel) as its material has it, where it has one: its colour and opacity, evaluated once for
+// GlassLayerAlpha and GlassLayerColour (a material's opacity is not tinted)
+float4 GlassLayerTexel(InstanceRecord li, float4 texel, float4 vertexColour, float2 uv, float3 position, float3 normal)
+{
+    if (li.materialIndex == 0u)
+        return texel;
+    PtMaterialInput input = (PtMaterialInput)0;
+    input.worldPosition = position;
+    input.shadingNormal = normal;
+    input.geometricNormal = normal;
+    input.uv = uv;
+    input.vertexColour = vertexColour;
+    input.time = float(frameIndex);
+    input.rain = saturate(li.wetness);
+    input.rayKind = 5u;
+    const PtMaterialOutput o = PtEvaluateMaterial(ptMaterials[li.materialIndex], input, PT_EVAL_COLOUR);
+    return float4(o.albedo, o.opacity);
+}
+
 float GlassLayerAlpha(InstanceRecord li, float4 texel, float4 vertexColour)
 {
-    return saturate(texel.a * li.tint.a * vertexColour.a);
+    return saturate(texel.a * (li.materialIndex != 0u ? 1.0 : li.tint.a) * vertexColour.a);
 }
 
 // The strength of the game's environment pass over a glass layer: its mask, a channel of the base texture as the game
@@ -437,8 +489,8 @@ GlassCoat ShadeGlassCoat(Hit h, float3 rayDir)
     {
         const InstanceRecord li = instances[record];
         const float2 uv = stack == 0 ? t.uv : LoadTriangle(li, h.primitive, h.bary).uv;
-        const float4 texel = SampleTexel(li, uv, 2.0);
         const float4 vc = VertexColour(li, h.primitive, h.bary);
+        const float4 texel = GlassLayerTexel(li, SampleTexel(li, uv, 2.0), vc, uv, c.position, n);
         const float alpha = GlassLayerAlpha(li, texel, vc);
         if (c.transmit * alpha > 0.002)
         {

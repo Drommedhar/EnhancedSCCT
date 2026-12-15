@@ -182,6 +182,13 @@ namespace
 
 void pt::bk::TimeStamp(List* list, Stamp stamp)
 {
+    // A marker of the pass that ends here, for a device removed report (pt_device.cpp ReportRemoval: DRED's breadcrumb
+    // contexts name the last one the GPU passed)
+    static constexpr const wchar_t* Marks[Stamp_Count] = { L"begin", L"scene", L"emitters", L"water", L"primary", L"direct",
+        L"caustics", L"indirect diffuse", L"indirect specular", L"reflection", L"fog", L"composite begin", L"composite end",
+        L"vg begin", L"vg diced", L"vg built" };
+    if (stamp < Stamp_Count)
+        list->SetMarker(0, Marks[stamp], static_cast<UINT>((wcslen(Marks[stamp]) + 1) * sizeof(wchar_t)));
     if (!Ready())
         return;
     list->EndQuery(queries, D3D12_QUERY_TYPE_TIMESTAMP, Slot() * Stamp_Count + stamp);

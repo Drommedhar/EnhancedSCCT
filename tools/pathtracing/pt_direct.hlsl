@@ -28,7 +28,6 @@
 // Thin cloth, leaves, paper (INST_FLAG_TWO_SIDED): the share of the diffuse light from behind that comes through, tinted
 // by the surface as its own diffuse is. No specular comes through. A thick or closed two-sided mesh lets none through:
 // the shadow ray from its back side meets its other side.
-#define TRANSMISSION 0.35
 #define THROUGH_BIT  0x80000000u
 #define PBR_CODE_GAME_AMBIENT  1u
 #define PBR_CODE_GAME_RESPONSE 2u
@@ -56,8 +55,9 @@ struct EmitTerms
 // What a point on a glowing surface gives here per unit of its radiance, unshadowed: as PbrBrdf takes a light's light,
 // that radiance times the solid angle the point's unit of area fills from here, over pi (a white Lambert surface facing a
 // glowing one of radiance L that fills the half space shows L). It sends light to both sides. From behind a two-sided
-// surface its diffuse light comes through (TRANSMISSION), no specular.
-EmitTerms EmitResponse(EmitterSample s, float3 pos, float3 N, float3 face, float3 V, float3 F0, float roughness, bool twoSided)
+// surface its diffuse light comes through at its transmission, no specular.
+EmitTerms EmitResponse(EmitterSample s, float3 pos, float3 N, float3 face, float3 V, float3 F0, float roughness,
+    bool twoSided, float transmission)
 {
     EmitTerms r;
     r.diffuse = 0.0;
@@ -71,7 +71,7 @@ EmitTerms EmitResponse(EmitterSample s, float3 pos, float3 N, float3 face, float
     const float arriving = abs(dot(s.normal, L)) / (dist2 * PI);
     if (r.through)
     {
-        r.diffuse = arriving * TRANSMISSION * saturate(dot(dot(N, face) > 0.0 ? -N : N, L));
+        r.diffuse = arriving * transmission * saturate(dot(dot(N, face) > 0.0 ? -N : N, L));
         return r;
     }
     const PbrTerms p = PbrBrdf(N, V, L, F0, roughness);
@@ -110,6 +110,8 @@ void main(uint3 id : SV_DispatchThreadID)
     const float4 faceMask = screen[S_FACE_NORM][pixel];
     const float3 face     = normalize(faceMask.xyz);
     const bool   twoSided = dot(faceMask.xyz, faceMask.xyz) < 0.5;   // pt_primary.hlsl: length 0.5
+    const float faceLength = length(faceMask.xyz);
+    const float transmission = twoSided ? (faceLength < 0.49 ? saturate((faceLength - 0.01) / 0.48) : 0.35) : 0.0;
     // On real relief the raster layers hold the surface off this pixel (pt_primary.hlsl)
     int2 rasterShift;
     const uint   receiver = UnpackReceiver(faceMask.w, rasterShift);
@@ -208,7 +210,7 @@ void main(uint3 id : SV_DispatchThreadID)
             dTerm = t.diffuse;
             sTerm = through ? 0.0 : t.specular * mask;
         }
-        dTerm *= through ? TRANSMISSION : 1.0;
+        dTerm *= through ? transmission : 1.0;
         const float w = Luminance(dTerm * (EmitLighting() || (pbr && !pbrGameResponse) ? diffAlb.rgb : weightAlbedo) + sTerm);
         if (w <= 1e-6)
             continue;
@@ -246,7 +248,7 @@ void main(uint3 id : SV_DispatchThreadID)
         {
             const uint emitter = min(uint(pick.x + 0.5) + (uint(pick.y + 0.5) << 11), MAX_EMITTERS - 1u);
             const EmitterSample s = EmitterAt(emitter, saturate(pick.zw));
-            const EmitTerms t = EmitResponse(s, pos, N, face, V, F0, normalRough.w, twoSided);
+            const EmitTerms t = EmitResponse(s, pos, N, face, V, F0, normalRough.w, twoSided, transmission);
             const float3 radiance = EmitterSampleRadiance(s) * ldexp(factor.x, factor.y);
             topDiff = radiance * t.diffuse;
             topSpec = radiance * t.specular;
@@ -823,6 +825,8 @@ void EmitPickCS(uint3 id : SV_DispatchThreadID)
     const float4 faceMask = screen[S_FACE_NORM][pixel];
     const float3 face = normalize(faceMask.xyz);
     const bool twoSided = dot(faceMask.xyz, faceMask.xyz) < 0.5;   // pt_primary.hlsl: length 0.5
+    const float faceLength = length(faceMask.xyz);
+    const float transmission = twoSided ? (faceLength < 0.49 ? saturate((faceLength - 0.01) / 0.48) : 0.35) : 0.0;
     const float3 F0 = abs(screen[S_F0][pixel].rgb);
     const float3 V = normalize(cameraPos - pos);
 
@@ -835,7 +839,7 @@ void EmitPickCS(uint3 id : SV_DispatchThreadID)
         EmitterSample s;
         if (!SampleEmitter(pos, float3(Random(rng), Random(rng), Random(rng)), Random(rng), s))
             continue;
-        const EmitTerms t = EmitResponse(s, pos, N, face, V, F0, normalRough.w, twoSided);
+        const EmitTerms t = EmitResponse(s, pos, N, face, V, F0, normalRough.w, twoSided, transmission);
         const float target = s.estimate * Luminance(t.diffuse * diffAlb.rgb + t.specular);
         const float w = target / max(s.pdfArea, 1e-30);
         if (!(w > 0.0) || !isfinite(w))

@@ -174,8 +174,19 @@ namespace
         }
         settings->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
         settings->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+        // DRED 1.2: the markers' strings beside the breadcrumbs (pt::bk::TimeStamp marks each pass's end), so a report
+        // names the pass the GPU stopped in
+        ID3D12DeviceRemovedExtendedDataSettings1* settings1 = nullptr;
+        const bool contexts = SUCCEEDED(settings->QueryInterface(__uuidof(ID3D12DeviceRemovedExtendedDataSettings1),
+            reinterpret_cast<void**>(&settings1))) && settings1;
+        if (contexts)
+        {
+            settings1->SetBreadcrumbContextEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+            settings1->Release();
+        }
         settings->Release();
-        spdlog::info("PathTracing: device removed reporting (DRED) on: breadcrumbs and page faults");
+        spdlog::info("PathTracing: device removed reporting (DRED) on: breadcrumbs{} and page faults",
+            contexts ? " with the passes' markers" : "");
     }
 
     const char* BreadcrumbOp(D3D12_AUTO_BREADCRUMB_OP op)
@@ -615,8 +626,59 @@ bool pt::Device::ReportRemoval(const char* where)
             spdlog::error("PathTracing: DRED: command list '{}' on queue '{}' finished {} of {} operations:{}",
                 DebugName(node->pCommandListDebugNameA, node->pCommandListDebugNameW),
                 DebugName(node->pCommandQueueDebugNameA, node->pCommandQueueDebugNameW), done, node->BreadcrumbCount, ops);
+            // The whole list, runs of one operation counted, the markers (pt::bk::TimeStamp, one at each pass's end) numbered:
+            // the marker count before the stop says which pass it was in
+            std::string all;
+            uint32_t markers = 0, markersPassed = 0;
+            for (uint32_t i = 0; i < node->BreadcrumbCount;)
+            {
+                const D3D12_AUTO_BREADCRUMB_OP op = node->pCommandHistory[i];
+                uint32_t run = 1;
+                while (i + run < node->BreadcrumbCount && node->pCommandHistory[i + run] == op && op != D3D12_AUTO_BREADCRUMB_OP_SETMARKER &&
+                    !(i < done && i + run >= done))
+                    ++run;
+                if (op == D3D12_AUTO_BREADCRUMB_OP_SETMARKER)
+                {
+                    ++markers;
+                    if (i < done)
+                        ++markersPassed;
+                    all += fmt::format(" M{}", markers);
+                }
+                else
+                    all += fmt::format(" {}{}{}", i == done ? ">" : "", BreadcrumbOp(op), run > 1 ? fmt::format("x{}", run) : "");
+                i += run;
+            }
+            spdlog::error("PathTracing: DRED: {} markers passed of {}; the whole list:{}", markersPassed, markers, all);
         }
         spdlog::error("PathTracing: DRED: {} command lists recorded, {} stopped part way, {} not started", lists, started, waiting);
+    }
+
+    // The markers (DRED 1.2 breadcrumb contexts): in each list stopped part way, the last one the GPU passed
+    ID3D12DeviceRemovedExtendedData1* dred1 = nullptr;
+    D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT1 crumbs1{};
+    if (SUCCEEDED(dred->QueryInterface(__uuidof(ID3D12DeviceRemovedExtendedData1), reinterpret_cast<void**>(&dred1))) && dred1)
+    {
+        if (SUCCEEDED(dred1->GetAutoBreadcrumbsOutput1(&crumbs1)))
+            for (auto* node = crumbs1.pHeadAutoBreadcrumbNode; node; node = node->pNext)
+            {
+                const uint32_t done = node->pLastBreadcrumbValue ? *node->pLastBreadcrumbValue : 0;
+                if (done == 0 || done >= node->BreadcrumbCount)
+                    continue;
+                std::string passed, ahead;
+                for (uint32_t c = 0; c < node->BreadcrumbContextsCount; ++c)
+                {
+                    const D3D12_DRED_BREADCRUMB_CONTEXT& context = node->pBreadcrumbContexts[c];
+                    const std::string text = DebugName(nullptr, context.pContextString);
+                    if (context.BreadcrumbIndex < done)
+                        passed = fmt::format("'{}' (operation {})", text, context.BreadcrumbIndex);
+                    else if (ahead.empty())
+                        ahead = fmt::format("'{}' (operation {})", text, context.BreadcrumbIndex);
+                }
+                spdlog::error("PathTracing: DRED: '{}' stopped at operation {}: the last marker passed {}, the next {}",
+                    DebugName(node->pCommandListDebugNameA, node->pCommandListDebugNameW), done,
+                    passed.empty() ? "none" : passed, ahead.empty() ? "none" : ahead);
+            }
+        dred1->Release();
     }
     else
         spdlog::error("PathTracing: DRED: no breadcrumbs");

@@ -112,8 +112,20 @@ float3 UnpackColour8(uint c)
 // The light a glowing surface sends from a point, linear radiance before the level's scale (emitLight.x): its glow
 // texture's colour times the glow's colour, over the light of its unlit surface (pt_bounce.hlsli ShadeBounce), times a
 // particle's vertex colour
-float3 GlowRadiance(InstanceRecord inst, float2 uv, float lod, float3 vertexColour)
+float3 GlowRadiance(InstanceRecord inst, float3 position, float3 normal, float2 uv, float lod, float3 vertexColour)
 {
+    if (inst.materialIndex != 0u && ptMaterials[inst.materialIndex].type == PT_MATERIAL_EMISSIVE)
+    {
+        PtMaterialInput input = (PtMaterialInput)0;
+        input.worldPosition = position;
+        input.shadingNormal = normal;
+        input.geometricNormal = normal;
+        input.uv = uv;
+        input.vertexColour = float4(vertexColour, 1.0);
+        input.time = float(frameIndex);
+        input.rayKind = 3u;
+        return PtEvaluateMaterial(ptMaterials[inst.materialIndex], input, PT_EVAL_BOUNCE).emissive;
+    }
     float3 light = inst.glowColour;
     if (inst.glowTexture != NO_TEXTURE)
     {
@@ -241,5 +253,5 @@ bool SampleEmitter(float3 p, float3 u, float u4, out EmitterSample s)
 // The light a point picked sends (linear radiance), the level's scale applied
 float3 EmitterSampleRadiance(EmitterSample s)
 {
-    return GlowRadiance(instances[s.instance], s.uv, 0.0, UnpackColour8(s.colour)) * emitLight.x;
+    return GlowRadiance(instances[s.instance], s.position, s.normal, s.uv, 0.0, UnpackColour8(s.colour)) * emitLight.x;
 }

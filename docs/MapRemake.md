@@ -75,6 +75,72 @@ original instance. A level-start camera capture shows both remakes in the traced
 
 ## Materials
 
+### Implementation notes (2026-12-15)
+
+- The existing `pt::loose::ParseJson` parser and `LoadMap` image decoder are the material loader's shared building blocks;
+  material textures should enter through the existing bindless texture allocator so the game's 32-bit address-space and
+  texture-budget limits remain in force.
+- Material records use index zero as the no-material sentinel. The instance record and shader record layouts must be
+  updated together and checked at compile time before the buffer is bound in every tracing pass.
+- The custom shader path is a runtime enhancement: a compile failure or unavailable 64-bit dxc must leave the bundled
+  shader active, while the built-in material factors and textures remain available.
+- Scene-level source material names are matched case-insensitively. glTF names are looked up against the material library
+  before their own decoded maps are used.
+- Implemented: CPU `.ptmat` records and bindless map uploads; per-frame GPU buffers; glTF-name and per-level game-material
+  bindings; the shared material evaluator in primary, bounce, glass, alpha-test and shadow paths; offline shader embedding;
+  and the 64-bit runtime dxc/cache/PSO-swap path. The default custom-material switch is empty, so offline builds need no
+  custom HLSL.
+- Included CC0 ambientCG Rock030 and Bricks008 maps with source IDs in the Materials README. Rock030 has the rain-wet
+  custom HLSL sample. The game test confirmed `BeachRock01_LGH`, `BeachSand_LGH`, `FortConcreteBrick2_LGH`,
+  `oldcement_01_LGH`, and `lightHouseStones_LGH` as real 01_Lighthouse material names.
+- Relative `MaterialPath` entries are rooted at the game's `System` directory. The shipped material folder is under
+  `data/System/plugins/EnhancedSCCT/Materials`; this repository has no separate installer manifest to update.
+- `01_Lighthouse` binds `BeachRock01_LGH` to Rock030 and `FortConcreteBrick2_LGH` plus `lightHouseStones_LGH` to
+  Bricks008. The first path test exposed that the configured material folder was being rooted at the wrong directory;
+  after correcting it, the level load reported both records and uploaded their maps. Their height maps also built
+  relief meshes through the existing loose relief path.
+- End-to-end game verification used `run_game_test.ps1` with this worktree's ini and material folder copied into the
+  game install (the script's `-RepoLevelIni` reads the main checkout, so that option was omitted). The committed
+  build's bound final frame is
+  `C:\Users\domin\AppData\Local\Temp\claude\s\930857706995\scratchpad\captures\materials_final_committed_bound.final.png`;
+  its no-binding comparison is
+  `C:\Users\domin\AppData\Local\Temp\claude\s\930857706995\scratchpad\captures\materials_helpers_unbound.final.png`.
+  Both are the Lighthouse timedemo view. The bound albedo layer shows Rock030 across the foreground shore, and its log
+  confirms both loaded records, all three bindings, relief builds, custom compilation and 14 pipeline swaps. The log is
+  `materials_final_committed_bound.log` beside the captures.
+- The runtime compiler uses the 64-bit Windows SDK dxc or `System\plugins\EnhancedSCCT\dxc\dxc.exe`, writes its
+  generated source and hash-keyed blobs beneath `System\plugins\EnhancedSCCT\ShaderCache`, and leaves the bundled
+  shaders in use until a complete set of pass blobs is ready. This run exercised a cache build and frame-boundary PSO
+  replacement, including the emitter passes.
+- The custom shader helpers normalize triplanar projection weights and use full 3D lattice noise; the Rock030 streak
+  function samples world height through `PtNoise3`. After those helper fixes, offline shader compile and Release Win32
+  MSBuild passed again. The committed build's Lighthouse run exercised a hash-keyed cache hit and emitted the complete
+  final frame above.
+- A separate temporary game probe loaded and bound `masked`, `glass`, `water`, `foliage`, and `emissive` records to
+  Lighthouse materials. Its complete frame is
+  `C:\Users\domin\AppData\Local\Temp\claude\s\930857706995\scratchpad\captures\materials_type_probe_warn_once.final.png`;
+  its log records each probe type and binding. Probe `.ptmat` files stayed in the ignored `build` directory and were
+  removed from the game install after the run. `Material.*` names are checked after the initial scene has had 120 frames
+  to expose streamed materials, and an unmatched key is reported once.
+- The glTF-name path was exercised in game with a temporary one-triangle replacement at
+  `01_LightHouse_OBJ.Terrain.BeachRock01_LGH.gltf`, whose glTF material is named `Rock030`. The log reports
+  `loose assets on (textures on, meshes on)`, `loose mesh 01_LightHouse_OBJ.Terrain.BeachRock01_LGH: Rock030`, and
+  `loose mesh material ...:Rock030`; the scene writer resolves that name through `MaterialByName` to the same loaded
+  record used by `Material.BeachRock01_LGH`. Its final frame is
+  `C:\Users\domin\AppData\Local\Temp\claude\s\930857706995\scratchpad\captures\materials_gltf_name_binding_verified.final.png`
+  and the corresponding log is `materials_gltf_name_binding_verified.log` beside it. The temporary glTF and its binary
+  were removed from the game install after the check.
+- `LooseAssets` and `LooseMeshes` are read from the per-level `EnhancedSCCT_PathTracing.ini`; `run_game_test.ps1`'s
+  `-ExtraPathTracing` writes the general plugin ini instead, so the mesh check set those two switches in the lighthouse
+  section directly. The original installed per-level ini was restored after the run.
+- Verification: `tools/pathtracing/compile.bat` and Release Win32 MSBuild both pass after the shared evaluator, relief,
+  emissive and foliage integration changes. Game-tested behavior covers the opaque PBR materials, their custom HLSL,
+  relief mapping, runtime cache and pipeline replacement, both original-material and glTF-name binding paths, and live
+  routing for each material type.
+- An earlier startup attempt reported `E_OUTOFMEMORY` while making the fog PSO. A later run with the same build succeeded;
+  per-PSO memory instrumentation showed pipeline setup stayed within the 32-bit process address space, so the failure
+  appears transient. The temporary per-PSO logs were removed.
+
 A material is a file `<Name>.ptmat` (JSON) in a material folder, optionally with `<Name>.hlsl`.
 
 ```json
@@ -101,7 +167,7 @@ The HLSL defines one function. The output arrives filled from the textures and f
 ```hlsl
 void Material(in PtMaterialInput i, inout PtMaterialOutput o)
 {
-    float wet = saturate(i.rain * (1 - i.normal.z * 0.5));
+    float wet = saturate(i.rain * (1 - i.shadingNormal.z * 0.5));
     o.albedo   *= lerp(1, 0.55, wet);
     o.roughness = lerp(o.roughness, 0.08, wet);
 }
@@ -121,3 +187,39 @@ level's section binds a material of the original level.
 
 Custom HLSL is compiled at level load, off the game's thread, by a 64-bit dxc process, into the path tracer's passes;
 the result is cached by the hash of the sources. Until it is ready the materials show their textures and factors.
+Materials with the same HLSL file share one function. The pipelines are made one a frame; the driver compiles them
+inside the 32-bit game, and the first time a set is new to it that takes about 1.2 GB of address space for a while.
+When that runs out, the log says "PSO creation failed" and the built-in passes stay (textures and factors, no custom
+code); the set is then remembered (ShaderCache\last.txt) and made at the next start, before a level takes the room.
+A set that was live is remembered too: the next start makes its pipelines instead of the built-in ones, so a level
+with the same materials needs no compile.
+
+Where each channel is read (the traced passes have no registers to spare: a pass that spills to scratch returns
+blocks of garbage on RDNA4, so every evaluation reads only what its caller uses, `PT_EVAL_` bits in
+pt_material.hlsli; a map not read leaves its channel at the factor, so the custom function sees a value in each):
+
+- The camera's surface: albedo, normal and height where it is met, roughness and metallic where it is lit: the custom
+  function runs for each. The material replaces the game's maps there (no game normal map or parallax under it).
+- Glow: the camera and bounces show the material's emissive colour, which goes into its instance's own emissive on the
+  CPU. An emissive map, and what the custom function writes to `o.emissive`, light the scene only through the
+  emissive surface lights (type emissive).
+- Alpha tests of every ray (type masked): the opacity map (else the albedo's alpha) at the mesh uv, times the opacity
+  factor, against alphaRef. Not triplanar, not the custom function.
+- Glass layers and panes a shadow ray crosses: albedo and opacity, with the custom function. Bounces: albedo,
+  roughness, metallic, opacity and emissive at mip 2, with the custom function; no normal and no height map (the
+  function sees a height of 0.5). The height map read in the bounce faulted the GPU on RDNA4 (2026-12-15: the
+  driver's code took the texture's address from a register holding a float; the DXIL was right), and only in the
+  passes compiled with custom functions, where the read is live (`PT_EVAL_BOUNCE`).
+- Triplanar maps take one of the three planes per sample, drawn by their blend weights (stochastic triplanar): only
+  in the narrow blend band does it change from frame to frame, and the denoiser blends it. The mip follows the pixel's
+  footprint on the camera's surface (`i.lod`).
+
+### Faults found while bringing it up (2026-12-15)
+
+- The material table is root parameter 11 of every signature built on `PT_RS_BASE`, which moved each pass's own
+  parameters up by one. The ocean's and the water's root constants stayed at 12, on their descriptor tables: the
+  GPU read through a broken table (a page fault a few seconds into the level, with no material bound). They are at 13.
+- A device removed report names the pass: every pass's end sets a marker (pt_backend_timing.cpp TimeStamp), and the
+  report counts the markers the GPU passed (`DRED: N markers passed of M; the whole list: ...`): 1 begin, 2-4 vg,
+  5 scene, 6 emitters, 7 water, 8 primary, 9 direct, 10 caustics, 11 indirect diffuse, 12 indirect specular,
+  13 reflection, 14 fog. The log also gives the bindless textures' GPU address, to read a fault's address against.

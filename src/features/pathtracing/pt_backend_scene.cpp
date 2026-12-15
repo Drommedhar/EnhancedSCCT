@@ -48,6 +48,7 @@ namespace
     constexpr uint64_t ScratchSize      = 32ull << 20;   // BLAS build scratch to begin with; GrowScratch makes it more
     constexpr uint32_t MaxStatics       = MaxInstances - MaxDynamic;
     constexpr uint32_t MaxTextureCopies = 512;           // per frame, the rest wait a frame
+    constexpr uint32_t MaxPtMaterials = 1024;
 
     struct GeoKey
     {
@@ -240,7 +241,7 @@ namespace
     bool markersApart = false;
     uint32_t markerCount = 0;
     Buffer markerTlas, markerTlasScratch, markerDescs[FramesInFlight];
-    Buffer instanceDescs[FramesInFlight], records[FramesInFlight], lightBuffers[FramesInFlight];
+    Buffer instanceDescs[FramesInFlight], records[FramesInFlight], materialBuffers[FramesInFlight], lightBuffers[FramesInFlight];
     constexpr uint32_t GridSide = 12;
     constexpr uint32_t GridCells = GridSide * GridSide * GridSide;
     constexpr uint32_t MaxGridLightEntries = 393216;
@@ -1248,6 +1249,7 @@ namespace
     }
 
     const LooseMaterial* LooseGlow(const Instance& inst);
+    bool EmissiveMaterial(const Instance& inst);
 
     // A lamp's glowing surface, which casts no shadow (WriteInstance): its light sits in or on it. A glow material's
     // surface too in the emissive lighting, where it is the light (glow is set only there), and one a loose set's
@@ -1255,7 +1257,7 @@ namespace
     bool Glowing(const Instance& inst)
     {
         return (inst.emissive.x + inst.emissive.y + inst.emissive.z) > 0.05f || inst.emissiveMaskScale > 0.01f ||
-            UnlitLamp(inst) || inst.glow || (Lights::EmissiveLighting() && LooseGlow(inst));
+            UnlitLamp(inst) || inst.glow || EmissiveMaterial(inst) || (Lights::EmissiveLighting() && LooseGlow(inst));
     }
 
     // A lamp by its material's Emit. entry (defined with the emissive lighting's lights, below)
@@ -1294,11 +1296,24 @@ namespace
         IDirect3DBaseTexture9* height = nullptr;
         const LooseMaterial* loose = nullptr;
         Float4 rowU{ 1, 0, 0, 0 }, rowV{ 0, 1, 0, 0 };
+        ReliefReader reader;
+        std::string materialName;
     };
 
     ReliefMaps ReliefMapsOf(const Instance& inst)
     {
         const LooseMaterial* loose = LooseFor(inst);
+        const uint32_t materialIndex = inst.geometry.looseMesh
+            ? (loose ? MaterialForMeshName(loose->name) : 0u)
+            : MaterialForGameName(inst.materialName);
+        const void* normalKey = nullptr;
+        const void* heightKey = nullptr;
+        ReliefReader reader;
+        std::string materialName;
+        if (MaterialReliefInfo(materialIndex, normalKey, heightKey, reader, materialName))
+            return { static_cast<IDirect3DBaseTexture9*>(const_cast<void*>(normalKey)),
+                static_cast<IDirect3DBaseTexture9*>(const_cast<void*>(heightKey)), nullptr, inst.normalUvRowU,
+                inst.normalUvRowV, std::move(reader), std::move(materialName) };
         if (loose && (loose->normal != NoTexture || loose->fromMesh))
         {
             // Its normal map without a height map: flat, as the game's are
@@ -1557,7 +1572,9 @@ namespace
                         inst.geometry.indexCount / 3);
                 return;
             }
-            if (maps.loose)
+            if (maps.reader)
+                EnsureReliefMapFrom(maps.normal, maps.height, maps.reader, maps.materialName);
+            else if (maps.loose)
                 EnsureReliefMapFrom(maps.normal, maps.height, maps.loose->reliefReader, maps.loose->name);
             else
                 EnsureReliefMap(maps.normal, maps.height, inst.materialName);
@@ -4863,6 +4880,11 @@ namespace
             }
         }
         const Geometry& geometry = inst.geometry;
+        const LooseMaterial* meshMaterial = geometry.looseMesh ? LooseById(geometry.looseMaterial) : nullptr;
+        const uint32_t materialIndex = geometry.looseMesh
+            ? (meshMaterial ? MaterialForMeshName(meshMaterial->name) : 0u)
+            : MaterialForGameName(inst.materialName);
+        const uint32_t ptMaterialType = MaterialTypeOf(materialIndex);
         D3D12_RAYTRACING_INSTANCE_DESC desc{};
         for (int r = 0; r < 3; r++)
             for (int c = 0; c < 4; c++)
@@ -4870,6 +4892,16 @@ namespace
         const MaterialOverride* ov = MaterialOverrides::Find(inst.materialHash);
         bool masked = inst.masked;
         bool translucent = inst.translucent;
+        if (ptMaterialType == 1u || ptMaterialType == 4u)
+        {
+            masked = true;
+            translucent = false;
+        }
+        else if (ptMaterialType == 2u || ptMaterialType == 3u)
+        {
+            masked = false;
+            translucent = true;
+        }
         if (ov)
         {
             if (ov->alphaMode == 1) { masked = true; translucent = false; }
@@ -5171,7 +5203,8 @@ namespace
         // The PBR variant of the SCX material (INST_FLAG_PBR, LooseShading = pbr), or the game's lighting with the set's
         // maps (LooseShading = game). The debug overrides fix every loose surface's roughness or metalness.
         const LooseShadingMode shading = looseApplied ? LooseShading() : LooseShadingMode{};
-        const bool pbr = looseApplied && shading.pbr;
+        const bool pbr = (looseApplied && shading.pbr) ||
+            (materialIndex != 0u && (ptMaterialType == 0u || ptMaterialType == 5u));
         if (looseApplied && shading.debugRoughness >= 0.0f)
             roughOv = std::max(shading.debugRoughness, 0.01f);
         if (looseApplied && shading.debugMetallic >= 0.0f)
@@ -5188,6 +5221,9 @@ namespace
         record.emissive[0] = inst.unlit ? inst.unlitColour.x : inst.emissive.x + emissiveAdd;
         record.emissive[1] = inst.unlit ? inst.unlitColour.y : inst.emissive.y + emissiveAdd;
         record.emissive[2] = inst.unlit ? inst.unlitColour.z : inst.emissive.z + emissiveAdd;
+        if (float glow[3]; !inst.unlit && MaterialGlowOf(materialIndex, glow))
+            for (int c = 0; c < 3; ++c)
+                record.emissive[c] += glow[c];
         record.alphaRef = inst.alphaRef;
         record.specularStrength = std::clamp(specularStrength, 0.f, 1.f);
         record.specularExponent = specularExponent;
@@ -5203,7 +5239,7 @@ namespace
         record.emissiveTexture = geometry.looseMesh ? NoTexture : TextureSlots(inst.emissiveMap).data;
         record.emissiveMaskScale = inst.emissiveMaskScale;
         record.envReflectivity = envRefl;
-        record.wetness = std::clamp(inst.wetness, 0.f, 1.f);
+        record.wetness = ptMaterialType == 3u ? 1.0f : std::clamp(inst.wetness, 0.f, 1.f);
         record.specularChannel = inst.specularChannel;
         // Bit 8 (common.hlsli INST_MATERIAL_UNDRAWN): promoted, the game's raster layers at its pixels are another surface's
         // Bit 9 (INST_MATERIAL_HIDES_BEHIND): seen from behind by the camera, it hides itself and what lies behind it;
@@ -5212,7 +5248,7 @@ namespace
         record.materialType = matType | (promoted ? 256u : 0u) | (hidesBehind ? 512u : 0u) | (hidesBehind && frontCcw ? 1024u : 0u) | zoneBits;
         record.heightTexture = heightSlot;
         record.heightScale = heightScale;
-        const bool isWater = translucent && inst.wetness >= 0.95f;
+        const bool isWater = ptMaterialType == 3u || (translucent && inst.wetness >= 0.95f);
         // Glass lit as the game's base pass lights it (INST_FLAG_GAME_AMBIENT: its ambient and four lights), never in the
         // emissive lighting, which has none of the game's lights (pt_bounce.hlsli GlassLayerLights)
         const bool gameGlassLights = inst.glassLighting != GlassLighting::Unknown && !Lights::EmissiveLighting();
@@ -5226,16 +5262,18 @@ namespace
             (geometry.looseMesh || sheet ? InstLooseMeshFlag : 0u) | (pbr ? InstPbrFlag : 0u) |
             (pbr && shading.gameAmbient ? InstPbrGameAmbientFlag : 0u) |
             (pbr && shading.lightLists ? InstPbrLightListsFlag : 0u) | (pbr && shading.gameResponse ? InstPbrGameResponseFlag : 0u) |
-            (inst.twoSided && !translucent && !decal && !inst.mirror && !inst.sky ? InstTwoSidedFlag : 0u) |
-            (isWater && inst.deepWater ? InstDeepWaterFlag : 0u) | (isWater && inst.deepWater && Water::On() ? InstOwnWaterFlag : 0u);
+            ((inst.twoSided || ptMaterialType == 4u) && !translucent && !decal && !inst.mirror && !inst.sky ? InstTwoSidedFlag : 0u) |
+            (isWater && inst.deepWater ? InstDeepWaterFlag : 0u) |
+            (isWater && (ptMaterialType == 3u || inst.deepWater && Water::On()) ? InstOwnWaterFlag : 0u);
         record.pbrTextures = pbrTextures;
         // A loose set's emissive map is the surface's glow, over the game's: shown by the tracer (glowBase 2), which
         // nothing of the game's draws, and a light in the emissive lighting
         const LooseMaterial* looseGlow = translucent ? nullptr : LooseGlow(inst);
-        const bool glowLight = inst.glow || (looseGlow && Lights::EmissiveLighting());
-        record.glowColour[0] = looseGlow ? 1.0f : inst.glow ? inst.glowColour.x : 0.0f;
-        record.glowColour[1] = looseGlow ? 1.0f : inst.glow ? inst.glowColour.y : 0.0f;
-        record.glowColour[2] = looseGlow ? 1.0f : inst.glow ? inst.glowColour.z : 0.0f;
+        const bool ptEmissive = ptMaterialType == 5u;
+        const bool glowLight = inst.glow || (ptEmissive && Lights::EmissiveLighting()) || (looseGlow && Lights::EmissiveLighting());
+        record.glowColour[0] = looseGlow || ptEmissive ? 1.0f : inst.glow ? inst.glowColour.x : 0.0f;
+        record.glowColour[1] = looseGlow || ptEmissive ? 1.0f : inst.glow ? inst.glowColour.y : 0.0f;
+        record.glowColour[2] = looseGlow || ptEmissive ? 1.0f : inst.glow ? inst.glowColour.z : 0.0f;
         MaterialTextureSlots glowSlots = !inst.glow ? MaterialTextureSlots{}
             : TextureSlots(inst.glowTexture ? inst.glowTexture : inst.glowFlat ? nullptr : inst.albedo);
         if (looseGlow)
@@ -5249,7 +5287,7 @@ namespace
         // As a light of the light list a lamp's glass under its glow material sends what the lamp shows (the picked
         // points' sampler keeps the glow alone, as it was). Not a flat glow (no Base of its own: the bank's wall lamps and
         // spots): the game draws its glass in the glow's colour alone, and the texture left in stage 0 is another draw's
-        record.glowBase = looseGlow ? 2u : inst.glow && !inst.glowOnly && !inst.glowParticle && !inst.unlit && !translucent &&
+        record.glowBase = ptEmissive ? 3u : looseGlow ? 2u : inst.glow && !inst.glowOnly && !inst.glowParticle && !inst.unlit && !translucent &&
             !inst.glowFlat && inst.albedo && Lights::EmissiveSurfaceLights() ? 1u : 0u;
         if (glowLight)
             record.flags |= InstGlowFlag | (inst.glowSideFade && !looseGlow ? InstGlowSideFadeFlag : 0u) |
@@ -5285,6 +5323,7 @@ namespace
             record.prevObjRow2[c] = inst.prevLocalToWorld.m[c][2];
         }
         record.prevVertexBase = inst.prevVertexBase;
+        record.materialIndex = materialIndex;
         memcpy(records[Slot()].mapped + static_cast<size_t>(index) * sizeof(record), &record, sizeof(record));
     }
 
@@ -5437,8 +5476,23 @@ namespace
     {
         if (inst.sky || !inst.geometry.blas || inst.geometry.indexCount < 3)
             return false;
-        return inst.glow || (Lights::EmissiveLighting() && LooseGlow(inst)) ||
+        return inst.glow || (Lights::EmissiveLighting() && (LooseGlow(inst) || EmissiveMaterial(inst))) ||
             (Lights::EmissiveSurfaceLights() && UnlitLamp(inst) && !inst.translucent);
+    }
+
+    bool EmissiveMaterial(const Instance& inst)
+    {
+        uint32_t materialIndex = 0;
+        if (inst.geometry.looseMesh)
+        {
+            const LooseMaterial* material = LooseById(inst.geometry.looseMaterial);
+            materialIndex = material ? MaterialForMeshName(material->name) : 0u;
+        }
+        else
+        {
+            materialIndex = MaterialForGameName(inst.materialName);
+        }
+        return MaterialTypeOf(materialIndex) == 5u;
     }
 
     uint64_t EmitShapeKey(const Instance& inst)
@@ -6886,6 +6940,7 @@ bool pt::bk::SceneInit()
             !CreateBuffer(instanceDescs[i], tlasEntries * sizeof(D3D12_RAYTRACING_INSTANCE_DESC), D3D12_HEAP_TYPE_UPLOAD,
                 D3D12_RESOURCE_FLAG_NONE, "instance descs") ||
             !CreateBuffer(records[i], MaxInstances * sizeof(InstanceRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "instance records") ||
+            !CreateBuffer(materialBuffers[i], MaxPtMaterials * sizeof(PtMaterialRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "material records") ||
             !CreateBuffer(lightBuffers[i], MaxLights * sizeof(LightRecord), D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, "lights") ||
             !CreateBuffer(lightGrids[i], (MaxGridWords + ReceiverWords + (vgOn ? VgTableWords : 0)) * sizeof(uint32_t), D3D12_HEAP_TYPE_UPLOAD,
                 D3D12_RESOURCE_FLAG_NONE, "spatial light index") ||
@@ -6893,6 +6948,11 @@ bool pt::bk::SceneInit()
             !CreateBuffer(fogSourceTables[i], MaxFogSources * sizeof(FogSourceMesh), D3D12_HEAP_TYPE_UPLOAD,
                 D3D12_RESOURCE_FLAG_NONE, "fog sources"))
             return false;
+        auto* noMaterial = reinterpret_cast<PtMaterialRecord*>(materialBuffers[i].mapped);
+        *noMaterial = {};
+        noMaterial->albedo[0] = noMaterial->albedo[1] = noMaterial->albedo[2] = 1.0f;
+        noMaterial->factors[0] = noMaterial->factors[2] = 1.0f;
+        noMaterial->factors[3] = 0.5f;
     }
     if (relief)
     {
@@ -6988,6 +7048,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     NextTextureFrame();
     // Loose PBR sets and meshes decoded since the last frame, onto the GPU (pt_loose_assets.cpp)
     LooseUpdate(list);
+    MaterialLibraryUpdate(list);
     for (const auto& draw : frame.draws)
         if (Traced(draw))
         {
@@ -7178,6 +7239,7 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
         }
         WriteInstance(i, inst, drawn[i] || promote, standIn, layers[i], count, standIns, promote);
     }
+    ValidateMaterialBindings(frame.index);
     if (wholeLevelProbe && promoted != probeLogged && frame.index >= probeLogFrame + 120)
     {
         probeLogged = promoted;
@@ -7221,8 +7283,19 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     for (const Instance* inst : submittedInstances)
     {
         out.skyGlow = out.skyGlow || inst->skyGlow;
-        out.ownWater = out.ownWater || (inst->deepWater && inst->translucent && inst->wetness >= 0.95f && Water::On());
-        out.gameWater = out.gameWater || (inst->deepWater && inst->translucent && inst->wetness >= 0.95f);
+        uint32_t materialIndex = 0;
+        if (inst->geometry.looseMesh)
+        {
+            const LooseMaterial* material = LooseById(inst->geometry.looseMaterial);
+            materialIndex = material ? MaterialForMeshName(material->name) : 0u;
+        }
+        else
+        {
+            materialIndex = MaterialForGameName(inst->materialName);
+        }
+        const bool materialWater = MaterialTypeOf(materialIndex) == 3u;
+        out.ownWater = out.ownWater || materialWater || (inst->deepWater && inst->translucent && inst->wetness >= 0.95f && Water::On());
+        out.gameWater = out.gameWater || materialWater || (inst->deepWater && inst->translucent && inst->wetness >= 0.95f);
         const bool madeEachFrame = inst->geometry.vertexBase >= StaticVertices && inst->geometry.vertexBase < ReliefBase;
         if (!inst->sky && !inst->inWorldSpace && !inst->glowOnly && !madeEachFrame)
         {
@@ -7288,6 +7361,9 @@ bool pt::bk::SceneBuild(List* list, Unwrapper& unwrapper, const Frame& frame, Sc
     out.vertices = vertexArena.Va();
     out.indices = indexArena.Va();
     out.instances = records[Slot()].Va();
+    out.materials = materialBuffers[Slot()].Va();
+    uint32_t materialCount = 0;
+    CopyMaterialRecords(reinterpret_cast<PtMaterialRecord*>(materialBuffers[Slot()].mapped), MaxPtMaterials, materialCount);
     out.lights = lightBuffers[Slot()].Va();
     AttachLightsToMovers(frame);
     // The emissive lighting: the glowing surfaces are the only lights, none of the level's placed lights is traced (nor

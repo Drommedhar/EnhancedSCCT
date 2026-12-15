@@ -121,7 +121,9 @@ float TexelsOver(InstanceRecord inst, float uvArea)
 float LightAt(InstanceRecord inst, GlowTriangle g, float2 b, float lod, out float3 colour)
 {
     colour = (inst.flags & INST_FLAG_GLOW_PARTICLE) != 0u ? saturate(VertexColour(inst, g.primitive, g.flipped ? b.yx : b).rgb) : 1.0;
-    return Luminance(GlowRadiance(inst, g.uv0 + g.duv1 * b.x + g.duv2 * b.y, lod, colour));
+    const float3 normal = normalize(cross(g.e1, g.e2));
+    const float3 position = g.p0 + g.e1 * b.x + g.e2 * b.y;
+    return Luminance(GlowRadiance(inst, position, normal, g.uv0 + g.duv1 * b.x + g.duv2 * b.y, lod, colour));
 }
 
 float UvArea(GlowTriangle g)
@@ -564,7 +566,9 @@ void SummaryCS(uint3 gid : SV_GroupID, uint bin : SV_GroupIndex)
         const float twice = length(cr);
         const float2 uv = r.uv0 + (r.duv1 + r.duv2) / 3.0;
         const float texels = TexelsOver(inst, 0.5 * abs(r.duv1.x * r.duv2.y - r.duv1.y * r.duv2.x));
-        const float3 light = GlowRadiance(inst, uv, 0.5 * log2(max(texels, 1.0)), UnpackColour8(r.colour));
+        const float3 normal = normalize(cross(r.e1, r.e2));
+        const float3 position = r.p0 + (r.e1 + r.e2) / 3.0;
+        const float3 light = GlowRadiance(inst, position, normal, uv, 0.5 * log2(max(texels, 1.0)), UnpackColour8(r.colour));
         ++own;
         power += r.power;
         lamp += r.power * LampShare(inst, light);

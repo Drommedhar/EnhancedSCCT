@@ -6,10 +6,10 @@
     "DescriptorTable(UAV(u0, space=1, numDescriptors=25, flags=DESCRIPTORS_VOLATILE | DATA_VOLATILE)), " \
     "DescriptorTable(SRV(t0, space=2, numDescriptors=unbounded, flags=DESCRIPTORS_VOLATILE)), " \
     "UAV(u0, space=3), " \
-    "DescriptorTable(SRV(t0, space=4, numDescriptors=13, flags=DESCRIPTORS_VOLATILE)), " \
+    "DescriptorTable(SRV(t0, space=4, numDescriptors=13, flags=DESCRIPTORS_VOLATILE)), SRV(t8), " \
     "StaticSampler(s0, filter=FILTER_MIN_MAG_MIP_LINEAR, addressU=TEXTURE_ADDRESS_WRAP, addressV=TEXTURE_ADDRESS_WRAP, addressW=TEXTURE_ADDRESS_WRAP)"
-// The tracing passes': the base, then (root parameter 11) the flat markers of relief, apart from the scene or the scene
-// itself (pt_primary.hlsl reliefMarkers), (12) the emissive lighting's lights (pt_emitters.hlsli emitData). The fog's,
+// The tracing passes': the base, then (root parameter 11, in the base) the materials (ptMaterials), then (12) the flat markers of relief, apart from the scene or the scene
+// itself (pt_primary.hlsl reliefMarkers), (13) the emissive lighting's lights (pt_emitters.hlsli emitData). The fog's,
 // sky's and water's signatures extend the base.
 #define PT_RS PT_RS_BASE ", SRV(t6), UAV(u1, space=3)"
 
@@ -21,6 +21,7 @@ ByteAddressBuffer indices  : register(t2);
 StructuredBuffer<InstanceRecord> instances : register(t3);
 StructuredBuffer<LightRecord> lights : register(t4);
 ByteAddressBuffer lightGrid : register(t5);
+StructuredBuffer<PtMaterialRecord> ptMaterials : register(t8);
 Texture2D<float4> textures[] : register(t0, space2);
 RWByteAddressBuffer pickOut : register(u0, space3);
 // SCCT's own shaders (pt_raster.cpp), display resolution, unjittered. Albedo: the world shaders with lighting off,
@@ -45,6 +46,8 @@ Texture2D<float4> rasterRainNormal   : register(t11, space4);
 // (raster_reflection.hlsl); with FLAG_RASTER_SURFACE
 Texture2D<float4> rasterReflectionNormal : register(t12, space4);
 SamplerState linearWrap : register(s0);
+
+#include "pt_material.hlsli"
 
 #include "pt_water.hlsli"
 
@@ -155,10 +158,28 @@ float3 LooseGlowLight(InstanceRecord inst, float2 uv, float lod)
     return t * inst.glowColour;
 }
 
-bool AlphaPasses(uint instance, uint primitive, float2 bary)
+bool AlphaPasses(uint instance, uint primitive, float2 bary, float3x4 objectToWorld, float3 rayOrigin, float3 rayDirection,
+    float rayT)
 {
     const InstanceRecord inst = instances[instance];
     const Triangle t = LoadTriangle(inst, primitive, bary);
+    if (inst.materialIndex != 0u)
+    {
+        // A masked material's alpha test, as every ray makes it: its opacity map (else its albedo's alpha) at the mesh's
+        // uv, times its opacity factor, against its cutoff. Not its custom function or triplanar mapping: a full
+        // evaluation here, in every query's candidate loop, spilled pt_primary.hlsl to scratch (RDNA4 8x4 blocks)
+        if (ptMaterials[inst.materialIndex].type != PT_MATERIAL_MASKED)
+            return true;
+        const uint opacityTexture = ptMaterials[inst.materialIndex].opacityTexture;
+        const uint albedoTexture = ptMaterials[inst.materialIndex].albedoTexture;
+        const float4 scaleOffset = ptMaterials[inst.materialIndex].uvScaleOffset;
+        const float2 factors = ptMaterials[inst.materialIndex].factors.zw;
+        const uint slot = opacityTexture != NO_TEXTURE ? opacityTexture : albedoTexture;
+        if (slot == NO_TEXTURE)
+            return factors.x >= factors.y;
+        const float4 texel = textures[NonUniformResourceIndex(slot)].SampleLevel(linearWrap, t.uv * scaleOffset.xy + scaleOffset.zw, 0.0);
+        return saturate(factors.x * (opacityTexture != NO_TEXTURE ? texel.r : texel.a)) >= factors.y;
+    }
     const float alpha = SampleAlbedo(inst, t.uv, 0).a;
     if ((inst.flags & INST_FLAG_DECAL) != 0u)
     {
@@ -279,7 +300,8 @@ Hit TraceClosestRange(float3 origin, float3 direction, float tMin, float tMax, u
         else
 #endif
         if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
-            AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
+            AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics(),
+                q.CandidateObjectToWorld3x4(), ray.Origin, ray.Direction, q.CandidateTriangleRayT()))
             q.CommitNonOpaqueTriangleHit();
     }
 
@@ -324,7 +346,8 @@ Hit TraceTrianglesRange(float3 origin, float3 direction, float tMin, float tMax,
     while (q.Proceed())
     {
         if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
-            AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
+            AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics(),
+                q.CandidateObjectToWorld3x4(), ray.Origin, ray.Direction, q.CandidateTriangleRayT()))
             q.CommitNonOpaqueTriangleHit();
     }
 
@@ -518,7 +541,7 @@ bool GlassShadowsOn()
 // One pane a glass ray meets (a candidate of its query): what it lets through times through; false once nearly nothing is
 // left (the ray may end)
 bool GlassThrough(inout float3 through, uint id, uint primitive, float3x4 toWorld, float2 bary, float3 origin, float3 direction,
-    float3 receiverN)
+    float3 receiverN, float rayT)
 {
     if (OnLayerPlane(id, primitive, toWorld, origin, receiverN))
         return true;
@@ -555,9 +578,31 @@ bool GlassThrough(inout float3 through, uint id, uint primitive, float3x4 toWorl
         for (uint stack = 0u; stack < GLASS_SHADOW_STACK && record != NO_LAYER; ++stack)
         {
             const InstanceRecord li = instances[record];
-            const float4 texel = SampleTexel(li, LoadTriangle(li, primitive, bary).uv, 0.0);
-            const float alpha = saturate(texel.a * li.tint.a * VertexColour(li, primitive, bary).a);
-            const float3 colour = saturate(texel.rgb * li.tint.rgb);
+            const float2 uv = LoadTriangle(li, primitive, bary).uv;
+            const float4 texel = SampleTexel(li, uv, 0.0);
+            float alpha = saturate(texel.a * li.tint.a * VertexColour(li, primitive, bary).a);
+            float3 colour = saturate(texel.rgb * li.tint.rgb);
+            if (li.materialIndex != 0u)
+            {
+                PtMaterialInput input = (PtMaterialInput)0;
+                input.uv = uv;
+                const Triangle tri = LoadTriangle(li, primitive, bary);
+                const float3x3 rotation = (float3x3)toWorld;
+                const float3 edge1 = mul(rotation, tri.p1 - tri.p0);
+                const float3 edge2 = mul(rotation, tri.p2 - tri.p0);
+                const float3 normal = normalize(cross(edge1, edge2));
+                input.worldPosition = origin + direction * rayT;
+                input.shadingNormal = normal;
+                input.geometricNormal = normal;
+                PtBuildMaterialFrame(tri.uv0, tri.uv1, tri.uv2, edge1, edge2, normal, input.tangent, input.bitangent);
+                input.vertexColour = VertexColour(li, primitive, bary);
+                input.time = float(frameIndex);
+                input.rain = saturate(li.wetness);
+                input.rayKind = 4u;
+                const PtMaterialOutput output = PtEvaluateMaterial(ptMaterials[li.materialIndex], input, PT_EVAL_COLOUR);
+                alpha = output.opacity * input.vertexColour.a;
+                colour = saturate(output.albedo);
+            }
             const float peak = max(colour.r, max(colour.g, colour.b));
             // Where the layer lies (alpha), its colour's hue; where it is open, nothing. And of the light that falls
             // on the layer itself, what it scatters on to the far side (GLASS_SCATTER of what its colour does not
@@ -593,7 +638,7 @@ float3 GlassTransmit(float3 origin, float3 direction, float tMin, float distance
     q.TraceRayInline(scene, GLASS_RAY_FLAGS, GLASS_RAY_MASK, ray);
     while (q.Proceed())
         if (!GlassThrough(through, q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(),
-                q.CandidateTriangleBarycentrics(), origin, direction, receiverN))
+                q.CandidateTriangleBarycentrics(), origin, direction, receiverN, q.CandidateTriangleRayT()))
             q.Abort();
     return through;
 }
@@ -645,7 +690,7 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
             if (mask == GLASS_RAY_MASK)
             {
                 if (!GlassThrough(through, q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(),
-                        q.CandidateTriangleBarycentrics(), origin, direction, receiverN))
+                        q.CandidateTriangleBarycentrics(), origin, direction, receiverN, q.CandidateTriangleRayT()))
                     q.Abort();
             }
 #ifndef PT_NO_BOX_RELIEF
@@ -660,7 +705,8 @@ float3 Visible(float3 origin, float3 direction, float distance, float3 receiverN
 #endif
             else if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
                 !OnLayerPlane(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(), origin, receiverN) &&
-                AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
+                AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics(),
+                    q.CandidateObjectToWorld3x4(), ray.Origin, ray.Direction, q.CandidateTriangleRayT()))
                 q.CommitNonOpaqueTriangleHit();
         }
         if (mask == GLASS_RAY_MASK)
@@ -739,7 +785,8 @@ bool VisibleFlat(float3 origin, float3 direction, float distance, float3 receive
     {
         if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
             !OnLayerPlane(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectToWorld3x4(), origin, receiverN) &&
-            AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics()))
+            AlphaPasses(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics(),
+                q.CandidateObjectToWorld3x4(), ray.Origin, ray.Direction, q.CandidateTriangleRayT()))
             q.CommitNonOpaqueTriangleHit();
     }
     return q.CommittedStatus() == COMMITTED_NOTHING;

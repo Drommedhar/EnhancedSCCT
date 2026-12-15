@@ -70,6 +70,21 @@ struct InstanceRecord
     // A mesh the game rebuilds each frame (a swinging cloth): its vertices of the last frame in the vertex arena;
     // NO_PREV_VERTICES without (pt_primary.hlsl MotionVector)
     uint   prevVertexBase;
+    uint   materialIndex;
+};
+
+struct PtMaterialRecord
+{
+    uint type;
+    uint flags;
+    uint albedoTexture, normalTexture, heightTexture, roughnessTexture;
+    uint metallicTexture, opacityTexture, emissiveTexture, customFunction;
+    float4 albedo;
+    float4 factors;
+    float4 effects;
+    float4 uvScaleOffset;
+    float4 emissive;
+    float4 params[8];
 };
 
 #define NO_PREV_VERTICES 0xFFFFFFFFu

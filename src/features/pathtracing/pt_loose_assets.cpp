@@ -3,6 +3,7 @@
 #include "pt_loose_internal.hpp"
 #include "pt_backend_internal.hpp"
 #include "pt_level_settings.hpp"
+#include "pt_material_runtime.hpp"
 #include "common.hpp"
 #include "scct_globals.hpp"
 #include "ue_reflect.hpp"
@@ -12,6 +13,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <fstream>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -1196,6 +1198,265 @@ namespace
             stats.meshFailed;
     }
     std::chrono::steady_clock::time_point lastSummary{};
+
+    struct PtMaterial
+    {
+        std::string name;
+        PtMaterialRecord record{};
+        std::vector<std::pair<ID3D12Resource*, uint32_t>> resources;
+        const void* reliefNormalKey{};
+        const void* reliefHeightKey{};
+        ReliefReader reliefReader;
+    };
+    std::vector<PtMaterial> ptMaterials(1);
+    std::unordered_map<std::string, uint32_t> ptMaterialByName;
+    std::vector<std::pair<std::string, std::string>> ptCustomFunctions;
+    std::unordered_map<std::string, uint32_t> ptCustomSources;   // HLSL source -> its function id, shared by materials
+    std::unordered_set<std::string> seenGameMaterialNames;
+    uint32_t ptMaterialGeneration = 0;
+    uint32_t bindingWarningsGeneration = (std::numeric_limits<uint32_t>::max)();
+    uint64_t bindingValidationStartFrame = 0;
+    bool bindingWarningsIssued = false;
+
+    std::string MaterialLower(std::string_view value)
+    {
+        std::string result(value);
+        for (char& ch : result)
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return result;
+    }
+
+    float JsonNumber(const Json* value, float fallback)
+    {
+        return value && value->type == Json::Type::Number ? static_cast<float>(value->number) : fallback;
+    }
+
+    void JsonFloat3(const Json* value, float* out, const float* fallback)
+    {
+        for (uint32_t i = 0; i < 3; ++i)
+            out[i] = fallback[i];
+        if (!value || value->type != Json::Type::Array || value->items.size() < 3)
+            return;
+        for (uint32_t i = 0; i < 3; ++i)
+            out[i] = value->items[i].type == Json::Type::Number ? static_cast<float>(value->items[i].number) : fallback[i];
+    }
+
+    void JsonFloat2(const Json* value, float* out, float x, float y)
+    {
+        out[0] = x;
+        out[1] = y;
+        if (value && value->type == Json::Type::Array && value->items.size() >= 2)
+            for (uint32_t i = 0; i < 2; ++i)
+                if (value->items[i].type == Json::Type::Number)
+                    out[i] = static_cast<float>(value->items[i].number);
+    }
+
+    std::vector<std::filesystem::path> MaterialFolders()
+    {
+        std::vector<std::filesystem::path> folders;
+        const auto configured = LevelSettings::Key("MaterialPath").value_or("plugins\\EnhancedSCCT\\Materials");
+        size_t begin = 0;
+        while (begin <= configured.size())
+        {
+            const size_t end = configured.find(';', begin);
+            const std::string item = configured.substr(begin, end == std::string::npos ? std::string::npos : end - begin);
+            if (!item.empty())
+            {
+                std::filesystem::path path = std::filesystem::u8path(item);
+                folders.push_back(path.is_absolute() ? path : sExePath / path);
+            }
+            if (end == std::string::npos)
+                break;
+            begin = end + 1;
+        }
+        return folders;
+    }
+
+    bool LoadMaterialLibrary(List* list)
+    {
+        if (ptMaterialGeneration == LevelSettings::Generation())
+            return false;
+        if (ptMaterialGeneration != 0u)
+            ResetReliefMaps();
+        for (size_t i = 1; i < ptMaterials.size(); ++i)
+            for (const auto& [resource, slot] : ptMaterials[i].resources)
+                DeferRelease(resource, slot);
+        ptMaterials.clear();
+        ptMaterials.emplace_back();
+        ptMaterialByName.clear();
+        ptCustomFunctions.clear();
+        ptCustomSources.clear();
+        seenGameMaterialNames.clear();
+        ptMaterialGeneration = LevelSettings::Generation();
+        std::vector<std::filesystem::path> files;
+        std::error_code ec;
+        for (const auto& folder : MaterialFolders())
+        {
+            ec.clear();
+            const bool exists = std::filesystem::is_directory(folder, ec);
+            spdlog::info("PathTracing: material search path {} ({})", folder.string(), exists ? "found" : "missing");
+            if (exists)
+                for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+                    if (it->is_regular_file(ec) && it->path().extension() == ".ptmat")
+                        files.push_back(it->path());
+        }
+        std::sort(files.begin(), files.end());
+        for (const auto& file : files)
+        {
+            if (ptMaterials.size() >= 1024)
+            {
+                spdlog::warn("PathTracing: material library stopped at its 1024 record limit");
+                break;
+            }
+            std::ifstream input(file, std::ios::binary);
+            if (!input)
+            {
+                spdlog::warn("PathTracing: material {} could not be opened", file.string());
+                continue;
+            }
+            const std::string source((std::istreambuf_iterator<char>(input)), {});
+            Json json;
+            std::string error;
+            if (!ParseJson(source, json, error) || json.type != Json::Type::Object)
+            {
+                spdlog::warn("PathTracing: material {} could not be read: {}", file.string(), error.empty() ? "invalid JSON" : error);
+                continue;
+            }
+            PtMaterial material;
+            material.name = file.stem().string();
+            const std::string type = json.String("type").value_or("opaque");
+            material.record.type = type == "masked" ? 1u : type == "glass" ? 2u : type == "water" ? 3u :
+                type == "foliage" ? 4u : type == "emissive" ? 5u : 0u;
+            const Json* factors = json.Find("factors");
+            const Json* uv = json.Find("uv");
+            material.record.albedo[0] = material.record.albedo[1] = material.record.albedo[2] = 1.0f;
+            material.record.factors[0] = JsonNumber(factors ? factors->Find("roughness") : nullptr, 1.0f);
+            material.record.factors[1] = JsonNumber(factors ? factors->Find("metallic") : nullptr, 0.0f);
+            material.record.factors[2] = JsonNumber(factors ? factors->Find("opacity") : nullptr, 1.0f);
+            material.record.factors[3] = JsonNumber(factors ? factors->Find("alphaRef") : nullptr, 0.5f);
+            const float white[3]{ 1, 1, 1 };
+            JsonFloat3(factors ? factors->Find("albedo") : nullptr, material.record.albedo, white);
+            const float black[3]{};
+            JsonFloat3(factors ? factors->Find("emissive") : nullptr, material.record.emissive, black);
+            material.record.effects[0] = JsonNumber(factors ? factors->Find("normalStrength") : nullptr, 1.0f);
+            material.record.effects[1] = JsonNumber(factors ? factors->Find("heightScale") : nullptr, 0.0f);
+            material.record.effects[2] = JsonNumber(factors ? factors->Find("transmission") : nullptr,
+                material.record.type == 4u ? 0.35f : 0.0f);
+            material.record.effects[3] = 1.0f;
+            const Json* uvScale = uv ? uv->Find("scale") : nullptr;
+            const Json* uvOffset = uv ? uv->Find("offset") : nullptr;
+            JsonFloat2(uvScale, material.record.uvScaleOffset, 1.0f, 1.0f);
+            JsonFloat2(uvOffset, material.record.uvScaleOffset + 2, 0.0f, 0.0f);
+            if (uv && uv->Find("space") && uv->String("space").value_or("mesh") == "triplanar")
+            {
+                material.record.flags |= 1u;
+                material.record.uvScaleOffset[0] = JsonNumber(uv->Find("triplanarScale"), 0.01f);
+            }
+            if (json.Bool("relief").value_or(false))
+                material.record.flags |= 2u;
+            material.record.albedoTexture = material.record.normalTexture = material.record.heightTexture = NoTexture;
+            material.record.roughnessTexture = material.record.metallicTexture = material.record.opacityTexture = NoTexture;
+            material.record.emissiveTexture = NoTexture;
+            if (const Json* params = json.Find("params"); params && params->type == Json::Type::Array)
+                for (uint32_t p = 0; p < std::min<uint32_t>(8, static_cast<uint32_t>(params->items.size())); ++p)
+                    if (params->items[p].type == Json::Type::Array)
+                        for (uint32_t c = 0; c < std::min<uint32_t>(4, static_cast<uint32_t>(params->items[p].items.size())); ++c)
+                            if (params->items[p].items[c].type == Json::Type::Number)
+                                material.record.params[p][c] = static_cast<float>(params->items[p].items[c].number);
+            const Json* textures = json.Find("textures");
+            const auto upload = [&](const char* key, MapKind kind, uint32_t& slot)
+            {
+                const std::string name = textures ? textures->String(key).value_or("") : "";
+                if (name.empty())
+                    return;
+                Image image;
+                std::string why;
+                DecodeOptions options;
+                options.kind = kind;
+                options.maxSize = 2048;
+                if (!LoadMap(file.parent_path() / std::filesystem::u8path(name), options, image, why))
+                {
+                    spdlog::warn("PathTracing: material {} {} map not loaded: {}", material.name, key, why);
+                    return;
+                }
+                if (image.decodeSrgb && std::string_view(key) == "albedo")
+                    material.record.flags |= 4u;
+                if (image.decodeSrgb && std::string_view(key) == "emissive")
+                    material.record.flags |= 8u;
+                Uploaded texture = Upload(list, image, kind);
+                if (texture.resource)
+                {
+                    slot = texture.slot;
+                    material.resources.emplace_back(texture.resource, texture.slot);
+                    if (std::string_view(key) == "normal")
+                        material.reliefNormalKey = texture.resource;
+                    else if (std::string_view(key) == "height")
+                        material.reliefHeightKey = texture.resource;
+                }
+            };
+            upload("albedo", MapKind::Albedo, material.record.albedoTexture);
+            upload("normal", MapKind::Normal, material.record.normalTexture);
+            upload("height", MapKind::Height, material.record.heightTexture);
+            upload("roughness", MapKind::Roughness, material.record.roughnessTexture);
+            upload("metallic", MapKind::Metalness, material.record.metallicTexture);
+            upload("opacity", MapKind::Height, material.record.opacityTexture);
+            upload("emissive", MapKind::Emissive, material.record.emissiveTexture);
+            if ((material.record.flags & 2u) != 0u && material.reliefNormalKey && material.reliefHeightKey)
+            {
+                const std::filesystem::path normalFile = file.parent_path() / std::filesystem::u8path(textures->String("normal").value_or(""));
+                const std::filesystem::path heightFile = file.parent_path() / std::filesystem::u8path(textures->String("height").value_or(""));
+                const float depth = Current().reliefDepth;
+                material.reliefReader = [normalFile, heightFile, depth](ReliefSource& out)
+                {
+                    out.depth = depth;
+                    out.depthFrom = "LooseReliefDepth (material relief)";
+                    std::string error;
+                    if (!ReadNormals(normalFile, false, 1024, out.width, out.height, out.nx, out.ny, out.nz, error) ||
+                        !ReadHeights(heightFile, out.width, out.height, out.heights, error))
+                    {
+                        spdlog::warn("PathTracing: material relief maps not read: {}", error);
+                        return false;
+                    }
+                    out.heightFormat = "material " + heightFile.extension().string();
+                    return true;
+                };
+            }
+            material.record.customFunction = 0;
+            if (const auto customFile = json.String("hlsl"))
+            {
+                std::ifstream customInput(file.parent_path() / std::filesystem::u8path(*customFile), std::ios::binary);
+                const std::string customSource((std::istreambuf_iterator<char>(customInput)), {});
+                const size_t function = customSource.find("void Material(");
+                if (customInput && function != std::string::npos)
+                {
+                    // Materials with the same HLSL share one function: every function is inlined into each of the
+                    // traced passes, and the driver compiles those inside the 32-bit game, so copies cost address space
+                    const auto shared = ptCustomSources.find(customSource);
+                    if (shared != ptCustomSources.end())
+                    {
+                        material.record.customFunction = shared->second;
+                        ptCustomFunctions[shared->second - 1].first += "+" + material.name;
+                    }
+                    else
+                    {
+                        material.record.customFunction = static_cast<uint32_t>(ptCustomFunctions.size() + 1);
+                        std::string wrapped = customSource;
+                        wrapped.replace(function + 5, 8, "Material_" + std::to_string(material.record.customFunction));
+                        ptCustomFunctions.emplace_back(material.name, std::move(wrapped));
+                        ptCustomSources.emplace(customSource, material.record.customFunction);
+                    }
+                }
+                else
+                    spdlog::warn("PathTracing: material {} custom HLSL has no void Material(...) function", material.name);
+            }
+            const uint32_t index = static_cast<uint32_t>(ptMaterials.size());
+            ptMaterialByName.insert_or_assign(MaterialLower(material.name), index);
+            spdlog::info("PathTracing: loaded material {} (type {}, index {})", material.name, type, index);
+            ptMaterials.push_back(std::move(material));
+        }
+        spdlog::info("PathTracing: material library has {} materials", ptMaterials.size() - 1);
+        return true;
+    }
 }
 
 void pt::bk::LooseUpdate(List* list)
@@ -1224,6 +1485,152 @@ void pt::bk::LooseUpdate(List* list)
     {
         LogSummary("queue drained");
         lastSummary = now;
+    }
+}
+
+void pt::bk::MaterialLibraryUpdate(List* list)
+{
+    if (LoadMaterialLibrary(list))
+        PtMaterialRuntimeStart(ptCustomFunctions);
+}
+
+uint32_t pt::bk::MaterialByName(std::string_view name)
+{
+    const auto find = [](std::string_view key)
+    {
+        const auto found = ptMaterialByName.find(MaterialLower(key));
+        return found == ptMaterialByName.end() ? 0u : found->second;
+    };
+    if (const uint32_t exact = find(name))
+        return exact;
+    const size_t separator = name.rfind(':');
+    return separator == std::string_view::npos ? 0u : find(name.substr(separator + 1));
+}
+
+uint32_t pt::bk::MaterialTypeOf(uint32_t index)
+{
+    return index < ptMaterials.size() ? ptMaterials[index].record.type : 0u;
+}
+
+bool pt::bk::MaterialGlowOf(uint32_t index, float glow[3])
+{
+    if (index == 0u || index >= ptMaterials.size())
+        return false;
+    const float* emissive = ptMaterials[index].record.emissive;
+    glow[0] = emissive[0];
+    glow[1] = emissive[1];
+    glow[2] = emissive[2];
+    return glow[0] > 0.0f || glow[1] > 0.0f || glow[2] > 0.0f;
+}
+
+bool pt::bk::MaterialReliefInfo(uint32_t index, const void*& normalKey, const void*& heightKey, ReliefReader& reader,
+    std::string& materialName)
+{
+    if (index == 0u || index >= ptMaterials.size())
+        return false;
+    const PtMaterial& material = ptMaterials[index];
+    if (!material.reliefReader || !material.reliefNormalKey || !material.reliefHeightKey)
+        return false;
+    normalKey = material.reliefNormalKey;
+    heightKey = material.reliefHeightKey;
+    reader = material.reliefReader;
+    materialName = material.name;
+    return true;
+}
+
+uint32_t pt::bk::MaterialForGameName(std::string_view name)
+{
+    // Asked for every instance every frame: the level's Material. keys (a scan of every key of its sections) and each
+    // name's answer are kept until the settings or the material library change. Read for each call they took 240 ms a
+    // frame on the remade lighthouse (2 fps)
+    static uint32_t cachedGeneration = (std::numeric_limits<uint32_t>::max)();
+    static size_t cachedMaterials = 0;
+    static std::unordered_map<std::string, std::string> bindings;
+    static std::unordered_map<std::string, uint32_t> resolved;
+    const uint32_t generation = LevelSettings::Generation();
+    if (cachedGeneration != generation || cachedMaterials != ptMaterials.size() ||
+        (seenGameMaterialNames.empty() && !resolved.empty()))
+    {
+        cachedGeneration = generation;
+        cachedMaterials = ptMaterials.size();
+        bindings.clear();
+        resolved.clear();
+        for (auto& [gameName, materialName] : LevelSettings::KeysWith("Material."))
+            bindings.emplace(std::move(gameName), std::move(materialName));
+    }
+    std::string source = MaterialLower(name);
+    if (const auto known = resolved.find(source); known != resolved.end())
+        return known->second;
+    seenGameMaterialNames.insert(source);
+    uint32_t index = 0;
+    if (const auto binding = bindings.find(source); binding != bindings.end())
+    {
+        index = MaterialByName(binding->second);
+        static std::unordered_set<std::string> logged;
+        if (logged.insert(source + "=" + MaterialLower(binding->second)).second)
+        {
+            spdlog::info("PathTracing: material binding {} -> {} (index {})", name, binding->second, index);
+            if (index == 0)
+                spdlog::warn("PathTracing: material binding {} names missing ptmat {}", name, binding->second);
+        }
+    }
+    resolved.emplace(std::move(source), index);
+    return index;
+}
+
+uint32_t pt::bk::MaterialForMeshName(std::string_view name)
+{
+    if (const uint32_t direct = MaterialByName(name))
+        return direct;
+    const size_t separator = name.rfind(':');
+    return MaterialForGameName(separator == std::string_view::npos ? name : name.substr(separator + 1));
+}
+
+void pt::bk::ValidateMaterialBindings(uint64_t frameIndex)
+{
+    const uint32_t generation = LevelSettings::Generation();
+    if (bindingWarningsGeneration != generation)
+    {
+        bindingWarningsGeneration = generation;
+        bindingValidationStartFrame = frameIndex;
+        bindingWarningsIssued = false;
+        return;
+    }
+    if (bindingWarningsIssued)
+        return;
+    // Scene instances stream in during level startup, so allow their material names to be observed first.
+    if (frameIndex < bindingValidationStartFrame + 120u)
+        return;
+    bindingWarningsIssued = true;
+    for (const auto& [gameName, materialName] : LevelSettings::KeysWith("Material."))
+        if (!seenGameMaterialNames.contains(gameName))
+            spdlog::warn("PathTracing: material binding {} -> {} did not match a level material", gameName, materialName);
+}
+
+void pt::bk::CopyMaterialRecords(PtMaterialRecord* destination, uint32_t capacity, uint32_t& count)
+{
+    count = std::min(static_cast<uint32_t>(ptMaterials.size()), capacity);
+    // A custom function's number means a function only in the set compiled for these materials: until that is live
+    // (another level's set may be), every material shows its maps and factors
+    const bool functionsLive = PtMaterialRuntimeFunctionsLive();
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        destination[i] = ptMaterials[i].record;
+        if (!functionsLive)
+            destination[i].customFunction = 0;
+    }
+    // Index 0 is no material: never evaluated, but whatever reads it finds no texture (slot 0 is a game texture's,
+    // which can be freed) and white factors, as SceneInit left it
+    if (count > 0)
+    {
+        PtMaterialRecord& none = destination[0];
+        none = {};
+        none.albedoTexture = none.normalTexture = none.heightTexture = none.roughnessTexture = NoTexture;
+        none.metallicTexture = none.opacityTexture = none.emissiveTexture = NoTexture;
+        none.albedo[0] = none.albedo[1] = none.albedo[2] = none.albedo[3] = 1.0f;
+        none.factors[0] = none.factors[2] = 1.0f;
+        none.factors[3] = 0.5f;
+        none.uvScaleOffset[0] = none.uvScaleOffset[1] = 1.0f;
     }
 }
 
@@ -1368,6 +1775,16 @@ void pt::bk::LooseReset()
                 DeferRelease(s.resources[k], s.slots[k]);
                 ++released;
             }
+    for (size_t i = 1; i < ptMaterials.size(); ++i)
+        for (const auto& [resource, slot] : ptMaterials[i].resources)
+            DeferRelease(resource, slot);
+    ptMaterials.clear();
+    ptMaterials.emplace_back();
+    ptMaterialByName.clear();
+    ptCustomFunctions.clear();
+    ptCustomSources.clear();
+    PtMaterialRuntimeStart({});
+    ptMaterialGeneration = 0;
     if (released)
         spdlog::info("PathTracing: loose assets let go: {} sets, {} textures, {:.1f} MB; {} meshes", sets.size(), released,
             gpuBytes.load() / 1048576.0, meshes.size());

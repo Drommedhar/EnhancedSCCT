@@ -99,8 +99,9 @@ float3 VisibleNormal(float3 mapped, float3 face, float3 incoming)
     return mapped;
 }
 
-float3 ShadingNormal(InstanceRecord inst, float2 uv, float3 tangent, float3 bitangent, bool hasFrame,
-                     float3 normal, float3 face, float3 incoming, float footprint, float centerHeight, float heightLod, out float4 normalSample)
+float3 ShadingNormal(InstanceRecord inst, uint heightTexture, float heightScale, bool looseHeight, float2 uv,
+                     float3 tangent, float3 bitangent, bool hasFrame, float3 normal, float3 face, float3 incoming,
+                     float footprint, float centerHeight, float heightLod, out float4 normalSample)
 {
     normalSample = float4(0.5, 0.5, 1.0, 1.0);
     if (!hasFrame)
@@ -121,20 +122,19 @@ float3 ShadingNormal(InstanceRecord inst, float2 uv, float3 tangent, float3 bita
         haveNormal = true;
     }
 
-    if (inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5 && heightLod < 2.2)
+    if (heightTexture != NO_TEXTURE && heightScale > 1e-5 && heightLod < 2.2)
     {
         // Fast 2-tap forward difference reusing centerHeight from ApplyParallax
         uint w, h, levels;
-        textures[NonUniformResourceIndex(inst.heightTexture)].GetDimensions(0, w, h, levels);
+        textures[NonUniformResourceIndex(heightTexture)].GetDimensions(0, w, h, levels);
         const float2 texel = 1.0 / max(float2(w, h), 1.0);
-        const float hR = SampleHeight(inst.heightTexture, uv + float2(texel.x, 0.0), heightLod);
-        const float hU = SampleHeight(inst.heightTexture, uv + float2(0.0, texel.y), heightLod);
+        const float hR = SampleHeight(heightTexture, uv + float2(texel.x, 0.0), heightLod);
+        const float hU = SampleHeight(heightTexture, uv + float2(0.0, texel.y), heightLod);
         // The game's height maps: subtle, a fixed strength. A loose set's (INST_FLAG_LOOSE_HEIGHT, no normal map at all):
         // full range, so its own slope, heightScale deep over the uv tile (a texel's rise over its width), kept sane
-        const bool looseHeight = (inst.flags & INST_FLAG_LOOSE_HEIGHT) != 0u;
         float2 bump = float2(centerHeight - hR, centerHeight - hU) * (haveNormal ? 1.45 : 4.5);
         if (looseHeight)
-            bump = clamp(float2(centerHeight - hR, centerHeight - hU) * inst.heightScale * float2(w, h), -4.0, 4.0);
+            bump = clamp(float2(centerHeight - hR, centerHeight - hU) * heightScale * float2(w, h), -4.0, 4.0);
         ts.xy += bump * (nStrength * saturate(1.0 - heightLod * 0.4));
         haveNormal = true;
     }
@@ -697,35 +697,72 @@ Surface SurfaceAt(Hit h, InstanceRecord inst, float3 rayDir, float travelled)
     // Real relief (INST_FLAG_RELIEF) is not shifted by the parallax: the ray met its texel. Its height map still shades it.
     // A loose set's height map (INST_FLAG_LOOSE_HEIGHT) neither: only its bump
     const bool displaced = (inst.flags & INST_FLAG_RELIEF) != 0u;
-    const bool looseHeight = (inst.flags & INST_FLAG_LOOSE_HEIGHT) != 0u;
-    const float2 nUv = hasFrame && !displaced && !looseHeight
-        ? ApplyParallax(inst.heightTexture, inst.heightScale, t.nUv, V, tangent, bitangent, n, nFootprint, parallaxHeight, parallaxLod)
+    // A material (inst.materialIndex) replaces the game's maps: its own normal map, no parallax from the game's height map
+    // (its relief, when it has one, is diced geometry)
+    const bool material = inst.materialIndex != 0u;
+    const uint heightTexture = material ? NO_TEXTURE : inst.heightTexture;
+    const float heightScale = inst.heightScale;
+    const bool looseMaterialHeight = (inst.flags & INST_FLAG_LOOSE_HEIGHT) != 0u;
+    const float2 nUv = hasFrame && !displaced && !looseMaterialHeight
+        ? ApplyParallax(heightTexture, heightScale, t.nUv, V, tangent, bitangent, n, nFootprint, parallaxHeight, parallaxLod)
         : t.nUv;
-    if (hasFrame && (displaced || looseHeight) && inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5)
+    if (hasFrame && (displaced || looseMaterialHeight) && heightTexture != NO_TEXTURE && heightScale > 1e-5)
     {
-        const float lod = max(TextureLod(inst.heightTexture, nFootprint) - 0.5, 0.0);
+        const float lod = max(TextureLod(heightTexture, nFootprint) - 0.5, 0.0);
         if (saturate(1.0 - lod * 0.32) > 0.08)
         {
             parallaxLod = lod;
-            parallaxHeight = SampleHeight(inst.heightTexture, nUv, lod);
+            parallaxHeight = SampleHeight(heightTexture, nUv, lod);
         }
     }
     const float2 uv = t.uv + (nUv - t.nUv);
-
-    float4 normalSample;
-    n = ShadingNormal(inst, nUv, tangent, bitangent, hasFrame, n, face, rayDir, nFootprint, parallaxHeight, parallaxLod, normalSample);
-
-    const float lod = TextureLod(inst.texture, footprint);
-    const float4 texel = SampleAlbedo(inst, uv, max(lod, 0.0));
-    float3 baseColor = saturate(texel.rgb);
-    if (inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5 && !displaced && !looseHeight)
-        baseColor *= lerp(0.68, 1.0, parallaxHeight);
 
     // On real relief the point the ray met lies off the flat triangle, at the barycentrics of its texture coordinates
     const float3 flatPos = mul(h.objectToWorld, float4(t.p0, 1.0)) + e1 * h.bary.x + e2 * h.bary.y;
     const float3 flatLocal = t.p0 + (t.p1 - t.p0) * h.bary.x + (t.p2 - t.p0) * h.bary.y;
     const float3 localPos = h.relief ? h.reliefLocal : flatLocal;
     const float3 hitPos = h.relief ? mul(h.objectToWorld, float4(h.reliefLocal, 1.0)) : flatPos;
+
+    // The game's maps or the material's, never both: both at once spilled this pass to scratch
+    float4 normalSample = float4(0.5, 0.5, 1.0, 1.0);
+    float lod;
+    float3 baseColor;
+    if (!material)
+    {
+        n = ShadingNormal(inst, heightTexture, heightScale, looseMaterialHeight, nUv, tangent, bitangent, hasFrame, n,
+            face, rayDir, nFootprint, parallaxHeight, parallaxLod, normalSample);
+        lod = TextureLod(inst.texture, footprint);
+        const float4 texel = SampleAlbedo(inst, uv, max(lod, 0.0));
+        baseColor = saturate(texel.rgb);
+        if (inst.heightTexture != NO_TEXTURE && inst.heightScale > 1e-5 && !displaced && !looseMaterialHeight)
+            baseColor *= lerp(0.68, 1.0, parallaxHeight);
+    }
+    else
+    {
+        const PtMaterialRecord record = ptMaterials[inst.materialIndex];
+        // Its mip: a pixel's footprint in its uv, the mesh's uv scaled or (triplanar) the world scaled per unit
+        const float uvFootprint = ((record.flags & 1u) != 0u ? coneWidth / grazing : footprint) * record.uvScaleOffset.x;
+        lod = TextureLod(record.albedoTexture, uvFootprint);
+        PtMaterialInput materialInput = (PtMaterialInput)0;
+        materialInput.worldPosition = hitPos;
+        materialInput.shadingNormal = n;
+        materialInput.geometricNormal = face;
+        materialInput.tangent = tangent;
+        materialInput.bitangent = bitangent;
+        materialInput.uv = uv;
+        materialInput.vertexColour = 1.0;
+        materialInput.rain = saturate(inst.wetness);
+        materialInput.time = float(frameIndex);
+        materialInput.rayKind = 0u;
+        materialInput.lod = max(lod, 0.0);
+        // Its colour, normal and height here; its roughness, metallic and glow where ShadeSurface uses them (MaterialAt)
+        const PtMaterialOutput materialOutput = PtEvaluateMaterial(record, materialInput, PT_EVAL_SURFACE);
+        baseColor = saturate(materialOutput.albedo);
+        parallaxHeight = record.heightTexture != NO_TEXTURE ? materialOutput.height : 1.0;
+        if (hasFrame)
+            n = VisibleNormal(normalize(tangent * materialOutput.normal.x + bitangent * materialOutput.normal.y +
+                n * materialOutput.normal.z), face, rayDir);
+    }
 
     Surface s;
     s.triUv = t.uv;
@@ -756,6 +793,23 @@ Surface SurfaceAt(Hit h, InstanceRecord inst, float3 rayDir, float travelled)
     s.prevLocal = PrevLocal(inst, h.primitive, h.bary, flatLocal, localPos);
     s.hitPos = hitPos;
     return s;
+}
+
+// A material's channels the camera's surface is lit with, read where ShadeSurface uses them (PT_EVAL_ bits): SurfaceAt
+// read its colour, normal and height
+PtMaterialOutput MaterialAt(InstanceRecord inst, Surface s, uint mode)
+{
+    PtMaterialInput input = (PtMaterialInput)0;
+    input.worldPosition = s.hitPos;
+    input.shadingNormal = s.vertexNormal;
+    input.geometricNormal = s.face;
+    input.uv = s.uv;
+    input.vertexColour = 1.0;
+    input.rain = saturate(inst.wetness);
+    input.time = float(frameIndex);
+    input.rayKind = 0u;
+    input.lod = max(s.lod, 0.0);
+    return PtEvaluateMaterial(ptMaterials[inst.materialIndex], input, mode);
 }
 
 // Whether two triangles of an instance share an edge: two corners in the same place (a hard edge splits its vertices)
@@ -1057,13 +1111,22 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     float3 F0;
     const float envRefl = rasterHit && rasterRefl >= 0.0 ? rasterRefl : saturate(inst.envReflectivity);
     const float wet = saturate(inst.wetness);
+    // A material's own, or the game's and a loose set's (never both worked out: that spilled this pass to scratch)
+    if (inst.materialIndex != 0u)
+    {
+        const PtMaterialOutput shading = MaterialAt(inst, s, PT_EVAL_PBR | PT_EVAL_HEIGHT);
+        roughness = max(shading.roughness, 0.01);
+        metallic = shading.metallic;
+        F0 = lerp(0.04 * shading.specular, baseColor, metallic);
+    }
+    else
     {
         const ScctSpec spec = ScctSpecular(inst, specMask, exponent, envRefl, wet, rasterHit && rasterRefl >= 0.0 ? rasterReflTint : 1.0);
         roughness = spec.roughness;
         metallic = spec.metallic;
         F0 = spec.F0;
+        LooseSpecular(inst, uv, max(s.lod, 0.0), baseColor, envRefl, wet, roughness, metallic, F0);
     }
-    LooseSpecular(inst, uv, max(s.lod, 0.0), baseColor, envRefl, wet, roughness, metallic, F0);
     // The PBR variant under a puddle: the film of water on it is what reflects, as smooth as water as far as it is wet
     // (its set's rough map lit the lighthouse's puddles as a broad milky glow under the lamp; the game's surface takes its
     // highlight from the game's specular, pt_direct.hlsl). Not the game's environment pass elsewhere: on the sets of the
@@ -1163,7 +1226,8 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
         }
     }
 
-    // Emissive: base emissive + HDR glow mask texture
+    // Emissive: base emissive + HDR glow mask texture. A material's glow colour is in inst.emissive (WriteInstance): read
+    // here, it spilled this pass to scratch
     float3 emissive = rasterHit ? 0.0 : max(inst.emissive, 0.0);
     if (!rasterHit && inst.emissiveMaskScale > 0.0 && inst.emissiveTexture != NO_TEXTURE)
     {
@@ -1284,7 +1348,12 @@ void ShadeSurface(uint2 pixel, bool isCenterPixel, bool reliefPassed, Hit h, boo
     screen[S_HIT_POS][pixel]               = float4(hitPos, pbrSurface ? -1.0 - float(pbrCode)
                                                                        : PackGameSpecular(specMask, exponent));
     // A two-sided surface's face normal at length 0.5 (INST_FLAG_TWO_SIDED): pt_direct.hlsl lets light through it
-    screen[S_FACE_NORM][pixel]             = float4(face * ((inst.flags & INST_FLAG_TWO_SIDED) != 0u ? 0.5 : 1.0), PackReceiver(inst.receiverMask | (gameReceiver ? RECEIVER_RASTER : 0u) |
+    const bool twoSided = (inst.flags & INST_FLAG_TWO_SIDED) != 0u;
+    const float transmission = twoSided ?
+        (inst.materialIndex != 0u && ptMaterials[inst.materialIndex].type == PT_MATERIAL_FOLIAGE ? saturate(ptMaterials[inst.materialIndex].effects.z) : 0.35) : 0.0;
+    const bool materialFoliage = inst.materialIndex != 0u && ptMaterials[inst.materialIndex].type == PT_MATERIAL_FOLIAGE;
+    const float faceScale = !twoSided ? 1.0 : materialFoliage ? 0.01 + 0.48 * saturate(transmission) : 0.5;
+    screen[S_FACE_NORM][pixel]             = float4(face * faceScale, PackReceiver(inst.receiverMask | (gameReceiver ? RECEIVER_RASTER : 0u) |
                                                                (gameReceiver && looseSurface ? RECEIVER_LOOSE : 0u),
                                                                gameReceiver ? rasterShift : int2(0, 0)));
     // a: the relief flag; under own water +-(OWN_WATER_DEPTH_BASE + its depth here), the sign the flag (pt_direct.hlsl
@@ -1652,8 +1721,8 @@ void main(uint3 id : SV_DispatchThreadID)
             float wet = 1.0, body = 1.0;
             if (gameLayers)
             {
-                raw = SampleTexel(inst, uv, max(lod, 0.0));
                 vc = VertexColour(inst, h.primitive, h.bary);
+                raw = GlassLayerTexel(inst, SampleTexel(inst, uv, max(lod, 0.0)), vc, uv, hitPos, vertexNormal);
                 // Without the environment pass seen yet, where the base pass lays the water
                 wet = any(inst.specularColor > 0.0) ? GlassEnvMask(inst, uv, max(lod, 0.0), vc) : saturate(raw.a * vc.a);
                 // The emissive lighting: how much colour the water's own layer has to show (its texture as the game's
@@ -1807,8 +1876,8 @@ void main(uint3 id : SV_DispatchThreadID)
                     llod = TextureLod(li.texture, coneWidth * sqrt(abs(ldet) / max(worldArea, 1e-12)) / grazing);
                     shade = 1.0;
                 }
-                const float4 raw = SampleTexel(li, luv, max(llod, 0.0));
                 const float4 vc = VertexColour(li, h.primitive, h.bary);
+                const float4 raw = GlassLayerTexel(li, SampleTexel(li, luv, max(llod, 0.0)), vc, luv, hitPos, vertexNormal);
                 const float alpha = GlassLayerAlpha(li, raw, vc);
                 // The emissive lighting: a layer with no environment pass is part of the surface behind it (CoatAdd)
                 const bool coated = CoatLayer(li);

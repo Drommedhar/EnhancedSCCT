@@ -9,6 +9,7 @@
 #include "pt_zones.hpp"
 #include "pt_water.hpp"
 #include "pt_ocean.hpp"
+#include "pt_material_runtime.hpp"
 #include "common.hpp"
 
 #include "pt_shaders.h"
@@ -476,6 +477,33 @@ namespace
         return pso;
     }
 
+    // The last custom material set's passes, made at startup in place of the built-in ones (PtMaterialRuntimeStartupSet)
+    std::vector<PtCustomShaderBlob> startupBlobs;
+    uint32_t startupMade = 0;
+    constexpr size_t CustomPassCount = 14;   // pt_material_runtime.cpp Passes
+
+    template <size_t N>
+    ID3D12PipelineState* PassPipeline(ID3D12RootSignature* rs, const unsigned char (&code)[N], const char* pass, const char* name)
+    {
+        for (const PtCustomShaderBlob& blob : startupBlobs)
+        {
+            if (blob.name != pass)
+                continue;
+            D3D12_COMPUTE_PIPELINE_STATE_DESC desc{};
+            desc.pRootSignature = rs;
+            desc.CS = { blob.bytes.data(), blob.bytes.size() };
+            ID3D12PipelineState* pso = nullptr;
+            if (SUCCEEDED(Dev()->CreateComputePipelineState(&desc, __uuidof(ID3D12PipelineState), reinterpret_cast<void**>(&pso))))
+            {
+                ++startupMade;
+                return pso;
+            }
+            spdlog::warn("PathTracing: {} from the last custom material set failed; the built-in one instead", name);
+            break;
+        }
+        return ComputePipeline(rs, code, name);
+    }
+
     DXGI_FORMAT DepthFormat(DXGI_FORMAT format)
     {
         switch (format)
@@ -887,7 +915,8 @@ namespace
         list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
         list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
         list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
-        list->SetComputeRootDescriptorTable(11, GpuHandle(S_OceanCoast));
+        list->SetComputeRootShaderResourceView(11, scene.materials);
+        list->SetComputeRootDescriptorTable(12, GpuHandle(S_OceanCoast));
         const auto constants = [&](uint32_t x, uint32_t y)
         {
             uint32_t v[8];
@@ -899,7 +928,7 @@ namespace
             v[5] = y;
             v[6] = static_cast<uint32_t>(b.seabed) | (b.vessel ? 0x80000000u : 0u);   // VESSEL_BIT
             std::memcpy(&v[7], &b.slope, 4);
-            list->SetComputeRoot32BitConstants(12, 8, v, 0);
+            list->SetComputeRoot32BitConstants(13, 8, v, 0);
         };
         constexpr uint32_t groups = OceanCoastSize / 8;
         constexpr uint64_t seedRowBytes = OceanCoastSize * 4;   // R32_UINT, a multiple of 256
@@ -1706,6 +1735,107 @@ namespace
         default:                               return DXGI_FORMAT_UNKNOWN;
         }
     }
+
+    // The custom pipelines are made one a frame: the driver compiles each inside the 32-bit game, which stalls the frame and
+    // takes address space while it does, and 14 in one frame stalled the load for 24 s
+    std::vector<PtCustomShaderBlob> customBlobs;
+    uint64_t customBlobsSet = 0;
+    size_t customBlobNext = 0;
+    std::vector<std::pair<ID3D12PipelineState**, ID3D12PipelineState*>> customReplacements;
+
+    void DropCustomReplacements()
+    {
+        for (const auto& [unused, created] : customReplacements)
+        {
+            (void)unused;
+            created->Release();
+        }
+        customReplacements.clear();
+    }
+
+    void ApplyCustomMaterialPipelines()
+    {
+        uint64_t freshSet = 0;
+        if (auto fresh = PtMaterialRuntimeTake(freshSet); !fresh.empty())
+        {
+            DropCustomReplacements();
+            customBlobs.clear();
+            customBlobNext = 0;
+            if (freshSet == PtMaterialRuntimeLiveSet())
+                return;
+            customBlobs = std::move(fresh);
+            customBlobsSet = freshSet;
+            LogAddressSpace("before the custom material pipelines");
+        }
+        if (customBlobNext >= customBlobs.size())
+            return;
+        auto& replacements = customReplacements;
+        const auto target = [](const std::string& name) -> ID3D12PipelineState**
+        {
+            if (name == "PtPrimaryCS") return &primaryPSO;
+            if (name == "PtPrimaryNoBoxCS") return &primaryNoBoxPSO;
+            if (name == "PtDirectCS") return &directPSO;
+            if (name == "PtDirectEmitPickCS") return &directEmitPickPSO;
+            if (name == "PtDirectEmitSurfaceCS") return &directEmitSurfacePSO;
+            if (name == "PtDirectEmitCS") return &directEmitPSO;
+            if (name == "PtEmitTrianglesCS") return &emitPSO[0];
+            if (name == "PtEmitSummaryCS") return &emitPSO[5];
+            if (name == "PtDirectCausticCS") return &directCausticPSO;
+            if (name == "PtDirectNoBoxCS") return &directNoBoxPSO;
+            if (name == "PtDirectCausticNoBoxCS") return &directCausticNoBoxPSO;
+            if (name == "PtIndirectDiffuseCS") return &indirectDiffPSO;
+            if (name == "PtIndirectSpecularCS") return &indirectSpecPSO;
+            if (name == "PtReflectionTraceCS") return &reflectionTracePSO;
+            return nullptr;
+        };
+        const PtCustomShaderBlob& blob = customBlobs[customBlobNext++];
+        if (ID3D12PipelineState** slot = target(blob.name))
+        {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC desc{};
+            desc.pRootSignature = blob.name == "PtEmitTrianglesCS" || blob.name == "PtEmitSummaryCS" ? emitRS : ptRS;
+            desc.CS = { blob.bytes.data(), blob.bytes.size() };
+            ID3D12PipelineState* pipeline = nullptr;
+            const auto started = std::chrono::steady_clock::now();
+            const HRESULT result = Dev()->CreateComputePipelineState(&desc, __uuidof(ID3D12PipelineState),
+                reinterpret_cast<void**>(&pipeline));
+            const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - started).count();
+            if (FAILED(result))
+            {
+                spdlog::warn("PathTracing: custom material shader {} ({} of {}) PSO creation failed ({:08x}) after {} ms; "
+                    "built-in shaders stay active", blob.name, customBlobNext, customBlobs.size(),
+                    static_cast<uint32_t>(result), ms);
+                DropCustomReplacements();
+                customBlobs.clear();
+                customBlobNext = 0;
+                LogAddressSpace("after the failed custom material pipeline");
+                if (result == E_OUTOFMEMORY)
+                    PtMaterialRuntimeRemember(customBlobsSet);
+                return;
+            }
+            spdlog::info("PathTracing: custom material pipeline {} ({} of {}) made in {} ms", blob.name, customBlobNext,
+                customBlobs.size(), ms);
+            replacements.emplace_back(slot, pipeline);
+        }
+        if (customBlobNext < customBlobs.size())
+            return;
+        customBlobs.clear();
+        customBlobNext = 0;
+        if (replacements.size() == CustomPassCount)
+            PtMaterialRuntimeLive(customBlobsSet);
+        for (const auto& [slot, pipeline] : replacements)
+        {
+            ID3D12PipelineState* previous = *slot;
+            *slot = pipeline;
+            DeferRelease(previous);
+        }
+        if (!replacements.empty())
+        {
+            spdlog::info("PathTracing: swapped {} custom material pipeline states between frames", replacements.size());
+            LogAddressSpace("with the custom material pipelines");
+        }
+        replacements.clear();   // they are the live pipelines now
+    }
 }
 
 bool pt::bk::OceanVesselHull(float bow[2], float stern[2], float& halfBeam)
@@ -1808,18 +1938,22 @@ bool pt::bk::RenderInit()
     rasterInputPSO = rasterInputRS ? ComputePipeline(rasterInputRS, PtRasterInputCS, "raster input pipeline") : nullptr;
 
     gatherPSO = ComputePipeline(gatherRS, PtGatherCS, "gather pipeline");
-    primaryPSO = ComputePipeline(ptRS, PtPrimaryCS, "primary ray pipeline");
-    directPSO = ComputePipeline(ptRS, PtDirectCS, "direct lighting pipeline");
-    directCausticPSO = ComputePipeline(ptRS, PtDirectCausticCS, "water caustics pipeline");
-    directEmitPickPSO = ComputePipeline(ptRS, PtDirectEmitPickCS, "emissive lighting pick pipeline");
-    directEmitPSO = ComputePipeline(ptRS, PtDirectEmitCS, "emissive lighting direct pipeline");
-    directEmitSurfacePSO = ComputePipeline(ptRS, PtDirectEmitSurfaceCS, "emissive lighting surface lights pipeline");
-    primaryNoBoxPSO = ComputePipeline(ptRS, PtPrimaryNoBoxCS, "primary ray pipeline without box relief");
-    directNoBoxPSO = ComputePipeline(ptRS, PtDirectNoBoxCS, "direct lighting pipeline without box relief");
-    directCausticNoBoxPSO = ComputePipeline(ptRS, PtDirectCausticNoBoxCS, "water caustics pipeline without box relief");
-    indirectDiffPSO = ComputePipeline(ptRS, PtIndirectDiffuseCS, "indirect diffuse GI pipeline");
-    indirectSpecPSO = ComputePipeline(ptRS, PtIndirectSpecularCS, "indirect specular reflection pipeline");
-    reflectionTracePSO = ComputePipeline(ptRS, PtReflectionTraceCS, "reflection buffer trace pipeline");
+    // The passes a custom material set replaces: from the last set when there is one (PassPipeline)
+    uint64_t startupSet = 0;
+    startupBlobs = PtMaterialRuntimeStartupSet(startupSet);
+    startupMade = 0;
+    primaryPSO = PassPipeline(ptRS, PtPrimaryCS, "PtPrimaryCS", "primary ray pipeline");
+    directPSO = PassPipeline(ptRS, PtDirectCS, "PtDirectCS", "direct lighting pipeline");
+    directCausticPSO = PassPipeline(ptRS, PtDirectCausticCS, "PtDirectCausticCS", "water caustics pipeline");
+    directEmitPickPSO = PassPipeline(ptRS, PtDirectEmitPickCS, "PtDirectEmitPickCS", "emissive lighting pick pipeline");
+    directEmitPSO = PassPipeline(ptRS, PtDirectEmitCS, "PtDirectEmitCS", "emissive lighting direct pipeline");
+    directEmitSurfacePSO = PassPipeline(ptRS, PtDirectEmitSurfaceCS, "PtDirectEmitSurfaceCS", "emissive lighting surface lights pipeline");
+    primaryNoBoxPSO = PassPipeline(ptRS, PtPrimaryNoBoxCS, "PtPrimaryNoBoxCS", "primary ray pipeline without box relief");
+    directNoBoxPSO = PassPipeline(ptRS, PtDirectNoBoxCS, "PtDirectNoBoxCS", "direct lighting pipeline without box relief");
+    directCausticNoBoxPSO = PassPipeline(ptRS, PtDirectCausticNoBoxCS, "PtDirectCausticNoBoxCS", "water caustics pipeline without box relief");
+    indirectDiffPSO = PassPipeline(ptRS, PtIndirectDiffuseCS, "PtIndirectDiffuseCS", "indirect diffuse GI pipeline");
+    indirectSpecPSO = PassPipeline(ptRS, PtIndirectSpecularCS, "PtIndirectSpecularCS", "indirect specular reflection pipeline");
+    reflectionTracePSO = PassPipeline(ptRS, PtReflectionTraceCS, "PtReflectionTraceCS", "reflection buffer trace pipeline");
     reflectionResolvePSO = ComputePipeline(ptRS, PtReflectionResolveCS, "reflection buffer resolve pipeline");
     fogPSO = ComputePipeline(fogRS, PtFogInjectCS, "fog inject pipeline");
     fogIntegratePSO = ComputePipeline(fogRS, PtFogIntegrateCS, "fog integrate pipeline");
@@ -1836,12 +1970,22 @@ bool pt::bk::RenderInit()
     emitRS = RootSignature(PtEmitTrianglesCS, "emitters root signature");
     if (!emitRS)
         return false;
-    emitPSO[0] = ComputePipeline(emitRS, PtEmitTrianglesCS, "emitter triangles pipeline");
+    emitPSO[0] = PassPipeline(emitRS, PtEmitTrianglesCS, "PtEmitTrianglesCS", "emitter triangles pipeline");
     emitPSO[1] = ComputePipeline(emitRS, PtEmitScanCS, "emitter scan pipeline");
     emitPSO[2] = ComputePipeline(emitRS, PtEmitWriteCS, "emitter write pipeline");
     emitPSO[3] = ComputePipeline(emitRS, PtEmitClustersCS, "emitter clusters pipeline");
     emitPSO[4] = ComputePipeline(emitRS, PtEmitGridCS, "emitter grid pipeline");
-    emitPSO[5] = ComputePipeline(emitRS, PtEmitSummaryCS, "emitter summary pipeline");
+    emitPSO[5] = PassPipeline(emitRS, PtEmitSummaryCS, "PtEmitSummaryCS", "emitter summary pipeline");
+    // All of the last set's passes made: its functions are live (a level with its materials needs no compile)
+    if (!startupBlobs.empty())
+        spdlog::info("PathTracing: {} of {} passes made from the last custom material set ({:016x})", startupMade,
+            startupBlobs.size(), startupSet);
+    PtMaterialRuntimeLive(startupMade == CustomPassCount && startupBlobs.size() == CustomPassCount ? startupSet : 0u);
+    // Where the bindless textures' table starts on the GPU: a page fault's address against it says which slot was read
+    // (pt_device.cpp ReportRemoval)
+    spdlog::info("PathTracing: the bindless textures start at GPU address {:#x}", GpuHandle(TextureBase).ptr);
+    startupBlobs.clear();
+    startupBlobs.shrink_to_fit();
     for (auto* pso : emitPSO)
         if (!pso)
             return false;
@@ -1899,6 +2043,7 @@ bool pt::bk::RenderInit()
 bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& scene, const Settings& settings, const Rect& rect,
     bool historyReset, const RasterSurface& raster)
 {
+    ApplyCustomMaterialPipelines();
     if (!EnsureTargets(rect.width, rect.height, settings))
         return false;
 
@@ -2083,8 +2228,9 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
         list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
         list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
-        list->SetComputeRootShaderResourceView(11, scene.emitTable);
-        list->SetComputeRootUnorderedAccessView(12, emitGpu.Va());
+        list->SetComputeRootShaderResourceView(11, scene.materials);
+        list->SetComputeRootShaderResourceView(12, scene.emitTable);
+        list->SetComputeRootUnorderedAccessView(13, emitGpu.Va());
         const uint32_t triangleGroups = (scene.emitTriangles + 63) / 64;
         list->SetPipelineState(emitPSO[0]);
         list->Dispatch(triangleGroups, 1, 1);
@@ -2143,10 +2289,11 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
         list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
         list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
-        list->SetComputeRootDescriptorTable(11, GpuHandle(S_Fog));
-        list->SetComputeRootShaderResourceView(12, zoneFog.Va() + Slot() * ZoneFogStride);
+        list->SetComputeRootShaderResourceView(11, scene.materials);
+        list->SetComputeRootDescriptorTable(12, GpuHandle(S_Fog));
+        list->SetComputeRootShaderResourceView(13, zoneFog.Va() + Slot() * ZoneFogStride);
         // The fog's sources' table (PlanFogSources); without any, a buffer that is there (MediaCS does not run)
-        list->SetComputeRootShaderResourceView(13, scene.fogSourceTable ? scene.fogSourceTable : zoneFog.Va());
+        list->SetComputeRootShaderResourceView(14, scene.fogSourceTable ? scene.fogSourceTable : zoneFog.Va());
     };
 
     // Pass 0: the physical sky: the game's sky measured (its light, the moon's direction, its clouds), then the map of the
@@ -2183,11 +2330,12 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
         list->SetComputeRootDescriptorTable(8, GpuHandle(TextureBase));
         list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
         list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
-        list->SetComputeRootDescriptorTable(11, GpuHandle(S_WaterHeightA));
+        list->SetComputeRootShaderResourceView(11, scene.materials);
+        list->SetComputeRootDescriptorTable(12, GpuHandle(S_WaterHeightA));
         const auto step = [&](uint32_t read, uint32_t first)
         {
             const uint32_t values[2]{ read, first };
-            list->SetComputeRoot32BitConstants(12, 2, values, 0);
+            list->SetComputeRoot32BitConstants(13, 2, values, 0);
         };
         const uint32_t groups = WaterCells / 8;
         step(waterRead, 1);
@@ -2233,7 +2381,8 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     list->SetComputeRootConstantBufferView(0, cb);
     list->SetComputeRootShaderResourceView(1, scene.tlas);
     // The flat markers of relief (pt_primary.hlsl ReliefPassed): their own structure, or the scene's
-    list->SetComputeRootShaderResourceView(11, scene.markerTlas ? scene.markerTlas : scene.tlas);
+    list->SetComputeRootShaderResourceView(11, scene.materials);
+    list->SetComputeRootShaderResourceView(12, scene.markerTlas ? scene.markerTlas : scene.tlas);
     list->SetComputeRootShaderResourceView(2, scene.vertices);
     list->SetComputeRootShaderResourceView(3, scene.indices);
     list->SetComputeRootShaderResourceView(4, scene.instances);
@@ -2244,7 +2393,7 @@ bool pt::bk::RenderTrace(List* list, const Frame& frame, const SceneBindings& sc
     list->SetComputeRootUnorderedAccessView(9, pickGpu.Va());
     list->SetComputeRootDescriptorTable(10, GpuHandle(S_RasterAlbedo));
     // The emissive lighting's lights (pt_emitters.hlsli), or a stand-in no pass reads without them (EMIT_ON)
-    list->SetComputeRootUnorderedAccessView(12, emitGpu.resource ? emitGpu.Va() : pickGpu.Va());
+    list->SetComputeRootUnorderedAccessView(13, emitGpu.resource ? emitGpu.Va() : pickGpu.Va());
 
     // Pass 1: Primary G-buffer
     // Virtual geometry with no relief in its boxes: the variants without the boxes' search (fewer registers)
