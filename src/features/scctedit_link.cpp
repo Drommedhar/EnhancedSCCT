@@ -572,11 +572,10 @@ namespace
         }, reinterpret_cast<LPARAM>(&bars));
         for (auto& [bar, name] : bars.found)
         {
-            if (GetParent(bar) != frame)
-            {
-                spdlog::info("EditorLink: {} is not the frame's own child; left in place", Utf8(name));
+            // The bars sit in the frame's own panels; a bar inside another found bar moves with it
+            bool nested = std::ranges::any_of(bars.found, [&](auto& other) { return other.first != bar && IsChild(other.first, bar); });
+            if (nested)
                 continue;
-            }
             RECT r{};
             GetWindowRect(bar, &r);
             auto title = name.ends_with(L"WButtonBar") ? L"Brush tools" : L"Build bar";
