@@ -14,11 +14,16 @@ public class GameDialog {
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint which);
     [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
     [DllImport("user32.dll")] static extern uint GetWindowLongW(IntPtr h, int index);
+    [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtrW(IntPtr h, int index);
+    static long Instance(IntPtr h) {
+        return IntPtr.Size == 8 ? GetWindowLongPtrW(h, -6).ToInt64() : GetWindowLongW(h, -6);
+    }
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect bounds);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     public struct Rect { public int Left, Top, Right, Bottom; }
     public IntPtr Handle, Owner;
-    public uint ProcessId, ThreadId, ChildProcessId, ChildThreadId, Module, ChildModule;
+    public uint ProcessId, ThreadId, ChildProcessId, ChildThreadId;
+    public long Module, ChildModule;
     public IntPtr ChildHandle;
     public Rect Bounds, ChildBounds;
     public int ChildCount, ChildId;
@@ -49,13 +54,13 @@ public class GameDialog {
         EnumWindows((h, l) => {
             uint pid; uint tid = GetWindowThreadProcessId(h, out pid);
             if (pid != targetPid || Read(h, true) != "#32770") return true;
-            var d = new GameDialog { Handle=h, ProcessId=pid, ThreadId=tid, Module=GetWindowLongW(h, -6), Owner=GetWindow(h, 4), ClassName="#32770", Title=Read(h, false) };
+            var d = new GameDialog { Handle=h, ProcessId=pid, ThreadId=tid, Module=Instance(h), Owner=GetWindow(h, 4), ClassName="#32770", Title=Read(h, false) };
             GetWindowRect(h, out d.Bounds);
             EnumChildWindows(h, (child, cl) => {
                 d.ChildCount++;
                 d.ChildHandle=child;
                 d.ChildThreadId=GetWindowThreadProcessId(child, out d.ChildProcessId);
-                d.ChildModule=GetWindowLongW(child, -6);
+                d.ChildModule=Instance(child);
                 d.ChildClass=Read(child, true);
                 d.ChildTitle=Read(child, false);
                 d.ChildId=GetDlgCtrlID(child);
@@ -111,6 +116,12 @@ function Write-SplashObservation([GameDialog]$Dialog, [bool]$Verified, [string]$
         pid = $Dialog.ProcessId
         tid = $Dialog.ThreadId
         module = $Dialog.Module
+        owner = $Dialog.Owner.ToInt64()
+        childPid = $Dialog.ChildProcessId
+        childTid = $Dialog.ChildThreadId
+        childModule = $Dialog.ChildModule
+        childCount = $Dialog.ChildCount
+        childClass = $Dialog.ChildClass
         bounds = $Dialog.Bounds
         childBounds = $Dialog.ChildBounds
         childStyle = $Dialog.ChildStyle
@@ -120,7 +131,10 @@ function Write-SplashObservation([GameDialog]$Dialog, [bool]$Verified, [string]$
 }
 
 function Confirm-GameSplash([GameDialog]$Dialog, [string]$Log) {
-    if (!$Dialog.IsSplashCandidate()) { return $false }
+    if (!$Dialog.IsSplashCandidate()) {
+        Write-SplashObservation $Dialog $false $Log
+        return $false
+    }
     $ok = Test-GameSplashWindow $Dialog
     Write-SplashObservation $Dialog $ok $Log
     if ($ok) { return $true }

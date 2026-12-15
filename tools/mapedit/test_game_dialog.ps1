@@ -47,6 +47,25 @@ if (!$loading.IsSplashCandidate() -or $loading.IsSplashLayout()) { throw 'Incorr
 if (Confirm-GameSplash $loading) { throw 'Accepted unfinished bitmap without proof' }
 $loading.ChildBounds = [GameDialog+Rect]@{Left=960; Top=480; Right=984; Bottom=501}
 if ($loading.IsSplashCandidate()) { throw 'Accepted arbitrary bitmap bounds' }
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class SplashFixture {
+    [DllImport("kernel32.dll")] public static extern IntPtr GetModuleHandleW(IntPtr name);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr CreateWindowExW(uint ex,string cls,string title,uint style,int x,int y,int w,int h,IntPtr parent,IntPtr menu,IntPtr module,IntPtr lp);
+    [DllImport("user32.dll")] public static extern bool DestroyWindow(IntPtr h);
+}
+"@
+$module=[SplashFixture]::GetModuleHandleW([IntPtr]::Zero)
+$h=[SplashFixture]::CreateWindowExW(0,'#32770','',0x80000000u,0,0,640,480,0,0,$module,0)
+try {
+    $child=[SplashFixture]::CreateWindowExW(0,'Static','',0x5000000eu,0,0,640,480,$h,1024,$module,0)
+    $d=[GameDialog]::Find($PID) | Where-Object Handle -eq $h
+    if ($d.Module -ne $module.ToInt64()) { throw "Truncated window module" }
+    if (!$d.IsSplashLayout()) {throw 'Expected hidden splash fixture'}
+    if (Test-GameSplashWindow $d) { throw 'Blank bitmap passed' }
+} finally { [void][SplashFixture]::DestroyWindow($h) }
+
 function Test-GameSplashWindow([GameDialog]$Dialog) {
     return $Dialog.IsSplashLayout()
 }
