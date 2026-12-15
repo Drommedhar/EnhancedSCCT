@@ -78,14 +78,26 @@ public static class MapEditDialogs {
 # - Modal message boxes:
 #   - The first start after game_install.ps1 -Install asks to extract dynamic-pc.umd (Yes/No, which ignores WM_CLOSE):
 #     Yes (the restore removes the extracted files again). Its "Extraction complete" box: OK.
-#   - ACTOR DELETE on a selection with bIsSpecial actors asks to continue: No. Those are actors the level depends on;
-#     map commands select by class (bundle.py apply) so they are never meant to go, and No keeps the whole selection.
+#   - ACTOR DELETE on a selection with bIsSpecial actors asks to continue. SCCT sets bIsSpecial on most static CSG
+#     brushes (202 of Lighthouse's 211) and on a few gameplay actors. Yes only when the delete's selection is
+#     ACTOR SELECT OFCLASS CLASS=Brush, the new-map step that removes the source map's BSP brushes on purpose
+#     (bundle.py apply; the builder brush cannot be deleted). Otherwise No, which keeps the whole selection.
 #   - Any other modal dialog fails the run: its text is logged and the editor is closed.
 # - SCCTEd's modeless tool windows (Startup Tip, Map Check, Geometry Tools, the untitled navmesh panels, ...) are
 #   closed: the plugin only runs the command file while no dialog is visible.
 # - Any other dialog fails the run the same way.
 $toolWindows = @('', 'Startup Tip', 'Set Surface Types', 'Select Static Meshes', 'Select Lights', 'Search for Actors',
     'Scale Lights', 'Map Check', 'Geometry Tools', 'Find')
+# The last selection command the plugin executed (EnhancedSCCT.log), for the bIsSpecial question
+function Get-LastSelection {
+    try {
+        $stream = [IO.File]::Open("$plugins\EnhancedSCCT.log", 'Open', 'Read', 'ReadWrite')
+        try { $log = [IO.StreamReader]::new($stream).ReadToEnd() } finally { $stream.Dispose() }
+    } catch { return '' }
+    $found = [regex]::Matches($log, "EditorCommands: executing '((?:ACTOR )?SELECT [^']*)'")
+    if ($found.Count) { return $found[$found.Count - 1].Groups[1].Value }
+    return ''
+}
 function Resolve-EditorDialogs([int]$editorId) {
     foreach ($d in [MapEditDialogs]::Scan($editorId)) {
         $line = "$($d.Title)$($d.Text)"
@@ -107,8 +119,14 @@ function Resolve-EditorDialogs([int]$editorId) {
             if (-not $seen) { Write-Output "DIALOG_UMD_EXTRACTED: OK"; $script:umdExtracted = $true }
             [MapEditDialogs]::Close($d.Handle)
         } elseif ($line -match 'flaged bIsSpecial') {
-            if (-not $seen) { Write-Output 'DIALOG_SPECIAL_DELETE: No (bIsSpecial actors are kept; the selection is left)' }
-            [void][MapEditDialogs]::Click($d, '&No')
+            $selection = Get-LastSelection
+            if ($selection -eq 'ACTOR SELECT OFCLASS CLASS=Brush') {
+                if (-not $seen) { Write-Output "DIALOG_SPECIAL_DELETE: Yes (after '$selection': the source map's CSG brushes)" }
+                [void][MapEditDialogs]::Click($d, '&Yes')
+            } else {
+                if (-not $seen) { Write-Output "DIALOG_SPECIAL_DELETE: No (after '$selection': bIsSpecial actors are kept, the selection is left)" }
+                [void][MapEditDialogs]::Click($d, '&No')
+            }
         } else {
             Write-Output "DIALOG_UNKNOWN: $($line -replace '\s+', ' ')"
             $script:unknownDialog = $line
