@@ -140,7 +140,7 @@ namespace
         return result;
     }
 
-    struct WindowSearch { DWORD pid; HWND window; int64_t area; };
+    struct WindowSearch { DWORD pid; HWND window; int64_t area; HWND frame = nullptr; };
 
     BOOL CALLBACK FindEditorWindow_Hook(HWND window, LPARAM data)
     {
@@ -154,6 +154,9 @@ namespace
         GetClassNameW(window, className, static_cast<int>(std::size(className)));
         if (wcscmp(className, L"#32770") == 0)
             return TRUE;
+        // UnrealEd's frame class (SplinterCell3UnrealWEditorFrame): its log window or a browser can be larger
+        if (std::wstring_view(className).ends_with(L"WEditorFrame"))
+            search.frame = window;
 
         RECT rect{};
         if (!GetWindowRect(window, &rect))
@@ -168,8 +171,8 @@ namespace
         return TRUE;
     }
 
-    // The main frame, remembered once found: the SCCTEd link hides it, and then the largest visible window is a tool
-    // window. Callers ask only once the editor is ready, when the frame is the largest window.
+    // The main frame: the window of UnrealEd's frame class, else the largest visible one. It is remembered once found
+    // by class, because the SCCTEd link hides it.
     HWND FindEditorWindow()
     {
         static std::atomic<HWND> frame = nullptr;
@@ -177,8 +180,9 @@ namespace
             return known;
         WindowSearch search{ GetCurrentProcessId(), nullptr, 0 };
         EnumWindows(FindEditorWindow_Hook, reinterpret_cast<LPARAM>(&search));
-        frame = search.window;
-        return search.window;
+        if (search.frame)
+            frame = search.frame;
+        return search.frame ? search.frame : search.window;
     }
 
     BOOL CALLBACK FindEditorDialog_Hook(HWND window, LPARAM data)

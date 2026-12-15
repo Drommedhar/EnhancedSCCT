@@ -561,22 +561,25 @@ namespace
             registered = RegisterClassW(&wc) != 0;
         }
         struct Bars { std::vector<std::pair<HWND, std::wstring>> found; } bars;
+        // The class names carry the game's prefix (SplinterCell3UnrealWButtonBar)
         EnumChildWindows(frame, [](HWND child, LPARAM data) -> BOOL {
-            wchar_t cls[64]{};
-            GetClassNameW(child, cls, 64);
+            wchar_t cls[96]{};
+            GetClassNameW(child, cls, 96);
             std::wstring name = cls;
-            if (name == L"WButtonBar" || name == L"WTopBar" || name == L"WVFToolBar")
-                if (GetParent(child) == GetAncestor(child, GA_ROOT) || name != L"WVFToolBar")
-                    reinterpret_cast<Bars*>(data)->found.emplace_back(child, name);
+            if (name.ends_with(L"WButtonBar") || name.ends_with(L"WTopBar"))
+                reinterpret_cast<Bars*>(data)->found.emplace_back(child, name);
             return TRUE;
         }, reinterpret_cast<LPARAM>(&bars));
         for (auto& [bar, name] : bars.found)
         {
             if (GetParent(bar) != frame)
+            {
+                spdlog::info("EditorLink: {} is not the frame's own child; left in place", Utf8(name));
                 continue;
+            }
             RECT r{};
             GetWindowRect(bar, &r);
-            auto title = name == L"WButtonBar" ? L"Brush tools" : name == L"WTopBar" ? L"Build bar" : L"Toolbar";
+            auto title = name.ends_with(L"WButtonBar") ? L"Brush tools" : L"Build bar";
             HWND container = CreateWindowExW(WS_EX_TOOLWINDOW, L"EEScctDock", title, WS_POPUP | WS_CLIPCHILDREN, r.left, r.top,
                 (std::max)(64L, r.right - r.left), (std::max)(32L, r.bottom - r.top), frame, nullptr, GetModuleHandleW(nullptr), nullptr);
             if (!container)
@@ -630,7 +633,8 @@ namespace
             static const std::set<std::string> skipped{"tooltips_class32", "IME", "MSCTFIME UI", "#32768", "WToolTip"};
             RECT r{};
             GetWindowRect(window, &r);
-            if (title.empty() || title == "Progress" || skipped.contains(cls) || r.right - r.left < 32 || r.bottom - r.top < 24)
+            if (title.empty() || title == "Progress" || skipped.contains(cls) || cls.ends_with("WEditorFrame") || r.right - r.left < 32
+                || r.bottom - r.top < 24)
                 continue;
             if (cls != "EEScctDock")
                 Undecorate(window);
