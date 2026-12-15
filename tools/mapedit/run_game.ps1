@@ -11,8 +11,6 @@ param(
     [string]$SaveLoadWalk = "s:1500",
     # Debug.TraceAI: every this many milliseconds, the pawns that followed a navmesh path and where (0 off)
     [int]$TraceAI = 1000,
-    # CheatManager.MoveTo takes an actor name (not a tag). Use only at a fresh Lighthouse start.
-    [ValidatePattern('^[A-Za-z0-9]+$')][string]$MoveTo = "",
     # Seconds to wait at the level start before anything is sent (the briefing camera, the first objective)
     [int]$SettleSec = 4,
     [string]$Demo = "01_lighthouse.dem",
@@ -108,7 +106,6 @@ param(
     # ...then left clicks at these screen points, "x,y;x,y", 700 ms apart (the editor's controls)
     [string]$AfterLoadClicks = ""
 )
-if ($MoveTo -and (!$LevelStart -or $Map -ne "01_lighthouse")) { throw '-MoveTo needs -LevelStart on Lighthouse' }
 . "$PSScriptRoot\quicksave_map.ps1"
 if ($Relief -eq '1') { $Relief = 'on' } elseif ($Relief -eq '0') { $Relief = 'off' }
 $ErrorActionPreference = 'Stop'
@@ -328,20 +325,6 @@ public class MenuKeys {
         Thread.Sleep(500);
         return true;
     }
-    [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint kind);
-    public static bool MoveToActor(IntPtr game, string actor) {
-        // Tilde opens the mod console. Recheck focus on each key, including Enter.
-        foreach (char key in "~moveto " + actor.ToLowerInvariant() + "\r") {
-            if (!Focus(game)) return false;
-            byte vk = key == '~' ? (byte)0xC0 : (byte)Char.ToUpperInvariant(key);
-            byte scan = key == '~' ? (byte)0x29 : (byte)MapVirtualKey(vk, 0);
-            keybd_event(vk, scan, 0x8, UIntPtr.Zero);
-            Thread.Sleep(45);
-            keybd_event(vk, scan, 0xA, UIntPtr.Zero);
-            Thread.Sleep(key == '~' ? 600 : 55);
-        }
-        return true;
-    }
     // A movement key down or up (W A S D, by scan code), for a burst taken while walking
     public static bool Move(IntPtr game, char c, bool down) {
         if (!Focus(game)) return false;
@@ -417,12 +400,6 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
             Start-Sleep -Milliseconds 500
         }
         Write-Output "RELIEF: diced=$reliefIn after $([int]((Get-Date) - $reliefFrom).TotalSeconds) s"
-    }
-    if ($MoveTo) {
-        $sent = [MenuKeys]::MoveToActor($proc.MainWindowHandle, $MoveTo)
-        Write-Output "MOVETO $MoveTo : $sent"
-        if (!$sent) { return $false }
-        Start-Sleep -Seconds 2
     }
     if ($AfterLoadKeys -ne "") {
         Write-Output "AFTER_LOAD_KEYS: sent=$([MenuKeys]::Send($proc.MainWindowHandle, $AfterLoadKeys))"
