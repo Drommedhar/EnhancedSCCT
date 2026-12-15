@@ -43,7 +43,7 @@ struct Layout {
     unsigned first=0, last=0;
     bool bindings=false, saves=false;
     Cell cells[128]{};
-    explicit Layout(const Page& page){
+    explicit Layout(const Page& page,bool joystick=false){
         unsigned focus=0;
         int base=4096;
         for(unsigned i=0;i<page.count;i++){
@@ -54,7 +54,7 @@ struct Layout {
             if(c.role>=Role::Heading && c.role<=Role::SaveTime && c.value<base) base=c.value;
         }
         if(bindings || saves){
-            table(page,base);
+            table(page,base,joystick);
             return;
         }
         unsigned columns=page.count>12?2:1, capacity=12*columns;
@@ -77,7 +77,7 @@ struct Layout {
         }
         return matched?position:-1;
     }
-    void table(const Page& page,int base){
+    void table(const Page& page,int base,bool joystick){
         last=page.count;
         unsigned tab=0,footer=0;
         for(unsigned i=0;i<last;i++){
@@ -91,8 +91,8 @@ struct Layout {
             switch(c.role){
             case Role::Tab: cells[i]={87+116.f*tab++,106,112,21}; break;
             case Role::Heading: cells[i]={87,y,462,17}; break;
-            case Role::Action: cells[i]={87,y,183,17}; break;
-            case Role::Primary: cells[i]={272,y,91,17}; break;
+            case Role::Action: cells[i]={87,y,joystick?309.f:183.f,17}; break;
+            case Role::Primary: cells[i]=joystick?Cell{398,y,151,17}:Cell{272,y,91,17}; break;
             case Role::Secondary: cells[i]={365,y,91,17}; break;
             case Role::Third: cells[i]={458,y,91,17}; break;
             case Role::NameHeader: cells[i]={87,110,263,22}; break;
@@ -100,7 +100,8 @@ struct Layout {
             case Role::SaveName: cells[i]={87,y,263,17}; break;
             case Role::SaveTime: cells[i]={352,y,197,17}; break;
             default:
-                if(bindings && footer>=4)
+                if(joystick) cells[i]={87+233.f*(footer%2),338+22.f*(footer/2),229,21};
+                else if(bindings && footer>=4)
                     cells[i]={87+154.f*((footer-4)%3),360+22.f*((footer-4)/3),150,21};
                 else cells[i]={87+116.f*(footer%4),338+22.f*(footer/4),112,21};
                 ++footer;

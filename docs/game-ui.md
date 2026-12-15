@@ -52,7 +52,8 @@ gaps. D:\SCCT-ui2\table3\pages shows four aligned movement bindings,
 focus advancing to Up and scrolling to the Actions group. Load and
 next-save show one highlight across both name and time. The last visible
 action may store its key on the next native line. The producer now reads
-that extra key slot. A live recheck of the final row is pending.
+that extra key slot. D:\SCCT-ui2\table4\pages shows V and NumPad .
+beside Whistle both at the scroll boundary and after scrolling.
 
 In D:\SCCT-ui2\semantic3\on, Bink held frame 154 for 1,625 ms. After
 subtracting that pause the range of elapsed time minus track time across
@@ -60,10 +61,39 @@ five markers was 19.42 ms. The game session audio meter was active before
 and after the hold. It combines all audio, so this check cannot establish
 the exact speaker-to-display offset.
 
-The localized loadout inventory
-test passed all 32 selections against the mission data and engine renderer.
-The grouped Graphics producer builds. Live inventory and Graphics checks
-and timedemo measurements are pending. The 39 Graphics settings use six
+The Steam batch in D:\SCCT-ui2\screen\evidence.json records matching
+accepted and mission manager values on ten direct starts. These were
+Lighthouse, Cargo Ship, Bank, Penthouse, Displace, Hokkaido, Battery,
+Seoul One, Bath House and Kokubo Sosho. The original Seoul Two and
+menu-started Lighthouse entries in that file were incomplete. The later
+D:\SCCT-ui2\semantic3 batch reached gameplay on both. Seoul Two and
+a disposable Lighthouse NoBriefing variant kept the native start and
+showed the new HUD without a loadout prompt.
+
+A live SetRes 1280x720 request kept both visible windows at the required
+2560x1440 borderless size. Hidden tests resized the stand-in surface.
+No visible smaller window or monitor mode switch was tested. The SDL3
+virtual pad passed the Win32 input test. No physical pad was connected.
+
+D:\SCCT-ui2\table4\pad and padload used an isolated Win32 test build
+with a process-local SDL virtual joystick. The production ASI remained
+separate. A opened Solo and Settings, D-pad moved to Frame limit, RB
+and LB changed groups, X opened joystick controls and B returned to
+the keyboard list. For the briefing the harness used keyboard input to
+start New Game. RB advanced to Grim, X paused and resumed frame 83,
+the left stick selected Stealth and A confirmed it. The in-game manager
+reported loadout 1. The joystick list now has one binding column, a
+wider label and one copy of each setting.
+
+D:\SCCT-ui2\comparison-resume.log compares 1c51994 and GameUI off.
+Seven of 90 animated mode frames matched at the same index and 71
+matched exact RGB hashes in sequence. All 60 loading pairs differed
+within the randomized tip text. Every pixel outside the tip region
+matched across every pair.
+
+The localized loadout inventory test passed all 32 selections against
+the mission data and engine renderer. D:\SCCT-ui2\watch2\direct shows
+the selected inventory name and count. The 39 Graphics settings use six
 groups. Page Up and Page Down or the controller shoulders switch groups.
 Arrow keys or the D-pad select and adjust options. The page shows the
 running renderer's restrictions even when the saved path tracing or relief
@@ -76,7 +106,7 @@ The first load can use DISPLAY before the game creates its HWND. The native
 mission callback and manager checks still control loadout acceptance. The presenter
 checks the Enhanced map INI first. A [General] Flag=NoBriefing bypasses the
 entire briefing and loadout session even when the map has speakers and kits.
-This leaves the native start and HUD intact for Seoul Two and direct starts
+This leaves the native start intact and shows the new HUD for Seoul Two and direct starts
 with UseCustomEquipment=false.
 The movie thread opens Bink track 0 after the popup appears, using BinkWait
 and BinkPause for audio and picture. An optional native loading video stays
@@ -92,7 +122,7 @@ cl /std:c++latest /O2 /MT /EHsc /Isrc /Iexternal\SDL3\include tools\game_ui_pad_
 build\pad.exe
 ```
 
-Live 1.2 verification is pending. See docs/gameui.md in the engine for details.
+See docs/gameui.md in the engine for the presenter tests and measurement method.
 
 ## Historical setup and results for 1.0
 
@@ -109,14 +139,14 @@ Channel = EnhancedEngine
 GameUI defaults to zero. Enabled controls the separate simulation scene stream and may
 stay zero. No scene mapping is needed. Start EnhancedRuntime.exe with
 `--game-ui EnhancedEngine` before starting the game in windowed or borderless mode.
-Use the same channel on both sides. Start splintercell3.exe -windowed from System,
+Use the same channel on both sides. Start splintercell3.exe -borderless from System,
 then choose Solo, New Game and a non-Elite difficulty. Play or skip the intro.
-Launching directly with a map argument loads the map before a window exists and retains
-the stock UI. Set Diagnostics to 1 under [EngineBridge] for a periodic log of the live
+Version 1.0 kept the stock UI on direct loads before window creation.
+The current version supports these loads. Set Diagnostics to 1 under [EngineBridge] for a periodic log of the live
 mission manager type after a presented selection. Leave it at zero for normal play.
 
 The runtime follows the game client. Use Tab to change the briefing speaker, the wheel
-to scroll, Space to pause or resume video, 1Ã¢â‚¬â€œ3 to select and Enter to confirm.
+to scroll, Space to pause or resume video, 1–3 to select and Enter to confirm.
 Click targets cover the transcript, video, loadout rows and confirmation strip.
 Escape cancels presentation. Return GameUI to zero and restart the game to disable it.
 
@@ -140,7 +170,7 @@ directory and decodes DDS with Windows Imaging Component. The already loaded bin
 decodes the map intro from Data\Videos. The native intro precedes LoadMap.
 During loading the presenter replays the clip, skipping the initial two-second
 black fade on Lighthouse. The current slots support six images and video
-up to 640Ãƒâ€”480 pixels. Media failures leave the text and selection usable. No extraction
+up to 640×480 pixels. Media failures leave the text and selection usable. No extraction
 or game assets are required in either source checkout.
 
 ## Applying the choice
@@ -163,7 +193,7 @@ never waits on an IPC response. The worker drops silent peers after 1.5 seconds.
 A missing SHOWN acknowledgement has a two-second deadline. Present callbacks also
 cancel after 60 seconds without LoadMap exit, five seconds without a briefing after
 exit or two seconds after confirmation if the stock page cannot apply the choice.
-There is no deadline for a responsive presenter while the user reads the briefing. The main menu, HUD and in-game menus remain native.
+There is no deadline for a responsive presenter while the user reads the briefing. Only the 1.0 build kept all menus and the HUD native. The live 1.2 tests are in State.
 
 ## Verification on Lighthouse
 
@@ -179,8 +209,8 @@ The off and missing runs reached gameplay via native loading, briefing and selec
 The killed run returned to native loading after terminating the presenter at 20%.
 In alt2 the presenter hid while another application had focus. Refocusing the game
 restored the selected row and accepting it reached gameplay. The x86 fake game covered
-resize and reconnect. Live resolution changes, other missions, borderless sessions,
-controller input and audio synchronization remain unverified.
+resize and reconnect. The State section records the subsequent campaign,
+borderless, input and media results.
 
 Local evidence is under D:\SCCT-gameui-snapshot. Each run folder contains events.json,
 EnhancedSCCT.log and frames. The adjacent run transcript records the restore comparison.
