@@ -322,6 +322,27 @@ namespace
         return result;
     }
 
+    void PublishSaveNames(uint8_t* profile, uint8_t* list)
+    {
+        if (!GameUI::Enabled()) return;
+        auto records = Field<uint8_t*>(profile, Profile_Saves);
+        int count = Field<int32_t>(profile, Profile_SaveCount);
+        std::vector<std::string> names;
+        if (records && count > 0 && count <= 4096)
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                auto& name = Field<GameFString>(records + i * RecordSize, 0);
+                if (!name.data || name.count <= 0 || name.count > name.max || name.count > 4096) break;
+                int length = name.count - int(name.data[name.count - 1] == 0);
+                std::string text(length * 4, 0);
+                text.resize(WideCharToMultiByte(CP_UTF8, 0, name.data, length, text.data(), int(text.size()), nullptr, nullptr));
+                names.push_back(std::move(text));
+            }
+        }
+        GameUI::UpdateSaveList(list, std::move(names));
+    }
+
     void ShowSnapshot(uint8_t* handler)
     {
         auto menus = Field<uint8_t*>(handler, Handler_Menus);
@@ -329,6 +350,7 @@ namespace
         auto list = Field<uint8_t*>(handler, Load_List);
         auto picture = Field<uint8_t*>(handler, Load_Picture);
         auto package = Field<void*>(handler, Handler_Package);
+        if (profile && list) PublishSaveNames(profile, list);
         if (!profile || !list || !picture || !package)
             return;
 

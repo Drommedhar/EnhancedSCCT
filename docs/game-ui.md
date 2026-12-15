@@ -3,19 +3,24 @@
 ## State
 
 The completion pass on integration/gameui2 pairs with eng/gameui2.
-The optional 1.2 bridge sends semantic menu and HUD state. The original
-Bink player and paused camera provide the backgrounds. The camera hook
-counts new frames while the level remains paused. Magma still processes
-actions. GPU copies preserve the game frame without reading UI pixels.
-The semantic build passed. Live validation is pending. The 1.1 retry in
-D:\SCCT-ui2\live7 changed FPSLimit 60 to 75, but still showed pause menu
-artwork, lost the intro link and missed native start HUD acknowledgements.
-The install was restored and all 876 entries verified.
+The 1.2 batch at D:\SCCT-ui2\semantic3 verified the main menu,
+profile, save names, difficulty, menu-started gameplay, native starts,
+HUD notice fade and held inventory. The original Bink region had 90
+distinct frames and 67 exact stock RGB matches. The stand-in passed
+pages, flow and crash recovery in semantic2. All 876 files matched
+after restoration.
 
-The 2026-12-15 Steam batch confirmed ten direct loads through the native
-mission manager. Menu-started loads are under investigation. The NoBriefing
-change needs a live recheck.
-The game install verified clean on release. The localized loadout inventory
+The canvas movie branch normally skips camera dispatch. While the
+presenter shows Graphics on a paused viewport, draw selects the world
+path for that viewport. The native input stack and pause stay in place.
+Diagnostics = 1 under EngineBridge enables per-interval tracing.
+The 60 to 75 FPS change showed fresh world renders behind Graphics.
+Level time stayed at 12.795899 with input depth 1 through W and mouse
+input. Position and rotation held through release. Depth returned to
+zero and the clock advanced on resume. Control binding alignment, save
+columns and visible graphics changes still need live validation.
+
+The localized loadout inventory
 test passed all 32 selections against the mission data and engine renderer.
 The grouped Graphics producer builds. Live inventory and Graphics checks
 and timedemo measurements are pending. The 39 Graphics settings use six

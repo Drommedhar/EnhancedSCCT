@@ -15,6 +15,8 @@ namespace GameUI
     {
         using namespace ee::gameui::menu;
         using EnhancedPage::Field;
+        std::vector<std::string> saves;
+        uint8_t* saveList = nullptr;
         struct Definition
         {
             Kind kind;
@@ -59,7 +61,13 @@ namespace GameUI
                     std::from_chars(line.data() + 4, line.data() + line.size(), id);
                 else if (!tag.empty() && line.starts_with("<NAME>") && line.ends_with("</NAME>"))
                 {
-                    auto name = Caption(line.substr(6, line.size() - 13));
+                    auto raw = line.substr(6, line.size() - 13);
+                    if (tag == "<SLIDER>" && (raw.starts_with("Slider_") || raw.starts_with("SliderBar_")))
+                    {
+                        tag.clear();
+                        continue;
+                    }
+                    auto name = Caption(raw);
                     if (tag == "<Page>")
                     {
                         page = &catalog[id];
@@ -92,9 +100,16 @@ namespace GameUI
         void AddList(Page& out, uint8_t* element, Control row);
     }
 
+    void UpdateSaveList(uint8_t* list, std::vector<std::string> names)
+    {
+        saveList = list;
+        saves = std::move(names);
+    }
+
     std::string MenuLabel(const uint8_t* item)
     {
-        if (!scct::IsReadable(item, 24)) return {};
+        if (!item || !scct::IsReadable(item, 28)) return {};
+        item += 4;
         uint32_t length, capacity;
         std::memcpy(&length, item + 16, sizeof length);
         std::memcpy(&capacity, item + 20, sizeof capacity);
@@ -117,14 +132,16 @@ namespace GameUI
             auto current = Field<int16_t>(element, 0xa8);
             auto total = int((end - first) / 0x3c);
             if (!scct::IsReadable(first, total * 0x3c)) return;
+            bool focused = row.focused;
             auto start = std::clamp(current - 5, 0, std::max(0, total - 12));
             for (int i = start; i < std::min(total, start + 12) && out.count < std::size(out.controls); ++i)
             {
                 auto item = first + i * 0x3c;
-                auto label = MenuLabel(item + 4);
-                if (label.empty()) label = MenuLabel(item);
-                if (label.empty()) continue;
-                row.focused = i == current;
+                auto label = MenuLabel(item);
+                if (element == saveList && size_t(i) < saves.size()) label = saves[i];
+                if (label.empty() || label.find("YOU SHOULD NOT SEE THIS") != label.npos) continue;
+                row.focused = focused && i == current;
+                row.checked = i == current;
                 row.value = i;
                 CopyText(row.text, label);
                 out.controls[out.count++] = row;
@@ -176,7 +193,15 @@ namespace GameUI
         {
             if (!*first) continue;
             auto def = schema->second.controls.find(Field<uint32_t>(*first, 4));
-            if (def != schema->second.controls.end()) AddControl(out, *first, def->second, focus == *first);
+            if (def == schema->second.controls.end()) continue;
+            if (Field<uint32_t>(*first, 4) == EnhancedPage::Crc32("L_Title"))
+            {
+                auto element = Field<uint8_t*>(*first, 8);
+                auto title = element ? MenuLabel(element + 0x38) : std::string{};
+                if (!title.empty() && title != " ") CopyText(out.name, title);
+                continue;
+            }
+            AddControl(out, *first, def->second, focus == *first);
         }
         return true;
     }

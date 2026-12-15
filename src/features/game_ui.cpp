@@ -14,6 +14,10 @@ namespace GameUI
     using namespace ee::gameui;
     using ee::sim::ensure;
 
+    void PrepareDepth(SafetyHookContext&);
+    void SelectCamera(SafetyHookContext&);
+    void SelectWorld(SafetyHookContext&);
+    void WorldDrawn(SafetyHookContext&);
     void Capture(uint8_t*, uint8_t*, bool);
     void SendLayer(Producer&, uint8_t*, uint8_t*, bool);
     void Media(Producer&, uint64_t, std::string, std::string, std::vector<std::string>);
@@ -22,6 +26,7 @@ namespace GameUI
         Producer* game = nullptr;
         SafetyHookMid begin, package, actors, menus, loaded;
         SafetyHookInline done, present;
+        SafetyHookMid depth, camera, worldGate, worldDrawn;
         uint8_t* pendingLoadout = nullptr;
         uint8_t* loadoutPage = nullptr;
         uint8_t* loadingPage = nullptr;
@@ -258,6 +263,11 @@ namespace GameUI
             Capture(stack, Viewport(static_cast<uint8_t*>(scct::GEngine)), (game->capabilities() & EE_UI_CAP_GRAPHICS) != 0);
     }
 
+    bool Enabled()
+    {
+        return game && (game->capabilities() & EE_UI_CAP_SEMANTIC);
+    }
+
     bool MenuActive()
     {
         return game && !game->activeLoad() && game->sceneShown() == EE_UI_SURFACE_MENU;
@@ -410,6 +420,15 @@ namespace GameUI
         auto ctor = site("C7 06 ? ? ? ? C7 46 28 ? ? ? ? C7 86 EC 40 00 00 01 00 00 00");
         auto frame = (*reinterpret_cast<void***>(ctor + 2))[60];
         auto producer = std::make_unique<Producer>(ProducerConfig{{channel.begin(), channel.end()}, 3, 6, 921600});
+        auto clear = site("8B 56 58 8B 82 88 00 00 00 8B 96 90 00 00 00 8B 8E 90 01 00 00 52");
+        auto canvas = site("39 A8 88 00 00 00 75 43 8B 4E 5C 3B CD 74 1D E8");
+        auto scene = site("8B 4E 04 8B 51 30 F6 82 98 03 00 00 10 74 0F 8B 0D");
+        auto drawn = site("55 6A 01 57 8B CE E8 ? ? ? ? 8B 0D ? ? ? ? 3B EB 5D 0F 85");
+        depth = safetyhook::create_mid(clear + 9, PrepareDepth);
+        camera = safetyhook::create_mid(canvas + 6, SelectCamera);
+        worldGate = safetyhook::create_mid(scene + 13, SelectWorld);
+        if (diagnostics) worldDrawn = safetyhook::create_mid(drawn + 11, WorldDrawn);
+        ensure(depth && camera && worldGate && (!diagnostics || worldDrawn), "Game UI camera hook failed");
         begin = safetyhook::create_mid(first, Begin);
         package = safetyhook::create_mid(world, [](SafetyHookContext&){ Progress(1); });
         actors = safetyhook::create_mid(setup, [](SafetyHookContext&){ Progress(2); });

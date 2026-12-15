@@ -5,7 +5,6 @@
 #include "vendor/enhanced_engine/gamelink/producer.hpp"
 #include <d3d9.h>
 #include <wrl/client.h>
-#include "ue_reflect.hpp"
 #include "vendor/enhanced_engine/protocol/ee_gameui_hud.hpp"
 #include "enhanced_page.hpp"
 
@@ -49,8 +48,7 @@ namespace GameUI
                 std::string labels;
                 for (auto item = first; item + 0x3c <= last; item += 0x3c)
                 {
-                    auto name = MenuLabel(item + 4);
-                    if (name.empty()) name = MenuLabel(item);
+                    auto name = MenuLabel(item);
                     if (name.empty() || name.find_first_of("\r\n") != name.npos) return;
                     if (!labels.empty()) labels += '\n';
                     labels += name;
@@ -72,31 +70,37 @@ namespace GameUI
             return SUCCEEDED(device->StretchRect(source, nullptr, destination.Get(), nullptr, D3DTEXF_NONE));
         }
 
-        bool Preview(uint8_t* view, bool requested)
+        struct CameraStats
         {
-            static uint8_t* changed = nullptr;
+            unsigned diverted = 0, world = 0, targets = 0;
+        };
+        CameraStats stats;
+        uint8_t* previewView = nullptr;
+
+        bool Paused(uint8_t* view)
+        {
             auto actor = view ? Read<uint8_t*>(view, 0x30) : nullptr;
             auto level = actor ? Read<uint8_t*>(actor, 0x78) : nullptr;
-            if (!level || !Read<void*>(level, 0x48c))
-            {
-                changed = nullptr;
-                return false;
-            }
-            if (!requested && !changed) return false;
-            static auto stop = ue::FindProperty(ue::FindClass("Engine.PlayerController"), "bStopRenderWorld", "BoolProperty");
-            if (stop.offset < 0 || !stop.mask) return false;
-            auto& word = EnhancedPage::Field<uint32_t>(actor, stop.offset);
-            if (requested)
-            {
-                if (word & stop.mask) changed = actor;
-                word &= ~stop.mask;
-            }
-            else
-            {
-                if (actor == changed) word |= stop.mask;
-                changed = nullptr;
-            }
-            return requested;
+            return level && Read<void*>(level, 0x48c);
+        }
+
+        bool Previewing(uint8_t* view)
+        {
+            return view && view == previewView && GraphicsActive() && Paused(view);
+        }
+
+        void TraceCamera(uint8_t* view)
+        {
+            auto actor = view ? Read<uint8_t*>(view, 0x30) : nullptr;
+            auto level = actor ? Read<uint8_t*>(actor, 0x78) : nullptr;
+            auto pawn = actor ? Read<uint8_t*>(actor, 0x2b4) : nullptr;
+            if (level && pawn)
+                spdlog::info("GameUI: world {} targets {} canvas skips prevented {} paused {} time {:.6f} stopInput {} depth {} pawn {:.4f} {:.4f} {:.4f} rotation {} {}",
+                    stats.world, stats.targets, stats.diverted, Paused(view), Read<float>(level, 0x430),
+                    !!(actor[0x398] & 0x40), Read<int>(actor, 0x5b4),
+                    Read<float>(pawn, 0xe8), Read<float>(pawn, 0xec), Read<float>(pawn, 0xf0),
+                    Read<int>(actor, 0xf4), Read<int>(actor, 0xf8));
+            stats = {};
         }
 
         bool HudPage(uint32_t page)
@@ -142,7 +146,7 @@ namespace GameUI
             return SUCCEEDED(device->StretchRect(source, nullptr, back.Get(), nullptr, D3DTEXF_NONE));
         }
 
-        void Trace(bool sent, bool preview, unsigned visible)
+        void Trace(uint8_t* view, bool sent, bool preview, unsigned visible)
         {
             static unsigned previous = 0, acknowledged = 0, draws = 0, presents = 0;
             static int selected = -1;
@@ -171,6 +175,7 @@ namespace GameUI
                 if (presents > 1)
                     spdlog::info("GameUI: page {} presents {} paused camera draws {} mean {:.3f} ms",
                         previous, presents, draws, elapsed / presents);
+                TraceCamera(view);
                 presents = draws = 0;
                 start = ee::sim::qpc();
             }
@@ -198,13 +203,42 @@ namespace GameUI
         return row.kind == Kind::Button || row.kind == Kind::Check ? KeyResult::Activate : KeyResult::Handled;
     }
 
+    // The canvas movie path skips the scene node entirely. Only change the draw decisions,
+    // leaving the movie, pause, input stack and controller flags intact.
+    void PrepareDepth(SafetyHookContext& ctx)
+    {
+        if (Previewing(reinterpret_cast<uint8_t*>(ctx.esi))) ctx.eax = 0;
+    }
+
+    void SelectCamera(SafetyHookContext& ctx)
+    {
+        constexpr unsigned zeroFlag = 1u << 6;
+        if (!(ctx.eflags & zeroFlag) && Previewing(reinterpret_cast<uint8_t*>(ctx.esi)))
+        {
+            ++stats.diverted;
+            ctx.eflags |= zeroFlag;
+        }
+    }
+
+    void SelectWorld(SafetyHookContext& ctx)
+    {
+        if (Previewing(reinterpret_cast<uint8_t*>(ctx.ecx))) ctx.eflags |= 1u << 6;
+    }
+
+    void WorldDrawn(SafetyHookContext& ctx)
+    {
+        if (!ctx.ebp) ++stats.world;
+    }
+
     void PausedCamera(IDirect3DDevice9* device, IDirect3DSurface9* source)
     {
-        if (GraphicsActive()) rendered = Copy(device, source, camera);
+        ++stats.targets;
+        if (previewView && GraphicsActive()) rendered = Copy(device, source, camera);
     }
 
     void ReleaseTargets()
     {
+        previewView = nullptr;
         before.Reset();
         camera.Reset();
         captured = rendered = false;
@@ -242,10 +276,11 @@ namespace GameUI
     void SendLayer(ee::gameui::Producer& game, uint8_t* renderer, uint8_t* view, bool trace)
     {
         bool active = game.linked() && !game.activeLoad() && captured;
-        bool preview = Preview(view, active && surface == EE_UI_SURFACE_GRAPHICS && GraphicsActive());
+        bool preview = active && surface == EE_UI_SURFACE_GRAPHICS && GraphicsActive() && Paused(view);
+        previewView = preview ? view : nullptr;
         bool sent = active && Publish(game, Read<IDirect3DDevice9*>(renderer, 0x4d3c), preview);
         if (!sent) game.scene(EE_UI_SURFACE_NONE, 0);
-        if (trace) Trace(sent, preview, sent && game.sceneShown() == surface ? frame.page : 0);
+        if (trace) Trace(view, sent, preview, sent && game.sceneShown() == surface ? frame.page : 0);
         captured = rendered = false;
     }
 }
