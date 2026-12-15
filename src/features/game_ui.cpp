@@ -3,6 +3,7 @@
 #include "game_ui_inventory.hpp"
 #include "display_mode.hpp"
 #include "elite_difficulty.hpp"
+#include "enhanced_graphics.hpp"
 #include "scct_globals.hpp"
 #include "vendor/enhanced_engine/gamelink/producer.hpp"
 #include <thread>
@@ -284,6 +285,7 @@ namespace GameUI
 
     bool MenuTick(uint8_t* current)
     {
+        if (GraphicsActive()) EnhancedGraphics_PresenterTick();
         if (!game || !game->activeLoad()) return false;
         bool stable = top == current;
         top = current;

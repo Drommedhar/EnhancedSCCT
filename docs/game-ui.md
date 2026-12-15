@@ -17,7 +17,12 @@ change needs a live recheck.
 The game install verified clean on release. The localized loadout inventory
 test passed all 32 selections against the mission data and engine renderer.
 The grouped Graphics producer builds. Live inventory and Graphics checks
-and timedemo measurements are pending. See D:\SCCT-ui2\RESUME.md.
+and timedemo measurements are pending. The 39 Graphics settings use six
+groups. Page Up and Page Down or the controller shoulders switch groups.
+Arrow keys or the D-pad select and adjust options. The page shows the
+running renderer's restrictions even when the saved path tracing or relief
+choice is pending a restart. Emissive lighting forces the traced light meter.
+The shared header's availability checks passed in the hidden x86 stand-in.
 
 Use `-borderless` for all visible tests, optionally after a solo map argument.
 User windowed mode follows the game client.

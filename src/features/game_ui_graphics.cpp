@@ -6,6 +6,7 @@
 #include "enhanced_page.hpp"
 #include "fps_limit.hpp"
 #include "pathtracing/pathtracing.hpp"
+#include "pathtracing/pt_device.hpp"
 #include "script_call.hpp"
 #include "sdl_controller.hpp"
 #include "smaa.hpp"
@@ -138,29 +139,6 @@ namespace GameUI
             v[HDRPaperWhiteNits] = look.paper > 0 ? (int(look.paper) - 70) / 10 : 0;
             v[HDRInterfaceNits] = look.ui > 0 ? (int(look.ui) - 70) / 10 : 0;
             v[HDRHighlights] = percent(look.highlights);
-        }
-
-        void Availability()
-        {
-            state.disabled = 0;
-            auto disable = [](Key key) { state.disabled |= uint64_t(1) << key; };
-            auto& v = state.values;
-            if (v[Mode] == EE_UI_DISPLAY_BORDERLESS) disable(Resolution);
-            if (v[PathTracing])
-            {
-                disable(SMAA);
-                disable(TurnOffDistanceScale);
-                if (PathTracing_ForcesGameSettings())
-                    for (auto& p : properties)
-                        if (p.key >= ShaderModel && p.key != Anisotropy) disable(p.key);
-            }
-            else
-                for (auto& row : options) if (row.key > PathTracing) disable(row.key);
-            if (v[LightingMode]) disable(TracedLightLevel);
-            if (v[Relief] != 1) disable(ReliefStepPixels);
-            if (v[Relief] != 2) disable(ReliefTrianglePixels);
-            if (!v[HDR])
-                for (auto& row : options) if (row.key > HDR) disable(row.key);
         }
 
         bool Resize(int step)
@@ -303,7 +281,11 @@ namespace GameUI
             ReadProperties();
         }
         ReadRenderer();
-        Availability();
+        availability(state, pt::Device::Active(), PathTracing_ForcesGameSettings(), PathTracing_ReliefRunning());
+        if (PathTracing_HdrState() != PathTracingHdrState::Ready)
+            for (auto& row : options)
+                if (row.key >= HDR && !(row.key == HDR && state.values[HDR]))
+                    state.disabled |= uint64_t(1) << row.key;
         auto cursor = Pointer();
         frame.cursor_x = SDLController_InUse() ? -1 : int16_t(cursor.x);
         frame.cursor_y = int16_t(cursor.y);

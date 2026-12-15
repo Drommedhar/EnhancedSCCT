@@ -1074,9 +1074,7 @@ namespace
         const uint32_t topPageId = top ? Field<uint32_t>(top, Page_Id) : 0;
         if (topPageId == P_ShaderAdvanced)
             AdvancedPage_ShaderOptionsShown(top);
-        if (GameUI::GraphicsActive())
-            EnhancedGraphics_PresenterTick();
-        else if (topPageId == EnhancedGraphics_PageId())
+        if (topPageId == EnhancedGraphics_PageId())
             EnhancedGraphics_Shown(top);
         if (topPageId == EnhancedPathTracing_PageId())
             EnhancedPathTracing_Shown(top);

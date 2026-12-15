@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "game_ui.hpp"
 #include "enhanced_graphics.hpp"
 #include "enhanced_page.hpp"
 #include "config.hpp"
@@ -387,6 +388,7 @@ bool EnhancedGraphics_FillVTable(uintptr_t* vtable)
 
 void EnhancedGraphics_Shown(uint8_t* page)
 {
+    if (GameUI::GraphicsActive()) return;
     auto self = g_handler;
     if (!self || Field<uint8_t*>(self, Handler_Page) != page)
         return;

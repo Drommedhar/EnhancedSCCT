@@ -1,4 +1,5 @@
 #pragma once
+#include "ee_gameui_protocol.h"
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -169,6 +170,30 @@ constexpr int advance(const Option& row,int current,int direction){
     if(next<row.first) return *row.choices?row.last:row.first;
     if(next>row.last) return *row.choices?row.first:row.last;
     return next;
+}
+constexpr void availability(State& state,bool tracing,bool forced,unsigned runningRelief){
+    state.disabled=0;
+    auto disable=[&](Key key){state.disabled|=uint64_t(1)<<key;};
+    auto& v=state.values;
+    if(v[Mode]==EE_UI_DISPLAY_BORDERLESS) disable(Resolution);
+    if(v[Mode]!=EE_UI_DISPLAY_FULLSCREEN) disable(UseVSync);
+    if(tracing){
+        disable(SMAA);
+        disable(TurnOffDistanceScale);
+        if(forced)
+            for(auto& row:options)
+                if(row.key>=ShaderModel && row.key<PathTracing && row.key!=Anisotropy) disable(row.key);
+    }
+    if(!v[PathTracing] || !tracing)
+        for(auto& row:options) if(row.key>PathTracing) disable(row.key);
+    if(v[LightingMode]){
+        v[TracedLightLevel]=1;
+        disable(TracedLightLevel);
+    }
+    if(v[Relief]!=1 || runningRelief!=1) disable(ReliefStepPixels);
+    if(v[Relief]!=2 || runningRelief!=2) disable(ReliefTrianglePixels);
+    if(!v[HDR])
+        for(auto& row:options) if(row.key>HDR) disable(row.key);
 }
 constexpr bool active(const State& state,Key key){
     return !(state.disabled&(uint64_t(1)<<key));
