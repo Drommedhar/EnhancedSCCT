@@ -75,7 +75,6 @@ def cmd_meshes(args):
         lines.append(
             f'OBJ EXPORT TYPE=STATICMESH NAME="{mesh}" FILE="{bundle / "meshes" / file_name(mesh)}"'
         )
-    lines.append("QUIT")
     Path(args.commands).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{len(meshes)} static meshes")
 
@@ -93,6 +92,14 @@ def cmd_manifest(args):
             meshes[mesh] = f"meshes/{path.name}"
         else:
             missing.append(mesh)
+    if missing and args.game:
+        from package_mesh import recover
+        targets = {ref: bundle / "meshes" / file_name(ref) for ref in missing}
+        recover(Path(args.game), args.map_file, targets)
+        for ref, path in targets.items():
+            if path.exists() and path.stat().st_size:
+                meshes[ref] = f"meshes/{path.name}"
+                missing.remove(ref)
     # Material names and bitmaps as SCCTEd's exporter writes them
     materials = {}
     for rel in meshes.values():
