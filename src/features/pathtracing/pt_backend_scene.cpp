@@ -2,6 +2,7 @@
 #include "pt_backend_internal.hpp"
 #include "pt_timing.hpp"
 #include "pt_level_settings.hpp"
+#include "pt_storm_sky.hpp"
 #include "pt_emit_settings.hpp"
 #include "config.hpp"
 #include "common.hpp"
@@ -6588,7 +6589,8 @@ namespace
         }
         // The level's sky: its meshes the game did not draw for this frame, as it last drew them (where the sky zone is
         // drawn: the normal and night views)
-        if (Capture::LevelSky() && (frame.camera.vision == VisionMode::Normal || frame.camera.vision == VisionMode::Night))
+        if (Capture::LevelSky() && !StormSky::Enabled() &&
+            (frame.camera.vision == VisionMode::Normal || frame.camera.vision == VisionMode::Night))
             for (const auto& [key, inst] : levelSky)
                 if (!skyDrawn.contains(key))
                     frameInstances.push_back(inst);
