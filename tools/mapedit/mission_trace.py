@@ -38,7 +38,9 @@ def load(path, edited):
     if "Stefano" not in positions:
         raise ValueError(f"{path}: missing Stefano")
     print(path.name, len(stops), "visits,", len(positions), "tags")
-    print("Closest recorded player distance per visit:", *(round(d, 1) for d in nearest))
+    print(
+        "Closest recorded player distance per visit:", *(round(d, 1) for d in nearest)
+    )
     return stops, positions, early[positions["Stefano"][0][1]]
 
 
