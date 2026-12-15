@@ -7,6 +7,12 @@ enum class Kind : uint8_t { Text, Button, Item, Check, Slider, Edit };
 enum class Role : uint8_t {
     Generic, Tab, Heading, Action, Primary, Secondary, Third, SaveName, SaveTime, NameHeader, TimeHeader
 };
+constexpr int visibleRows(Role role){
+    if(role==Role::Generic) return 12;
+    if(role==Role::SaveName) return 10;
+    // The final keyboard action can have its bindings on the next native line.
+    return role>=Role::Primary && role<=Role::Third?18:17;
+}
 struct Control {
     uint32_t id;
     Kind kind;

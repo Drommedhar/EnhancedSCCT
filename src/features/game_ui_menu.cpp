@@ -174,7 +174,7 @@ namespace GameUI
             bool focused = row.focused;
             bool table = row.role != Role::Generic;
             auto start = table ? firstRow : std::clamp(current - 5, 0, std::max(0, total - 12));
-            int visible = !table ? 12 : row.role == Role::SaveName ? 10 : 17;
+            int visible = visibleRows(row.role);
             for (int i = start; i < std::min(total, start + visible) && out.count < std::size(out.controls); ++i)
             {
                 auto item = first + i * 0x3c;
