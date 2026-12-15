@@ -163,7 +163,7 @@ void Producer::loadout(std::span<const uint32_t> types,uint32_t current){
 }
 void Producer::endLoad(bool ok){
     std::scoped_lock guard(lock);
-    if(load) enqueue(ee_ui_load_end{{},load,ok?EE_UI_LOAD_OK:EE_UI_LOAD_FAILED},EE_UI_LOAD_END);
+    if(load) enqueue(ee_ui_load_end{{},load,uint32_t(ok?EE_UI_LOAD_OK:EE_UI_LOAD_FAILED)},EE_UI_LOAD_END);
 }
 Decision Producer::decide(Choice& choice){
     std::scoped_lock guard(lock);
