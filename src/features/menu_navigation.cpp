@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "feature.hpp"
 #include "menu_navigation.hpp"
+#include "game_ui.hpp"
 #include "button_prompts.hpp"
 #include "virtual_keyboard.hpp"
 #include "coop_netsync.hpp"
@@ -203,6 +204,20 @@ namespace
             s_heldFor[key] = s_nextRepeat[key] = 0.0f;
 
         auto top = TopPage(self);
+        if (key >= 0 && key < 256 && GameUI::GraphicsActive())
+        {
+            auto action = GameUI::GraphicsKey(top, key);
+            if (action != GameUI::KeyResult::Native)
+            {
+                s_swallowRelease[key] = true;
+                if (action == GameUI::KeyResult::Activate)
+                {
+                    g_pressState.thiscall<int>(self, VK_RETURN, delta);
+                    if (TopPage(self) == top) g_releaseState.thiscall<int>(self, VK_RETURN, delta);
+                }
+                return 1;
+            }
+        }
         if (key == IK_LeftMouse)
             TraceMenuClick(self, top);
         if (VirtualKeyboard_Key(self, top, key))

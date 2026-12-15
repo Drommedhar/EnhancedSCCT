@@ -9,6 +9,7 @@
 
 namespace GameUI
 {
+    bool GraphicsSnapshot(ee_ui_layer&, uint8_t*, uint8_t*, bool);
     namespace
     {
         using Microsoft::WRL::ComPtr;
@@ -112,11 +113,13 @@ namespace GameUI
             double scale = std::min(1.0, std::sqrt(921600.0 / (double(d.Width) * d.Height)));
             auto width = UINT(d.Width * scale), height = UINT(d.Height * scale);
             static std::vector<uint32_t> shown, world;
-            if (frame.length && d.Width * 3 >= d.Height * 4)
+            if (surface == EE_UI_SURFACE_GRAPHICS || (frame.length && d.Width * 3 >= d.Height * 4))
             {
                 static constexpr uint32_t clear = 0;
                 game.scene(surface, frame.page);
-                return game.layer({1, 1, 4, &clear}, frame);
+                if (!game.layer({1, 1, 4, &clear}, frame)) return false;
+                return surface != EE_UI_SURFACE_GRAPHICS || !GraphicsActive() ||
+                    SUCCEEDED(device->StretchRect(before.Get(), nullptr, back.Get(), nullptr, D3DTEXF_NONE));
             }
             if (!ReadPixels(device, back.Get(), width, height, shown)) return false;
             if (surface == EE_UI_SURFACE_HUD)
@@ -135,7 +138,7 @@ namespace GameUI
         }
     }
 
-    void Capture(uint8_t* stack, uint8_t* view)
+    void Capture(uint8_t* stack, uint8_t* view, bool graphics)
     {
         before.Reset();
         auto first = Read<uint8_t*>(stack, 4);
@@ -156,6 +159,7 @@ namespace GameUI
             auto layer = Read<uint8_t*>(entry, 0);
             if (layer && Read<uint32_t>(layer, 0x14) == Id("P_hud")) surface = EE_UI_SURFACE_HUD;
         }
+        if (GraphicsSnapshot(frame, view, page, graphics)) surface = EE_UI_SURFACE_GRAPHICS;
         auto device = Read<IDirect3DDevice9*>(renderer, 0x4d3c);
         Surface back;
         D3DSURFACE_DESC d{};

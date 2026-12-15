@@ -13,7 +13,7 @@ namespace GameUI
     using namespace ee::gameui;
     using ee::sim::ensure;
 
-    void Capture(uint8_t*, uint8_t*);
+    void Capture(uint8_t*, uint8_t*, bool);
     void SendLayer(Producer&, uint8_t*, bool);
     void Media(Producer&, uint64_t, std::string, std::string, std::vector<std::string>);
     namespace
@@ -136,6 +136,7 @@ namespace GameUI
 
         void Begin(SafetyHookContext& ctx)
         {
+            if (trace) spdlog::info("GameUI: load event connected {}", game && game->linked());
             if (!game || !game->linked()) return;
             game->scene(EE_UI_SURFACE_NONE, 0);
             game->abort(EE_UI_ABORT_FALLBACK);
@@ -146,6 +147,9 @@ namespace GameUI
             top = pendingScreen = nullptr;
             auto engine = reinterpret_cast<uint8_t*>(ctx.ebx);
             auto url = *reinterpret_cast<void**>(ctx.ebp + 8);
+            if (trace && engine && ctx.eax)
+                spdlog::info("GameUI: load map {} net {} save {}", Lower(reinterpret_cast<const wchar_t*>(ctx.eax)),
+                    Field<int>(engine, 0xa8), option(url, L"load", nullptr) != nullptr);
             if (!ctx.eax || !engine || Field<int>(engine, 0xa8) || wcsstr(GetCommandLineW(), L"-playtimedemo")) return;
             if (option(url, L"load", nullptr)) return;
             inventoryApplied = false;
@@ -253,7 +257,12 @@ namespace GameUI
     {
         if (!game || !scct::GEngine || !game->linked() || game->activeLoad() || DisplayMode_Current() == 0) return;
         if ((game->capabilities() & (EE_UI_CAP_MENU | EE_UI_CAP_HUD)) == (EE_UI_CAP_MENU | EE_UI_CAP_HUD))
-            Capture(stack, Viewport(static_cast<uint8_t*>(scct::GEngine)));
+            Capture(stack, Viewport(static_cast<uint8_t*>(scct::GEngine)), (game->capabilities() & EE_UI_CAP_GRAPHICS) != 0);
+    }
+
+    bool GraphicsActive()
+    {
+        return game && !game->activeLoad() && game->sceneShown() == EE_UI_SURFACE_GRAPHICS;
     }
 
     bool Presenting()

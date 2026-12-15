@@ -170,6 +170,7 @@
     <ClCompile Include="src\features\game_ui.cpp" />
     <ClCompile Include="src\features\game_ui_media.cpp" />
     <ClCompile Include="src\features\game_ui_layer.cpp" />
+    <ClCompile Include="src\features\game_ui_graphics.cpp" />
     <ClCompile Include="src\vendor\enhanced_engine\gamelink\producer.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>

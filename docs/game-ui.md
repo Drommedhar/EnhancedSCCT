@@ -15,7 +15,8 @@ The 2026-12-15 Steam batch confirmed ten direct loads through the native
 mission manager. Seoul Two and menu-started loads are under investigation.
 The game install verified clean on release. The localized loadout inventory
 test passed all 32 selections against the mission data and engine renderer.
-Live inventory, grouped Graphics and measurement checks are pending.
+The grouped Graphics producer builds. Live inventory and Graphics checks
+and timedemo measurements are pending. See D:\SCCT-ui2\RESUME.md.
 
 Use `-borderless` for all visible tests, optionally after a solo map argument.
 User windowed mode follows the game client.

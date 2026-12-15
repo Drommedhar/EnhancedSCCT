@@ -36,11 +36,11 @@ enum ee_ui_type {
 };
 enum ee_ui_capability {
     EE_UI_CAP_LOADING=1, EE_UI_CAP_BRIEFING=2, EE_UI_CAP_VIDEO=4, EE_UI_CAP_LOADOUT=8,
-    EE_UI_CAP_MENU=16, EE_UI_CAP_HUD=32, EE_UI_CAP_INPUT=64, EE_UI_CAP_PRELOAD=128
+    EE_UI_CAP_MENU=16, EE_UI_CAP_HUD=32, EE_UI_CAP_INPUT=64, EE_UI_CAP_PRELOAD=128, EE_UI_CAP_GRAPHICS=256
 };
 /* The 1.0 set every peer must support, and everything this version knows. */
 #define EE_UI_CAPABILITIES_REQUIRED 15
-#define EE_UI_CAPABILITIES 255
+#define EE_UI_CAPABILITIES 511
 enum ee_ui_result { EE_UI_ACCEPTED=0, EE_UI_VERSION_MISMATCH=1, EE_UI_CAPABILITY_MISMATCH=2, EE_UI_BUSY=3 };
 enum ee_ui_window_flag { EE_UI_WINDOW_EXCLUSIVE=1, EE_UI_WINDOW_BORDERLESS=2 };
 /* PRELOAD: the load started before the game created its window (a map on the command line). The presenter shows
@@ -61,7 +61,7 @@ enum ee_ui_hidden_reason { EE_UI_HIDDEN_HANDOVER=1, EE_UI_HIDDEN_ABORT=2, EE_UI_
 
 /* Minor 1. A scene says what the game shows outside a presented load: its menus (front end, pause, OPSAT) or the
    gameplay HUD. The presenter answers SCENE_SHOWN with the surface it actually shows (NONE when it cannot). */
-enum ee_ui_surface { EE_UI_SURFACE_NONE=0, EE_UI_SURFACE_MENU=1, EE_UI_SURFACE_HUD=2 };
+enum ee_ui_surface { EE_UI_SURFACE_NONE=0, EE_UI_SURFACE_MENU=1, EE_UI_SURFACE_HUD=2, EE_UI_SURFACE_GRAPHICS=3 };
 /* Matches the mod's display modes. */
 enum ee_ui_display_mode { EE_UI_DISPLAY_FULLSCREEN=0, EE_UI_DISPLAY_BORDERLESS=1, EE_UI_DISPLAY_WINDOWED=2 };
 /* Controller input the game read through its own pad layer, forwarded while the presenter has the foreground. */
@@ -190,7 +190,9 @@ typedef struct ee_ui_display {
 } ee_ui_display;
 /* Live UI only. The game keeps focus and handles its own keyboard, mouse and SDL navigation.
    The layer carries Magma's rasterized elements in a rotating pixel slot. A list can additionally supply
-   live UTF-8 labels separated by line feeds, plus focus and cursor in 640x480 page coordinates. */
+   live UTF-8 labels separated by line feeds, plus focus and cursor in 640x480 page coordinates.
+   With GRAPHICS negotiated, SURFACE_GRAPHICS instead sends graphics::State in labels (ee_gameui_graphics.hpp)
+   and cursor coordinates in thousandths of the client. A transparent tile accompanies the state. */
 typedef struct ee_ui_layer {
     ee_ui_header header;
     uint64_t serial;

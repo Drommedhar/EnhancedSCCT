@@ -124,6 +124,14 @@ namespace EnhancedPage
         Field<bool>(handler, Handler_Modified) = modified;
     }
 
+    bool FocusTab(uint8_t* page, uint32_t id)
+    {
+        auto child = page && g_findChild ? g_findChild(page, id) : nullptr;
+        if (!child || !g_setFocus) return false;
+        g_setFocus(page, child);
+        return true;
+    }
+
     void Focus(uint8_t* handler, uint32_t id)
     {
         if (auto child = Child(handler, id))
