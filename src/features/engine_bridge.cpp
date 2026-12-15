@@ -404,7 +404,7 @@ namespace
             for (float v : pose.world) trace << ',' << v;
             for (unsigned i = 1; i < frame.count; ++i)
                 trace << ',' << frame.actors[i].id << ',' << int(frame.actors[i].role);
-            trace << std::endl;
+            trace << '\n' << std::flush; // Preserve complete samples when the harness stops the process.
         }
 
         void Run()
