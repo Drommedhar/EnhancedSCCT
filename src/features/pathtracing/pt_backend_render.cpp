@@ -1513,8 +1513,8 @@ namespace
         const auto* weatherZone = Zones::Find(Zones::Camera());
         const float skyWeather = StormSky::Weather(weatherZone ? weatherZone->key : std::string{});
         const bool stormSky = StormSky::Enabled();
-        StormSky::Flash(c.stormFlashPosition[0], c.stormFlashPosition[1], c.stormFlashPosition[2]);
-        c.stormFlash = stormSky ? c.stormFlash * skyWeather : 0.0f;
+        const float stormFlash = StormSky::Flash(c.stormFlashPosition[0], c.stormFlashPosition[1], c.stormFlashPosition[2]);
+        c.stormFlash = stormSky ? stormFlash * skyWeather : 0.0f;
         stormSkyActive = stormSky && camera.sky.valid && fogScreen[3] && !Capture::GameDrawsTranslucency() &&
             (settings.debugView == Debug_Final || settings.debugView == Debug_Split);
         // The authored storm sky or physical sky, where there is a sky zone and the final image shows it
