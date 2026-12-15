@@ -1,22 +1,28 @@
 # Installs the Enhanced SCCT release, this worktree's plugin and its data into the Steam install for map editing tests,
 # with a disposable copy of the game profile, and puts everything back afterwards.
 #
-#   game_install.ps1 -Install    needs a snapshot (snapshot.py save) taken while the install was untouched
+#   game_install.ps1 -Install    needs a snapshot (snapshot.py save) taken while the install was untouched; its folder is
+#                                -Snapshot or "snapshot" in the settings file (paths.ps1)
 #   game_install.ps1 -Restore    closes the game and the editor, puts the profile back, restores and verifies the snapshot
 #
 # The snapshot covers the install and the profile (every entry's size, mtime and SHA-256 plus a full copy).
 param(
     [switch]$Install,
     [switch]$Restore,
-    [string]$Snapshot = 'D:\SCCT-mapedit-snapshot',
-    [string]$Release = "$env:USERPROFILE\Downloads\Enhanced-SCCT-v1.0\System",
+    [string]$Snapshot = '',
+    [string]$Release = '',
     [string]$Asi = "$(Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)\bin\Release\EnhancedSCCT.asi"
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$game = 'D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory'
+. "$PSScriptRoot\paths.ps1"
+$paths = Get-ScctPaths
+if (-not $Snapshot) { $Snapshot = $paths.Snapshot }
+if (-not $Snapshot) { throw "no test snapshot: pass -Snapshot or set ""snapshot"" in $(Get-ScctConfigFile)" }
+if (-not $Release -and $paths.Release) { $Release = Join-Path $paths.Release 'System' }
+$game = $paths.Game
 $sys = "$game\System"
-$profilePath = "C:\ProgramData\Ubisoft\Tom Clancy's Splinter Cell Chaos Theory"
+$profilePath = $paths.Profile
 $original = "$profilePath.mapedit-original"
 $marker = "$Snapshot\installed.txt"
 
@@ -34,6 +40,8 @@ if ($Install) {
     if (Test-Path $marker) { throw 'already installed (installed.txt exists); restore first' }
     if (Get-Process splintercell3, UnrealEd -ErrorAction SilentlyContinue) { throw 'the game or the editor is running' }
     if (Test-Path $original) { throw "$original exists" }
+    if (Get-ScctInstallKind $paths) { throw 'the launcher has the mod installed; restore it first (EnhancedLauncher.exe)' }
+    if (-not $Release -or -not (Test-Path "$Release\plugins\SCCTEd.dll")) { throw 'no Enhanced SCCT release: pass -Release <release>\System or set "release" in the settings file' }
     python "$Snapshot\snapshot.py" verify
     if ($LASTEXITCODE) { throw 'the install differs from the snapshot; not touching it' }
     Set-Content $marker (Get-Date -Format o)

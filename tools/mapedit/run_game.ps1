@@ -113,12 +113,14 @@ if ($Relief -eq '1') { $Relief = 'on' } elseif ($Relief -eq '0') { $Relief = 'of
 $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$sys = "D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory\System"
+. "$PSScriptRoot\paths.ps1"
+$paths = Get-ScctPaths
+$sys = $paths.System
 $outDir = "$repo\build\mapedit\game"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-if (-not (Test-Path 'D:\SCCT-mapedit-snapshot\installed.txt')) { throw 'the test install is not in place (game_install.ps1 -Install)' }
-$lock = 'D:\git\EnhancedSCCT\.wt\game.lock'
+$null = Install-ScctReady $paths
+$lock = $paths.Lock
 if (Test-Path $lock) { Write-Output "ABORTED: the shared game lock $lock is held"; exit 2 }
 New-Item -ItemType Directory $lock | Out-Null
 # Never kill a game session the user is playing

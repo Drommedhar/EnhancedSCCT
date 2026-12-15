@@ -10,14 +10,18 @@ param(
     [string]$Asi = "$(Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)\bin\Release\EnhancedSCCT.asi"
 )
 $ErrorActionPreference = 'Stop'
-$sys = 'D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory\System'
+. "$PSScriptRoot\paths.ps1"
+$paths = Get-ScctPaths
+$sys = $paths.System
 $plugins = "$sys\plugins"
-$lock = 'D:\git\EnhancedSCCT\.wt\game.lock'
+$lock = $paths.Lock
 $artifact = Join-Path $Out $Label
 $commandPath = "$plugins\EditorCommands.txt"
 $done = "$commandPath.done"; $failed = "$done.failed"; $running = "$commandPath.running"
 New-Item -ItemType Directory -Force $artifact | Out-Null
-if (-not (Test-Path 'D:\SCCT-mapedit-snapshot\installed.txt')) { throw 'the test install is not in place (game_install.ps1 -Install)' }
+$installKind = Install-ScctReady $paths
+# A launcher install keeps the user's settings: the editor's ini is put back after the run
+$userIni = $null
 
 Add-Type @'
 using System;
@@ -144,6 +148,7 @@ try {
     if (Get-Process splintercell3, UnrealEd -ErrorAction SilentlyContinue) { throw 'the game or the editor is already running' }
 
     Copy-Item $Asi "$plugins\EnhancedSCCT.asi" -Force
+    if ($installKind -eq 'launcher' -and (Test-Path "$plugins\EnhancedSCCT.ini")) { $userIni = [IO.File]::ReadAllBytes("$plugins\EnhancedSCCT.ini") }
     [IO.File]::WriteAllText("$plugins\EnhancedSCCT.ini", @"
 [General]
 SkipIntro = 1
@@ -212,6 +217,7 @@ Folder = Remake
     }
     if (Test-Path "$sys\SplinterCell3_0.log") { Copy-Item "$sys\SplinterCell3_0.log" $artifact -Force }
     foreach ($p in @($commandPath, $done, $failed, $running)) { if (Test-Path $p) { Remove-Item $p -Force } }
+    if ($null -ne $userIni) { [IO.File]::WriteAllBytes("$plugins\EnhancedSCCT.ini", $userIni) }
     if ($heldLock -and (Test-Path $lock)) { [IO.Directory]::Delete($lock) }
 }
 Write-Output "ARTIFACTS: $artifact"

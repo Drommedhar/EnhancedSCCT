@@ -524,6 +524,36 @@ def decode_and_write_one(task: tuple[int, int, int, bytes, bytes | None, bool, b
         return f"{dest}: {exc}"
 
 
+def steam_game_dirs() -> list[Path]:
+    """The game folder from the settings file (tools/mapedit/paths.ps1) and the Steam libraries (app 13570)."""
+    config = Path(os.environ.get("ENHANCED_SCCT_CONFIG") or Path(os.environ.get("LOCALAPPDATA", "")) / "EnhancedSCCT" / "config.json")
+    found: list[Path] = []
+    if config.is_file():
+        game = json.loads(config.read_text(encoding="utf-8")).get("game")
+        if game:
+            found.append(Path(game))
+    roots: list[Path] = []
+    try:
+        import winreg
+
+        for hive, key, name in ((winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+                                (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath")):
+            try:
+                with winreg.OpenKey(hive, key) as handle:
+                    roots.append(Path(winreg.QueryValueEx(handle, name)[0]))
+            except OSError:
+                pass
+    except ImportError:
+        pass
+    for root in list(roots):
+        vdf = root / "steamapps" / "libraryfolders.vdf"
+        if vdf.is_file():
+            text = vdf.read_text(encoding="utf-8", errors="replace")
+            roots += [Path(m.replace("\\\\", "\\")) for m in re.findall(r'"path"\s+"([^"]+)"', text)]
+    found += [root / "steamapps" / "common" / "Splintercell Chaos Theory" for root in roots]
+    return found
+
+
 def discover_game_dir(cli_game_dir: str | None) -> Path:
     if cli_game_dir:
         p = Path(cli_game_dir)
@@ -532,11 +562,7 @@ def discover_game_dir(cli_game_dir: str | None) -> Path:
         return p
 
     repo_root = Path(__file__).resolve().parent.parent
-    candidates = [
-        repo_root / "build" / "game-validation",
-        Path(r"D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory"),
-        Path(r"C:\Program Files (x86)\Steam\steamapps\common\Splintercell Chaos Theory"),
-    ]
+    candidates = [repo_root / "build" / "game-validation", *steam_game_dirs()]
     for cand in candidates:
         if (cand / "System" / "dynamic-pc.umd").is_file() or (cand / "Data" / "Textures").is_dir():
             return cand

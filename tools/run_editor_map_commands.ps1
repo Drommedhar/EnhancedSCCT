@@ -12,15 +12,17 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-$system = 'D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory\System'
+. "$PSScriptRoot\mapedit\paths.ps1"
+$paths = Get-ScctPaths
+$system = $paths.System
 $plugins = Join-Path $system 'plugins'
 $installIni = Join-Path $plugins 'EnhancedSCCT.ini'
 $installAsi = Join-Path $plugins 'EnhancedSCCT.asi'
 $installLog = Join-Path $plugins 'EnhancedSCCT.log'
-$lock = 'D:\git\EnhancedSCCT\.wt\game.lock'
+$lock = $paths.Lock
 $artifact = Join-Path $repo "artifacts\map-remake\$Label"
 $commandPath = Join-Path $plugins 'EditorCommands.txt'
-$remakeMap = 'D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory\Data\Maps\Remake\01_Lighthouse.scl'
+$remakeMap = Join-Path $paths.Game 'Data\Maps\Remake\01_Lighthouse.scl'
 
 New-Item -ItemType Directory -Force $artifact | Out-Null
 $backupIni = Join-Path $artifact 'EnhancedSCCT.ini.original'
