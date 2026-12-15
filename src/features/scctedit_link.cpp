@@ -834,10 +834,90 @@ namespace
         }
     }
 
+    bool ClickButton(HWND dialog, std::initializer_list<const wchar_t*> labels)
+    {
+        for (auto label : labels)
+            if (HWND button = FindWindowExW(dialog, nullptr, L"Button", label))
+            {
+                PostMessageW(button, BM_CLICK, 0, 0);
+                return true;
+            }
+        return false;
+    }
+
+    // SCCTEd's message boxes. The first start's extraction of dynamic-pc.umd is answered here (Yes, then OK) and the
+    // editor exits with EE_SCED_EXIT_RESTART, for the engine editor starts it once more: after the extraction the
+    // editor does not get ready in that session (tools/mapedit/run_editor.ps1). Any other box waits for the user; once
+    // linked, the engine editor shows that it does.
+    void ScanDialogs(std::map<HWND, std::wstring>& dialogs, bool report)
+    {
+        struct Search { DWORD pid; std::vector<HWND> found; } search{GetCurrentProcessId(), {}};
+        EnumWindows([](HWND window, LPARAM data) -> BOOL {
+            auto& s = *reinterpret_cast<Search*>(data);
+            DWORD pid = 0;
+            GetWindowThreadProcessId(window, &pid);
+            if (pid == s.pid && IsWindowVisible(window) && IsMessageBox(window))
+                s.found.push_back(window);
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&search));
+        static bool extracted = false;
+        for (HWND window : search.found)
+        {
+            if (dialogs.contains(window))
+                continue;
+            auto text = DialogText(window);
+            if (text.find(L"extract dynamic-pc.umd") != std::wstring::npos && ClickButton(window, {L"&Yes"}))
+            {
+                spdlog::info("EditorLink: first start: extracting dynamic-pc.umd (Yes)");
+                continue;
+            }
+            if (text.find(L"Extraction complete") != std::wstring::npos && ClickButton(window, {L"OK", L"&OK"}))
+            {
+                spdlog::info("EditorLink: dynamic-pc.umd extracted; the engine editor starts the editor once more");
+                extracted = true;
+                continue;
+            }
+            dialogs[window] = text;
+            spdlog::info("EditorLink: dialog waits: {}", Utf8(text));
+            if (report)
+            {
+                ee_sced_dialog d{};
+                d.hwnd = uint64_t(reinterpret_cast<uintptr_t>(window));
+                d.open = 1;
+                copyText(d.text, Utf8(text));
+                Post(d, EE_SCED_DIALOG);
+            }
+        }
+        for (auto it = dialogs.begin(); it != dialogs.end();)
+        {
+            if (std::ranges::find(search.found, it->first) != search.found.end())
+            {
+                ++it;
+                continue;
+            }
+            if (report)
+            {
+                ee_sced_dialog d{};
+                d.hwnd = uint64_t(reinterpret_cast<uintptr_t>(it->first));
+                Post(d, EE_SCED_DIALOG);
+            }
+            it = dialogs.erase(it);
+        }
+        if (extracted && search.found.empty())
+        {
+            Sleep(2000);
+            TerminateProcess(GetCurrentProcess(), EE_SCED_EXIT_RESTART);
+        }
+    }
+
     DWORD WINAPI LinkThread(LPVOID)
     {
+        std::map<HWND, std::wstring> dialogs;
         while (!EditorHost::Ready() || !EditorHost::MainWindow())
+        {
+            ScanDialogs(dialogs, false);
             Sleep(250);
+        }
         if (!g_link.create(g_channel))
         {
             spdlog::error("EditorLink: cannot create channel {} (invalid name, or another backend holds it)", Utf8(g_channel));
@@ -852,8 +932,9 @@ namespace
         Post(hello, EE_SCED_HELLO);
         Flush();
         spdlog::info("EditorLink: channel {} open, waiting for the engine editor", Utf8(g_channel));
+        // Boxes that were open before the link are reported now
+        dialogs.clear();
         ULONGLONG lastBeat = 0, lastDialogs = 0;
-        std::map<HWND, std::wstring> dialogs;
         while (!g_quit)
         {
             HWND frame = EditorHost::MainWindow();
@@ -870,39 +951,7 @@ namespace
             }
             if (now - lastDialogs >= 250)
             {
-                // SCCTEd's message boxes wait for the user; the engine editor shows that they do
-                struct Search { DWORD pid; std::vector<HWND> found; } search{GetCurrentProcessId(), {}};
-                EnumWindows([](HWND window, LPARAM data) -> BOOL {
-                    auto& s = *reinterpret_cast<Search*>(data);
-                    DWORD pid = 0;
-                    GetWindowThreadProcessId(window, &pid);
-                    if (pid == s.pid && IsWindowVisible(window) && IsMessageBox(window))
-                        s.found.push_back(window);
-                    return TRUE;
-                }, reinterpret_cast<LPARAM>(&search));
-                for (HWND window : search.found)
-                    if (!dialogs.contains(window))
-                    {
-                        dialogs[window] = DialogText(window);
-                        ee_sced_dialog d{};
-                        d.hwnd = uint64_t(reinterpret_cast<uintptr_t>(window));
-                        d.open = 1;
-                        copyText(d.text, Utf8(dialogs[window]));
-                        Post(d, EE_SCED_DIALOG);
-                        spdlog::info("EditorLink: dialog waits: {}", Utf8(dialogs[window]));
-                    }
-                for (auto it = dialogs.begin(); it != dialogs.end();)
-                {
-                    if (std::ranges::find(search.found, it->first) != search.found.end())
-                    {
-                        ++it;
-                        continue;
-                    }
-                    ee_sced_dialog d{};
-                    d.hwnd = uint64_t(reinterpret_cast<uintptr_t>(it->first));
-                    Post(d, EE_SCED_DIALOG);
-                    it = dialogs.erase(it);
-                }
+                ScanDialogs(dialogs, true);
                 lastDialogs = now;
             }
             Flush();

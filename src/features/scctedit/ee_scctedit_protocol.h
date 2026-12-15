@@ -23,6 +23,8 @@
 #define EE_SCED_PATH_BYTES 160
 #define EE_SCED_TEXT_BYTES 400
 #define EE_SCED_SELECTION_IDS 56
+/* The backend's exit code when it must be started once more: the first start extracted dynamic-pc.umd. */
+#define EE_SCED_EXIT_RESTART 0x5CED
 
 enum ee_sced_type {
     /* backend -> editor */

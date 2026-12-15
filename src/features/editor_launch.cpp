@@ -7,6 +7,7 @@
 #include "editor_command_file.hpp"
 #include "editor_launch.hpp"
 
+#include <atomic>
 #include <deque>
 
 // Launches the editor through SCCTEd.dll when GIsEditor is set.
@@ -167,10 +168,16 @@ namespace
         return TRUE;
     }
 
+    // The main frame, remembered once found: the SCCTEd link hides it, and then the largest visible window is a tool
+    // window. Callers ask only once the editor is ready, when the frame is the largest window.
     HWND FindEditorWindow()
     {
+        static std::atomic<HWND> frame = nullptr;
+        if (HWND known = frame.load(); known && IsWindow(known))
+            return known;
         WindowSearch search{ GetCurrentProcessId(), nullptr, 0 };
         EnumWindows(FindEditorWindow_Hook, reinterpret_cast<LPARAM>(&search));
+        frame = search.window;
         return search.window;
     }
 
