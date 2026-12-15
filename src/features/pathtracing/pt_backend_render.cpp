@@ -2708,6 +2708,10 @@ bool pt::bk::Composite(List* list, ID3D12Resource* target, DXGI_FORMAT format, c
         if (BindRasterView(sources.effects, S_RasterEffects))
             transferMode |= TransferEffects;
     }
+    static bool loggedStormSkyTransfer = false;
+    if (StormSky::Enabled() && glassOverSky && !std::exchange(loggedStormSkyTransfer, true))
+        spdlog::info("PathTracing: storm sky transfer mode 0x{:X} (sky active {}, final lighting {}, vision response {}, physical sky {})",
+            transferMode, skyActive, finalLighting, visionResponse, physicalSky);
 
     struct CompositeParams
     {
