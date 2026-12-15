@@ -310,10 +310,8 @@ def cmd_apply(args):
             "ACTOR SELECT ALL",
             f'PLUGIN COPYT3D FILE="{Path(args.after).resolve()}"',
         ]
-    # SCCTEd faults on QUIT after deleting the source world. Let the runner
-    # close the process after the plugin marks the command file complete.
-    if edits["mode"] != "new":
-        lines.append("QUIT")
+    # SCCTEd can fault on QUIT after MAP SAVE, even for an additive edit.
+    # The runner closes the editor once the plugin marks the last command done.
     Path(args.commands).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(
         f"{len(edits['meshes'])} meshes, {len(edits['actors'])} actors, {len(movers)} kept movers "

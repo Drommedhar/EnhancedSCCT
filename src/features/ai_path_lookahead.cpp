@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "config.hpp"
 #include "feature.hpp"
+#include "scct_globals.hpp"
 #include "ue_reflect.hpp"
 #include <map>
 
@@ -39,7 +40,12 @@ namespace
             const auto ref = ue::Reference(who);
             const auto at = ue::Read<Vector>(ref.Open(), location);
             if (at)
-                spdlog::info("TraceAI: pawn {} follows a path ({} steps) at {:.1f} {:.1f} {:.1f}", ref.index, count, at->x, at->y, at->z);
+            {
+                // Object indices change when map edits add actors. Compare the same guard by name.
+                const char* name = scct::NameAnsi(ref.name);
+                spdlog::info("TraceAI: pawn {} follows a path ({} steps) at {:.1f} {:.1f} {:.1f} actor={}",
+                    ref.index, count, at->x, at->y, at->z, name ? name : "unknown");
+            }
         }
         steps.clear();
     }
