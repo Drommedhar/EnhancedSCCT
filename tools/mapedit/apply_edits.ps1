@@ -14,6 +14,9 @@ param(
     [string]$Label = 'apply'
 )
 $ErrorActionPreference = 'Stop'
+$repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+# Windows PowerShell leaves $PSScriptRoot empty in a child script's parameter defaults: pass them
+$runnerArgs = @('-Out', "$repo\build\mapedit", '-Asi', "$repo\bin\Release\EnhancedSCCT.asi")
 $game = 'D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory'
 $Edits = [IO.Path]::GetFullPath($Edits)
 if ($Folder -match '\.\.|^[\\/]|:') { throw 'Folder must be a subfolder of Data\Maps' }
@@ -25,5 +28,5 @@ if ($After) { $extra += @('--after', [IO.Path]::GetFullPath($After)) }
 if ($Paths) { $extra += '--paths' }
 python (Join-Path $PSScriptRoot 'bundle.py') apply $Edits $commands @extra
 if ($LASTEXITCODE) { throw 'writing the command file failed' }
-& powershell -NoProfile -File (Join-Path $PSScriptRoot 'run_editor.ps1') -CommandFile $commands -Label $Label
+& powershell -NoProfile -File (Join-Path $PSScriptRoot 'run_editor.ps1') @runnerArgs -CommandFile $commands -Label $Label
 exit $LASTEXITCODE

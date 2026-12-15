@@ -12,6 +12,9 @@ param(
     [string]$Label = 'bundle'
 )
 $ErrorActionPreference = 'Stop'
+$repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+# Windows PowerShell leaves $PSScriptRoot empty in a child script's parameter defaults: pass them
+$runnerArgs = @('-Out', "$repo\build\mapedit", '-Asi', "$repo\bin\Release\EnhancedSCCT.asi")
 $game = 'D:\SteamLibrary\steamapps\common\Splintercell Chaos Theory'
 $helper = Join-Path $PSScriptRoot 'bundle.py'
 $runner = Join-Path $PSScriptRoot 'run_editor.ps1'
@@ -28,13 +31,13 @@ ACTOR SELECT ALL
 PLUGIN COPYT3D FILE="$Out\level.t3d"
 QUIT
 "@ | Set-Content "$cmds\t3d.txt" -Encoding utf8
-& powershell -NoProfile -File $runner -CommandFile "$cmds\t3d.txt" -Label "$Label`_t3d"
+& powershell -NoProfile -File $runner @runnerArgs -CommandFile "$cmds\t3d.txt" -Label "$Label`_t3d"
 if ($LASTEXITCODE -or -not (Test-Path "$Out\level.t3d")) { throw 'the T3D export failed' }
 
 # Pass 2: every referenced static mesh as ASE
 python $helper meshes "$Out\level.t3d" $Out "$Map.scl" "$cmds\meshes.txt"
 if ($LASTEXITCODE) { throw 'listing the meshes failed' }
-& powershell -NoProfile -File $runner -CommandFile "$cmds\meshes.txt" -Label "$Label`_meshes" -TimeoutSec 900
+& powershell -NoProfile -File $runner @runnerArgs -CommandFile "$cmds\meshes.txt" -Label "$Label`_meshes" -TimeoutSec 900
 if ($LASTEXITCODE) { throw 'the mesh export failed' }
 
 # Textures and bundle.json
