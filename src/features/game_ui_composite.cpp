@@ -1,7 +1,6 @@
 #include "stdafx.h"
 #include "game_ui_composite.hpp"
 #include "display_mode.hpp"
-#include "raw_input.hpp"
 #include "vendor/enhanced_engine/gamelink/producer.hpp"
 #include "vendor/enhanced_engine/protocol/ee_gameui_protocol.h"
 #include <d3d9.h>
@@ -176,19 +175,19 @@ namespace GameUI
     namespace
     {
         constexpr D3DCOLOR LoadBackdrop = 0xff040906;
-        bool holding = false;
 
         bool ExclusiveLoad(ee::gameui::Producer& game)
         {
             return DisplayMode_Current() == 0 && game.activeLoad() && game.presenting();
         }
 
-        // The game holds no input while the presenter's briefing has it; given back as soon as the load ends.
-        void Hold(bool hold)
+        // The game's cursor in its client area, for raw mouse input that carries no position.
+        void Pointer(ee::gameui::Producer& game, HWND window, uint32_t state)
         {
-            if (hold == holding) return;
-            holding = hold;
-            GameInput::Hold(hold);
+            POINT at{};
+            RECT client{};
+            if (!GetCursorPos(&at) || !ScreenToClient(window, &at) || !GetClientRect(window, &client)) return;
+            game.input(EE_UI_INPUT_POINTER, state, float(at.x) / std::max(1L, client.right), float(at.y) / std::max(1L, client.bottom));
         }
 
         uint32_t Button(WPARAM key)
@@ -212,7 +211,6 @@ namespace GameUI
     void LoadFrame(ee::gameui::Producer& game, IDirect3DDevice9* device)
     {
         bool exclusive = DisplayMode_Current() == 0 && game.activeLoad();
-        Hold(exclusive && game.presenting());
         if (!exclusive || !device) return;
         ComPtr<IDirect3DSurface9> back;
         if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return;
@@ -234,6 +232,22 @@ namespace GameUI
             auto state = (lParam & 0x40000000) ? EE_UI_INPUT_REPEAT : EE_UI_INPUT_PRESS;
             if (auto button = Button(wParam)) game.input(button | EE_UI_INPUT_KEYBOARD, state);
             else if (wParam >= '1' && wParam <= '9') game.input(EE_UI_INPUT_CHOICE, state, float(wParam - '1'));
+            if (state == EE_UI_INPUT_PRESS) spdlog::info("GameUI: key {} to the presenter's briefing", wParam);
+            return true;
+        }
+        // Raw mouse: its buttons and moves go to the briefing, at the cursor's position, not to the game.
+        case WM_INPUT:
+        {
+            RAWINPUT raw{};
+            UINT size = sizeof(raw);
+            if (GetRawInputData(reinterpret_cast<HRAWINPUT>(lParam), RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) != UINT(-1) &&
+                raw.header.dwType == RIM_TYPEMOUSE)
+            {
+                Pointer(game, window, (raw.data.mouse.usButtonFlags & RI_MOUSE_LEFT_BUTTON_DOWN) ? EE_UI_INPUT_PRESS : EE_UI_INPUT_AXIS);
+                if ((raw.data.mouse.usButtonFlags & RI_MOUSE_WHEEL) && SHORT(raw.data.mouse.usButtonData))
+                    game.input(EE_UI_INPUT_WHEEL, EE_UI_INPUT_AXIS, float(SHORT(raw.data.mouse.usButtonData)) / WHEEL_DELTA);
+            }
+            DefWindowProcW(window, message, wParam, lParam);
             return true;
         }
         case WM_KEYUP: case WM_CHAR: case WM_DEADCHAR:
