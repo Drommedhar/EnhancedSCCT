@@ -3,8 +3,10 @@
 #include "enhanced_page.hpp"
 #include "scct_globals.hpp"
 #include "ue_reflect.hpp"
+#include "vendor/enhanced_engine/protocol/ee_gameui_hud.hpp"
 
 namespace GameUI {
+void SpeechSnapshot(ee::gameui::hud::Extra&,uint8_t*,uint8_t*);
 bool MenuSnapshot(ee::gameui::menu::Page&,uint8_t*);
 std::string MenuLabel(const uint8_t*);
 namespace {
@@ -204,8 +206,18 @@ void hacking(Page& data,ue::ObjectRef device){
     struct Info {float step,duration;int locks;float abortRange;};
     auto info=property<Info>(device,"CurrentHackInfo");
     float elapsed=property<float>(device,"fCurrentDuration");
-    append(data,{controlId("CurrentHackInfo"),Kind::Text},std::format("{:.1f} s    {}",info.duration-elapsed,info.locks));
+    float left=std::max(0.f,info.duration-elapsed);
+    int progress=info.duration>0?int(1000*std::clamp(left/info.duration,0.f,1.f)):0;
+    append(data,{controlId("CurrentHackInfo"),Kind::Text,0,0,0,progress},std::format("{:.1f} s    {}",left,info.locks));
 }
+}
+
+void TerminalSpeech(Page& data,uint8_t* computer){
+    hud::Extra speech{};
+    SpeechSnapshot(speech,computer,nullptr);
+    hud::records(speech.data,speech.length,[&](hud::Field field,std::string_view text){
+        if(field==hud::Field::Speech) append(data,{controlId("A_Communications"),Kind::Text},text);
+    });
 }
 
 bool OpsatSnapshot(Page& data,uint8_t* view,uint8_t* page){
@@ -214,7 +226,7 @@ bool OpsatSnapshot(Page& data,uint8_t* view,uint8_t* page){
     data={};
     MenuSnapshot(data,page);
     auto end=std::remove_if(data.controls,data.controls+data.count,[](auto& row){
-        return row.kind==Kind::Item || row.kind==Kind::Slider || opsat::body(row.id) ||
+        return row.kind==Kind::Item || row.kind==Kind::Check || row.kind==Kind::Slider || opsat::body(row.id) ||
             row.id==controlId("B_EventsCatcher") || row.id==controlId("B_Empty");
     });
     data.count=uint32_t(end-data.controls);
@@ -235,20 +247,17 @@ bool DeviceSnapshot(Page& data,ee_ui_layer& frame,uint8_t* view){
     auto x=frame.cursor_x,y=frame.cursor_y;
     frame={};
     frame.page=type==1?opsat::hack:opsat::keypad;
-    frame.cursor_x=type==3?x:hiddenCursor;
+    frame.cursor_x=x;
     frame.cursor_y=y;
     if(type==1) hacking(data,device);
     else keypad(data,device);
     return true;
 }
 
-KeyResult OpsatClick(const Page& data,uint8_t* page,POINT pointer){
+KeyResult OpsatClick(const Page& data,uint8_t* page,Point pointer){
     auto id=Field<uint32_t>(page,0x14);
     if(id==opsat::keypad || id==opsat::hack) return KeyResult::Native;
-    RECT bounds{};
-    if(!GetClientRect(GetForegroundWindow(),&bounds) || !bounds.right || !bounds.bottom) return KeyResult::Handled;
-    int x=500+MulDiv(pointer.x-320,bounds.bottom*1000,bounds.right*480);
-    int hit=opsat::Layout(id,data).hit(x,MulDiv(pointer.y,1000,480));
+    int hit=opsat::Layout(id,data).hit(int(pointer.x),int(pointer.y));
     if(hit<0) return id==controlId("P_Map")?KeyResult::Native:KeyResult::Handled;
     auto& c=data.controls[hit];
     if(!c.enabled) return KeyResult::Handled;
