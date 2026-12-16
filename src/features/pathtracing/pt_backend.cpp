@@ -82,7 +82,7 @@ static Config::Float  fPtSharpness("PathTracing", "Sharpening", 0.25f);
 // layers pt_frame_albedo.bmp, _reflection.bmp, _effects.bmp, _unlit.bmp, _normal.bmp (negative components clip to 0),
 // _specular.bmp (r mask, g exponent), and
 // pt_frame_final.bmp, the main view once the game has drawn its translucent surfaces over the traced image.
-// F11 writes the same set as pt_dump_*.bmp.
+// F11, or a file plugins\pt_dump.request (FileDumpRequest), writes the same set as pt_dump_*.bmp.
 static Config::Value  bPtDumpFrame("PathTracingDev", "DumpFrame", 0);
 
 namespace
@@ -513,6 +513,22 @@ namespace
         src.SubresourceIndex = 0;
         list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
         shot.recorded = true;
+        return true;
+    }
+
+    // A dump asked for from outside the game (a test harness writes plugins\pt_dump.request, removed when seen): no key
+    // press or window focus needed. Looked for every 30th composite
+    bool FileDumpRequest()
+    {
+        static uint32_t polls = 0;
+        if (++polls % 30 != 0)
+            return false;
+        std::error_code error;
+        const auto request = sAsiPath / "pt_dump.request";
+        if (!std::filesystem::exists(request, error))
+            return false;
+        std::filesystem::remove(request, error);
+        spdlog::info("PathTracing: dump requested by {}", request.string());
         return true;
     }
 
@@ -1021,7 +1037,7 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
         : nullptr;
     IDirect3DResource9* targetSource = container ? static_cast<IDirect3DResource9*>(container) : target;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
-    const bool hotkeyDump = pt::MaterialOverrides::ConsumeDumpRequest();
+    const bool hotkeyDump = pt::MaterialOverrides::ConsumeDumpRequest() || FileDumpRequest();
     const bool dump = hotkeyDump || ++composites == static_cast<uint32_t>(std::max<int32_t>(bPtDumpFrame, 0));
     if (target12)
     {
@@ -1085,6 +1101,27 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
                      "scale {:.6f} {:.6f} size {} {}", c.position.x, c.position.y, c.position.z, v[0][0], v[0][1], v[0][2],
                      v[1][0], v[1][1], v[1][2], v[2][0], v[2][1], v[2][2], c.viewToClip.m[0][0], c.viewToClip.m[1][1],
                      c.width, c.height);
+        // The frame's lights where the game has them (a light that follows its lamp for the tracer is logged at the
+        // game's place too): name, position, the direction a spot shines, and whether it follows its lamp
+        for (const auto& light : frame.lights)
+        {
+            if (!light.actor)
+                continue;
+            Float3 p = light.position, d = light.direction;
+            if (light.followsActor)
+            {
+                const auto& m = light.toPlaced.m;
+                p = { light.position.x * m[0][0] + light.position.y * m[1][0] + light.position.z * m[2][0] + m[3][0],
+                      light.position.x * m[0][1] + light.position.y * m[1][1] + light.position.z * m[2][1] + m[3][1],
+                      light.position.x * m[0][2] + light.position.y * m[1][2] + light.position.z * m[2][2] + m[3][2] };
+                d = { light.direction.x * m[0][0] + light.direction.y * m[1][0] + light.direction.z * m[2][0],
+                      light.direction.x * m[0][1] + light.direction.y * m[1][1] + light.direction.z * m[2][1],
+                      light.direction.x * m[0][2] + light.direction.y * m[1][2] + light.direction.z * m[2][2] };
+            }
+            const std::string name = pt::Lights::ActorName(light.actor);
+            spdlog::info("PtDumpLight: {} at {:.2f} {:.2f} {:.2f} dir {:.5f} {:.5f} {:.5f} follows {}", name.empty() ? "?" : name,
+                         p.x, p.y, p.z, d.x, d.y, d.z, light.followsActor ? 1 : 0);
+        }
     }
     else if (dump)
         for (auto& shot : shots)
