@@ -365,7 +365,10 @@ namespace GameUI
         Surface back;
         if (device && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
             captured = Copy(device, back.Get(), before);
-        return surface == EE_UI_SURFACE_MENU && ee::gameui::hud_pages::saving(frame.page);
+        const auto id = frame.page;
+        const bool interactionHud = id == Id("P_hud") || id == Id("P_hudCoop") || id == Id("P_Panel");
+        return (surface == EE_UI_SURFACE_HUD && interactionHud) ||
+            (surface == EE_UI_SURFACE_MENU && ee::gameui::hud_pages::handled(frame.page));
     }
 
     void PublishSaveProgress(ee::gameui::Producer& game, float width)

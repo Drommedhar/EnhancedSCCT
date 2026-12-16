@@ -181,11 +181,10 @@ namespace
     {
         // The frame before the HUD and menus draw on it, which the HDR output keeps them out of
         PathTracing_HdrBeforeUi();
-        // The game presents directly while saving, so the usual post-Magma back-buffer restore may be bypassed.
-        const bool savingOverlay = GameUI::BeforeStack(stack);
+        const bool presenterStack = GameUI::BeforeStack(stack);
         const bool popObject = InPopObjectView();
         const bool showHUD = bShowHUD && !popObject;
-        if (showHUD && bShowGoggleBorder && !savingOverlay)
+        if (showHUD && bShowGoggleBorder && !presenterStack)
         {
             g_drawStack.fastcall<void>(stack);
             CoopLoadingReady_DrawPage();
@@ -204,8 +203,9 @@ namespace
             if (!page)
                 continue;
 
-            if (savingOverlay)
+            if (presenterStack)
             {
+                // Draw only. Capture and menu input see each child's original visibility.
                 for (auto child : Children(page))
                     if (child) Hide(child, hidden);
                 continue;
