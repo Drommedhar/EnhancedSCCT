@@ -292,7 +292,7 @@ namespace
             spdlog::warn("EditorLaunch: SCCTEd.dll patterns missed {}; using the known build's addresses", list(found.fromTable));
         if (!found.missing.empty())
             spdlog::error("EditorLaunch: unsupported SCCTEd.dll build (PE timestamp {:08X}, image {:X}): {} not found. "
-                          "Install SCCTEd.dll from the Enhanced SCCT v1.0 release through EnhancedLauncher.exe.",
+                          "Install SCCTEd.dll from the Enhanced SCCT v1.0 release through ZeroLux.exe.",
                 image->timestamp, image->imageSize, list(found.missing));
         return &located;
     }

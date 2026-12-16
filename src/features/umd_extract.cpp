@@ -55,7 +55,7 @@ namespace
             g_ownConsole = AllocConsole() != FALSE;
             if (!g_ownConsole)
                 return;
-            SetConsoleTitleW(L"Enhanced SCCT (Extracting)");
+            SetConsoleTitleW(L"ZeroLux (Extracting game files)");
         }
 
         HANDLE con = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
