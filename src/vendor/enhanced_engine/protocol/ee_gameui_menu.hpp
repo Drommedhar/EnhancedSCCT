@@ -138,6 +138,21 @@ constexpr bool isAction(const Control& control,bool listPage){
     return control.kind==Kind::Button && control.role!=Role::Tab && !isPrompt(control) &&
         (listPage || !control.id || commandId(control.id));
 }
+// On the fixed main pages, a button that repeats a list row (the main menu's Exit) gets no cell: the row stands for it.
+// Pages with user entries keep both: a profile may be named like a command.
+inline int twin(const Page& page,const Control& control,bool main){
+    if(!main || control.kind!=Kind::Button || control.role==Role::Tab || isPrompt(control)) return -1;
+    auto same=[](const char* a,const char* b){
+        for(;*a && *b;++a,++b)
+            if((*a>='A' && *a<='Z'?*a|32:*a)!=(*b>='A' && *b<='Z'?*b|32:*b)) return false;
+        return *a==*b;
+    };
+    for(unsigned i=0;i<page.count && i<128;i++){
+        auto& row=page.controls[i];
+        if(row.kind==Kind::Item && *row.text && same(row.text,control.text)) return int(i);
+    }
+    return -1;
+}
 struct Layout {
     unsigned last=0;
     bool bindings=false, saves=false;
@@ -175,7 +190,7 @@ struct Layout {
             std::none_of(page.controls,end,[](auto& c){return c.kind==Kind::Slider || c.kind==Kind::Check;});
         for(unsigned i=0;i<last;i++){
             auto& control=page.controls[i];
-            if(placed(control,preview) || (main && control.kind==Kind::Text)) continue;
+            if(placed(control,preview) || (main && control.kind==Kind::Text) || twin(page,control,main)>=0) continue;
             if(isAction(control,listPage)) ++actions;
             else if(listPage && control.kind==Kind::Edit) ++edits;
             else{
@@ -195,7 +210,7 @@ struct Layout {
         unsigned row=0, action=0, edit=0;
         for(unsigned i=0;i<last;i++){
             auto& control=page.controls[i];
-            if(placed(control,preview)) continue;
+            if(placed(control,preview) || twin(page,control,main)>=0) continue;
             if(main && control.kind==Kind::Text){
                 cells[i]={shell::cardLeft+24,shell::cardBodyTop+40.f*info++,shell::cardWidth-48,36};
                 continue;
