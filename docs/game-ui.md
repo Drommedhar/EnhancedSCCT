@@ -11,6 +11,11 @@ pages advanced level time at normal speed with input depth one.
 The presenter resumes when the page closes. The old inventory rendering
 path remains for compatibility with earlier producers.
 
+Short D-pad presses moved from Airfoil Round to Sticky Camera. With
+NumPad0 held, Escape opened Pause and discarded the hovered replacement.
+After resume the presenter now gives each equipped name its own line
+above the counts. The hidden test checks both labels and both counts.
+
 The HUD reads the first column of every interaction row in native order.
 The current index persists at rest. The row marker activates on held Use.
 An incomplete, oversized or unrecognized list keeps the native HUD.
