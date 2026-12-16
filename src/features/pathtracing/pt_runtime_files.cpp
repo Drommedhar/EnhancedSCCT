@@ -716,6 +716,9 @@ void PtFiles_Restart()
     wchar_t exe[MAX_PATH]{};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring commandLine = GetCommandLineW();
+    // Return straight to the menus after a graphics change without changing the saved intro preference.
+    if (commandLine.find(L"-nointro") == std::wstring::npos)
+        commandLine += L" -nointro";
 
     SetEnvironmentVariableW(WaitPidVariable, std::to_wstring(GetCurrentProcessId()).c_str());
     STARTUPINFOW startup{ sizeof(startup) };
