@@ -18,6 +18,8 @@
 namespace ee::gameui {
 std::wstring channelBase(const std::wstring& name);
 std::wstring pixelsName(const std::wstring& base,uint32_t gamePid);
+// The exclusive fullscreen frame mapping the presenter creates for a game process.
+std::wstring compositeName(const std::wstring& base,uint32_t gamePid);
 
 struct ProducerConfig {
     std::wstring channel=L"EnhancedEngine";
@@ -75,6 +77,8 @@ public:
     void abort(uint32_t reason);
     uint64_t activeLoad() const;
     bool presenting() const;
+    // The presenter's frame mapping for this process (exclusive fullscreen).
+    std::wstring composite() const;
 
     // What the game shows outside a load (EE_UI_SURFACE_*, EE_UI_SCENE_*). Cheap to call every frame: only a change
     // is sent. sceneShown() is the surface the presenter acknowledged for the latest scene: NONE until then and
