@@ -185,7 +185,7 @@ namespace
                 continue;
             bool restarts = false;
             if (row == &LightingRow)
-                restarts = active && (g_shown.lighting == 1) != (PathTracing_LightingEmissiveAtStart() && PathTracing_LightLevelRunning());
+                restarts = active && (g_shown.lighting == 1) != PathTracing_LightingEmissiveAtStart();
             else if (row == &ReliefRow)
                 restarts = active && static_cast<uint32_t>(g_shown.relief) != PathTracing_ReliefRunning();
             SetLabel(handler, row->control, restarts ? items[picked] + restart : items[picked]);
