@@ -20,6 +20,7 @@ namespace GameUI
     KeyResult MenuClick(uint8_t* page, POINT native);
     KeyResult SettingsKey(uint8_t* page, int key);
     int SettingsCommandKey(int key);
+    bool CommandKey(int key);
     KeyResult SettingsCommand(uint8_t* page, unsigned command);
     KeyResult GraphicsKey(uint8_t* page, int key, POINT native);
     bool Presenting();

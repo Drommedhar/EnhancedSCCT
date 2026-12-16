@@ -302,7 +302,8 @@ bool DeviceSnapshot(Page& data,ee_ui_layer& frame,uint8_t* view){
 KeyResult OpsatClick(const Page& data,uint8_t* page,Point pointer){
     auto id=Field<uint32_t>(page,0x14);
     if(id==opsat::keypad || id==opsat::hack) return KeyResult::Native;
-    int hit=opsat::Layout(id,data).hit(int(pointer.x),int(pointer.y));
+    opsat::Layout layout(id,data);
+    int hit=layout.hit(int(pointer.x),int(pointer.y));
     if(hit<0) return id==controlId("P_Map") || id==controlId("P_map")?KeyResult::Native:KeyResult::Handled;
     auto& c=data.controls[hit];
     if(!c.enabled) return KeyResult::Handled;
@@ -310,6 +311,8 @@ KeyResult OpsatClick(const Page& data,uint8_t* page,Point pointer){
         if(!EnhancedPage::FocusListItem(page,c.id,c.value)) return KeyResult::Handled;
         return c.id==controlId("Lst_Main_Menu") || c.focused?KeyResult::Activate:KeyResult::Handled;
     }
-    return EnhancedPage::FocusTab(page,c.id)?KeyResult::Activate:KeyResult::Handled;
+    if(!EnhancedPage::FocusTab(page,c.id)) return KeyResult::Handled;
+    if(int k=layout.bar.at(hit);k>=0) spdlog::info("GameUI: command {} {}",layout.bar.command[k].key,layout.bar.command[k].label);
+    return KeyResult::Activate;
 }
 }

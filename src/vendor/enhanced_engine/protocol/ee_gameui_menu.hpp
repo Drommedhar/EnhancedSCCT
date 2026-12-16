@@ -194,10 +194,111 @@ constexpr int commandAt(float x,float y){
     return column<hintColumns && x-hintLeft-hintStep*column<hintWidth?int(column):-1;
 }
 }
+// Every other menu page shows its commands the same way: key caps on the hint bar, never a button row. One order
+// for every page (the settings tabs' Save, Default, Back, Exit keep theirs within it), one key per command, each cap
+// clickable; a page shows the commands it has. Four caps a line, the lines stacked up from the bottom one, and the
+// moves line (arrows, Enter) above them.
+namespace commands {
+struct Command {
+    uint32_t id;
+    const char* label;
+    const char* key;
+    uint8_t vk;
+};
+inline constexpr uint8_t escape=0x1B;
+inline constexpr Command table[]={
+    {controlId("B_Select"),"Select","F5",0x74},{controlId("B_Load"),"Load","F5",0x74},
+    {controlId("B_Play"),"Play","F5",0x74},{controlId("B_Join"),"Join","F5",0x74},
+    {controlId("B_Continue"),"Continue","F5",0x74},{controlId("B_Accept"),"Accept","F5",0x74},
+    {controlId("B_Next"),"Next","F5",0x74},
+    {controlId("B_LoadMission"),"Missions","F6",0x75},{controlId("B_LoadSave"),"Saves","F6",0x75},
+    {controlId("B_Rename"),"Rename","F6",0x75},{controlId("B_Refresh"),"Refresh","F6",0x75},
+    {controlId("B_Filter"),"Filter","F7",0x76},{controlId("B_LoadGame"),"Load game","F7",0x76},
+    {controlId("B_Create"),"Create","F2",0x71},{controlId("B_Save"),"Save","F2",0x71},
+    {controlId("B_Delete"),"Delete","Del",0x2E},{controlId("B_Reset"),"Default","F3",0x72},
+    {controlId("B_Cancel"),"Cancel","Esc",escape},{controlId("B_Back"),"Back","Esc",escape},
+    {controlId("B_BackToMain"),"Back","Esc",escape},{controlId("B_ClosePage"),"Close","Esc",escape},
+    {controlId("B_Close"),"Close","Esc",escape},
+    {controlId("B_Exit"),"Exit","F4",0x73},{controlId("B_BackToGame"),"Exit","F4",0x73},
+};
+inline constexpr int tableSize=int(sizeof table/sizeof table[0]);
+// A page's own buttons outside the table (a lobby's Refresh-like actions) follow the F7 group, keyed F8 to F11
+// in the page's order; their caps carry the game's text.
+inline constexpr Command extras[]={{0,nullptr,"F8",0x77},{0,nullptr,"F9",0x78},{0,nullptr,"F10",0x79},{0,nullptr,"F11",0x7A}};
+inline constexpr int extraRank=2*13-1;
+constexpr int find(uint32_t id){
+    for(int i=0;i<tableSize;i++)
+        if(table[i].id==id) return i;
+    return -1;
+}
+// Pages whose buttons are their content, not commands: a message box's answers, the training prompts, the
+// on-screen keyboard, the briefing and loadout, the quick inventory and the keypad.
+constexpr bool own(uint32_t page){
+    switch(page){
+    case controlId("P_MsgBox"): case controlId("P_MsgBox_Training"): case controlId("P_MsgBox_Training2"):
+    case controlId("P_Footer_training2"): case controlId("P_VirtualKeyboard"): case controlId("P_Briefing"):
+    case controlId("P_LoadOut"): case controlId("P_LoadOut2"): case controlId("P_QuickInventory_pc"):
+    case controlId("P_QuickInventory_New"): case controlId("P_KeyPad"): case controlId("EHackingGameplay"):
+    case controlId("P_endmission"): return true;
+    default: return false;
+    }
+}
+inline constexpr float lineStep=settings::commandTop-settings::moveTop;
+struct Bar {
+    static constexpr unsigned capacity=32;
+    unsigned count=0,extraCount=0;
+    int16_t index[capacity]{};
+    int16_t rank[capacity]{};
+    Command command[capacity]{};
+    // `all`: every button of the page is a command (list pages); otherwise only the table's.
+    void build(const Page& page,uint32_t id,bool all,bool main){
+        if(own(id)) return;
+        for(unsigned i=0;i<page.count && i<128;i++){
+            auto& c=page.controls[i];
+            if(c.kind!=Kind::Button || c.role!=Role::Generic || isPrompt(c) || twin(page,c,main)>=0) continue;
+            if(int r=find(c.id);r>=0) add(int(i),2*r,table[r]);
+            else if(all && *c.text && extraCount<4) add(int(i),extraRank,extras[extraCount++]);
+        }
+        // The fixed order; the page's own order within a rank.
+        for(unsigned a=1;a<count;a++)
+            for(unsigned b=a;b>0 && rank[b]<rank[b-1];b--){
+                std::swap(index[b],index[b-1]);
+                std::swap(rank[b],rank[b-1]);
+                std::swap(command[b],command[b-1]);
+            }
+    }
+    void add(int i,int r,const Command& c){
+        if(count>=capacity) return;
+        index[count]=int16_t(i);
+        rank[count]=int16_t(r);
+        command[count++]=c;
+    }
+    unsigned lines() const {return (count+settings::hintColumns-1)/settings::hintColumns;}
+    // The moves line: right above the commands, or alone on the bottom line of a page without any.
+    float movesTop() const {return count?settings::commandTop-lineStep*float(lines()):shell::promptTop;}
+    Cell cell(unsigned k) const {
+        float top=settings::commandTop-lineStep*float(lines()-1)+lineStep*float(k/settings::hintColumns);
+        return {settings::hintLeft+settings::hintStep*float(k%settings::hintColumns),top,settings::hintWidth,settings::hintHeight};
+    }
+    int at(int control) const {
+        for(unsigned k=0;k<count;k++)
+            if(index[k]==control) return int(k);
+        return -1;
+    }
+    // The cap a key presses, or -1.
+    int key(uint8_t vk) const {
+        for(unsigned k=0;k<count;k++)
+            if(command[k].vk==vk) return int(k);
+        return -1;
+    }
+    bool hasEscape() const {return key(escape)>=0;}
+};
+}
 struct Layout {
     unsigned last=0;
-    bool bindings=false, saves=false, tabs=false;
+    bool bindings=false, saves=false, tabs=false, listPage=false;
     Cell cells[128]{};
+    commands::Bar bar;
     explicit Layout(const Page& page,bool joystick=false,uint32_t id=0){
         saves=savePage(id);
         int base=4096;
@@ -208,7 +309,13 @@ struct Layout {
             tabs|=c.role==Role::Tab;
             if(c.role>=Role::Heading && c.role<=Role::SaveTime && c.value<base) base=c.value;
         }
-        last=page.count;
+        last=std::min(page.count,128u);
+        auto end=page.controls+last;
+        listPage=std::any_of(page.controls,end,[](auto& c){return c.kind==Kind::Item;}) &&
+            std::none_of(page.controls,end,[](auto& c){return c.kind==Kind::Slider || c.kind==Kind::Check;});
+        // The settings tabs keep their own four commands; every other page puts its commands on the bar.
+        if(!tabs) bar.build(page,id,listPage,mainPage(id));
+        for(unsigned k=0;k<bar.count;k++) cells[bar.index[k]]=bar.cell(k);
         unsigned prompts=0;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
@@ -216,7 +323,7 @@ struct Layout {
             if(previewPage(id) && previewText(c.id)>=0) continue;
             // A settings tab draws its own hint bar; the game's controller prompts there keep no cell.
             if(isPrompt(c)){
-                if(!tabs) cells[i]={20+shell::promptWidth*prompts++,shell::promptTop,shell::promptWidth-4,shell::promptHeight};
+                if(!tabs) cells[i]={20+shell::promptWidth*prompts++,bar.movesTop(),shell::promptWidth-4,shell::promptHeight};
             }
             else if(c.role==Role::Tab)
                 cells[i]={shell::tabWidth*tabColumn(c.id),shell::tabTop,shell::tabWidth,shell::tabHeight};
@@ -230,18 +337,19 @@ struct Layout {
     bool settingsCommand(const Control& c) const {
         return tabs && c.kind==Kind::Button && c.role==Role::Generic && settings::command(c.id)>=0;
     }
-    bool placed(const Control& c,bool preview) const {
-        return isPrompt(c) || c.role==Role::Tab || c.role==Role::World || settingsCommand(c) ||
+    bool placed(unsigned i,const Control& c,bool preview) const {
+        return isPrompt(c) || c.role==Role::Tab || c.role==Role::World || settingsCommand(c) || bar.at(int(i))>=0 ||
             (preview && previewText(c.id)>=0);
+    }
+    // The last line of a page's remaining buttons (none of them commands): above the bar's moves line.
+    float actionBottom() const {
+        return bar.count?bar.movesTop()-shell::actionStep:shell::actionTop;
     }
     void regular(const Page& page,bool main,bool preview){
         unsigned rows=0, actions=0, edits=0, focus=0, info=0;
-        auto end=page.controls+last;
-        bool listPage=std::any_of(page.controls,end,[](auto& c){return c.kind==Kind::Item;}) &&
-            std::none_of(page.controls,end,[](auto& c){return c.kind==Kind::Slider || c.kind==Kind::Check;});
         for(unsigned i=0;i<last;i++){
             auto& control=page.controls[i];
-            if(placed(control,preview) || (main && control.kind==Kind::Text) || twin(page,control,main)>=0 ||
+            if(placed(i,control,preview) || (main && control.kind==Kind::Text) || twin(page,control,main)>=0 ||
                 (!main && cardText(page,control))) continue;
             if(isAction(control,listPage)) ++actions;
             else if(listPage && control.kind==Kind::Edit) ++edits;
@@ -251,7 +359,8 @@ struct Layout {
             }
         }
         unsigned actionLines=(actions+3)/4;
-        float actionsTop=shell::actionTop-shell::actionStep*(actionLines?actionLines-1:0);
+        // Without a button row the list reaches down to the bar's moves line.
+        float actionsTop=actionLines || !bar.count?actionBottom()-shell::actionStep*(actionLines?actionLines-1:0):bar.movesTop();
         float editTop=actionsTop-(shell::row+6)*edits;
         float bottom=editTop-8;
         unsigned perColumn=std::max(1,int((bottom-shell::listTop)/shell::row));
@@ -262,7 +371,7 @@ struct Layout {
         unsigned row=0, action=0, edit=0;
         for(unsigned i=0;i<last;i++){
             auto& control=page.controls[i];
-            if(placed(control,preview) || twin(page,control,main)>=0 || (!main && cardText(page,control))) continue;
+            if(placed(i,control,preview) || twin(page,control,main)>=0 || (!main && cardText(page,control))) continue;
             if(main && control.kind==Kind::Text){
                 cells[i]={shell::cardLeft+24,shell::cardBodyTop+40.f*info++,shell::cardWidth-48,36};
                 continue;
@@ -301,14 +410,14 @@ struct Layout {
         unsigned footer=0, footers=0;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
-            if(!placed(c,preview) && !(saveEditor && c.kind==Kind::Edit) && c.role==Role::Generic) ++footers;
+            if(!placed(i,c,preview) && !(saveEditor && c.kind==Kind::Edit) && c.role==Role::Generic) ++footers;
         }
         if(bindings && tabs) return settingsTable(page,joystick);
         unsigned footerColumns=bindings?2:4, footerLines=(footers+footerColumns-1)/footerColumns;
-        float footerTop=bindings?600:shell::actionTop-shell::actionStep*(footerLines?footerLines-1:0);
+        float footerTop=bindings?600:actionBottom()-shell::actionStep*(footerLines?footerLines-1:0);
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
-            if(placed(c,preview)) continue;
+            if(placed(i,c,preview)) continue;
             if(saveEditor && c.kind==Kind::Edit){
                 cells[i]={shell::left,676,shell::width,shell::row};
                 continue;
@@ -346,7 +455,7 @@ struct Layout {
         constexpr float rowsBottom=settings::moveTop-8;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
-            if(placed(c,false)) continue;
+            if(placed(i,c,false)) continue;
             if(c.role>=Role::Heading && c.role<=Role::Third){
                 int line=bindingRow(page,c);
                 if(line<0 || line>=10) continue;
