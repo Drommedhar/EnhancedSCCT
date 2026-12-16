@@ -81,7 +81,10 @@ public class MenuKeys {
             byte scan = c == ' ' ? (byte)0x39 : c == '~' ? (byte)0x45 : c == '^' ? (byte)0x49 : c == '$' ? (byte)0x4F : c == '!' ? (byte)0x42 : c == '#' ? (byte)0x57 : c == '%' ? (byte)0x43 : c == '&' ? (byte)0x3F : (byte)0x1F;
             if (c == '@') { vk = 13; scan = 28; } // Enter
             if (c == '>') { vk = 40; scan = 80; } // Down
-            uint ext = (c == '^' || c == '$' || c == '>') ? 0x1u : 0u;
+            if (c == '[') { vk = 37; scan = 75; } // Left
+            if (c == ']') { vk = 39; scan = 77; } // Right
+            if (c == '+') { vk = 9; scan = 15; } // Tab
+            uint ext = (c == '^' || c == '$' || c == '>' || c == '[' || c == ']') ? 0x1u : 0u;
             keybd_event(vk, scan, 0x8 | ext, UIntPtr.Zero);
             Thread.Sleep(c == '@' || c == '>' ? 95 : 30);
             keybd_event(vk, scan, 0x8 | 0x2 | ext, UIntPtr.Zero);
