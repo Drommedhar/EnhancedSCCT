@@ -17,6 +17,7 @@ namespace GameUI
     struct SaveRow { std::string name, date; };
     void UpdateSaveList(uint8_t* list, std::vector<SaveRow> rows);
     bool MenuActive();
+    bool MenuHover(uint8_t* stack, uint8_t* event);
     KeyResult MenuClick(uint8_t* page, POINT native);
     KeyResult SettingsKey(uint8_t* page, int key);
     int SettingsCommandKey(int key);

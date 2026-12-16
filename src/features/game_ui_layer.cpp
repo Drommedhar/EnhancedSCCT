@@ -117,16 +117,22 @@ namespace GameUI
 
         void ShellCursor()
         {
-            if (frame.cursor_x == ee::gameui::menu::hiddenCursor) return;
-            auto point = ee::gameui::menu::toShell(frame.cursor_x, frame.cursor_y, screenWidth, screenHeight);
-            frame.cursor_x = point.x < 0 ? ee::gameui::menu::hiddenCursor : int16_t(std::lround(point.x));
-            frame.cursor_y = int16_t(std::lround(point.y));
+            if (!MenuCursor_Visible())
+            {
+                frame.cursor_x = ee::gameui::menu::hiddenCursor;
+                return;
+            }
+            if (screenWidth <= 0 || screenHeight <= 0) return;
+            auto point = ee::gameui::menu::toShell(float(nativeCursor.x), float(nativeCursor.y), screenWidth, screenHeight);
+            frame.cursor_x = int16_t(std::clamp(std::lround(point.x), 0L, 1000L));
+            frame.cursor_y = int16_t(std::clamp(std::lround(point.y), 0L, 1000L));
         }
 
         unsigned Snapshot(uint8_t* view, uint8_t* page, uint8_t* hud, uint8_t* training, bool worldMessage, bool graphics)
         {
             if (GraphicsSnapshot(frame, view, page, graphics))
             {
+                ShellCursor();
                 // A paused mission shows its live world right of the panel; everywhere else our backdrop covers it.
                 if (Paused(view))
                 {
@@ -324,6 +330,24 @@ namespace GameUI
         std::memcpy(stack + 0x16, event + 4, 4);
         OpsatClick(controls, page, ee::gameui::menu::toShell(Read<int16_t>(stack, 0x16),
             Read<int16_t>(stack, 0x18), screenWidth, screenHeight));
+        return true;
+    }
+
+    // Keep the menu cursor moving on presenter-owned menus and settings without letting Magma hit-test invisible native widgets.
+    bool MenuHover(uint8_t* stack, uint8_t* event)
+    {
+        if (!stack || !event) return false;
+        const bool graphics = surface == EE_UI_SURFACE_GRAPHICS && GraphicsActive();
+        const bool menu = surface == EE_UI_SURFACE_MENU && MenuActive();
+        if (!graphics && !menu) return false;
+        if (menu && (ee::gameui::opsat::handles(frame.page) || ee::gameui::hud_pages::inventory(frame.page) ||
+            frame.page == Id("P_VirtualKeyboard") || frame.page == Id("P_endmission") ||
+            frame.page == Id("P_MusicsList"))) return false;
+        auto last = Read<uint8_t*>(stack, 8);
+        if (!last || last <= Read<uint8_t*>(stack, 4)) return false;
+        auto page = Read<uint8_t*>(last - 8, 0);
+        if (!page || Read<uint32_t>(page, 0x14) != frame.page) return false;
+        std::memcpy(stack + 0x16, event + 4, 4);
         return true;
     }
 
