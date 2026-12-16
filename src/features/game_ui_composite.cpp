@@ -1,0 +1,171 @@
+#include "stdafx.h"
+#include "game_ui_composite.hpp"
+#include "vendor/enhanced_engine/protocol/ee_gameui_protocol.h"
+#include <d3d9.h>
+#include <wrl/client.h>
+
+namespace GameUI
+{
+    namespace
+    {
+        using Microsoft::WRL::ComPtr;
+        HANDLE map = nullptr;
+        ee_ui_composite* header = nullptr;
+        std::wstring opened;
+        size_t viewBytes = 0;
+        ULONGLONG retry = 0;
+        ComPtr<IDirect3DTexture9> staging, image;
+        uint32_t uploaded = 0, imageWidth = 0, imageHeight = 0;
+        bool reported = false;
+
+        void Unmap()
+        {
+            if (header) UnmapViewOfFile(header);
+            if (map) CloseHandle(map);
+            header = nullptr;
+            map = nullptr;
+            viewBytes = 0;
+            uploaded = 0;
+        }
+
+        // The header and as many rows as the back buffer needs; the presenter commits the rows as it writes them.
+        ee_ui_composite* View(const std::wstring& name, UINT width, UINT height)
+        {
+            size_t need = sizeof(ee_ui_composite) + size_t(width) * height * 4;
+            if (header && opened == name && viewBytes >= need) return header;
+            if (GetTickCount64() < retry || uint64_t(width) * height > EE_UI_COMPOSITE_MAX_PIXELS) return nullptr;
+            Unmap();
+            map = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name.c_str());
+            if (map) header = static_cast<ee_ui_composite*>(MapViewOfFile(map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, need));
+            if (!header || header->magic != EE_UI_COMPOSITE_MAGIC)
+            {
+                Unmap();
+                retry = GetTickCount64() + 1000;
+                return nullptr;
+            }
+            opened = name;
+            viewBytes = need;
+            return header;
+        }
+
+        LONG Read(const uint32_t& word)
+        {
+            return InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(const_cast<uint32_t*>(&word)), 0, 0);
+        }
+
+        // Copies the latest untorn frame into the texture; keeps the previous one while the presenter writes.
+        bool Upload(IDirect3DDevice9* device, const ee_ui_composite& frame)
+        {
+            auto end = Read(frame.end);
+            if (uint32_t(end) == uploaded && image) return true;
+            if (Read(frame.begin) != end) return image != nullptr;
+            UINT width = frame.width, height = frame.height, stride = frame.stride;
+            if (!width || !height || stride < width * 4 || sizeof(ee_ui_composite) + size_t(stride) * height > viewBytes)
+                return false;
+            if (!image || imageWidth != width || imageHeight != height)
+            {
+                image.Reset();
+                staging.Reset();
+                if (FAILED(device->CreateTexture(width, height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &staging, nullptr)) ||
+                    FAILED(device->CreateTexture(width, height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &image, nullptr)))
+                {
+                    image.Reset();
+                    staging.Reset();
+                    return false;
+                }
+                imageWidth = width;
+                imageHeight = height;
+                uploaded = 0;
+            }
+            D3DLOCKED_RECT locked{};
+            if (FAILED(staging->LockRect(0, &locked, nullptr, 0))) return false;
+            auto rows = reinterpret_cast<const uint8_t*>(&frame + 1);
+            for (UINT y = 0; y < height; ++y)
+                std::memcpy(static_cast<uint8_t*>(locked.pBits) + size_t(y) * locked.Pitch, rows + size_t(y) * stride, width * 4);
+            staging->UnlockRect(0);
+            if (Read(frame.begin) != end || Read(frame.end) != end) return uploaded != 0;
+            if (FAILED(device->UpdateTexture(staging.Get(), image.Get()))) return false;
+            uploaded = uint32_t(end);
+            return true;
+        }
+
+        bool Blend(IDirect3DDevice9* device, IDirect3DSurface9* back)
+        {
+            D3DSURFACE_DESC desc{};
+            if (FAILED(back->GetDesc(&desc))) return false;
+            ComPtr<IDirect3DStateBlock9> saved;
+            ComPtr<IDirect3DSurface9> target, depth;
+            if (FAILED(device->GetRenderTarget(0, &target)) || FAILED(device->CreateStateBlock(D3DSBT_ALL, &saved))) return false;
+            auto result = device->GetDepthStencilSurface(&depth);
+            if (FAILED(result) && result != D3DERR_NOTFOUND) return false;
+            if (FAILED(device->BeginScene())) return false;
+            const float right = desc.Width - .5f, bottom = desc.Height - .5f;
+            struct Vertex { float x, y, z, rhw, u, v; };
+            const Vertex quad[] = {
+                {-.5f, -.5f, 0, 1, 0, 0}, {right, -.5f, 0, 1, 1, 0},
+                {-.5f, bottom, 0, 1, 0, 1}, {right, bottom, 0, 1, 1, 1}
+            };
+            for (auto state : {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_STENCILENABLE,
+                D3DRS_SCISSORTESTENABLE, D3DRS_FOGENABLE, D3DRS_LIGHTING, D3DRS_CLIPPLANEENABLE, D3DRS_SRGBWRITEENABLE,
+                D3DRS_WRAP0, D3DRS_SEPARATEALPHABLENDENABLE})
+                device->SetRenderState(state, 0);
+            // Premultiplied: our pixels over the game's.
+            device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+            device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+            device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+            device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+            device->SetRenderState(D3DRS_COLORWRITEENABLE, 15);
+            bool exact = desc.Width == imageWidth && desc.Height == imageHeight;
+            device->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, 0);
+            device->SetSamplerState(0, D3DSAMP_MINFILTER, exact ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+            device->SetSamplerState(0, D3DSAMP_MAGFILTER, exact ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+            device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+            device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+            device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+            device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+            device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+            device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+            device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+            device->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
+            device->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+            device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+            device->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+            bool drawn = SUCCEEDED(device->SetDepthStencilSurface(nullptr)) &&
+                SUCCEEDED(device->SetRenderTarget(0, back)) &&
+                SUCCEEDED(device->SetVertexShader(nullptr)) && SUCCEEDED(device->SetPixelShader(nullptr)) &&
+                SUCCEEDED(device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1)) &&
+                SUCCEEDED(device->SetTexture(0, image.Get())) &&
+                SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex)));
+            device->EndScene();
+            device->SetRenderTarget(0, target.Get());
+            device->SetDepthStencilSurface(depth.Get());
+            saved->Apply();
+            return drawn;
+        }
+    }
+
+    bool PresenterFrame(IDirect3DDevice9* device, IDirect3DSurface9* back, const std::wstring& mapping,
+        uint32_t surface, bool draw)
+    {
+        D3DSURFACE_DESC desc{};
+        if (!device || !back || FAILED(back->GetDesc(&desc))) return false;
+        auto frame = View(mapping, desc.Width, desc.Height);
+        if (!frame) return false;
+        frame->want_width = desc.Width;
+        frame->want_height = desc.Height;
+        if (!draw || frame->surface != surface) return false;
+        bool ok = Upload(device, *frame) && Blend(device, back);
+        if (!ok && !reported) spdlog::warn("GameUI: exclusive fullscreen frame failed");
+        reported = !ok;
+        return ok;
+    }
+
+    void ReleasePresenterFrame()
+    {
+        image.Reset();
+        staging.Reset();
+        uploaded = imageWidth = imageHeight = 0;
+    }
+}

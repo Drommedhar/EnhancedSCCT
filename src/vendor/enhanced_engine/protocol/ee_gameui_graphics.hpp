@@ -61,7 +61,7 @@ struct Option {
 inline constexpr const char* groups[]={"Display","Textures and effects","Shadows and edges","Reconstruction","Traced lighting","HDR output"};
 inline constexpr Option options[]={
     {Mode,0,"Mode","Display mode","Fullscreen,Borderless,Windowed",0,2,1,Live,
-        "Changes how the game window occupies the screen. Exclusive fullscreen uses the native menus."},
+        "Changes how the game window occupies the screen."},
     {Resolution,0,"Resolution","Resolution","",0,0,1,Live,
         "Changes the game resolution. Borderless mode always follows the monitor."},
     {FPSLimit,0,"FPSLimit","Frame limit","30,40,50,60,75,90,100,120,144,165,180,200,240,300,360,Refresh,Uncapped",0,16,1,Live,

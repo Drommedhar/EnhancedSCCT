@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "game_ui.hpp"
 #include "game_ui_color.hpp"
+#include "game_ui_composite.hpp"
+#include "display_mode.hpp"
 #include "scct_globals.hpp"
 #include "menu_cursor.hpp"
 #include "vendor/enhanced_engine/gamelink/producer.hpp"
@@ -213,6 +215,19 @@ namespace GameUI
             return SUCCEEDED(device->StretchRect(before.image.Get(), &source, back, &target, D3DTEXF_LINEAR));
         }
 
+        bool Erase(IDirect3DDevice9* device, IDirect3DSurface9* back, bool preview, bool complex)
+        {
+            if (ee::gameui::opsat::content(frame.page)) return PlaceContent(device, back);
+            if (preview && !rendered) return SUCCEEDED(device->ColorFill(back, nullptr, 0xff030906));
+            const auto& source = preview ? camera : before;
+            if ((preview || surface == EE_UI_SURFACE_HUD) && DrawWorldColor(device, source.texture.Get(), back))
+                return true;
+            if (complex && ee::gameui::menu::previewPage(frame.page)) return MovePreview(device, back, source.image.Get());
+            // Menus and Graphics outside a paused mission: none of the game's menu, its movie or chrome remains.
+            if (complex || surface == EE_UI_SURFACE_GRAPHICS) return SUCCEEDED(device->ColorFill(back, nullptr, Backdrop));
+            return SUCCEEDED(device->StretchRect(source.image.Get(), nullptr, back, nullptr, D3DTEXF_NONE));
+        }
+
         bool Publish(ee::gameui::Producer& game, IDirect3DDevice9* device, bool preview)
         {
             if (!device || !captured || surface == EE_UI_SURFACE_NONE) return false;
@@ -222,15 +237,11 @@ namespace GameUI
             if (!sent) return false;
             Surface back;
             if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
-            if (ee::gameui::opsat::content(frame.page)) return PlaceContent(device, back.Get());
-            if (preview && !rendered) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, 0xff030906));
-            const auto& source = preview ? camera : before;
-            if ((preview || surface == EE_UI_SURFACE_HUD) && DrawWorldColor(device, source.texture.Get(), back.Get()))
-                return true;
-            if (complex && ee::gameui::menu::previewPage(frame.page)) return MovePreview(device, back.Get(), source.image.Get());
-            // Menus and Graphics outside a paused mission: none of the game's menu, its movie or chrome remains.
-            if (complex || surface == EE_UI_SURFACE_GRAPHICS) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, Backdrop));
-            return SUCCEEDED(device->StretchRect(source.image.Get(), nullptr, back.Get(), nullptr, D3DTEXF_NONE));
+            bool erased = Erase(device, back.Get(), preview, complex);
+            // In exclusive fullscreen no presenter window covers the game: its frame is blended in here.
+            if (erased && DisplayMode_Current() == 0)
+                PresenterFrame(device, back.Get(), game.composite(), surface, game.sceneShown() == surface);
+            return erased;
         }
 
         void Trace(uint8_t* view, bool sent, bool preview, unsigned visible)
@@ -355,6 +366,7 @@ namespace GameUI
         camera = {};
         picture = {};
         ReleaseWorldColor();
+        ReleasePresenterFrame();
         captured = rendered = false;
     }
 
@@ -413,14 +425,8 @@ namespace GameUI
             (!captured || surface == EE_UI_SURFACE_HUD || frame.page == Id("P_KeyPad") || frame.page == Id("P_Panel")) &&
             DeviceSnapshot(controls, frame, view))
         {
-            game.scene(EE_UI_SURFACE_MENU, frame.page);
-            game.layer(frame, &controls);
-            auto device = Read<IDirect3DDevice9*>(renderer, 0x4d3c);
-            Surface back;
-            if (device && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
-                device->ColorFill(back.Get(), nullptr, Backdrop);
-            captured = rendered = false;
-            return;
+            surface = EE_UI_SURFACE_MENU;
+            captured = true;
         }
         bool active = game.linked() && !game.activeLoad() && captured;
         bool preview = active && surface == EE_UI_SURFACE_GRAPHICS && GraphicsActive() && Paused(view);

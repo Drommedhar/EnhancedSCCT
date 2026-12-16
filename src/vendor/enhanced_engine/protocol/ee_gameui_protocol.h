@@ -226,6 +226,25 @@ typedef struct ee_ui_slot {
 } ee_ui_slot;
 #pragma pack(pop)
 
+/* Exclusive fullscreen: no window can cover the game, so the presenter writes the frame it would show into the
+   mapping Local\EnhancedEngine.ui.NAME.composite.PID (PID of the game) and the game blends it over its back buffer
+   before Present. The game stores its back buffer size in want_width and want_height; the presenter draws at that
+   size and writes an ee_ui_composite header followed by height rows of stride bytes of premultiplied BGRA. The
+   presenter stores begin=n, writes the frame, then stores end=n, as for ee_ui_slot. width 0 means no frame. */
+#define EE_UI_COMPOSITE_MAGIC 0x50434545u
+#define EE_UI_COMPOSITE_MAX_PIXELS (7680u * 4320u)
+#pragma pack(push,4)
+typedef struct ee_ui_composite {
+    uint32_t magic, version;
+    uint32_t begin, end;
+    uint32_t width, height, stride;
+    uint32_t want_width, want_height;
+    uint32_t surface;
+    uint64_t serial;
+    uint8_t reserved[16];
+} ee_ui_composite;
+#pragma pack(pop)
+
 #define EE_UI_ASSERT(name, expr) typedef char ee_ui_assert_##name[(expr) ? 1 : -1]
 EE_UI_ASSERT(header, sizeof(ee_ui_header)==32 && offsetof(ee_ui_header,sequence)==16);
 EE_UI_ASSERT(hello, sizeof(ee_ui_hello)==72);
@@ -252,6 +271,7 @@ EE_UI_ASSERT(input, sizeof(ee_ui_input)==48);
 EE_UI_ASSERT(scene_shown, sizeof(ee_ui_scene_shown)==48);
 EE_UI_ASSERT(pixels, sizeof(ee_ui_pixels)==64);
 EE_UI_ASSERT(slot, sizeof(ee_ui_slot)==32);
+EE_UI_ASSERT(composite, sizeof(ee_ui_composite)==64 && offsetof(ee_ui_composite,serial)==40);
 #undef EE_UI_ASSERT
 
 #endif

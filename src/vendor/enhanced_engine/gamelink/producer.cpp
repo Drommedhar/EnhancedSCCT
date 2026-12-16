@@ -11,6 +11,9 @@ std::wstring channelBase(const std::wstring& name){
 std::wstring pixelsName(const std::wstring& base,uint32_t gamePid){
     return base+L".pixels."+std::to_wstring(gamePid);
 }
+std::wstring compositeName(const std::wstring& base,uint32_t gamePid){
+    return base+L".composite."+std::to_wstring(gamePid);
+}
 static void store(uint32_t& word,uint32_t value){
     InterlockedExchange(reinterpret_cast<volatile LONG*>(&word),LONG(value));
 }
@@ -227,6 +230,9 @@ void Producer::scene(uint32_t surface,uint32_t flags){
     pendingLayer.reset();
     sceneDirty=true;
     SetEvent(wake.get());
+}
+std::wstring Producer::composite() const {
+    return compositeName(base,GetCurrentProcessId());
 }
 uint32_t Producer::sceneShown() const {
     return isLinked?shownSurface.load():EE_UI_SURFACE_NONE;
