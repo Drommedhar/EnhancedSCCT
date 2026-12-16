@@ -261,7 +261,7 @@ KeyResult OpsatClick(const Page& data,uint8_t* page,Point pointer){
     auto id=Field<uint32_t>(page,0x14);
     if(id==opsat::keypad || id==opsat::hack) return KeyResult::Native;
     int hit=opsat::Layout(id,data).hit(int(pointer.x),int(pointer.y));
-    if(hit<0) return id==controlId("P_Map")?KeyResult::Native:KeyResult::Handled;
+    if(hit<0) return id==controlId("P_Map") || id==controlId("P_map")?KeyResult::Native:KeyResult::Handled;
     auto& c=data.controls[hit];
     if(!c.enabled) return KeyResult::Handled;
     if(c.kind==Kind::Item){

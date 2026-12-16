@@ -291,7 +291,7 @@ namespace GameUI
     bool OpsatHover(uint8_t* stack, uint8_t* event)
     {
         if (!stack || !event || surface != EE_UI_SURFACE_MENU || !ee::gameui::opsat::handles(frame.page) ||
-            frame.page == Id("P_Map") || frame.page == Id("P_KeyPad") || !MenuActive()) return false;
+            frame.page == Id("P_Map") || frame.page == Id("P_map") || frame.page == Id("P_KeyPad") || !MenuActive()) return false;
         auto last = Read<uint8_t*>(stack, 8);
         if (!last || last <= Read<uint8_t*>(stack, 4)) return false;
         auto page = Read<uint8_t*>(last - 8, 0);
@@ -415,7 +415,7 @@ namespace GameUI
         if (device && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
         {
             captured = Copy(device, back.Get(), before);
-            if (OpsatPage() && frame.page != Id("P_Map")) device->ColorFill(back.Get(), nullptr, Backdrop);
+            if (OpsatPage() && frame.page != Id("P_Map") && frame.page != Id("P_map")) device->ColorFill(back.Get(), nullptr, Backdrop);
         }
     }
 
