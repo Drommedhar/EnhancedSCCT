@@ -111,7 +111,7 @@ namespace GameUI
         using EnhancedPage::Crc32;
         Role TableRole(uint32_t page, uint32_t child)
         {
-            if (page == Crc32("P_MenuLoadGame") || page == Crc32("P_CoopLoadGame"))
+            if (page == Crc32("P_MenuLoadGame") || page == Crc32("P_CoopLoadGame") || savePage(page))
             {
                 if (child == Crc32("Lst_Saves")) return Role::SaveName;
                 if (child == Crc32("L_Name")) return Role::NameHeader;
@@ -176,7 +176,17 @@ namespace GameUI
 
     namespace
     {
-        void AddList(Page& out, uint8_t* element, Control row, int firstRow)
+        std::string SaveDateColumn(uint8_t* item)
+        {
+            constexpr size_t ColumnStride = 0x20;
+            auto first = Field<uintptr_t>(item, 0x24);
+            auto end = Field<uintptr_t>(item, 0x28);
+            if (!first || end < first || end - first < 2 * ColumnStride) return {};
+            auto column = reinterpret_cast<const uint8_t*>(first + ColumnStride);
+            return scct::IsReadable(column, ColumnStride) ? MenuLabel(column) : std::string{};
+        }
+
+        void AddList(Page& out, uint8_t* element, Control row, Context context)
         {
             auto first = Field<uint8_t*>(element, 0x6c);
             auto end = Field<uint8_t*>(element, 0x70);
@@ -186,13 +196,14 @@ namespace GameUI
             if (!scct::IsReadable(first, total * 0x3c)) return;
             bool focused = row.focused;
             bool table = row.role != Role::Generic;
-            auto start = table ? firstRow : std::clamp(current - 5, 0, std::max(0, total - 12));
+            bool useSavedRecords = element == saveList && !savePage(context.page);
+            auto start = table ? context.first : std::clamp(current - 5, 0, std::max(0, total - 12));
             int visible = visibleRows(row.role);
             for (int i = start; i < std::min(total, start + visible) && out.count < std::size(out.controls); ++i)
             {
                 auto item = first + i * 0x3c;
                 auto label = MenuLabel(item);
-                bool fromSave = element == saveList && size_t(i) < saves.size();
+                bool fromSave = useSavedRecords && size_t(i) < saves.size();
                 if (fromSave) label = saves[i].name;
                 if (label.find_first_not_of(" \t") == label.npos || label.find("YOU SHOULD NOT SEE THIS") != label.npos) continue;
                 if (row.role == Role::Heading || row.role == Role::Action) row.kind = Kind::Text;
@@ -201,13 +212,15 @@ namespace GameUI
                 row.value = i;
                 CopyText(row.text, label);
                 out.controls[out.count++] = row;
-                if (fromSave && row.role == Role::SaveName && out.count < std::size(out.controls))
+                if (row.role == Role::SaveName && out.count < std::size(out.controls))
                 {
+                    auto timestamp = fromSave && !saves[i].date.empty() ? saves[i].date : SaveDateColumn(item);
+                    if (timestamp.empty()) continue;
                     auto& date = out.controls[out.count++];
                     date = row;
                     date.role = Role::SaveTime;
                     date.checked = false;
-                    CopyText(date.text, saves[i].date);
+                    CopyText(date.text, timestamp);
                 }
             }
         }
@@ -311,6 +324,7 @@ namespace GameUI
             if (!element || !(Field<uint8_t>(child, 0x18) & 1)) return;
             Control row{Field<uint32_t>(child, 4), def.kind, uint8_t(context.focus == child), 1};
             if (row.kind == Kind::Check && row.id == Crc32("Element")) return;
+            if (savePage(context.page) && row.id == Crc32("Slider_saves")) return;
             row.role = TableRole(context.page, row.id);
             if (context.page == Crc32("P_Controls_keyboard") &&
                 (row.id == Crc32("L_SensitivityMouse") || row.id == Crc32("L_SensitivityValue") ||
@@ -323,7 +337,7 @@ namespace GameUI
             std::string text;
             switch (def.kind)
             {
-            case Kind::Item: return AddList(out, element, row, context.first);
+            case Kind::Item: return AddList(out, element, row, context);
             case Kind::Button:
                 text = MenuLabel(element + 0x28);
                 if (text.empty() && row.id != Crc32("B_Back") && row.id != Crc32("B_Exit")) return;
