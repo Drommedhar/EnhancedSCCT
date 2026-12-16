@@ -63,6 +63,14 @@ struct Cell {
     float x,y,width,height;
 };
 constexpr int sliderStepWidth=40;
+constexpr int tabColumn(uint32_t id){
+    switch(id){
+    case controlId("B_Controls"): return 1;
+    case controlId("B_Sounds"): return 2;
+    case controlId("B_Enhanced"): return 3;
+    default: return 0;
+    }
+}
 constexpr bool isAction(const Control& control,bool listPage){
     return control.kind==Kind::Button && control.role!=Role::Tab &&
         (listPage || !control.id || commandId(control.id));
@@ -108,14 +116,14 @@ struct Layout {
         unsigned capacity=perColumn*columns, start=focus/capacity*capacity;
         float width=(main?296.f:466.f)/columns;
         float buttonWidth=(main?534.f:466.f)/actionColumns;
-        unsigned row=0, action=0, tab=0, info=0, edit=0;
+        unsigned row=0, action=0, info=0, edit=0;
         for(unsigned i=0;i<last;i++){
             if(main && page.controls[i].kind==Kind::Text){
                 cells[i]={291,155+17.f*info++,292,17};
                 continue;
             }
             if(page.controls[i].role==Role::Tab){
-                cells[i]={87+116.f*tab++,106,112,21};
+                cells[i]={87+116.f*tabColumn(page.controls[i].id),106,112,21};
                 continue;
             }
             if(isAction(page.controls[i],listPage)){
@@ -151,7 +159,7 @@ struct Layout {
     }
     void table(const Page& page,int base,bool joystick){
         last=page.count;
-        unsigned tab=0,footer=0;
+        unsigned footer=0;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
             float y=136.f+(float(c.value)-base)*18;
@@ -161,7 +169,7 @@ struct Layout {
                 y=154.f+row*18;
             }
             switch(c.role){
-            case Role::Tab: cells[i]={87+116.f*tab++,106,112,21}; break;
+            case Role::Tab: cells[i]={87+116.f*tabColumn(c.id),106,112,21}; break;
             case Role::Heading: cells[i]={87,y,462,17}; break;
             case Role::Action: cells[i]={87,y,joystick?309.f:183.f,17}; break;
             case Role::Primary: cells[i]=joystick?Cell{398,y,151,17}:Cell{272,y,91,17}; break;

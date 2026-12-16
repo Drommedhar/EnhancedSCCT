@@ -108,6 +108,7 @@ namespace GameUI
                 if (child == Crc32("L_Name")) return Role::NameHeader;
                 if (child == Crc32("L_Date_time")) return Role::TimeHeader;
             }
+            if (page == Crc32("P_MenuSettings")) return Role::Generic;
             switch (child)
             {
             case Crc32("B_Display"): case Crc32("B_Sounds"): case Crc32("B_Controls"):
