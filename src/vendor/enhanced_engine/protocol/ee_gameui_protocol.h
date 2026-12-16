@@ -56,7 +56,9 @@ enum ee_ui_text_kind {
 enum ee_ui_image_kind { EE_UI_IMAGE_MAP=1, EE_UI_IMAGE_PERSON=2 };
 enum ee_ui_pixel_format { EE_UI_BGRA8=1, EE_UI_BGRX8=2 };
 enum ee_ui_video_state { EE_UI_VIDEO_OPEN=1, EE_UI_VIDEO_ENDED=2, EE_UI_VIDEO_CLOSED=3, EE_UI_VIDEO_FAILED=4 };
-enum ee_ui_video_command { EE_UI_VIDEO_STOP=1, EE_UI_VIDEO_PAUSE=2, EE_UI_VIDEO_RESUME=3 };
+/* EE_UI_VIDEO_SPEAKER: the briefing shows speaker `video_id` (zero-based); the game plays that speaker's voice line.
+   It never changes the movie's own command. */
+enum ee_ui_video_command { EE_UI_VIDEO_STOP=1, EE_UI_VIDEO_PAUSE=2, EE_UI_VIDEO_RESUME=3, EE_UI_VIDEO_SPEAKER=4 };
 enum ee_ui_choice_flag { EE_UI_CHOICE_CONFIRMED=1, EE_UI_CHOICE_VIDEO_SEEN=2, EE_UI_CHOICE_BRIEFING_SEEN=4 };
 enum ee_ui_abort_reason { EE_UI_ABORT_FALLBACK=1, EE_UI_ABORT_LOAD_FAILED=2, EE_UI_ABORT_EXCLUSIVE=3, EE_UI_ABORT_SHUTDOWN=4 };
 enum ee_ui_hidden_reason { EE_UI_HIDDEN_HANDOVER=1, EE_UI_HIDDEN_ABORT=2, EE_UI_HIDDEN_WINDOW_LOST=3 };

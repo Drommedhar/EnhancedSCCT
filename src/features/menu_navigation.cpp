@@ -50,6 +50,7 @@ namespace
     }
 
     constexpr uint32_t P_Pause = Crc32("P_Pause");
+    constexpr uint32_t P_MsgBox = Crc32("P_MsgBox");
     constexpr uint32_t P_Opsat = Crc32("P_Opsat");
     constexpr uint32_t P_hud     = Crc32("P_hud");
     constexpr uint32_t P_hudCoop = Crc32("P_hudCoop");
@@ -195,17 +196,26 @@ namespace
             position[0], position[1], child);
     }
 
+    // The message box shows YES and NO side by side: Left and Right move between them like Up and Down.
+    int SideBySide(void* self, int key)
+    {
+        if (key != VK_LEFT && key != VK_RIGHT) return key;
+        auto top = TopPage(self);
+        return top && *reinterpret_cast<uint32_t*>(top + Page_Id) == P_MsgBox ? (key == VK_LEFT ? VK_UP : VK_DOWN) : key;
+    }
+
     int __fastcall PressState_Hook(void* self, void*, int key, float delta)
     {
         if (IsHudClick(self, key))
             return 0;
+        key = SideBySide(self, key);
 
         if (!s_repeating && key >= 0 && key < 256)
             s_heldFor[key] = s_nextRepeat[key] = 0.0f;
 
         auto top = TopPage(self);
         bool click = key == IK_LeftMouse && GameUI::MenuActive();
-        bool tab = (key == VK_TAB || key == VK_PRIOR || key == VK_NEXT) && GameUI::MenuActive();
+        bool tab = (key == VK_TAB || key == VK_PRIOR || key == VK_NEXT || GameUI::SettingsCommandKey(key) >= 0) && GameUI::MenuActive();
         if (click || tab || (key >= 0 && key < 256 && GameUI::GraphicsActive()))
         {
             auto context = Context(self);
@@ -302,6 +312,7 @@ namespace
     {
         if (IsHudClick(self, key))
             return 0;
+        key = SideBySide(self, key);
 
         if (s_swallowRelease[key])
         {

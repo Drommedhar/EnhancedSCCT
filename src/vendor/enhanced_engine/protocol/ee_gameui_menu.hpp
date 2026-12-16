@@ -8,7 +8,9 @@ constexpr int16_t hiddenCursor=-1;
 constexpr int16_t encodeCursorX(int16_t x){return x==hiddenCursor?-2:x;}
 enum class Kind : uint8_t { Text, Button, Item, Check, Slider, Edit };
 enum class Role : uint8_t {
-    Generic, Tab, Heading, Action, Primary, Secondary, Third, SaveName, SaveTime, NameHeader, TimeHeader
+    Generic, Tab, Heading, Action, Primary, Secondary, Third, SaveName, SaveTime, NameHeader, TimeHeader,
+    // No cell and no text: a settings tab opened over a paused mission, whose live world shows right of the shell.
+    World
 };
 constexpr int visibleRows(Role role){
     if(role==Role::Generic) return 12;
@@ -56,7 +58,7 @@ inline bool valid(const Page& page){
     for(unsigned i=0;i<page.count;i++){
         auto& control=page.controls[i];
         if(control.role>=Role::Heading && control.role<=Role::SaveTime && (control.value<0 || control.value>=4096)) return false;
-        if(control.kind>Kind::Edit || control.text[242] || control.role>Role::TimeHeader) return false;
+        if(control.kind>Kind::Edit || control.text[242] || control.role>Role::World) return false;
         if(control.kind==Kind::Item && commandId(control.id)) return false;
     }
     return true;
@@ -168,6 +170,29 @@ inline bool cardText(const Page& page,const Control& control){
 // page's commands follow the Graphics grid: value rows under the table, commands in one row above the hints.
 namespace settings {
 inline constexpr float headerTop=196,headerBottom=232,tableTop=240,rowsTop=612;
+// The hint bar of every settings tab, Graphics included: two lines of fixed key-cap slots. The upper line moves
+// (Tab, PgUp / PgDn, arrows, Enter), the lower one holds the page's commands in one order, each cap clickable.
+inline constexpr float hintLeft=20,hintStep=102,hintWidth=98,hintHeight=34,moveTop=880,commandTop=930;
+inline constexpr unsigned hintColumns=4;
+constexpr Cell hint(unsigned column,bool command){
+    return {hintLeft+hintStep*column,command?commandTop:moveTop,hintWidth,hintHeight};
+}
+// Save, Default, Back, Exit: the commands' column on the lower line, -1 for any other control.
+constexpr int command(uint32_t id){
+    switch(id){
+    case controlId("B_Save"): return 0;
+    case controlId("B_Reset"): return 1;
+    case controlId("B_Back"): return 2;
+    case controlId("B_Exit"): return 3;
+    default: return -1;
+    }
+}
+// The column under a point on the lower line, or -1.
+constexpr int commandAt(float x,float y){
+    if(y<commandTop || y>=commandTop+hintHeight || x<hintLeft) return -1;
+    auto column=unsigned((x-hintLeft)/hintStep);
+    return column<hintColumns && x-hintLeft-hintStep*column<hintWidth?int(column):-1;
+}
 }
 struct Layout {
     unsigned last=0;
@@ -179,7 +204,7 @@ struct Layout {
         for(unsigned i=0;i<page.count;i++){
             auto& c=page.controls[i];
             bindings|=c.role>=Role::Heading && c.role<=Role::Third;
-            saves|=c.role>=Role::SaveName;
+            saves|=c.role>=Role::SaveName && c.role<=Role::TimeHeader;
             tabs|=c.role==Role::Tab;
             if(c.role>=Role::Heading && c.role<=Role::SaveTime && c.value<base) base=c.value;
         }
@@ -189,16 +214,25 @@ struct Layout {
             auto& c=page.controls[i];
             // The save details have no cell: the presenter draws them in the panel under the picture.
             if(previewPage(id) && previewText(c.id)>=0) continue;
-            if(isPrompt(c))
-                cells[i]={20+shell::promptWidth*prompts++,shell::promptTop,shell::promptWidth-4,shell::promptHeight};
+            // A settings tab draws its own hint bar; the game's controller prompts there keep no cell.
+            if(isPrompt(c)){
+                if(!tabs) cells[i]={20+shell::promptWidth*prompts++,shell::promptTop,shell::promptWidth-4,shell::promptHeight};
+            }
             else if(c.role==Role::Tab)
                 cells[i]={shell::tabWidth*tabColumn(c.id),shell::tabTop,shell::tabWidth,shell::tabHeight};
+            else if(settingsCommand(c))
+                cells[i]=settings::hint(unsigned(settings::command(c.id)),true);
         }
         if(bindings || saves) table(page,base,joystick,id);
         else regular(page,mainPage(id),previewPage(id));
     }
+    // On a settings tab the commands are key caps on the hint bar, not a button row.
+    bool settingsCommand(const Control& c) const {
+        return tabs && c.kind==Kind::Button && c.role==Role::Generic && settings::command(c.id)>=0;
+    }
     bool placed(const Control& c,bool preview) const {
-        return isPrompt(c) || c.role==Role::Tab || (preview && previewText(c.id)>=0);
+        return isPrompt(c) || c.role==Role::Tab || c.role==Role::World || settingsCommand(c) ||
+            (preview && previewText(c.id)>=0);
     }
     void regular(const Page& page,bool main,bool preview){
         unsigned rows=0, actions=0, edits=0, focus=0, info=0;
@@ -306,15 +340,10 @@ struct Layout {
         }
     }
     // Controls and Joystick tabs: the binding table under the heading, the page's settings (sensitivity, invert,
-    // the joystick page) as full-width rows under it, the commands in one row above the hint line.
+    // the joystick page) as full-width rows under it, above the hint bar that holds the commands.
     void settingsTable(const Page& page,bool joystick){
-        unsigned commands=0;
-        for(unsigned i=0;i<last;i++){
-            auto& c=page.controls[i];
-            if(!placed(c,false) && c.role==Role::Generic && c.kind==Kind::Button && commandId(c.id)) ++commands;
-        }
-        unsigned lines=(commands+3)/4, command=0, row=0;
-        float commandsTop=shell::actionTop-shell::actionStep*(lines?lines-1:0), buttonWidth=shell::width/4;
+        unsigned row=0;
+        constexpr float rowsBottom=settings::moveTop-8;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
             if(placed(c,false)) continue;
@@ -332,10 +361,7 @@ struct Layout {
                 continue;
             }
             if(c.role!=Role::Generic || c.kind==Kind::Text) continue;
-            if(c.kind==Kind::Button && commandId(c.id)){
-                cells[i]={shell::left+buttonWidth*(command%4),commandsTop+shell::actionStep*(command/4),buttonWidth-6,shell::actionHeight};
-                ++command;
-            }else if(settings::rowsTop+shell::row*(row+1)<=commandsTop)
+            if(settings::rowsTop+shell::row*(row+1)<=rowsBottom)
                 cells[i]={shell::left,settings::rowsTop+shell::row*row++,shell::width-4,shell::row};
         }
     }

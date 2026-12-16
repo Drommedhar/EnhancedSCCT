@@ -296,6 +296,11 @@ namespace GameUI
         return game && game->presenting();
     }
 
+    int Speaker()
+    {
+        return game && game->activeLoad() ? game->speaker() : -1;
+    }
+
     bool WaitingForChoice()
     {
         return game && game->activeLoad() && page;

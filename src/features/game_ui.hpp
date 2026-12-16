@@ -19,9 +19,13 @@ namespace GameUI
     bool MenuActive();
     KeyResult MenuClick(uint8_t* page, POINT native);
     KeyResult SettingsKey(uint8_t* page, int key);
+    int SettingsCommandKey(int key);
+    KeyResult SettingsCommand(uint8_t* page, unsigned command);
     KeyResult GraphicsKey(uint8_t* page, int key, POINT native);
     bool Presenting();
     bool WaitingForChoice();
+    // The speaker our briefing shows, -1 before it shows one.
+    int Speaker();
     void Briefing(uint8_t* briefing, bool show, void* map);
     bool Ready(uint8_t* briefing);
     bool MenuTick(uint8_t* current);
