@@ -17,6 +17,7 @@ namespace
     constexpr ptrdiff_t List_ItemsBegin   = 0x6C;
     constexpr ptrdiff_t List_ItemsEnd     = 0x70;
     constexpr ptrdiff_t Briefing_Closing  = 0x49;
+    constexpr ptrdiff_t Briefing_Autoplay = 0x4C;   // set as the page activates; the tick then voices each speaker in turn
     constexpr ptrdiff_t Loadout_Page      = 0x2C;   // P_LoadOut
     constexpr ptrdiff_t Loadout_Return    = 0x80;
     constexpr ptrdiff_t Page_Children     = 0x08;   // begin, end
@@ -135,7 +136,11 @@ namespace
 
     bool __fastcall Tick_Hook(uint8_t* briefing, void*, uint8_t* page, float delta)
     {
+        // Our briefing is on screen while this page waits underneath it, so the page's voice-over never starts
+        const bool hidden = GameUI::WaitingForChoice();
+        if (hidden) Field<uint32_t>(briefing, Briefing_Autoplay) = 0;
         const bool result = g_tick.thiscall<bool>(briefing, page, delta);
+        if (hidden) Field<uint32_t>(briefing, Briefing_Autoplay) = 0;
 
         // A LOADOUT click of the player's own leaves nothing to do
         const bool presented = GameUI::Ready(briefing);
