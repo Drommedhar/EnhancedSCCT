@@ -1,7 +1,11 @@
 #include "stdafx.h"
 #include "game_ui_composite.hpp"
+#include "display_mode.hpp"
+#include "raw_input.hpp"
+#include "vendor/enhanced_engine/gamelink/producer.hpp"
 #include "vendor/enhanced_engine/protocol/ee_gameui_protocol.h"
 #include <d3d9.h>
+#include <windowsx.h>
 #include <wrl/client.h>
 
 namespace GameUI
@@ -167,5 +171,87 @@ namespace GameUI
         image.Reset();
         staging.Reset();
         uploaded = imageWidth = imageHeight = 0;
+    }
+
+    namespace
+    {
+        constexpr D3DCOLOR LoadBackdrop = 0xff040906;
+        bool holding = false;
+
+        bool ExclusiveLoad(ee::gameui::Producer& game)
+        {
+            return DisplayMode_Current() == 0 && game.activeLoad() && game.presenting();
+        }
+
+        // The game holds no input while the presenter's briefing has it; given back as soon as the load ends.
+        void Hold(bool hold)
+        {
+            if (hold == holding) return;
+            holding = hold;
+            GameInput::Hold(hold);
+        }
+
+        uint32_t Button(WPARAM key)
+        {
+            switch (key)
+            {
+            case VK_UP: return EE_UI_INPUT_UP;
+            case VK_DOWN: return EE_UI_INPUT_DOWN;
+            case VK_LEFT: return EE_UI_INPUT_LEFT;
+            case VK_RIGHT: return EE_UI_INPUT_RIGHT;
+            case VK_RETURN: return EE_UI_INPUT_ACCEPT;
+            case VK_ESCAPE: return EE_UI_INPUT_BACK;
+            case VK_PRIOR: return EE_UI_INPUT_PREVIOUS;
+            case VK_TAB: return EE_UI_INPUT_NEXT;
+            case VK_SPACE: return EE_UI_INPUT_ALTERNATE;
+            default: return 0;
+            }
+        }
+    }
+
+    void LoadFrame(ee::gameui::Producer& game, IDirect3DDevice9* device)
+    {
+        bool exclusive = DisplayMode_Current() == 0 && game.activeLoad();
+        Hold(exclusive && game.presenting());
+        if (!exclusive || !device) return;
+        ComPtr<IDirect3DSurface9> back;
+        if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return;
+        device->ColorFill(back.Get(), nullptr, LoadBackdrop);
+        PresenterFrame(device, back.Get(), game.composite(), EE_UI_COMPOSITE_LOAD, game.presenting());
+    }
+
+    bool LoadInput(ee::gameui::Producer& game, HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+    {
+        if (!ExclusiveLoad(game)) return false;
+        RECT client{};
+        GetClientRect(window, &client);
+        float x = float(GET_X_LPARAM(lParam)) / std::max(1L, client.right);
+        float y = float(GET_Y_LPARAM(lParam)) / std::max(1L, client.bottom);
+        switch (message)
+        {
+        case WM_KEYDOWN:
+        {
+            auto state = (lParam & 0x40000000) ? EE_UI_INPUT_REPEAT : EE_UI_INPUT_PRESS;
+            if (auto button = Button(wParam)) game.input(button | EE_UI_INPUT_KEYBOARD, state);
+            else if (wParam >= '1' && wParam <= '9') game.input(EE_UI_INPUT_CHOICE, state, float(wParam - '1'));
+            return true;
+        }
+        case WM_KEYUP: case WM_CHAR: case WM_DEADCHAR:
+            return true;
+        case WM_MOUSEMOVE:
+            game.input(EE_UI_INPUT_POINTER, EE_UI_INPUT_AXIS, x, y);
+            return true;
+        case WM_LBUTTONDOWN:
+            game.input(EE_UI_INPUT_POINTER, EE_UI_INPUT_PRESS, x, y);
+            return true;
+        case WM_MOUSEWHEEL:
+            game.input(EE_UI_INPUT_WHEEL, EE_UI_INPUT_AXIS, float(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA);
+            return true;
+        case WM_LBUTTONUP: case WM_LBUTTONDBLCLK: case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_RBUTTONDBLCLK:
+        case WM_MBUTTONDOWN: case WM_MBUTTONUP: case WM_MBUTTONDBLCLK: case WM_XBUTTONDOWN: case WM_XBUTTONUP:
+            return true;
+        default:
+            return false;
+        }
     }
 }

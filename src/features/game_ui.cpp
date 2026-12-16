@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "game_ui.hpp"
 #include "game_ui_inventory.hpp"
+#include "game_ui_composite.hpp"
+#include "raw_input.hpp"
 #include "display_mode.hpp"
 #include "elite_difficulty.hpp"
 #include "enhanced_graphics.hpp"
@@ -236,6 +238,8 @@ namespace GameUI
                 if (window)
                     game->window(Field<HWND>(window, 4), DisplayMode_Current() == 0, DisplayMode_Current() == 1);
                 SendLayer(*game, device, viewport, trace);
+                // Exclusive fullscreen: the presenter's briefing reaches the screen only through this back buffer.
+                LoadFrame(*game, Field<IDirect3DDevice9*>(device, 0x4d3c));
             }
             present.thiscall<void>(device, viewport, force);
             if (!game || !game->activeLoad()) return;
@@ -440,6 +444,9 @@ namespace GameUI
         producer->start();
         trace = diagnostics;
         game = producer.release();
+        GameInput::SetUiTap([](HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+            return game && LoadInput(*game, window, message, wParam, lParam);
+        });
         spdlog::info("GameUI: presenter enabled");
     }
 }

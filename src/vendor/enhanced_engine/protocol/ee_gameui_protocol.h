@@ -36,11 +36,13 @@ enum ee_ui_type {
 };
 enum ee_ui_capability {
     EE_UI_CAP_LOADING=1, EE_UI_CAP_BRIEFING=2, EE_UI_CAP_VIDEO=4, EE_UI_CAP_LOADOUT=8,
-    EE_UI_CAP_MENU=16, EE_UI_CAP_HUD=32, EE_UI_CAP_INPUT=64, EE_UI_CAP_PRELOAD=128, EE_UI_CAP_GRAPHICS=256, EE_UI_CAP_SEMANTIC=512
+    EE_UI_CAP_MENU=16, EE_UI_CAP_HUD=32, EE_UI_CAP_INPUT=64, EE_UI_CAP_PRELOAD=128, EE_UI_CAP_GRAPHICS=256, EE_UI_CAP_SEMANTIC=512,
+    /* The presenter draws into ee_ui_composite when the game is in exclusive fullscreen, loads included. */
+    EE_UI_CAP_COMPOSITE=1024
 };
 /* The 1.0 set every peer must support, and everything this version knows. */
 #define EE_UI_CAPABILITIES_REQUIRED 15
-#define EE_UI_CAPABILITIES 1023
+#define EE_UI_CAPABILITIES 2047
 enum ee_ui_result { EE_UI_ACCEPTED=0, EE_UI_VERSION_MISMATCH=1, EE_UI_CAPABILITY_MISMATCH=2, EE_UI_BUSY=3 };
 enum ee_ui_window_flag { EE_UI_WINDOW_EXCLUSIVE=1, EE_UI_WINDOW_BORDERLESS=2 };
 /* PRELOAD: the load started before the game created its window (a map on the command line). The presenter shows
@@ -70,6 +72,11 @@ enum ee_ui_input_button {
     EE_UI_INPUT_PREVIOUS, EE_UI_INPUT_NEXT, EE_UI_INPUT_START, EE_UI_INPUT_ALTERNATE, EE_UI_INPUT_SCROLL
 };
 enum ee_ui_input_state { EE_UI_INPUT_PRESS=1, EE_UI_INPUT_RELEASE, EE_UI_INPUT_REPEAT, EE_UI_INPUT_AXIS };
+/* Exclusive fullscreen keeps the keyboard and mouse with the game during a presented load, so the game forwards them
+   too: keys as the buttons above with EE_UI_INPUT_KEYBOARD set, number keys as CHOICE with x the zero-based number,
+   the pointer as POINTER with x and y in [0,1] of the game's client area (AXIS moves, PRESS clicks), and the wheel as
+   WHEEL with x in notches. */
+enum ee_ui_input_forwarded { EE_UI_INPUT_POINTER=12, EE_UI_INPUT_CHOICE, EE_UI_INPUT_WHEEL, EE_UI_INPUT_KEYBOARD=0x100 };
 #pragma pack(push,1)
 typedef struct ee_ui_header {
     uint32_t magic;
@@ -233,6 +240,8 @@ typedef struct ee_ui_slot {
    presenter stores begin=n, writes the frame, then stores end=n, as for ee_ui_slot. width 0 means no frame. */
 #define EE_UI_COMPOSITE_MAGIC 0x50434545u
 #define EE_UI_COMPOSITE_MAX_PIXELS (7680u * 4320u)
+/* ee_ui_composite.surface of a presented load's frame (loading screen and briefing). */
+#define EE_UI_COMPOSITE_LOAD 0x100u
 #pragma pack(push,4)
 typedef struct ee_ui_composite {
     uint32_t magic, version;
