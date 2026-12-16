@@ -560,6 +560,41 @@ namespace
             return actor;
         }
 
+        // SCCTEd's New Material dialog creates the package and group. The editor's NEWOBJECT
+        // path constructs a UObject with an FName, flags, template, error device and instance graph.
+        bool NewShader(const std::wstring& command)
+        {
+            using MakeName = int*(__thiscall*)(int*, const wchar_t*, int, int);
+            using Package = Object(__cdecl*)(Object, const wchar_t*);
+            using Construct = Object(__cdecl*)(Object, Object, int, int, Object, Object, Object);
+            auto imports = EditorHost::ScctEd(&ScctEdLocate::Addresses::objectImports);
+            auto error = EditorHost::ScctEd(&ScctEdLocate::Addresses::errorOutput);
+            auto package = EditorCommandFile::Value(command, L"PACKAGE");
+            auto group = EditorCommandFile::Value(command, L"GROUP");
+            auto name = EditorCommandFile::Value(command, L"NAME");
+            if (!imports || !error || package != L"MyLevel" || group.empty() || name.empty()) return false;
+            auto makeName = Field<MakeName>(imports, 0);
+            auto createPackage = Field<Package>(imports, 0x3c);
+            auto construct = Field<Construct>(imports, 0x34);
+            if (!makeName || !createPackage || !construct) return false;
+            Object cls = nullptr;
+            for (auto item : EditorCatalog::Loaded())
+                if (item && MatchesPath(item, "Engine.Shader") && !std::strcmp(NameOf(ClassOf(item)), "Class"))
+                {
+                    cls = item;
+                    break;
+                }
+            if (!cls) return false;
+            auto outer = createPackage(nullptr, package.c_str());
+            if (!outer) return false;
+            auto parent = createPackage(outer, group.c_str());
+            if (!parent) return false;
+            int id = 0;
+            makeName(&id, name.c_str(), 1, 0);
+            constexpr int publicStandalone = 0x80004;
+            return id && construct(cls, parent, id, publicStandalone, nullptr, Field<Object>(Field<Object>(error, 0), 0), nullptr);
+        }
+
         bool SetProperty(const std::wstring& command)
         {
             auto assignment = EditorCommandFile::Assignment(command);
@@ -582,6 +617,7 @@ namespace
     int ExecuteCommand(EditorExec_t exec, void* execThis, void* output, const std::wstring& command)
     {
         auto verb = EditorCommandFile::PluginVerb(command);
+        if (EditorCommandFile::StartsWithWord(command, L"OBJ NEW CLASS=Shader")) return Batch::NewShader(command);
         if (verb.empty())
             return exec(execThis, command.c_str(), output);
         if (verb == L"SETPROP") return Batch::SetProperty(command);
