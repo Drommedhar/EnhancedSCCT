@@ -432,24 +432,63 @@ bool EnhancedGraphics_AcceptTracingNotice()
     return true;
 }
 
-void EnhancedGraphics_TracingModal(bool download, ee::gameui::graphics::TracingModal& view)
+// The Graphics page's prompts in the presenter (game_ui_graphics.cpp). The modal's fields are short: the presenter's
+// own texts (Modal*) fit them, and a text that does not fit or is missing falls back to English.
+void EnhancedGraphics_TracingModal(ee::gameui::graphics::TracingPrompt prompt, ee::gameui::graphics::TracingModal& view)
 {
-    const auto labels = BoxLabels(download ? Box_Download : Box_Warning);
+    using ee::gameui::graphics::TracingPrompt;
     auto copy = []<size_t N>(char (&out)[N], const std::wstring& text, const char* fallback) {
-        if (text.empty() || !WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.c_str(), -1,
+        if (text.empty() || text.starts_with(L"<?") || !WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.c_str(), -1,
             out, static_cast<int>(N), nullptr, nullptr))
             strcpy_s(out, N, fallback);
     };
-    copy(view.title, labels[0], download ? "Download" : "Work in progress");
-    if (download)
+    const std::wstring vendor = PtFiles_Vendor();
+    const std::string vendorUtf8 = vendor == L"NVIDIA" ? "NVIDIA" : "AMD";
+    const auto files = PtFiles_Status();
+    auto text = [&](const wchar_t* key) {
+        auto message = Text(PtSection, key);
+        Replace(message, L"%VENDOR%", vendor);
+        Replace(message, L"%MB%", std::to_wstring(PtFiles_DownloadMB()));
+        Replace(message, L"%PERCENT%", std::to_wstring(files.percent));
+        return message;
+    };
+    const auto yes = Text(L"MESSAGEBOX", L"Yes", L"Localization\\System");
+    const auto no = Text(L"MESSAGEBOX", L"No", L"Localization\\System");
+    copy(view.yes, yes, "YES");
+    copy(view.no, no, "NO");
+    switch (prompt)
     {
-        const auto fallback = std::format("Path tracing needs {}'s upscaler files (about {} MB). Download them from "
-            "the official GitHub release? The vendor licence is saved with the files.",
-            std::wstring_view(PtFiles_Vendor()) == L"NVIDIA" ? "NVIDIA" : "AMD", PtFiles_DownloadMB());
-        copy(view.body, labels[1], fallback.c_str());
+    case TracingPrompt::Notice:
+        copy(view.title, Text(PtSection, L"WarnTitle"), "WORK IN PROGRESS");
+        copy(view.body, text(L"WarnText"),
+            "Path tracing is still a work in progress. Some scenes may look wrong or run slowly. Enable it anyway?");
+        break;
+    case TracingPrompt::Download:
+        copy(view.title, Text(PtSection, L"DownloadTitle"), "DOWNLOAD");
+        copy(view.body, text(L"ModalDownload"), std::format("Path tracing needs {0}'s upscaler files ({1} MB) from {0}'s own "
+            "GitHub release, under {0}'s licence (saved with them). Download them now?", vendorUtf8, PtFiles_DownloadMB()).c_str());
+        break;
+    case TracingPrompt::Downloading:
+        copy(view.title, Text(PtSection, L"Downloading"), "DOWNLOADING");
+        copy(view.body, text(L"ModalDownloading"), std::format("Downloading {}'s upscaler files: {}%. The game offers to "
+            "restart when they are in place.", vendorUtf8, files.percent).c_str());
+        copy(view.yes, Text(L"MESSAGEBOX", L"DefaultAccept", L"Localization\\System"), "OK");
+        view.no[0] = '\0';
+        break;
+    case TracingPrompt::Failed:
+        copy(view.title, Text(PtSection, L"DownloadFailed"), "DOWNLOAD FAILED");
+        copy(view.body, text(L"ModalFailed"), "The download did not finish. Check the internet connection. Try again?");
+        break;
+    case TracingPrompt::Restart:
+        copy(view.title, Text(PtSection, L"RestartTitle"), "RESTART");
+        if (files.state == PtFilesState::Done)
+            copy(view.body, text(L"ModalRestart"),
+                "The files are in place. Restart the game now to use them? Progress since the last save is lost.");
+        else
+            copy(view.body, text(L"ModalApply"),
+                "Path tracing changes when the game starts again. Restart the game now? Progress since the last save is lost.");
+        break;
+    default:
+        break;
     }
-    else
-        copy(view.body, labels[1], "Path tracing is still a work in progress. Some scenes may look wrong or run slowly. Enable it anyway?");
-    copy(view.yes, labels[2], "Yes");
-    copy(view.no, labels[3], "No");
 }

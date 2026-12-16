@@ -27,8 +27,9 @@ namespace GameUI
         using EnhancedPage::Field;
 
         State state{};
-        enum class TracingPrompt { None, Warning, Download };
-        TracingPrompt tracingPrompt = TracingPrompt::None;
+        // The path tracing prompts (the protocol's TracingFlow): kept across visits to the page, so a download started
+        // here still asks to restart when it ends
+        TracingFlow tracing{};
         TracingModal tracingModal{};
         uint8_t* current = nullptr;
         bool reread = false;   // Default put the page's settings back: read them again
@@ -255,14 +256,28 @@ namespace GameUI
                 page == Crc32("P_EnhancedPathTracing") || page == Crc32("P_EnhancedHdr");
         }
 
-        void OpenTracingPrompt(TracingPrompt prompt)
+        static_assert(int(PtFilesState::Missing) == int(TracingFiles::Missing) && int(PtFilesState::Present) == int(TracingFiles::Present) &&
+            int(PtFilesState::Downloading) == int(TracingFiles::Downloading) && int(PtFilesState::Failed) == int(TracingFiles::Failed) &&
+            int(PtFilesState::Done) == int(TracingFiles::Done));
+
+        TracingFacts Facts()
         {
-            tracingPrompt = prompt;
-            tracingModal = {};
-            tracingModal.focused = 1;
-            EnhancedGraphics_TracingModal(prompt == TracingPrompt::Download, tracingModal);
-            spdlog::info("GameUI: path tracing {} confirmation opened",
-                prompt == TracingPrompt::Warning ? "notice" : "download");
+            return {PathTracing_Setting(), pt::Device::Active(), TracingFiles(PtFiles_Status().state)};
+        }
+
+        const char* PromptName(TracingPrompt prompt)
+        {
+            constexpr const char* names[] = {"none", "notice", "download", "progress", "retry", "restart"};
+            return names[size_t(prompt)];
+        }
+
+        void Opened(TracingPrompt before)
+        {
+            if (tracing.open != before && tracing.open != TracingPrompt::None)
+            {
+                tracingModal.focused = 0;
+                spdlog::info("GameUI: path tracing {} prompt opened", PromptName(tracing.open));
+            }
         }
 
         void SaveTracing(bool enabled)
@@ -281,26 +296,34 @@ namespace GameUI
                 spdlog::warn("GameUI: could not save PathTracing.Enabled={} to EnhancedSCCT.ini", int(enabled));
                 return;
             }
-            if (enabled)
-            {
-                const auto files = PtFiles_Status().state;
-                if (files == PtFilesState::Missing || files == PtFilesState::Failed)
-                    OpenTracingPrompt(TracingPrompt::Download);
-            }
+            const auto before = tracing.open;
+            tracing.saved(Facts());
+            Opened(before);
         }
 
         void AnswerTracingPrompt(bool yes)
         {
-            const auto prompt = std::exchange(tracingPrompt, TracingPrompt::None);
-            spdlog::info("GameUI: path tracing {} confirmation {}",
-                prompt == TracingPrompt::Warning ? "notice" : "download", yes ? "accepted" : "declined");
-            if (!yes) return;
-            if (prompt == TracingPrompt::Download)
+            const auto prompt = tracing.open;
+            const auto action = tracing.answer(yes);
+            spdlog::info("GameUI: path tracing {} prompt {}", PromptName(prompt), yes ? "accepted" : "declined");
+            switch (action)
+            {
+            case TracingAction::AcceptNotice:
+                if (EnhancedGraphics_AcceptTracingNotice())
+                    SaveTracing(true);
+                else
+                    state.error = 1;
+                break;
+            case TracingAction::StartDownload:
                 PtFiles_StartDownload();
-            else if (EnhancedGraphics_AcceptTracingNotice())
-                SaveTracing(true);
-            else
-                state.error = 1;
+                Opened(TracingPrompt::None);
+                break;
+            case TracingAction::Restart:
+                PtFiles_Restart();
+                break;
+            default:
+                break;
+            }
         }
 
         void TracingPromptInput(int key, POINT native)
@@ -311,11 +334,11 @@ namespace GameUI
             {
                 const auto p = Pointer(native);
                 const auto option = tracingOptionAt(p.x, p.y);
-                if (option >= 0) AnswerTracingPrompt(option == 0);
+                if (option >= 0 && option < tracingOptions(tracing.open)) AnswerTracingPrompt(option == 0);
                 break;
             }
             case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT:
-                tracingModal.focused = 1 - tracingModal.focused;
+                if (tracingOptions(tracing.open) == 2) tracingModal.focused = 1 - tracingModal.focused;
                 break;
             case VK_RETURN: case 0xc8:
                 AnswerTracingPrompt(tracingModal.focused == 0);
@@ -334,10 +357,11 @@ namespace GameUI
             const int value = advance(row, previous, step);
             if (row.key == PathTracing)
             {
-                if (value && !EnhancedGraphics_TracingNoticeAccepted())
-                    OpenTracingPrompt(TracingPrompt::Warning);
-                else
+                const auto before = tracing.open;
+                if (tracing.toggle(value != 0, EnhancedGraphics_TracingNoticeAccepted()))
                     SaveTracing(value != 0);
+                else
+                    Opened(before);
                 return;
             }
             state.error = !Apply(row.key, value, step);
@@ -387,7 +411,7 @@ namespace GameUI
         if (!negotiated || !IsGraphics(frame.page) || !EnhancedPage::Resolve())
         {
             current = nullptr;
-            tracingPrompt = TracingPrompt::None;
+            tracing.open = TracingPrompt::None;
             return false;
         }
         auto owner = Field<uint8_t*>(view, 0x1f0);
@@ -398,7 +422,10 @@ namespace GameUI
         {
             current = page;
             state = {};
-            tracingPrompt = TracingPrompt::None;
+            tracing.open = TracingPrompt::None;
+            const auto before = tracing.open;
+            tracing.opened(Facts());
+            Opened(before);
             if (frame.page == Crc32("P_EnhancedHdr")) state.selected = HDR;
             if (frame.page == Crc32("P_EnhancedPathTracing") || frame.page == Crc32("P_EnhancedGraphics"))
                 state.selected = PathTracing;
@@ -426,8 +453,12 @@ namespace GameUI
         frame.selection = int16_t(state.selected);
         frame.length = sizeof state;
         std::memcpy(frame.labels, &state, sizeof state);
-        if (tracingPrompt != TracingPrompt::None)
+        const auto before = tracing.open;
+        tracing.tick(Facts());
+        Opened(before);
+        if (tracing.open != TracingPrompt::None)
         {
+            EnhancedGraphics_TracingModal(tracing.open, tracingModal);
             std::memcpy(frame.labels + sizeof state, &tracingModal, sizeof tracingModal);
             frame.length += sizeof tracingModal;
         }
@@ -440,7 +471,7 @@ namespace GameUI
         constexpr int directions[] = {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT};
         if (key >= 0x97 && key <= 0x9a) key = directions[key - 0x97];
         if (key >= 0xc4 && key <= 0xc7) key = directions[key - 0xc4];
-        if (tracingPrompt != TracingPrompt::None)
+        if (tracing.open != TracingPrompt::None)
         {
             TracingPromptInput(key, native);
             return KeyResult::Handled;
