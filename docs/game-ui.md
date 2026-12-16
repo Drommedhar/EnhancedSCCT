@@ -54,6 +54,15 @@ set obj=build\EnhancedSCCT\Release
 cl /nologo /std:c++latest /O2 /MT /EHsc /utf-8 /Isrc tools\game_ui_interaction_test.cpp /Fobuild\interaction.obj %obj%\game_ui_hud.obj %obj%\game_ui_menu.obj %obj%\stdafx.obj /Fe:build\interaction.exe /link /LTCG /OPT:REF
 build\interaction.exe
 ```
+### OPSAT, computer files and devices (2026-12-16)
+
+State on mod/u2-opsat. game_ui_opsat.cpp uses the page's localized strings and real Magma list indices. Longer
+labels continue in adjacent records. DeviceSnapshot reads only visible gameplay state, including the typed code,
+selected key, indicator lights, candidate addresses, scanned columns and timer. The game retains its interaction
+and pause logic. The menu layout and projected device centres are shared with eng/u2-opsat. show_hud.cpp hides
+chrome during DrawStack. game_ui_layer.cpp moves the isolated content to its presenter rectangle. The map uses
+the pre-Magma scene. See the engine's docs/gameui.md for live captures.
+
 ### Conversation box, OPSAT and mission end (2026-12-16)
 
 Branch gameui-opsat-dialog pairs with engine eng/gameui-opsat-dialog. SpeechSnapshot in game_ui_hud.cpp reads P_hud
@@ -61,7 +70,7 @@ A_Communications L_Text only while the game opens the box: back_black grows from
 to bottom 110. Between transmissions the element stays visible with its .mgm placeholder, which must never be shown.
 HUD frames send the text in a slot-backed hud::Extra block, so it never competes with the 448-byte inline record.
 Speech changes and box opening and closing are logged. The live Displace log shows the game revealing the line one
-character at a time, which the presenter follows. OPSAT pages, P_Computer and P_KeyPad, P_endmission,
+character at a time, which the presenter follows. The subsequent OPSAT pass supersedes the native device pages. P_endmission,
 P_MenuGameOver, P_GameOverOnline and, during a mission, P_SavingScreen and the training pop-ups stay native.
 Evidence and limits are in the engine's docs/gameui.md State.
 

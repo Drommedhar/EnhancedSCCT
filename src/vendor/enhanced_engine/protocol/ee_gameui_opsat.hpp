@@ -61,15 +61,17 @@ struct Layout {
         int items=0,actions=0,buttons=0;
         for(unsigned i=0;i<data.count;++i){
             auto& c=data.controls[i];
-            if(c.kind==menu::Kind::Button && c.id && c.id!=key && c.id!=bit) ++buttons;
+            if(c.kind==menu::Kind::Button && c.id && c.id!=key && c.id!=bit && c.id!=controlId("B_securityaccess")) ++buttons;
         }
         float width=390.f/std::max(1,buttons);
         for(unsigned i=0;i<data.count;++i){
             auto& c=data.controls[i];
             if(c.id==key || c.id==candidate || c.id==bit) cells[i]=deviceBounds(c.id,c.value,w,h);
+            else if(c.id==controlId("B_securityaccess")) cells[i]={11,209,406,48};
             else if(c.kind==menu::Kind::Item){
                 bool main=page==controlId("P_Opsat");
-                cells[i]={11,209.f+(main?66:49)*items,406,main?64.f:48.f};
+                bool computer=page==controlId("P_Computer");
+                cells[i]={11,(computer?260.f:209.f)+(main?66:computer?46:49)*items,406,main?64.f:computer?45.f:48.f};
                 ++items;
             }else if(c.kind==menu::Kind::Button && c.id){
                 cells[i]={20.f+width*actions,843,width-5,58};
