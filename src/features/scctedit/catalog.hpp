@@ -182,4 +182,52 @@ namespace EditorCatalog
         if (index < 0) Geometry(model, rows);
         return true;
     }
+
+    inline void Hex(std::ostringstream& rows, Object at, size_t size)
+    {
+        static constexpr char digits[] = "0123456789abcdef";
+        for (size_t i = 0; i < size; ++i)
+            rows << digits[at[i] >> 4] << digits[at[i] & 15];
+    }
+
+    // PLUGIN WORLD (the engine editor's Open Map): the compiled BSP as SURFACES gives it, then the raw records the
+    // engine decodes offline for the zone a point lies in: every node (128 bytes), the model object itself and the
+    // level's zone actors by address, so the model's zone table can be matched to them
+    inline bool World(Object level, std::ostringstream& rows)
+    {
+        constexpr size_t nodeSize = 128, modelSize = 0x800;
+        if (!Surfaces(level, -1, rows)) return false;
+        auto model = Field<Object>(level, 0x80);
+        // Each surface's material by its full path (SURFACES gives the bare name): Package.Group.Name
+        Array surfaces(model, 0x98, 0x7C);
+        for (int i = 0; i < surfaces.values.ArrayNum; ++i)
+            if (auto material = Raw<Object>(surfaces.At(i), 0))
+            {
+                std::string path = NameOf(material);
+                auto outer = Field<Object>(material, ObjectOuter);
+                for (int depth = 0; outer && depth < 16; ++depth, outer = Field<Object>(outer, ObjectOuter))
+                    path = std::string(NameOf(outer)) + '.' + path;
+                rows << "T " << i << ' ' << path << '\n';
+            }
+        Array nodes(model, 0x58, nodeSize);
+        rows << "NODES " << nodes.values.ArrayNum << ' ' << nodeSize << '\n';
+        for (int i = 0; i < nodes.values.ArrayNum; ++i)
+        {
+            rows << "N " << i << ' ';
+            Hex(rows, nodes.At(i), nodeSize);
+            rows << '\n';
+        }
+        if (!scct::IsReadable(model, modelSize)) return false;
+        rows << "MODEL " << std::hex << reinterpret_cast<uintptr_t>(model) << std::dec << ' ';
+        Hex(rows, model, modelSize);
+        rows << '\n';
+        Array actors(level, LevelActors, sizeof(Object));
+        for (int i = 0; i < actors.values.ArrayNum; ++i)
+        {
+            auto actor = Raw<Object>(actors.At(i), 0);
+            if (actor && Derives(ClassOf(actor), "ZoneInfo"))
+                rows << "ZONEACTOR " << std::hex << reinterpret_cast<uintptr_t>(actor) << std::dec << ' ' << NameOf(actor) << '\n';
+        }
+        return true;
+    }
 }

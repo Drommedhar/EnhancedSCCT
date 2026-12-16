@@ -1075,7 +1075,17 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
     finalShotPending = dump && ok && submitted;
     finalShotHotkey = hotkeyDump;
     if (dump && submitted && WaitFence(submitted))
+    {
         WriteShots(hotkeyDump);
+        // The dumped frame's camera, for rendering the same view elsewhere (the engine editor's light capture): world
+        // position, the WorldToCamera rows (row vectors) and the projection's x and y scale
+        const auto& c = frame.camera;
+        const auto& v = c.worldToView.m;
+        spdlog::info("PtDumpCamera: at {:.2f} {:.2f} {:.2f} view {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} {:.6f} "
+                     "scale {:.6f} {:.6f} size {} {}", c.position.x, c.position.y, c.position.z, v[0][0], v[0][1], v[0][2],
+                     v[1][0], v[1][1], v[1][2], v[2][0], v[2][1], v[2][2], c.viewToClip.m[0][0], c.viewToClip.m[1][1],
+                     c.width, c.height);
+    }
     else if (dump)
         for (auto& shot : shots)
             shot.recorded = false;
