@@ -31,6 +31,7 @@ namespace GameUI
         TracingPrompt tracingPrompt = TracingPrompt::None;
         TracingModal tracingModal{};
         uint8_t* current = nullptr;
+        bool reread = false;   // Default put the page's settings back: read them again
         HWND window = nullptr;
         uint8_t* viewport = nullptr;
         constexpr int limits[] = {30, 40, 50, 60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 300, 360, -1, 0};
@@ -351,9 +352,20 @@ namespace GameUI
                 ? KeyResult::Activate : KeyResult::Handled;
         }
 
+        // The hint bar's commands, the same on every settings tab: Save, Default, Back, Exit on the page's own buttons.
+        KeyResult Command(unsigned command)
+        {
+            reread = command == 1;
+            auto result = SettingsCommand(current, command);
+            if (result == KeyResult::Handled) reread = false;
+            return result;
+        }
+
         KeyResult Click(POINT native)
         {
             auto [x, y] = Pointer(native);
+            if (int command = ee::gameui::menu::settings::commandAt(float(x), float(y)); command >= 0)
+                return Command(unsigned(command));
             if (x < 0 || x >= panelWidth) return KeyResult::Handled;
             if (y >= tabTop && y < tabBottom) return Tab(x * 4 / panelWidth);
             if (y >= groupTop && y < groupBottom)
@@ -394,6 +406,9 @@ namespace GameUI
                 state.selected = ShaderModel;
             ReadProperties();
         }
+        else if (reread)
+            ReadProperties();
+        reread = false;
         ReadRenderer();
         availability(state, pt::Device::Active(), PathTracing_ForcesGameSettings(), PathTracing_ReliefRunning());
         if (!pt::Device::Supported() && !state.values[PathTracing])
@@ -434,7 +449,10 @@ namespace GameUI
         switch (key)
         {
         case VK_LBUTTON: return Click(native);
-        case VK_TAB: return Tab(1);
+        case VK_TAB: return Tab((GetKeyState(VK_SHIFT) & 0x8000) ? 3 : 1);
+        case VK_F2: return Command(0);
+        case VK_F3: return Command(1);
+        case VK_F4: return Command(3);
         case VK_UP: state.selected = (state.selected + Count - 1) % Count; break;
         case VK_DOWN: state.selected = (state.selected + 1) % Count; break;
         case VK_PRIOR: state.selected = adjacentGroup(state.selected, -1); break;

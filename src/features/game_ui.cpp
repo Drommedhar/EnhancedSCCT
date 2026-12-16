@@ -296,6 +296,12 @@ namespace GameUI
         return game && game->presenting();
     }
 
+    // The speaker our briefing shows, until the player's choice opens the loadout: then no voice is wanted.
+    int Speaker()
+    {
+        return game && game->activeLoad() && !pendingLoadout && !releasing ? game->speaker() : -1;
+    }
+
     bool WaitingForChoice()
     {
         return game && game->activeLoad() && page;

@@ -74,6 +74,12 @@ namespace GameUI
         CameraStats stats;
         uint8_t* previewView = nullptr;
 
+        bool SettingsTabs()
+        {
+            return std::any_of(controls.controls, controls.controls + std::min(controls.count, 128u),
+                [](const ee::gameui::menu::Control& c) { return c.role == ee::gameui::menu::Role::Tab; });
+        }
+
         bool Paused(uint8_t* view)
         {
             auto actor = view ? Read<uint8_t*>(view, 0x30) : nullptr;
@@ -83,7 +89,7 @@ namespace GameUI
 
         bool Previewing(uint8_t* view)
         {
-            return view && view == previewView && GraphicsActive() && Paused(view);
+            return view && view == previewView && (GraphicsActive() || MenuActive()) && Paused(view);
         }
 
         void TraceCamera(uint8_t* view)
@@ -152,6 +158,15 @@ namespace GameUI
                 return EE_UI_SURFACE_HUD;
             }
             if (!MenuSnapshot(controls, page)) controls = {};
+            // A settings tab over a paused mission keeps the live world right of the shell, like Graphics there.
+            if (Paused(view) && SettingsTabs() && controls.count < std::size(controls.controls))
+            {
+                auto& world = controls.controls[controls.count++];
+                world = {};
+                world.id = Id("EE_World");
+                world.role = ee::gameui::menu::Role::World;
+                world.enabled = 1;
+            }
             ShellCursor();
             frame.selection = -1;
             for (unsigned i = 0; i < controls.count; ++i)
@@ -327,6 +342,8 @@ namespace GameUI
         if (hit < 0) return KeyResult::Handled;
         auto& row = controls.controls[hit];
         if (!row.enabled || row.kind == Kind::Text) return KeyResult::Handled;
+        // A settings tab's commands are the hint bar's caps: the same press as F2, F3, Esc and F4.
+        if (layout.settingsCommand(row)) return SettingsCommand(page, unsigned(settings::command(row.id)));
         if (row.kind == Kind::Item)
         {
             if (EnhancedPage::FocusListItem(page, row.id, row.value) && (row.focused || mainPage(frame.page)))
@@ -342,13 +359,40 @@ namespace GameUI
         return row.kind == Kind::Button || row.kind == Kind::Check ? KeyResult::Activate : KeyResult::Handled;
     }
 
+    int SettingsCommandKey(int key)
+    {
+        switch (key)
+        {
+        case VK_F2: return 0;
+        case VK_F3: return 1;
+        case VK_F4: return 3;
+        default: return -1;
+        }
+    }
+
+    // Presses one of a settings page's commands (Save, Default, Back, Exit in the hint bar's order), as a click would.
+    KeyResult SettingsCommand(uint8_t* page, unsigned command)
+    {
+        constexpr uint32_t buttons[] = {Id("B_Save"), Id("B_Reset"), Id("B_Back"), Id("B_Exit")};
+        if (command >= std::size(buttons) || !EnhancedPage::FocusTab(page, buttons[command])) return KeyResult::Handled;
+        spdlog::info("GameUI: settings command {}", command);
+        return KeyResult::Activate;
+    }
+
     // The game's Controls, Sound and Enhanced pages move between tabs from the keyboard like Graphics does: Tab and
     // Page Down to the next tab, Shift+Tab and Page Up to the previous one, passing over a tab the game disabled.
     KeyResult SettingsKey(uint8_t* page, int key)
     {
-        if (key != VK_TAB && key != VK_PRIOR && key != VK_NEXT) return KeyResult::Native;
+        if (key != VK_TAB && key != VK_PRIOR && key != VK_NEXT && SettingsCommandKey(key) < 0) return KeyResult::Native;
         if (!page || surface != EE_UI_SURFACE_MENU || Read<uint32_t>(page, 0x14) != frame.page) return KeyResult::Native;
         using namespace ee::gameui::menu;
+        // The hint bar's commands: F2 Save, F3 Default, F4 Exit (Esc stays the game's Back).
+        if (int command = SettingsCommandKey(key); command >= 0)
+        {
+            if (!std::any_of(controls.controls, controls.controls + std::min(controls.count, 128u),
+                [](const Control& c) { return c.role == Role::Tab; })) return KeyResult::Native;
+            return SettingsCommand(page, unsigned(command));
+        }
         int column = -1;
         for (unsigned i = 0; i < controls.count && i < 128; ++i)
             if (controls.controls[i].role == Role::Tab && controls.controls[i].checked) column = tabColumn(controls.controls[i].id);
@@ -394,7 +438,7 @@ namespace GameUI
     void PausedCamera(IDirect3DDevice9* device, IDirect3DSurface9* source)
     {
         ++stats.targets;
-        if (previewView && GraphicsActive()) rendered = Copy(device, source, camera);
+        if (previewView && (GraphicsActive() || MenuActive())) rendered = Copy(device, source, camera);
     }
 
     void ReleaseTargets()
@@ -500,7 +544,8 @@ namespace GameUI
             captured = true;
         }
         bool active = linked && captured;
-        bool preview = active && surface == EE_UI_SURFACE_GRAPHICS && GraphicsActive() && Paused(view);
+        bool preview = active && Paused(view) && ((surface == EE_UI_SURFACE_GRAPHICS && GraphicsActive()) ||
+            (surface == EE_UI_SURFACE_MENU && MenuActive() && SettingsTabs()));
         previewView = preview ? view : nullptr;
         bool sent = active && Publish(game, device, preview);
         if (!sent) game.scene(EE_UI_SURFACE_NONE, 0);

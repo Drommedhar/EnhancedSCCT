@@ -99,6 +99,7 @@ bool Producer::beginLoad(std::string_view map,uint32_t flags){
     offered={};
     latest={};
     command=0;
+    shownSpeaker=-1;
     pendingProgress.reset();
     pendingFrame.reset();
     ee_ui_load_begin begin{{},load,flags};
@@ -324,7 +325,8 @@ void Producer::receive(const sim::Packet& p,uint64_t session,sim::Handle& presen
         ee_ui_video_control video;
         std::memcpy(&video,p.data(),sizeof video);
         std::scoped_lock guard(lock);
-        if(video.load_id==load) command=video.command;
+        if(video.load_id==load && video.command==EE_UI_VIDEO_SPEAKER) shownSpeaker=int32_t(video.video_id);
+        else if(video.load_id==load) command=video.command;
     }
 }
 sim::Packet Producer::greeting(uint64_t session) const {

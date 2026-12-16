@@ -70,6 +70,8 @@ public:
     // Safe from a decoder thread. Frames larger than a slot are refused.
     bool videoFrame(uint64_t expected,uint32_t id,uint32_t frame,PixelView view);
     uint32_t videoCommand() const { return command.load(); }
+    // The speaker the presenter's briefing shows, -1 before it shows one.
+    int32_t speaker() const { return shownSpeaker.load(); }
     void loadout(std::span<const uint32_t> types,uint32_t current);
     void endLoad(bool ok);
     Decision decide(Choice& choice);
@@ -97,6 +99,7 @@ private:
     std::wstring base;
     sim::Handle wake,thread,map;
     std::atomic<bool> quit=false,isLinked=false;
+    std::atomic<int32_t> shownSpeaker=-1;
     std::atomic<uint32_t> acknowledged=0,shownSurface=EE_UI_SURFACE_NONE;
     std::atomic<uint64_t> generation=0,shownLoad=0;
     std::atomic<uint32_t> command=0,nextVideo=0,frameSequence=0;

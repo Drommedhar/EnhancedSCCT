@@ -18,6 +18,12 @@ namespace
     constexpr ptrdiff_t List_ItemsEnd     = 0x70;
     constexpr ptrdiff_t Briefing_Closing  = 0x49;
     constexpr ptrdiff_t Briefing_Autoplay = 0x4C;   // set as the page activates; the tick then voices each speaker in turn
+    constexpr ptrdiff_t Briefing_Speaker  = 0x50;   // the speaker whose line plays
+    constexpr ptrdiff_t Tick_SpeakCall    = 0x1BB;  // the tick's call that voices the current speaker
+    constexpr ptrdiff_t Briefing_Sound    = 0x14;   // holds the audio object the speak call plays the line on
+    constexpr ptrdiff_t Speak_AudioCall   = 0x1BF;  // the speak call's own call that fetches that audio object
+    constexpr size_t    Audio_Stop        = 0x9C / 4;  // audio->Stop(slot), which the speak call runs first
+    constexpr int       Voice_Slot        = 3;
     constexpr ptrdiff_t Loadout_Page      = 0x2C;   // P_LoadOut
     constexpr ptrdiff_t Loadout_Return    = 0x80;
     constexpr ptrdiff_t Page_Children     = 0x08;   // begin, end
@@ -54,6 +60,9 @@ namespace
     constexpr ptrdiff_t Listener_Menus = 0x10;      // the menus' sound listener's
 
     using Click_t      = bool(__thiscall*)(void* listener, Event* event);
+    using Speak_t      = int(__thiscall*)(uint8_t* briefing);   // stops the voice slot, plays the current speaker's line
+    using Audio_t      = uint8_t*(__thiscall*)(uint8_t* holder);
+    using Stop_t       = void(__thiscall*)(uint8_t* audio, int slot);
     using IsTop_t      = bool(__thiscall*)(void* menus, const char* page);
     using FindChild_t  = uint8_t*(__thiscall*)(void* area, uint32_t id);
     using SetEnabled_t = void(__thiscall*)(void* button, bool enabled);
@@ -65,6 +74,11 @@ namespace
     IsTop_t      g_isTop = nullptr;
     FindChild_t  g_findChild = nullptr;
     SetEnabled_t g_setEnabled = nullptr;
+    Speak_t      g_speak = nullptr;
+    Audio_t      g_audio = nullptr;
+    uint8_t* g_voiced = nullptr;       // the briefing whose speaker line was last played
+    bool g_speaking = false;           // a line of ours may still be playing
+    int g_voice = -1;
     uint8_t* g_pending = nullptr;      // an empty briefing waiting to be shown in full
     uint8_t* g_skipped = nullptr;      // the briefing whose loadout cannot go back
 
@@ -86,6 +100,7 @@ namespace
     {
         g_pending = nullptr;
         g_skipped = nullptr;
+        if (show & 0xFF) g_voiced = nullptr;
 
         g_open.thiscall<void>(briefing, show, map);
         GameUI::Briefing(briefing, (show & 0xFF) != 0, map);
@@ -134,13 +149,43 @@ namespace
         spdlog::info("SkipEmptyBriefing: no briefing characters, loadout opened{}", back ? "" : " (no back button found)");
     }
 
+    void Speak(uint8_t* briefing)
+    {
+        const int wanted = GameUI::Speaker();
+        auto list = Field<uint8_t*>(briefing, Briefing_List);
+        if (!g_speak || wanted < 0 || !list || (briefing == g_voiced && wanted == g_voice)) return;
+        auto begin = Field<uint8_t*>(list, List_ItemsBegin), end = Field<uint8_t*>(list, List_ItemsEnd);
+        if (!begin || end <= begin || wanted >= (end - begin) / 0x3C) return;
+        Field<int32_t>(briefing, Briefing_Speaker) = wanted;
+        g_speak(briefing);
+        Field<uint32_t>(briefing, Briefing_Autoplay) = 0;
+        g_voiced = briefing;
+        g_voice = wanted;
+        g_speaking = true;
+        spdlog::info("SkipEmptyBriefing: our briefing shows speaker {}, its voice line plays", wanted);
+    }
+
+    // Our briefing ended (skipped, or its loadout confirmed): the line still playing stops with it.
+    void Silence(uint8_t* briefing)
+    {
+        g_speaking = false;
+        auto holder = Field<uint8_t*>(briefing, Briefing_Sound);
+        auto audio = holder && g_audio ? g_audio(holder) : nullptr;
+        if (!audio) return;
+        (*reinterpret_cast<Stop_t**>(audio))[Audio_Stop](audio, Voice_Slot);
+        spdlog::info("SkipEmptyBriefing: our briefing ended, its voice line stops");
+    }
+
     bool __fastcall Tick_Hook(uint8_t* briefing, void*, uint8_t* page, float delta)
     {
-        // Our briefing is on screen while this page waits underneath it, so the page's voice-over never starts
+        // Our briefing is on screen while this page waits underneath it, never shown. Its own sequence stays off
+        // (it would move on to the next speaker by itself); it voices the speaker our page shows instead, and a
+        // new speaker cuts the line before.
         const bool hidden = GameUI::WaitingForChoice();
         if (hidden) Field<uint32_t>(briefing, Briefing_Autoplay) = 0;
         const bool result = g_tick.thiscall<bool>(briefing, page, delta);
         if (hidden) Field<uint32_t>(briefing, Briefing_Autoplay) = 0;
+        if (hidden) Speak(briefing);
 
         // A LOADOUT click of the player's own leaves nothing to do
         const bool presented = GameUI::Ready(briefing);
@@ -153,6 +198,8 @@ namespace
             else if (presented)
                 GameUI::Cancel();
         }
+        // The choice made (or the wait over), the line still playing stops in this same tick.
+        if (g_speaking && briefing == g_voiced && (!GameUI::WaitingForChoice() || GameUI::Speaker() < 0)) Silence(briefing);
         return result;
     }
 
@@ -198,6 +245,16 @@ FEATURE(PreInit, SkipEmptyBriefing)
     g_isTop      = reinterpret_cast<IsTop_t>(injector::GetBranchDestination(back.get_first(0x12)).as_int());
     g_findChild  = reinterpret_cast<FindChild_t>(findChild.get_first(0));
     g_setEnabled = reinterpret_cast<SetEnabled_t>(setEnabled.get_first(0));
+    // The voice call inside the tick; its target must start like the speaker function (sub esp,20h; push esi; mov esi,ecx)
+    auto speakCall = static_cast<uint8_t*>(tick.get_first(Tick_SpeakCall));
+    auto speak = *speakCall == 0xE8 ? reinterpret_cast<uint8_t*>(injector::GetBranchDestination(speakCall).as_int()) : nullptr;
+    constexpr uint8_t SpeakStart[] = { 0x83, 0xEC, 0x20, 0x56, 0x8B, 0xF1 };
+    if (speak && std::memcmp(speak, SpeakStart, sizeof SpeakStart) == 0 && speak[Speak_AudioCall] == 0xE8)
+    {
+        g_speak = reinterpret_cast<Speak_t>(speak);
+        g_audio = reinterpret_cast<Audio_t>(injector::GetBranchDestination(speak + Speak_AudioCall).as_int());
+    }
+    else spdlog::warn("SkipEmptyBriefing: speaker voice call not found, our briefing stays silent");
 
     g_open = safetyhook::create_inline(open.get_first(0), reinterpret_cast<void*>(&Open_Hook));
     g_tick = safetyhook::create_inline(tick.get_first(0), reinterpret_cast<void*>(&Tick_Hook));
