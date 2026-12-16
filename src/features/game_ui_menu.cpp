@@ -308,6 +308,7 @@ namespace GameUI
                 if (text.empty() || text == " ") return;
                 break;
             }
+            if (context.page == Crc32("P_MenuLoadLevel") && row.id == Crc32("Element")) return;
             if (row.id == Crc32("B_CurrentJoystick") && !text.empty()) text = "Controller    " + text;
             CopyText(row.text, text.empty() ? def.name : text);
             out.controls[out.count++] = row;
@@ -338,6 +339,12 @@ namespace GameUI
                 continue;
             }
             AddControl(out, *first, def->second, context);
+        }
+        if (context.page == Crc32("P_MenuLoadLevel"))
+        {
+            auto end = out.controls + out.count;
+            auto heading = std::find_if(out.controls, end, [](const Control& row) { return row.id == Crc32("L_Level"); });
+            if (heading != end) std::rotate(out.controls, heading, heading + 1);
         }
         MergeSettings(out, context.page);
         AddPrompts(out, page);
