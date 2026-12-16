@@ -221,7 +221,6 @@ namespace
                 switch (action)
                 {
                 case Activate: mapped = VK_RETURN; break;
-                case Back: mapped = IK_Escape; break;
                 case Decrease: mapped = VK_LEFT; break;
                 case Increase: mapped = VK_RIGHT; break;
                 default: break;

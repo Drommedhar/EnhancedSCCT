@@ -354,10 +354,7 @@ namespace GameUI
         case VK_NEXT: state.selected = adjacentGroup(state.selected, 1); break;
         case VK_LEFT: Change(-1, menus); break;
         case VK_RIGHT: case VK_RETURN: case 0xc8: Change(1, menus); break;
-        case 0xc9: case 0xcf: return KeyResult::Back;
-        case VK_ESCAPE: case VK_RBUTTON:
-        case 0xca: case 0xcb: case 0xcc: case 0xcd: return KeyResult::Native;
-        default: break;
+        default: return KeyResult::Native;
         }
         return KeyResult::Handled;
     }

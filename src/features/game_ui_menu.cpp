@@ -343,7 +343,7 @@ namespace GameUI
             }
             if (context.page == Crc32("P_MenuLoadLevel") && row.id == Crc32("Element")) return;
             if (row.id == Crc32("B_CurrentJoystick") && !text.empty()) text = "Controller    " + text;
-            CopyText(row.text, text.empty() ? def.name : text);
+            CopyText(row.text, text.empty() && row.kind != Kind::Edit ? def.name : text);
             out.controls[out.count++] = row;
         }
     }

@@ -1208,7 +1208,7 @@ std::wstring_view ButtonPrompts_Current(uint8_t* page, int side)
     if (active == g_filled.end()) return {};
     auto first = Field<uint8_t**>(area, Area_Children);
     auto last = Field<uint8_t**>(area, Area_Children + sizeof(void*));
-    if (!first || first == last || !(Field<uint8_t>(*first, Child_Flags) & 1)) return {};
+    if (!first || first == last || !*first || !(Field<uint8_t>(*first, Child_Flags) & 1)) return {};
     return active->second;
 }
 

@@ -120,7 +120,7 @@ namespace GameUI
             return EE_UI_SURFACE_MENU;
         }
 
-        bool RestoreWithPreview(IDirect3DDevice9* device, IDirect3DSurface9* source, IDirect3DSurface9* back)
+        bool KeepNativePreview(IDirect3DDevice9* device, IDirect3DSurface9* back, IDirect3DSurface9* background)
         {
             D3DSURFACE_DESC desc{};
             if (FAILED(back->GetDesc(&desc))) return false;
@@ -129,18 +129,8 @@ namespace GameUI
             const float left = (desc.Width - 640 * scale) / 2;
             auto screenX = [&](float value) { return std::clamp(LONG(left + value * scale), 0L, LONG(desc.Width)); };
             const RECT preview{screenX(x), LONG(y * scale), screenX(x + width), LONG((y + height) * scale)};
-            const RECT restore[] = {
-                {0, 0, LONG(desc.Width), preview.top},
-                {0, preview.bottom, LONG(desc.Width), LONG(desc.Height)},
-                {0, preview.top, preview.left, preview.bottom},
-                {preview.right, preview.top, LONG(desc.Width), preview.bottom},
-            };
-            for (auto& rect : restore)
-            {
-                if (rect.left >= rect.right || rect.top >= rect.bottom) continue;
-                if (FAILED(device->StretchRect(source, &rect, back, &rect, D3DTEXF_NONE))) return false;
-            }
-            return true;
+            if (preview.left >= preview.right || preview.top >= preview.bottom) return true;
+            return SUCCEEDED(device->StretchRect(back, &preview, background, &preview, D3DTEXF_NONE));
         }
 
         bool Publish(ee::gameui::Producer& game, IDirect3DDevice9* device, bool preview)
@@ -155,8 +145,8 @@ namespace GameUI
             const auto& source = preview ? camera : before;
             if ((preview || surface == EE_UI_SURFACE_HUD) && DrawWorldColor(device, source.texture.Get(), back.Get()))
                 return true;
-            if (complex && ee::gameui::menu::nativePreview(frame.page))
-                return RestoreWithPreview(device, source.image.Get(), back.Get());
+            if (complex && ee::gameui::menu::nativePreview(frame.page) &&
+                !KeepNativePreview(device, back.Get(), source.image.Get())) return false;
             return SUCCEEDED(device->StretchRect(source.image.Get(), nullptr, back.Get(), nullptr, D3DTEXF_NONE));
         }
 
