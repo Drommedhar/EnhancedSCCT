@@ -176,13 +176,13 @@ namespace GameUI
 
     namespace
     {
-        std::string SaveDateColumn(uint8_t* item)
+        std::string SaveColumn(uint8_t* item, size_t index)
         {
             constexpr size_t ColumnStride = 0x20;
             auto first = Field<uintptr_t>(item, 0x24);
             auto end = Field<uintptr_t>(item, 0x28);
-            if (!first || end < first || end - first < 2 * ColumnStride) return {};
-            auto column = reinterpret_cast<const uint8_t*>(first + ColumnStride);
+            if (!first || end < first || (end - first) / ColumnStride <= index) return {};
+            auto column = reinterpret_cast<const uint8_t*>(first + index * ColumnStride);
             return scct::IsReadable(column, ColumnStride) ? MenuLabel(column) : std::string{};
         }
 
@@ -196,7 +196,7 @@ namespace GameUI
             if (!scct::IsReadable(first, total * 0x3c)) return;
             bool focused = row.focused;
             bool table = row.role != Role::Generic;
-            bool useSavedRecords = element == saveList && !savePage(context.page);
+            bool useSavedRecords = element == saveList;
             auto start = table ? context.first : std::clamp(current - 5, 0, std::max(0, total - 12));
             int visible = visibleRows(row.role);
             for (int i = start; i < std::min(total, start + visible) && out.count < std::size(out.controls); ++i)
@@ -205,6 +205,7 @@ namespace GameUI
                 auto label = MenuLabel(item);
                 bool fromSave = useSavedRecords && size_t(i) < saves.size();
                 if (fromSave) label = saves[i].name;
+                else if (row.role == Role::SaveName && label.empty()) label = SaveColumn(item, 0);
                 if (label.find_first_not_of(" \t") == label.npos || label.find("YOU SHOULD NOT SEE THIS") != label.npos) continue;
                 if (row.role == Role::Heading || row.role == Role::Action) row.kind = Kind::Text;
                 row.focused = focused && i == current;
@@ -214,7 +215,8 @@ namespace GameUI
                 out.controls[out.count++] = row;
                 if (row.role == Role::SaveName && out.count < std::size(out.controls))
                 {
-                    auto timestamp = fromSave && !saves[i].date.empty() ? saves[i].date : SaveDateColumn(item);
+                    auto timestamp = SaveColumn(item, 1);
+                    if (timestamp.empty() && fromSave) timestamp = saves[i].date;
                     if (timestamp.empty()) continue;
                     auto& date = out.controls[out.count++];
                     date = row;
