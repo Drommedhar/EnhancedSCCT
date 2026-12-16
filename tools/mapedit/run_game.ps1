@@ -554,6 +554,8 @@ function Invoke-AfterLoad([string]$lbl, [int]$from = 0) {
         # The asi polls F11 once a frame: a press that comes and goes while a frame stalls (the DumpFrame shots being
         # written take most of a second) is never seen, so the key goes again while no dump has come
         foreach ($try in 1..3) {
+            # The asi also takes plugins\pt_dump.request (no key or focus needed), removed when seen
+            Set-Content -Path "$sys\plugins\pt_dump.request" -Value 'dump'
             [MenuKeys]::Send($proc.MainWindowHandle, '#') | Out-Null
             $until = (Get-Date).AddSeconds(5 * $try)
             while ((Get-Date) -lt $until -and !((Test-Path $final) -and (Get-Item $final).LastWriteTime -ge $before)) { Start-Sleep -Milliseconds 250 }
