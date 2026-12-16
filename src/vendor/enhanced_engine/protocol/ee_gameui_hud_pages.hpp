@@ -1,0 +1,64 @@
+#pragma once
+#include "ee_gameui_menu.hpp"
+#include <array>
+
+namespace ee::gameui::hud_pages {
+using menu::controlId;
+
+constexpr bool inventory(uint32_t page){
+    return page==controlId("P_QuickInventory_pc") || page==controlId("P_QuickInventory_New");
+}
+constexpr bool saving(uint32_t page){
+    return page==controlId("P_SavingScreen") || page==controlId("P_SavingScreen1");
+}
+constexpr bool training(uint32_t page){
+    return page==controlId("P_MsgBox_Training") || page==controlId("P_MsgBox_Training2") ||
+        page==controlId("P_Footer_training2");
+}
+constexpr bool handled(uint32_t page){
+    return inventory(page) || saving(page) || training(page) ||
+        page==controlId("P_endmission") || page==controlId("P_MenuGameOver") ||
+        page==controlId("P_GameOverOnline") || page==controlId("P_MsgBox") ||
+        page==controlId("P_VirtualKeyboard") || page==controlId("P_MusicsList");
+}
+
+inline menu::Layout dialogLayout(const menu::Page& controls,uint32_t page){
+    menu::Layout layout(controls,false,page);
+    if(page!=controlId("P_MsgBox") && !training(page)) return layout;
+
+    unsigned action=0,prompt=0;
+    for(unsigned i=0;i<controls.count;++i){
+        auto& control=controls.controls[i];
+        if(control.id==controlId("L_MSG")) layout.cells[i]={87,110,462,232};
+        else if(control.kind==menu::Kind::Button && control.id)
+            layout.cells[i]={87+157.f*action++,372,148,30};
+        else if(control.kind==menu::Kind::Text)
+            layout.cells[i]={87,337+21.f*prompt++,462,22};
+        else layout.cells[i]={};
+    }
+    return layout;
+}
+
+struct Slot { uint32_t id; menu::Cell box; };
+inline constexpr std::array pcSlots{
+    Slot{controlId("B_SlotItem01"),{402,423,62,28}},
+    Slot{controlId("B_SlotItem02"),{337,423,62,28}},
+    Slot{controlId("B_SlotItem03"),{272,423,62,28}},
+    Slot{controlId("B_SlotItem04"),{207,423,62,28}},
+    Slot{controlId("B_SlotItem05"),{142,423,62,28}},
+    Slot{controlId("B_SlotItem06"),{77,423,62,28}},
+    Slot{controlId("B_SlotItem07"),{12,423,62,28}},
+    Slot{controlId("B_SlotAmmo01"),{402,393,62,28}},
+    Slot{controlId("B_SlotAmmo02"),{337,393,62,28}},
+    Slot{controlId("B_SlotAmmo03"),{272,393,62,28}},
+    Slot{controlId("B_SlotAmmo04"),{207,393,62,28}},
+    Slot{controlId("B_SlotAmmo05"),{142,393,62,28}}
+};
+inline constexpr std::array padSlots{
+    Slot{controlId("B_SlotCenter"),{276,204,88,44}},
+    Slot{controlId("B_SlotUp"),{276,155,88,44}},
+    Slot{controlId("B_SlotDown"),{276,253,88,44}},
+    Slot{controlId("B_SlotLeft"),{182,204,88,44}},
+    Slot{controlId("B_SlotRight"),{370,204,88,44}}
+};
+}

@@ -155,6 +155,8 @@ struct State {
     uint32_t selected,width,height,error,shadowWidth;
 };
 static_assert(sizeof(State)==184);
+// Set in State::disabled above the keys while the game shows the live world right of the panel (paused mission).
+inline constexpr uint64_t worldPreview=uint64_t(1)<<63;
 inline constexpr int panelWidth=428,tabTop=68,tabBottom=119,groupTop=132,groupBottom=191,listTop=209,rowHeight=49;
 constexpr unsigned firstRow(unsigned group){
     for(unsigned i=0;i<Count;++i) if(options[i].group==group) return i;

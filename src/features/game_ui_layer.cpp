@@ -7,6 +7,7 @@
 #include <d3d9.h>
 #include <wrl/client.h>
 #include "vendor/enhanced_engine/protocol/ee_gameui_hud.hpp"
+#include "vendor/enhanced_engine/protocol/ee_gameui_hud_pages.hpp"
 #include "enhanced_page.hpp"
 
 namespace GameUI
@@ -14,7 +15,8 @@ namespace GameUI
     bool GraphicsSnapshot(ee_ui_layer&, uint8_t*, uint8_t*, bool);
     bool MenuSnapshot(ee::gameui::menu::Page&, uint8_t*);
     std::string MenuLabel(const uint8_t*);
-    bool HudSnapshot(ee_ui_layer&, uint8_t*, uint8_t*, uint8_t*);
+    bool HudSnapshot(ee_ui_layer&, ee::gameui::hud::Extra*, uint8_t*, uint8_t*);
+    bool HudPageSnapshot(ee::gameui::menu::Page&, uint8_t*, uint8_t*);
     void SpeechSnapshot(ee::gameui::hud::Extra&, uint8_t*, uint8_t*);
     namespace
     {
@@ -94,38 +96,32 @@ namespace GameUI
             constexpr uint32_t pages[] = {
                 Id("P_hud"), Id("P_hudCoop"), Id("P_Opsat"), Id("P_Goals"), Id("P_Notes"), Id("P_Datas"),
                 Id("P_Map"), Id("P_Equipment"), Id("P_Computer"), Id("P_Camera"), Id("P_Goals_details"),
-                Id("P_Email"), Id("P_Image"), Id("P_Sound"), Id("P_QuickInventory_pc"), Id("P_Sniper"),
-                Id("P_EEV"), Id("P_opticcable"), Id("P_KeyPad"), Id("P_map"), Id("P_QuickInventory_New"), Id("P_ChatIngame")
+                Id("P_Email"), Id("P_Image"), Id("P_Sound"), Id("P_Sniper"),
+                Id("P_EEV"), Id("P_opticcable"), Id("P_KeyPad"), Id("P_map"), Id("P_ChatIngame")
             };
             return std::find(std::begin(pages), std::end(pages), page) != std::end(pages);
         }
 
-        // Pages the game draws itself, exactly as the original: mission end (MISSION FAILED / COMPLETE, press a key),
-        // the game over menu with its options and reason, and, over a running mission, the saving notice and
-        // training pop-ups that our generic menu page would replace with a full panel.
-        bool NativeOnly(uint32_t id, bool inMission)
-        {
-            if (id == Id("P_endmission") || id == Id("P_MenuGameOver") || id == Id("P_GameOverOnline")) return true;
-            return inMission && (id == Id("P_SavingScreen") || id == Id("P_SavingScreen1") ||
-                id == Id("P_MsgBox_Training") || id == Id("P_MsgBox_Training2") || id == Id("P_Footer_training2"));
-        }
-
-        unsigned Snapshot(uint8_t* view, uint8_t* page, uint8_t* hud, bool graphics)
+        unsigned Snapshot(uint8_t* view, uint8_t* page, uint8_t* hud, uint8_t* training, bool graphics)
         {
             if (GraphicsSnapshot(frame, view, page, graphics)) return EE_UI_SURFACE_GRAPHICS;
             auto id = frame.page;
-            if (NativeOnly(id, hud != nullptr)) return EE_UI_SURFACE_NONE;
+            if (HudPageSnapshot(controls, page, training))
+            {
+                if (hud && (ee::gameui::hud_pages::inventory(id) || ee::gameui::hud_pages::saving(id) ||
+                    ee::gameui::hud_pages::training(id) || id == Id("P_MsgBox")))
+                    HudSnapshot(frame, nullptr, hud, hud);
+                frame.selection = -1;
+                return EE_UI_SURFACE_MENU;
+            }
             if (HudPage(id) || (hud && id == Id("P_Panel")))
             {
-                if (!HudSnapshot(frame, view, page, hud)) return EE_UI_SURFACE_NONE;
+                extra = {};
+                if (!HudSnapshot(frame, &extra, page, hud)) return EE_UI_SURFACE_NONE;
                 SpeechSnapshot(extra, page, hud);
                 return EE_UI_SURFACE_HUD;
             }
-            if (id == Id("P_MsgBox") || id == Id("P_MsgBox_Training") || id == Id("P_MsgBox_Training2") ||
-                id == Id("P_VirtualKeyboard") || id == Id("P_TrainingVideo") || id == Id("P_MusicsList") ||
-                id == Id("P_LoadingScreen") || id == Id("P_SavingScreen") || id == Id("P_SavingScreen1"))
-                return EE_UI_SURFACE_NONE;
-            if (!MenuSnapshot(controls, page)) return EE_UI_SURFACE_NONE;
+            if (!MenuSnapshot(controls, page)) controls = {};
             frame.selection = -1;
             for (unsigned i = 0; i < controls.count; ++i)
             {
@@ -159,7 +155,7 @@ namespace GameUI
             if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
             if (preview && !rendered) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, 0xff030906));
             const auto& source = preview ? camera : before;
-            if ((preview || surface == EE_UI_SURFACE_HUD) && DrawWorldColor(device, source.texture.Get(), back.Get()))
+            if ((preview || surface == EE_UI_SURFACE_HUD || (complex && frame.length)) && DrawWorldColor(device, source.texture.Get(), back.Get()))
                 return true;
             if (complex && ee::gameui::menu::nativePreview(frame.page) &&
                 !KeepNativePreview(device, back.Get(), source.image.Get())) return false;
@@ -209,7 +205,11 @@ namespace GameUI
     {
         if (!page || surface != EE_UI_SURFACE_MENU || Read<uint32_t>(page, 0x14) != frame.page) return KeyResult::Native;
         using namespace ee::gameui::menu;
-        Layout layout(controls, frame.page == Id("P_Controls_joystick"), frame.page);
+        if (ee::gameui::hud_pages::inventory(frame.page) || frame.page == Id("P_VirtualKeyboard") ||
+            frame.page == Id("P_endmission")) return KeyResult::Native;
+        auto layout = ee::gameui::hud_pages::handled(frame.page) ?
+            ee::gameui::hud_pages::dialogLayout(controls, frame.page) :
+            Layout(controls, frame.page == Id("P_Controls_joystick"), frame.page);
         int hit = layout.hit(native.x, native.y);
         if (hit < 0) return KeyResult::Handled;
         auto& row = controls.controls[hit];
@@ -288,14 +288,16 @@ namespace GameUI
             ee::gameui::menu::hiddenCursor;
         frame.cursor_y = Read<int16_t>(stack, 0x18);
         uint8_t* hud = nullptr;
+        uint8_t* training = nullptr;
         for (auto entry = first; entry < last; entry += 8)
         {
             auto layer = Read<uint8_t*>(entry, 0);
             if (!layer) continue;
             auto id = Read<uint32_t>(layer, 0x14);
             if (id == Id("P_hud") || id == Id("P_hudCoop")) hud = layer;
+            if (id == Id("P_MsgBox_Training") || id == Id("P_MsgBox_Training2")) training = layer;
         }
-        surface = Snapshot(view, page, hud, graphics);
+        surface = Snapshot(view, page, hud, training, graphics);
         if (surface == EE_UI_SURFACE_NONE) return;
         auto device = Read<IDirect3DDevice9*>(renderer, 0x4d3c);
         Surface back;

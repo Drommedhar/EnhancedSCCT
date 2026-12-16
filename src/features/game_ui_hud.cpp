@@ -55,32 +55,36 @@ uint8_t gauge(Node panel,uint32_t track,uint32_t fill,bool marker=false){
     return fraction(marker?(left+right)*.5f-start:float(right-left),float(end-start));
 }
 
-// Interaction labels are in the first column of each Magma row, not its title.
-// The selected index persists even while the interaction key is up.
-bool interactions(Writer& out,const ee_ui_layer& frame,Node page){
+template<class Records>
+void interactions(Records& out,Node page){
+    auto prompt=caption(element(page,Crc32("B_interact")),0x28);
+    out.add(Field::Prompt,prompt);
     auto list=element(page,Crc32("List_interaction"));
-    if(!list) return true;
     auto first=get<uintptr_t>(list,0x6c);
     auto end=get<uintptr_t>(list,0x70);
-    if(first==end) return true;
-    constexpr size_t stride=0x3c, maxRows=12;
-    if(!first || end<first || (end-first)%stride || end-first>maxRows*stride ||
-       !scct::IsReadable(reinterpret_cast<Node>(first),end-first)) return false;
-    auto add=[&](Field field,const std::string& value){
-        return value.size()<=255 && frame.length+2+value.size()<=sizeof frame.labels && out.add(field,value);
-    };
-    auto prompt=caption(element(page,Crc32("B_interact")),0x28);
-    if(!prompt.empty() && !add(Field::Prompt,prompt)) return false;
+    constexpr size_t stride=0x3c;
+    if(!first || end<=first || (end-first)%stride ||
+       !scct::IsReadable(reinterpret_cast<Node>(first),end-first)) return;
     auto selected=get<int16_t>(list,0xa8);
     for(auto at=first;at<end;at+=stride){
         auto row=reinterpret_cast<Node>(at);
         auto column=get<uintptr_t>(row,0x24);
         auto last=get<uintptr_t>(row,0x28);
-        if(!column || last<=column || last-column!=0x20) return false;
+        std::string label;
+        constexpr size_t columnStride=0x20;
+        if(column && last>column && (last-column)%columnStride==0 &&
+           scct::IsReadable(reinterpret_cast<Node>(column),last-column)){
+            for(;column<last;column+=columnStride){
+                auto text=caption(reinterpret_cast<Node>(column),0);
+                if(text.empty()) continue;
+                if(!label.empty()) label+=' ';
+                label+=text;
+            }
+        }
+        if(label.empty()) label=caption(row,0);
         bool active=get<uint32_t>(row,0x30)!=0 && int((at-first)/stride)==selected;
-        if(!add(active?Field::Selected:Field::Row,caption(reinterpret_cast<Node>(column),0))) return false;
+        if(!out.add(active?Field::Selected:Field::Row,label)) break;
     }
-    return true;
 }
 
 void readPlay(Header& h,Writer& out,Node page){
@@ -115,7 +119,6 @@ void readPlay(Header& h,Writer& out,Node page){
 // animating its backing image (back_black) from zero height (top 39, bottom 39) to bottom 110 and closes it the same
 // way. Only an open box is a transmission.
 void SpeechSnapshot(Extra& out,uint8_t* page,uint8_t* hudPage){
-    out={};
     auto box=area(hudPage?hudPage:page,Crc32("A_Communications"));
     auto back=get<Node>(element(box,Crc32("back_black")),4);
     int height=back?get<int16_t>(back,14)-get<int16_t>(back,12):0;
@@ -135,14 +138,14 @@ void SpeechSnapshot(Extra& out,uint8_t* page,uint8_t* hudPage){
     if(!text.empty()) out.add(Field::Speech,text);
 }
 
-bool HudSnapshot(ee_ui_layer& frame,uint8_t*,uint8_t* page,uint8_t* hudPage){
+bool HudSnapshot(ee_ui_layer& frame,Extra* extra,uint8_t* page,uint8_t* hudPage){
     if(!page) return false;
     Writer out(frame);
     Header header;
     auto play=[&](Node source){
-        if(!interactions(out,frame,source)) return false;
         readPlay(header,out,source);
-        return true;
+        if(extra) interactions(*extra,source);
+        else interactions(out,source);
     };
     switch(frame.page){
     case Crc32("P_Opsat"): case Crc32("P_Goals"): case Crc32("P_Goals_details"): case Crc32("P_Notes"):
@@ -152,21 +155,17 @@ bool HudSnapshot(ee_ui_layer& frame,uint8_t*,uint8_t* page,uint8_t* hudPage){
         // The OPSAT tabs, the map, data images and audio, terminals and keypads are native pages whose mouse
         // targets are the game's own rectangles. Our list cannot show them fully, so the game draws them.
         return false;
-    case Crc32("P_QuickInventory_pc"): case Crc32("P_QuickInventory_New"):
-        // The PC cursor hits native icon rectangles. The pad page uses a different
-        // spatial layout. Leave both on the same draw path as their input handlers.
-        return false;
     case Crc32("P_Sniper"): case Crc32("P_EEV"): case Crc32("P_opticcable"): case Crc32("P_Camera"):
         header.mode=Mode::Optics;
-        if(!play(page)) return false;
+        play(page);
         out.add(Field::Message,caption(element(page,Crc32("L_Scan"))));
         break;
     case Crc32("P_ChatIngame"):
         out.add(Field::Chat,caption(element(page,Crc32("L_Chat")),0x6c));
-        if(hudPage && !play(hudPage)) return false;
+        if(hudPage) play(hudPage);
         break;
     default:
-        if(!play(hudPage?hudPage:page)) return false;
+        play(hudPage?hudPage:page);
         break;
     }
     out.finish(header);

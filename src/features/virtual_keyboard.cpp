@@ -462,6 +462,12 @@ const wchar_t* VirtualKeyboard_Prompts()
                       : L"A,VKeyboard_A,B,VKeyboard_B,Y,VKeyboardLetters_Y,X,VKeyboard_X";
 }
 
+VirtualKeyboardState VirtualKeyboard_Current(const uint8_t* page)
+{
+    if (!page || page != g_page) return {{}, {}, -1};
+    return {g_name, g_sets[g_set], g_slot};
+}
+
 FEATURE(PreInit, VirtualKeyboard)
 {
     if (!bVirtualKeyboard)
