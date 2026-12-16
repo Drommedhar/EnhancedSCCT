@@ -171,6 +171,78 @@ constexpr int tracingOptionAt(int x,int y){
     return -1;
 }
 
+// The path tracing prompts the Graphics page opens in the TracingModal. Switching PATH TRACING on asks for the
+// work-in-progress notice once (the mod's PathTracing.NoticeAccepted), then for consent to download the GPU vendor's
+// upscaler files when they are missing, shows the download's progress, and asks to restart: the renderer is chosen when
+// the game starts, so a change that the running renderer does not reflect also asks to restart. A failed download asks
+// to try again. Opening the page with PATH TRACING on and the files missing offers the download once per session.
+enum class TracingFiles : uint32_t { Missing, Present, Downloading, Failed, Done };   // the mod's PtFilesState
+enum class TracingPrompt : uint32_t { None, Notice, Download, Downloading, Failed, Restart };
+enum class TracingAction : uint32_t { None, AcceptNotice, StartDownload, Restart };
+struct TracingFacts {
+    bool requested;   // PATH TRACING as saved
+    bool running;     // the renderer this session started with
+    TracingFiles files;
+};
+constexpr bool tracingFilesNeeded(TracingFiles files){
+    return files==TracingFiles::Missing || files==TracingFiles::Failed;
+}
+// The prompt after PATH TRACING was saved (the notice already accepted when it was switched on)
+constexpr TracingPrompt tracingAfterSave(const TracingFacts& f){
+    if(f.requested && tracingFilesNeeded(f.files)) return TracingPrompt::Download;
+    if(f.requested && f.files==TracingFiles::Downloading) return TracingPrompt::Downloading;
+    if(f.requested!=f.running || (f.requested && f.files==TracingFiles::Done)) return TracingPrompt::Restart;
+    return TracingPrompt::None;
+}
+// Answers: Downloading has one option (index 0, the prompt closes and the download goes on), the others two (0 YES)
+constexpr int tracingOptions(TracingPrompt prompt){
+    return prompt==TracingPrompt::None?0:prompt==TracingPrompt::Downloading?1:2;
+}
+struct TracingFlow {
+    TracingPrompt open=TracingPrompt::None;
+    bool watching=false;   // a download started here: its end asks to restart or to try again
+    bool offered=false;    // the missing files were offered this session
+    // PATH TRACING switched: on without the notice accepted asks for it first and saves nothing yet
+    constexpr bool toggle(bool on,bool noticeAccepted){
+        if(on && !noticeAccepted){ open=TracingPrompt::Notice; return false; }
+        return true;
+    }
+    constexpr void saved(const TracingFacts& f){
+        open=tracingAfterSave(f);
+        if(open==TracingPrompt::Download) offered=true;
+        if(open==TracingPrompt::Downloading) watching=true;
+    }
+    // The page was opened (or the presenter came back to it)
+    constexpr void opened(const TracingFacts& f){
+        if(open==TracingPrompt::None && f.requested && tracingFilesNeeded(f.files) && !offered){
+            open=TracingPrompt::Download;
+            offered=true;
+        }
+    }
+    // Every frame of the page: a watched download's end opens its prompt while PATH TRACING is still on
+    constexpr void tick(const TracingFacts& f){
+        if(!watching || (f.files!=TracingFiles::Done && f.files!=TracingFiles::Failed)) return;
+        watching=false;
+        if(!f.requested) return;
+        open=f.files==TracingFiles::Done?TracingPrompt::Restart:TracingPrompt::Failed;
+    }
+    constexpr TracingAction answer(bool yes){
+        auto was=open;
+        open=TracingPrompt::None;
+        if(!yes || was==TracingPrompt::Downloading) return TracingAction::None;
+        switch(was){
+        case TracingPrompt::Notice: return TracingAction::AcceptNotice;
+        case TracingPrompt::Download:
+        case TracingPrompt::Failed:
+            open=TracingPrompt::Downloading;
+            watching=true;
+            return TracingAction::StartDownload;
+        case TracingPrompt::Restart: return TracingAction::Restart;
+        default: return TracingAction::None;
+        }
+    }
+};
+
 // Set in State::disabled above the keys while the game shows the live world right of the panel (paused mission).
 inline constexpr uint64_t worldPreview=uint64_t(1)<<63;
 inline constexpr int panelWidth=428,tabTop=68,tabBottom=119,groupTop=132,groupBottom=191,listTop=209,rowHeight=49;

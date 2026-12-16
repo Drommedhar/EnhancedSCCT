@@ -20,8 +20,9 @@ void EnhancedGraphics_Shown(uint8_t* page);
 // PATH TRACING as the page shows it, saved or not: the Path tracing page's rows are greyed while it is unchecked
 bool EnhancedGraphics_PathTracingShown();
 
-namespace ee::gameui::graphics { struct TracingModal; }
+namespace ee::gameui::graphics { struct TracingModal; enum class TracingPrompt : uint32_t; }
 
 bool EnhancedGraphics_TracingNoticeAccepted();
 bool EnhancedGraphics_AcceptTracingNotice();
-void EnhancedGraphics_TracingModal(bool download, ee::gameui::graphics::TracingModal& view);
+// The texts of a presenter prompt on the Graphics page, in the game's language
+void EnhancedGraphics_TracingModal(ee::gameui::graphics::TracingPrompt prompt, ee::gameui::graphics::TracingModal& view);
