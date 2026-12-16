@@ -127,10 +127,21 @@ namespace GameUI
             return std::find(std::begin(pages), std::end(pages), page) != std::end(pages);
         }
 
+        // Pages the game draws itself, exactly as the original: mission end (MISSION FAILED / COMPLETE, press a key),
+        // the game over menu with its options and reason, and, over a running mission, the saving notice and
+        // training pop-ups that our generic menu page would replace with a full panel.
+        bool NativeOnly(uint32_t id, bool inMission)
+        {
+            if (id == Id("P_endmission") || id == Id("P_MenuGameOver") || id == Id("P_GameOverOnline")) return true;
+            return inMission && (id == Id("P_SavingScreen") || id == Id("P_SavingScreen1") ||
+                id == Id("P_MsgBox_Training") || id == Id("P_MsgBox_Training2") || id == Id("P_Footer_training2"));
+        }
+
         unsigned Snapshot(uint8_t* view, uint8_t* page, uint8_t* hud, bool graphics)
         {
             if (GraphicsSnapshot(frame, view, page, graphics)) return EE_UI_SURFACE_GRAPHICS;
             auto id = frame.page;
+            if (NativeOnly(id, hud != nullptr)) return EE_UI_SURFACE_NONE;
             if (id == Id("P_MenuGameType") || id == Id("P_MenuSolo") || id == Id("P_Pause"))
             {
                 Rows(page);
