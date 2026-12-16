@@ -65,10 +65,12 @@ struct Cell {
     float x,y,width,height;
 };
 constexpr Cell previewBounds{59,69,529,162};
+constexpr bool savePage(uint32_t page){
+    return page==controlId("P_MenuSaveGame") || page==controlId("P_CoopSaveGame");
+}
 constexpr bool nativePreview(uint32_t page){
     return page==controlId("P_MenuLoadGame") || page==controlId("P_MenuLoadLevel") ||
-        page==controlId("P_MenuSaveGame") || page==controlId("P_CoopLoadGame") ||
-        page==controlId("P_CoopSaveGame");
+        page==controlId("P_CoopLoadGame") || savePage(page);
 }
 constexpr int sliderStepWidth=40;
 constexpr int tabColumn(uint32_t id){
@@ -88,6 +90,7 @@ struct Layout {
     bool bindings=false, saves=false;
     Cell cells[128]{};
     explicit Layout(const Page& page,bool joystick=false,uint32_t id=0){
+        saves=savePage(id);
         int base=4096;
         for(unsigned i=0;i<page.count;i++){
             auto& c=page.controls[i];
@@ -96,7 +99,7 @@ struct Layout {
             if(c.role>=Role::Heading && c.role<=Role::SaveTime && c.value<base) base=c.value;
         }
         if(bindings || saves){
-            table(page,base,joystick,nativePreview(id));
+            table(page,base,joystick,id);
             return;
         }
         regular(page,mainPage(id),nativePreview(id));
@@ -171,11 +174,16 @@ struct Layout {
         }
         return matched?position:-1;
     }
-    void table(const Page& page,int base,bool joystick,bool preview){
+    void table(const Page& page,int base,bool joystick,uint32_t id){
         last=page.count;
+        bool preview=nativePreview(id), saveEditor=savePage(id);
         unsigned footer=0;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
+            if(saveEditor && c.kind==Kind::Edit){
+                cells[i]={87,374,462,22};
+                continue;
+            }
             float y=(preview?266.f:136.f)+(float(c.value)-base)*18;
             if(preview && c.role>=Role::SaveName && c.role<=Role::SaveTime && y>=374) continue;
             if(c.role>=Role::Heading && c.role<=Role::Third){
@@ -195,7 +203,7 @@ struct Layout {
             case Role::SaveName: cells[i]={87,y,263,17}; break;
             case Role::SaveTime: cells[i]={352,y,197,17}; break;
             default:
-                if(preview) cells[i]={87+116.f*(footer%4),378+22.f*(footer/4),112,21};
+                if(preview) cells[i]={87+116.f*(footer%4),(saveEditor?400.f:378.f)+22.f*(footer/4),112,21};
                 else if(joystick) cells[i]={87+233.f*(footer%2),338+22.f*(footer/2),229,21};
                 else if(bindings && footer>=4)
                     cells[i]={87+154.f*((footer-4)%3),360+22.f*((footer-4)/3),150,21};
