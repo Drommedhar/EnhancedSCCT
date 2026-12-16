@@ -327,12 +327,26 @@ namespace GameUI
         return true;
     }
 
+    ee::gameui::menu::commands::Bar PageBar();
+    KeyResult PressCommand(uint8_t* page, const ee::gameui::menu::commands::Bar& bar, unsigned k);
+
     KeyResult MenuClick(uint8_t* page, POINT native)
     {
         if (!page || surface != EE_UI_SURFACE_MENU || Read<uint32_t>(page, 0x14) != frame.page) return KeyResult::Native;
         using namespace ee::gameui::menu;
         auto point = toShell(float(native.x), float(native.y), screenWidth, screenHeight);
         if (ee::gameui::opsat::handles(frame.page)) return OpsatClick(controls, page, point);
+        // The music list's Play, Back and Exit are hint caps; its rows and scrollbar stay the game's.
+        if (frame.page == Id("P_MusicsList"))
+        {
+            auto bar = PageBar();
+            for (unsigned k = 0; k < bar.count; ++k)
+            {
+                auto cell = bar.cell(k);
+                if (point.x >= cell.x && point.x < cell.x + cell.width && point.y >= cell.y && point.y < cell.y + cell.height)
+                    return PressCommand(page, bar, k);
+            }
+        }
         if (ee::gameui::hud_pages::inventory(frame.page) || frame.page == Id("P_VirtualKeyboard") ||
             frame.page == Id("P_endmission") || frame.page == Id("P_MusicsList")) return KeyResult::Native;
         auto layout = ee::gameui::hud_pages::handled(frame.page) ?
@@ -359,6 +373,45 @@ namespace GameUI
         return row.kind == Kind::Button || row.kind == Kind::Check ? KeyResult::Activate : KeyResult::Handled;
     }
 
+    // The keys of the menu pages' command caps (menu::commands): F2 to F11 and Del.
+    bool CommandKey(int key)
+    {
+        return (key >= VK_F2 && key <= VK_F11) || key == VK_DELETE;
+    }
+
+    // The command caps the presenter shows on the current page, built from the same snapshot and rules.
+    ee::gameui::menu::commands::Bar PageBar()
+    {
+        using namespace ee::gameui;
+        if (opsat::handles(frame.page)) return opsat::Layout(frame.page, controls).bar;
+        menu::commands::Bar bar;
+        if (frame.page == Id("P_MusicsList")) bar.build(controls, frame.page, true, false);
+        else if (!hud_pages::handled(frame.page))
+            bar = menu::Layout(controls, frame.page == Id("P_Controls_joystick"), frame.page).bar;
+        return bar;
+    }
+
+    // Presses a command cap's button, as a click on the game's own button would.
+    KeyResult PressCommand(uint8_t* page, const ee::gameui::menu::commands::Bar& bar, unsigned k)
+    {
+        auto& row = controls.controls[bar.index[k]];
+        if (!row.enabled || !EnhancedPage::FocusTab(page, row.id)) return KeyResult::Handled;
+        spdlog::info("GameUI: command {} {}", bar.command[k].key, bar.command[k].label ? bar.command[k].label : row.text);
+        return KeyResult::Activate;
+    }
+
+    // A command cap's key on a page without the settings tabs. Esc stays the game's own Back; Del stays the text
+    // field's while one is focused.
+    KeyResult BarKey(uint8_t* page, int key)
+    {
+        using namespace ee::gameui::menu;
+        if (key == VK_DELETE && std::any_of(controls.controls, controls.controls + std::min(controls.count, 128u),
+            [](const Control& c) { return c.kind == Kind::Edit && c.focused; })) return KeyResult::Native;
+        auto bar = PageBar();
+        int k = bar.key(uint8_t(key));
+        return k < 0 ? KeyResult::Native : PressCommand(page, bar, unsigned(k));
+    }
+
     int SettingsCommandKey(int key)
     {
         switch (key)
@@ -383,16 +436,17 @@ namespace GameUI
     // Page Down to the next tab, Shift+Tab and Page Up to the previous one, passing over a tab the game disabled.
     KeyResult SettingsKey(uint8_t* page, int key)
     {
-        if (key != VK_TAB && key != VK_PRIOR && key != VK_NEXT && SettingsCommandKey(key) < 0) return KeyResult::Native;
+        bool move = key == VK_TAB || key == VK_PRIOR || key == VK_NEXT;
+        if (!move && !CommandKey(key)) return KeyResult::Native;
         if (!page || surface != EE_UI_SURFACE_MENU || Read<uint32_t>(page, 0x14) != frame.page) return KeyResult::Native;
         using namespace ee::gameui::menu;
+        bool tabPage = std::any_of(controls.controls, controls.controls + std::min(controls.count, 128u),
+            [](const Control& c) { return c.role == Role::Tab; });
+        // Every other page's commands are caps of their own keys.
+        if (!tabPage) return move ? KeyResult::Native : BarKey(page, key);
         // The hint bar's commands: F2 Save, F3 Default, F4 Exit (Esc stays the game's Back).
-        if (int command = SettingsCommandKey(key); command >= 0)
-        {
-            if (!std::any_of(controls.controls, controls.controls + std::min(controls.count, 128u),
-                [](const Control& c) { return c.role == Role::Tab; })) return KeyResult::Native;
-            return SettingsCommand(page, unsigned(command));
-        }
+        if (int command = SettingsCommandKey(key); command >= 0) return SettingsCommand(page, unsigned(command));
+        if (!move) return KeyResult::Native;
         int column = -1;
         for (unsigned i = 0; i < controls.count && i < 128; ++i)
             if (controls.controls[i].role == Role::Tab && controls.controls[i].checked) column = tabColumn(controls.controls[i].id);
