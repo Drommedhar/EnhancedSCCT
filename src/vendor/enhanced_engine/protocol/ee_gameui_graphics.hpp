@@ -155,6 +155,22 @@ struct State {
     uint32_t selected,width,height,error,shadowWidth;
 };
 static_assert(sizeof(State)==184);
+// Graphics can append this while waiting for a response. The base settings record stays the same size.
+struct TracingModal {
+    uint32_t focused;
+    char title[32], body[196], yes[16], no[16];
+};
+static_assert(sizeof(State)+sizeof(TracingModal)<=EE_UI_TEXT_CHUNK);
+inline constexpr int tracingModalBottom=700;
+inline constexpr int tracingOptionLeft=281,tracingOptionRight=719,tracingOptionHeight=49;
+constexpr int tracingOptionTop(int index){ return tracingModalBottom-124+index*56; }
+constexpr int tracingOptionAt(int x,int y){
+    if(x<tracingOptionLeft || x>=tracingOptionRight) return -1;
+    for(int i=0;i<2;++i)
+        if(y>=tracingOptionTop(i) && y<tracingOptionTop(i)+tracingOptionHeight) return i;
+    return -1;
+}
+
 // Set in State::disabled above the keys while the game shows the live world right of the panel (paused mission).
 inline constexpr uint64_t worldPreview=uint64_t(1)<<63;
 inline constexpr int panelWidth=428,tabTop=68,tabBottom=119,groupTop=132,groupBottom=191,listTop=209,rowHeight=49;

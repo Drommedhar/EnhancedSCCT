@@ -8,6 +8,7 @@
 #include "pathtracing/pt_runtime_files.hpp"
 #include "smaa.hpp"
 #include "turn_off_distance.hpp"
+#include "vendor/enhanced_engine/protocol/ee_gameui_graphics.hpp"
 
 // The Enhanced tab's Graphics page: PATH TRACING, SMAA and SHADOW DISTANCE. Path tracing's own options are on the Path
 // tracing page (enhanced_pathtracing.cpp), HDR's on the HDR page (enhanced_hdr.cpp); the bar at the bottom leads to them.
@@ -58,9 +59,6 @@ namespace
 
     Config::Value bPtWarned("PathTracing", "NoticeAccepted", 0);
 
-    bool         g_presenterPrompt = false;
-    bool         g_presenterFailed = false;
-    bool         g_boxOpen = false;         // the presenter has seen the prompt's box on screen
     int          g_pendingBox = 0;          // opened at the page's next tick
     bool         g_restartOffered = false;
     uint8_t*     g_handler = nullptr;       // the page's handler, as of its last Bind
@@ -167,24 +165,34 @@ namespace
             text.replace(at, token.size(), value);
     }
 
+    std::array<std::wstring, 4> BoxLabels(int box)
+    {
+        const wchar_t* titleKey = box == Box_Warning ? L"WarnTitle" : box == Box_Download ? L"DownloadTitle" : L"RestartTitle";
+        const wchar_t* textKey = box == Box_Warning ? L"WarnText" : box == Box_Download ? L"DownloadText" : L"RestartText";
+        auto message = Text(PtSection, textKey);
+        if (box == Box_Download)
+        {
+            const std::wstring_view vendor = PtFiles_Vendor();
+            Replace(message, L"%VENDOR%", vendor);
+            Replace(message, L"%MB%", std::to_wstring(PtFiles_DownloadMB()));
+            Replace(message, L"%SOURCE%", vendor == L"NVIDIA" ? L"github.com/NVIDIA-RTX/Streamline" :
+                L"github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK");
+        }
+        return {Text(PtSection, titleKey), std::move(message), Text(L"MESSAGEBOX", L"Yes", L"Localization\\System"),
+            Text(L"MESSAGEBOX", L"No", L"Localization\\System")};
+    }
+
     bool OpenBox(uint8_t* self, int box)
     {
         if (!g_msgBox)
             return false;
 
-        const wchar_t* titleKey = box == Box_Warning ? L"WarnTitle" : box == Box_Download ? L"DownloadTitle" : L"RestartTitle";
-        const wchar_t* textKey  = box == Box_Warning ? L"WarnText" : box == Box_Download ? L"DownloadText" : L"RestartText";
-        const std::wstring title = Text(PtSection, titleKey);
-        std::wstring message     = Text(PtSection, textKey);
-        const bool nvidia = std::wstring_view(PtFiles_Vendor()) == L"NVIDIA";
-        Replace(message, L"%VENDOR%", PtFiles_Vendor());
-        Replace(message, L"%MB%", std::to_wstring(PtFiles_DownloadMB()));
-        Replace(message, L"%SOURCE%", nvidia ? L"github.com/NVIDIA-RTX/Streamline" : L"github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK");
-        const std::wstring yes = Text(L"MESSAGEBOX", L"Yes", L"Localization\\System");
-        const std::wstring no  = Text(L"MESSAGEBOX", L"No", L"Localization\\System");
-        auto view = [](const std::wstring& s) { const int count = static_cast<int>(s.size()) + 1; return BoxText{ s.c_str(), count, count }; };
-        const BoxText texts[] = { view(title), view(message), view(yes), view(no) };
-
+        const auto labels = BoxLabels(box);
+        BoxText texts[4];
+        std::transform(labels.begin(), labels.end(), texts, [](const auto& text) {
+            const int count = static_cast<int>(text.size()) + 1;
+            return BoxText{text.c_str(), count, count};
+        });
         return g_msgBox(Field<void*>(self, Handler_Menus), box, &texts[0], &texts[1], Box_YesNo, 1,
             self + Handler_BoxListener, &texts[2], &texts[3], 0, 0, 0) != 0;
     }
@@ -215,34 +223,12 @@ namespace
             g_shown.pathTracing = false;
         else if (box == Box_Warning)
         {
-            auto warned = bPtWarned;
-            warned.value = 1.0f;
-            if (Config::Write(warned))
-            {
-                bPtWarned.value = 1.0f;
-                AskNext();
-            }
-            else
-            {
-                g_shown.pathTracing = false;
-                g_presenterFailed = std::exchange(g_presenterPrompt, false);
-                Changed(self);
-                return;
-            }
+            if (EnhancedGraphics_AcceptTracingNotice()) AskNext();
+            else g_shown.pathTracing = false;
         }
         else
-        {
             PtFiles_StartDownload();
-        }
-        if (g_presenterPrompt)
-        {
-            if (yes && g_pendingBox) return;
-            g_presenterPrompt = false;
-            if (yes && (box == Box_Download || !FilesMissing()))
-                g_presenterFailed = !PathTracing_Set(true);
-            g_shown.pathTracing = Saved().pathTracing;
-            return;
-        }
+
         Changed(self);
         Focus(self, PathTracingRow.control);
     }
@@ -282,7 +268,6 @@ namespace
 
     bool __fastcall OnBind(uint8_t* self, void*)
     {
-        g_presenterPrompt = false;
         g_handler = self;
         BindListener(self);
         return EnhancedPage::Bind(self, P_EnhancedGraphics);
@@ -429,71 +414,42 @@ void EnhancedGraphics_Shown(uint8_t* page)
         OpenBox(self, std::exchange(g_pendingBox, 0));
 }
 
-bool EnhancedGraphics_RequestTracing(bool on, void* menus)
+bool EnhancedGraphics_TracingNoticeAccepted()
 {
-    // A prompt left open by a box that closed without answering (the game's own Back, a click beside it) must not
-    // refuse every later change: the Graphics page is on screen again, so the prompt is over
-    if (g_presenterPrompt && !g_boxOpen && g_pendingBox == 0)
+    return bPtWarned != 0;
+}
+
+bool EnhancedGraphics_AcceptTracingNotice()
+{
+    auto warned = bPtWarned;
+    warned.value = 1.0f;
+    if (!Config::Write(warned))
     {
-        spdlog::info("GameUI: path tracing prompt was left open, cleared");
-        g_presenterPrompt = false;
-    }
-    if (g_presenterPrompt || (on && !pt::Device::Supported()))
-    {
-        spdlog::info("GameUI: path tracing {} refused: {}", on ? "on" : "off",
-            g_presenterPrompt ? "a prompt is open" : "the GPU does not support it");
+        spdlog::warn("PathTracing: could not save NoticeAccepted to EnhancedSCCT.ini");
         return false;
     }
-    g_pendingBox = 0;
-    if (on) AskNext();
-    if (g_pendingBox)
-    {
-        auto handler = EnhancedSettings_GraphicsHandler(menus);
-        if (!handler || !g_msgBox)
-        {
-            spdlog::warn("GameUI: path tracing prompt {:#x} cannot open: settings handler {} message box {}", g_pendingBox,
-                static_cast<void*>(handler), reinterpret_cast<void*>(g_msgBox));
-            g_pendingBox = 0;
-            return false;
-        }
-        g_handler = handler;
-        BindListener(handler);
-        g_presenterPrompt = true;
-        g_boxOpen = false;
-        return true;
-    }
-    if (!PathTracing_Set(on))
-    {
-        spdlog::warn("GameUI: path tracing {} could not be saved to the ini", on ? "on" : "off");
-        return false;
-    }
-    g_shown.pathTracing = on;
+    bPtWarned.value = warned.value;
     return true;
 }
 
-void EnhancedGraphics_BoxWatch(bool boxOnScreen)
+void EnhancedGraphics_TracingModal(bool download, ee::gameui::graphics::TracingModal& view)
 {
-    if (boxOnScreen)
-        g_boxOpen = true;
-    else if (g_boxOpen && g_presenterPrompt && !g_pendingBox)
+    const auto labels = BoxLabels(download ? Box_Download : Box_Warning);
+    auto copy = []<size_t N>(char (&out)[N], const std::wstring& text, const char* fallback) {
+        if (text.empty() || !WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.c_str(), -1,
+            out, static_cast<int>(N), nullptr, nullptr))
+            strcpy_s(out, N, fallback);
+    };
+    copy(view.title, labels[0], download ? "Download" : "Work in progress");
+    if (download)
     {
-        // The box is gone and no answer ran
-        g_boxOpen = false;
-        g_presenterPrompt = false;
-        spdlog::info("GameUI: path tracing prompt closed without an answer");
+        const auto fallback = std::format("Path tracing needs {}'s upscaler files (about {} MB). Download them from "
+            "the official GitHub release? The vendor licence is saved with the files.",
+            std::wstring_view(PtFiles_Vendor()) == L"NVIDIA" ? "NVIDIA" : "AMD", PtFiles_DownloadMB());
+        copy(view.body, labels[1], fallback.c_str());
     }
-}
-
-void EnhancedGraphics_PresenterTick()
-{
-    if (g_handler && g_presenterPrompt && g_pendingBox && !OpenBox(g_handler, std::exchange(g_pendingBox, 0)))
-    {
-        g_presenterPrompt = false;
-        g_presenterFailed = true;
-    }
-}
-
-bool EnhancedGraphics_TakeTracingFailure()
-{
-    return std::exchange(g_presenterFailed, false);
+    else
+        copy(view.body, labels[1], "Path tracing is still a work in progress. Some scenes may look wrong or run slowly. Enable it anyway?");
+    copy(view.yes, labels[2], "Yes");
+    copy(view.no, labels[3], "No");
 }

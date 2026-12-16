@@ -20,10 +20,8 @@ void EnhancedGraphics_Shown(uint8_t* page);
 // PATH TRACING as the page shows it, saved or not: the Path tracing page's rows are greyed while it is unchecked
 bool EnhancedGraphics_PathTracingShown();
 
-// Use the same warning and file download prompts from the presenter.
-bool EnhancedGraphics_RequestTracing(bool on, void* menus);
-uint8_t* EnhancedSettings_GraphicsHandler(void* menus);
-void EnhancedGraphics_PresenterTick();
-bool EnhancedGraphics_TakeTracingFailure();
-// The presenter reports each frame whether a message box is on top of the Graphics page
-void EnhancedGraphics_BoxWatch(bool boxOnScreen);
+namespace ee::gameui::graphics { struct TracingModal; }
+
+bool EnhancedGraphics_TracingNoticeAccepted();
+bool EnhancedGraphics_AcceptTracingNotice();
+void EnhancedGraphics_TracingModal(bool download, ee::gameui::graphics::TracingModal& view);
