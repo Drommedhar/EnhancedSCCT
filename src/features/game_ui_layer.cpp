@@ -27,6 +27,7 @@ namespace GameUI
     {
         using Microsoft::WRL::ComPtr;
         using Surface = ComPtr<IDirect3DSurface9>;
+        POINT nativeCursor{};
         struct Target
         {
             ComPtr<IDirect3DTexture9> texture;
@@ -248,6 +249,13 @@ namespace GameUI
 
         void Trace(uint8_t* view, bool sent, bool preview, unsigned visible)
         {
+            // The game's own menu cursor in its 640x480 menu space, for tests that steer the mouse.
+            static POINT cursor{-32768, -32768};
+            if (sent && (cursor.x != nativeCursor.x || cursor.y != nativeCursor.y))
+            {
+                cursor = nativeCursor;
+                spdlog::info("GameUI: cursor {} {}", cursor.x, cursor.y);
+            }
             static unsigned previous = 0, acknowledged = 0, draws = 0, presents = 0;
             static int selected = -1;
             static auto start = ee::sim::qpc();
@@ -400,6 +408,7 @@ namespace GameUI
         frame.cursor_x = MenuCursor_Visible() ? ee::gameui::menu::encodeCursorX(Read<int16_t>(stack, 0x16)) :
             ee::gameui::menu::hiddenCursor;
         frame.cursor_y = Read<int16_t>(stack, 0x18);
+        nativeCursor = {Read<int16_t>(stack, 0x16), frame.cursor_y};
         if (!first || last <= first) return false;
         auto page = Read<uint8_t*>(last - 8, 0);
         auto renderer = Read<uint8_t*>(view, 0x60);
