@@ -216,7 +216,8 @@ namespace
 
         auto top = TopPage(self);
         bool click = key == IK_LeftMouse && GameUI::MenuActive();
-        bool tab = (key == VK_TAB || key == VK_PRIOR || key == VK_NEXT || GameUI::CommandKey(key)) && GameUI::MenuActive();
+        bool tab = (key == VK_TAB || key == VK_PRIOR || key == VK_NEXT || key == VK_LEFT || key == VK_RIGHT ||
+            GameUI::CommandKey(key)) && GameUI::MenuActive();
         if (click || tab || (key >= 0 && key < 256 && GameUI::GraphicsActive()))
         {
             auto context = Context(self);

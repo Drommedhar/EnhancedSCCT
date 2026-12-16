@@ -469,13 +469,22 @@ namespace GameUI
     KeyResult SettingsKey(uint8_t* page, int key)
     {
         bool move = key == VK_TAB || key == VK_PRIOR || key == VK_NEXT;
-        if (!move && !CommandKey(key)) return KeyResult::Native;
+        bool horizontal = key == VK_LEFT || key == VK_RIGHT;
+        if (!move && !horizontal && !CommandKey(key)) return KeyResult::Native;
         if (!page || surface != EE_UI_SURFACE_MENU || Read<uint32_t>(page, 0x14) != frame.page) return KeyResult::Native;
         using namespace ee::gameui::menu;
-        bool tabPage = std::any_of(controls.controls, controls.controls + std::min(controls.count, 128u),
-            [](const Control& c) { return c.role == Role::Tab; });
-        // Every other page's commands are caps of their own keys.
-        if (!tabPage) return move ? KeyResult::Native : BarKey(page, key);
+        if (!SettingsTabs()) return CommandKey(key) ? BarKey(page, key) : KeyResult::Native;
+        if (horizontal)
+        {
+            // The game steps sliders and lists itself. Its checkboxes only respond to activation.
+            for (unsigned i = 0; i < controls.count && i < std::size(controls.controls); ++i)
+            {
+                const auto& row = controls.controls[i];
+                if (row.focused && row.enabled && row.kind == Kind::Check && row.role != Role::Tab)
+                    return KeyResult::Activate;
+            }
+            return KeyResult::Native;
+        }
         // The hint bar's commands: F2 Save, F3 Default, F4 Exit (Esc stays the game's Back).
         if (int command = SettingsCommandKey(key); command >= 0) return SettingsCommand(page, unsigned(command));
         if (!move) return KeyResult::Native;
