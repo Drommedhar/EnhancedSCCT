@@ -25,3 +25,5 @@ bool EnhancedGraphics_RequestTracing(bool on, void* menus);
 uint8_t* EnhancedSettings_GraphicsHandler(void* menus);
 void EnhancedGraphics_PresenterTick();
 bool EnhancedGraphics_TakeTracingFailure();
+// The presenter reports each frame whether a message box is on top of the Graphics page
+void EnhancedGraphics_BoxWatch(bool boxOnScreen);
