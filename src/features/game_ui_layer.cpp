@@ -342,6 +342,28 @@ namespace GameUI
         return row.kind == Kind::Button || row.kind == Kind::Check ? KeyResult::Activate : KeyResult::Handled;
     }
 
+    // The game's Controls, Sound and Enhanced pages move between tabs from the keyboard like Graphics does: Tab and
+    // Page Down to the next tab, Shift+Tab and Page Up to the previous one, passing over a tab the game disabled.
+    KeyResult SettingsKey(uint8_t* page, int key)
+    {
+        if (key != VK_TAB && key != VK_PRIOR && key != VK_NEXT) return KeyResult::Native;
+        if (!page || surface != EE_UI_SURFACE_MENU || Read<uint32_t>(page, 0x14) != frame.page) return KeyResult::Native;
+        using namespace ee::gameui::menu;
+        int column = -1;
+        for (unsigned i = 0; i < controls.count && i < 128; ++i)
+            if (controls.controls[i].role == Role::Tab && controls.controls[i].checked) column = tabColumn(controls.controls[i].id);
+        if (column < 0) return KeyResult::Native;
+        constexpr uint32_t tabs[] = {Id("B_Display"), Id("B_Controls"), Id("B_Sounds"), Id("B_Enhanced")};
+        int step = key == VK_PRIOR || (key == VK_TAB && (GetKeyState(VK_SHIFT) & 0x8000)) ? 3 : 1;
+        for (int next = (column + step) % 4; next != column; next = (next + step) % 4)
+            if (EnhancedPage::FocusTab(page, tabs[next]))
+            {
+                spdlog::info("GameUI: settings tab {} to {}", column, next);
+                return KeyResult::Activate;
+            }
+        return KeyResult::Handled;
+    }
+
     // The canvas movie path skips the scene node entirely. Only change the draw decisions,
     // leaving the movie, pause, input stack and controller flags intact.
     void PrepareDepth(SafetyHookContext& ctx)

@@ -153,9 +153,25 @@ inline int twin(const Page& page,const Control& control,bool main){
     }
     return -1;
 }
+// Text the presenter shows in the focus card instead of a row: a paragraph (the briefing, the training videos'
+// introduction), or a line that repeats a list row (the loadout page's current pick).
+inline bool cardText(const Page& page,const Control& control){
+    if(control.kind!=Kind::Text || control.role!=Role::Generic) return false;
+    if(std::strlen(control.text)>65) return true;
+    for(unsigned i=0;i<page.count && i<128;i++){
+        auto& row=page.controls[i];
+        if(row.kind==Kind::Item && std::strcmp(row.text,control.text)==0) return true;
+    }
+    return false;
+}
+// The settings tabs' bindings sit under the numbered heading like Graphics' rows; their other rows and the
+// page's commands follow the Graphics grid: value rows under the table, commands in one row above the hints.
+namespace settings {
+inline constexpr float headerTop=196,headerBottom=232,tableTop=240,rowsTop=612;
+}
 struct Layout {
     unsigned last=0;
-    bool bindings=false, saves=false;
+    bool bindings=false, saves=false, tabs=false;
     Cell cells[128]{};
     explicit Layout(const Page& page,bool joystick=false,uint32_t id=0){
         saves=savePage(id);
@@ -164,6 +180,7 @@ struct Layout {
             auto& c=page.controls[i];
             bindings|=c.role>=Role::Heading && c.role<=Role::Third;
             saves|=c.role>=Role::SaveName;
+            tabs|=c.role==Role::Tab;
             if(c.role>=Role::Heading && c.role<=Role::SaveTime && c.value<base) base=c.value;
         }
         last=page.count;
@@ -190,7 +207,8 @@ struct Layout {
             std::none_of(page.controls,end,[](auto& c){return c.kind==Kind::Slider || c.kind==Kind::Check;});
         for(unsigned i=0;i<last;i++){
             auto& control=page.controls[i];
-            if(placed(control,preview) || (main && control.kind==Kind::Text) || twin(page,control,main)>=0) continue;
+            if(placed(control,preview) || (main && control.kind==Kind::Text) || twin(page,control,main)>=0 ||
+                (!main && cardText(page,control))) continue;
             if(isAction(control,listPage)) ++actions;
             else if(listPage && control.kind==Kind::Edit) ++edits;
             else{
@@ -210,7 +228,7 @@ struct Layout {
         unsigned row=0, action=0, edit=0;
         for(unsigned i=0;i<last;i++){
             auto& control=page.controls[i];
-            if(placed(control,preview) || twin(page,control,main)>=0) continue;
+            if(placed(control,preview) || twin(page,control,main)>=0 || (!main && cardText(page,control))) continue;
             if(main && control.kind==Kind::Text){
                 cells[i]={shell::cardLeft+24,shell::cardBodyTop+40.f*info++,shell::cardWidth-48,36};
                 continue;
@@ -251,6 +269,7 @@ struct Layout {
             auto& c=page.controls[i];
             if(!placed(c,preview) && !(saveEditor && c.kind==Kind::Edit) && c.role==Role::Generic) ++footers;
         }
+        if(bindings && tabs) return settingsTable(page,joystick);
         unsigned footerColumns=bindings?2:4, footerLines=(footers+footerColumns-1)/footerColumns;
         float footerTop=bindings?600:shell::actionTop-shell::actionStep*(footerLines?footerLines-1:0);
         for(unsigned i=0;i<last;i++){
@@ -284,6 +303,40 @@ struct Layout {
                 ++footer;
             }
             }
+        }
+    }
+    // Controls and Joystick tabs: the binding table under the heading, the page's settings (sensitivity, invert,
+    // the joystick page) as full-width rows under it, the commands in one row above the hint line.
+    void settingsTable(const Page& page,bool joystick){
+        unsigned commands=0;
+        for(unsigned i=0;i<last;i++){
+            auto& c=page.controls[i];
+            if(!placed(c,false) && c.role==Role::Generic && c.kind==Kind::Button && commandId(c.id)) ++commands;
+        }
+        unsigned lines=(commands+3)/4, command=0, row=0;
+        float commandsTop=shell::actionTop-shell::actionStep*(lines?lines-1:0), buttonWidth=shell::width/4;
+        for(unsigned i=0;i<last;i++){
+            auto& c=page.controls[i];
+            if(placed(c,false)) continue;
+            if(c.role>=Role::Heading && c.role<=Role::Third){
+                int line=bindingRow(page,c);
+                if(line<0 || line>=10) continue;
+                float y=settings::tableTop+line*shell::tableRow,h=shell::tableRow;
+                switch(c.role){
+                case Role::Heading: cells[i]={shell::left,y,shell::width,h}; break;
+                case Role::Action: cells[i]={shell::left,y,joystick?289.f:172.f,h}; break;
+                case Role::Primary: cells[i]=joystick?Cell{302,y,115,h}:Cell{185,y,76,h}; break;
+                case Role::Secondary: cells[i]={263,y,76,h}; break;
+                default: cells[i]={341,y,76,h}; break;
+                }
+                continue;
+            }
+            if(c.role!=Role::Generic || c.kind==Kind::Text) continue;
+            if(c.kind==Kind::Button && commandId(c.id)){
+                cells[i]={shell::left+buttonWidth*(command%4),commandsTop+shell::actionStep*(command/4),buttonWidth-6,shell::actionHeight};
+                ++command;
+            }else if(settings::rowsTop+shell::row*(row+1)<=commandsTop)
+                cells[i]={shell::left,settings::rowsTop+shell::row*row++,shell::width-4,shell::row};
         }
     }
     int hit(float x,float y) const {

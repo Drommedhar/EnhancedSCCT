@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "feature.hpp"
 #include "sdl_controller.hpp"
+#include "video_skip.hpp"
+#include <mutex>
 
 // Game-flow videos only poll the keyboard for skips, so A or Start held during the video and then released is
 // added to the skip test. The Movies page handles pad input like the Xbox version: A or Start skips the teaser,
@@ -25,6 +27,11 @@ namespace
     SafetyHookInline g_skipTest{};
     SafetyHookInline g_moviesKey{};
 
+    // The last game-flow video, so the briefing knows the map's intro was already shown full screen
+    std::mutex s_lastLock;
+    std::wstring s_last;
+    ULONGLONG s_lastAt = 0;
+
     bool s_sawUp = false;
     bool s_armed = false;
 //    bool s_mouseSawUp = false;
@@ -35,6 +42,15 @@ namespace
     {
         s_sawUp = false;
         s_armed = false;
+        if (file)
+        {
+            std::lock_guard lock(s_lastLock);
+            s_last = file;
+            s_lastAt = GetTickCount64();
+            std::string name;
+            for (wchar_t c : s_last) name += char(c < 128 ? c : '?');
+            spdlog::info("VideoSkip: playing {}", name);
+        }
 //        s_mouseSawUp = false;
 //        s_mouseArmed = false;
 
@@ -131,6 +147,22 @@ namespace
         key->code = code;
         return handled;
     }
+}
+
+bool VideoSkip_IntroShown(const std::string& map)
+{
+    std::lock_guard lock(s_lastLock);
+    if (s_last.empty() || GetTickCount64() - s_lastAt > 10 * 60 * 1000) return false;
+    std::string file;
+    for (wchar_t c : s_last) file += char(c < 128 ? c : '?');
+    auto lower = [](std::string text)
+    {
+        for (auto& c : text) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    if (lower(file).find(lower(map) + "_intro") == std::string::npos) return false;
+    s_last.clear();
+    return true;
 }
 
 FEATURE(PreInit, VideoSkip)

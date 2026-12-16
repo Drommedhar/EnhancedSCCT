@@ -30,6 +30,28 @@ constexpr bool world(uint32_t page){
     return inventory(page) || saving(page) || training(page) || page==controlId("P_endmission");
 }
 
+// The message box (quit, overwrite and the like) is as tall as its content: the title, the message's lines at about
+// 52 characters each, its prompt lines and one row of centred buttons. The presenter and the game's clicks use it.
+struct MessageBox {
+    menu::Cell frame,body;
+    float promptTop,buttonTop,buttonLeft;
+};
+inline constexpr float messageWidth=460,messageButton=134,messageGap=10,messageLine=36,messageButtonHeight=54;
+inline MessageBox messageBox(const menu::Page& controls){
+    unsigned length=0,prompts=0,buttons=0;
+    for(unsigned i=0;i<controls.count && i<128;++i){
+        auto& c=controls.controls[i];
+        if(c.id==controlId("L_MSG")) length=std::max<unsigned>(length,unsigned(std::strlen(c.text)));
+        else if(c.kind==menu::Kind::Button && c.id) ++buttons;
+        else if(c.kind==menu::Kind::Text) ++prompts;
+    }
+    float lines=float(std::clamp((length+51)/52,1u,10u));
+    float body=lines*messageLine+8,height=90+body+prompts*messageLine+(buttons?24+messageButtonHeight:0)+24;
+    float top=500-height/2,left=500-messageWidth/2;
+    float row=buttons*messageButton+(buttons?buttons-1:0)*messageGap;
+    return {{left,top,messageWidth,height},{left+17,top+90,messageWidth-34,body},top+90+body,
+        top+height-24-messageButtonHeight,500-row/2};
+}
 inline menu::Layout dialogLayout(const menu::Page& controls,uint32_t page){
     menu::Layout layout(controls,false,page);
     if(page==controlId("P_GameOverOnline")){
@@ -47,6 +69,7 @@ inline menu::Layout dialogLayout(const menu::Page& controls,uint32_t page){
     if(page!=controlId("P_MsgBox") && !training(page)) return layout;
 
     unsigned action=0,prompt=0;
+    const auto box=messageBox(controls);
     const unsigned actions=unsigned(std::count_if(controls.controls,controls.controls+controls.count,
         [](const auto& c){return c.id && c.kind==menu::Kind::Button;}));
     for(unsigned i=0;i<controls.count;++i){
@@ -58,11 +81,11 @@ inline menu::Layout dialogLayout(const menu::Page& controls,uint32_t page){
                 else layout.cells[i]={281,trainingBottom-(actions-action++)*modalActionStep-modalActionInset,438,49};
             }else layout.cells[i]={};
         }
-        else if(control.id==controlId("L_MSG")) layout.cells[i]={287,305,426,346};
+        else if(control.id==controlId("L_MSG")) layout.cells[i]=box.body;
         else if(control.kind==menu::Kind::Button && control.id)
-            layout.cells[i]={287+144.f*action++,731,134,54};
+            layout.cells[i]={box.buttonLeft+(messageButton+messageGap)*action++,box.buttonTop,messageButton,messageButtonHeight};
         else if(control.kind==menu::Kind::Text)
-            layout.cells[i]={287,656+36.f*prompt++,426,33};
+            layout.cells[i]={box.body.x,box.promptTop+messageLine*prompt++,box.body.width,messageLine-3};
         else layout.cells[i]={};
     }
     return layout;

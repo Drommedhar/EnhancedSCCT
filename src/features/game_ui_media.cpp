@@ -5,6 +5,7 @@
 #include <array>
 #include "game_ui_pad.hpp"
 #include "bink_lock.hpp"
+#include "video_skip.hpp"
 #include <thread>
 
 #pragma comment(lib, "windowscodecs.lib")
@@ -93,6 +94,9 @@ namespace GameUI
         auto tracks = Bink<void(__stdcall*)(unsigned, unsigned*)>("_BinkSetSoundTrack@8");
         auto volume = Bink<void(__stdcall*)(Movie*, unsigned, int)>("_BinkSetVolume@12");
         unsigned track = 0;
+        // The game already played this intro full screen (watched or skipped with Esc): the panel shows a still of it,
+        // opened without a sound track, never a second playback.
+        const bool still = VideoSkip_IntroShown(map);
         // The video's audio ends with the video: silenced first, then closed, so a skip never leaves its sound playing
         auto release = [&](Movie* m)
         {
@@ -105,22 +109,36 @@ namespace GameUI
         std::unique_ptr<Movie, decltype(release)> movie(nullptr, release);
         {
             std::lock_guard bink(BinkApiLock());
-            tracks(1, &track);
+            tracks(still ? 0 : 1, &track);
             movie.reset(open(path.c_str(), 0x4000));
             ensure(movie && movie->rate && movie->divisor && movie->width && movie->height && uint64_t(movie->width)*movie->height <= 640*480, "No supported intro video");
-            volume(movie.get(), track, 0x4000);
+            volume(movie.get(), track, still ? 0 : 0x4000);
+            if (still) pause(movie.get(), 1);
         }
         auto w = movie->width, h = movie->height;
         std::vector<uint32_t> pixels(w*h);
         if (game.activeLoad() != id) return;
         game.video(id, 1, EE_UI_VIDEO_OPEN, {w, h, movie->frames, movie->rate, movie->divisor});
-        // The native intro precedes LoadMap. Skip its black lead-in on the Lighthouse replay.
-        if (map == "01_lighthouse" && movie->divisor && movie->rate)
+        // The native intro precedes LoadMap. Skip its black lead-in on the Lighthouse replay and for the still.
+        if ((still || map == "01_lighthouse") && movie->divisor && movie->rate)
         {
             auto seek = Bink<void(__stdcall*)(Movie*, unsigned, unsigned)>("_BinkGoto@12");
             auto scene = 1 + 2ull * movie->rate / movie->divisor;
             std::lock_guard bink(BinkApiLock());
             if (scene < movie->frames) seek(movie.get(), unsigned(scene), 0);
+        }
+        if (still)
+        {
+            {
+                std::lock_guard bink(BinkApiLock());
+                decode(movie.get());
+                copy(movie.get(), pixels.data(), w*4, h, 0, 0, 3);
+            }
+            if (game.activeLoad() == id) game.videoFrame(id, 1, movie->current, {w, h, w*4, pixels.data(), EE_UI_BGRX8});
+            spdlog::info("GameUI: intro already shown, briefing panel keeps a still of frame {} without sound", movie->current);
+            movie.reset();
+            if (game.activeLoad() == id) game.video(id, 1, EE_UI_VIDEO_ENDED);
+            return;
         }
         bool paused = false;
         auto initial = movie->current;

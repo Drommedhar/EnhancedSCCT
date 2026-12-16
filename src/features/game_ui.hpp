@@ -18,6 +18,7 @@ namespace GameUI
     void UpdateSaveList(uint8_t* list, std::vector<SaveRow> rows);
     bool MenuActive();
     KeyResult MenuClick(uint8_t* page, POINT native);
+    KeyResult SettingsKey(uint8_t* page, int key);
     KeyResult GraphicsKey(uint8_t* page, int key, POINT native, void* menus);
     bool Presenting();
     bool WaitingForChoice();
