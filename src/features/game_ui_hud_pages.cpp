@@ -125,10 +125,14 @@ std::string rowText(const ListRow& row,char separator){
     return result.empty()?MenuLabel(row.data):result;
 }
 
+void remove(Page& out,uint32_t id){
+    auto end=std::remove_if(out.controls,out.controls+out.count,[id](auto& c){ return c.id==id; });
+    out.count=uint32_t(end-out.controls);
+}
+
 void music(Page& out,Node page){
     constexpr auto id=controlId("Lst_Songs");
-    auto end=std::remove_if(out.controls,out.controls+out.count,[](auto& c){ return c.id==id; });
-    out.count=uint32_t(end-out.controls);
+    remove(out,id);
     auto list=element(page,id);
     auto rows=range<ListRow>(list,0x6c);
     const int selected=read<int16_t>(list,0xa8);
@@ -152,8 +156,12 @@ void training(Page& out,Node page,Node active){
     auto list=element(popup,controlId("Lst_text"));
     auto title=label(read<Node>(list,0x40),controlId("L_Title"));
     if(!title.empty()) copy(out.name,title);
-    for(const auto& row:range<ListRow>(list,0x6c))
-        add(out,Kind::Text,controlId("L_MSG"),rowText(row,'\n'));
+    std::string body;
+    for(const auto& row:range<ListRow>(list,0x6c)){
+        if(!body.empty()) body+='\n';
+        body+=rowText(row,'\n');
+    }
+    add(out,Kind::Text,controlId("L_MSG"),body);
 
     auto footer=read<uint32_t>(page,0x14)==controlId("P_Footer_training2")?page:read<Node>(list,0x54);
     continuePrompt(out,footer);
@@ -191,6 +199,10 @@ bool HudPageSnapshot(menu::Page& out,uint8_t* page,uint8_t* trainingPage){
     }else{
         MenuSnapshot(out,page);
         if(id==controlId("P_MusicsList")) music(out,page);
+        if(id==controlId("P_MsgBox")){
+            remove(out,controlId("L_MSG"));
+            caption(out,page,controlId("L_MSG"));
+        }
     }
     return true;
 }

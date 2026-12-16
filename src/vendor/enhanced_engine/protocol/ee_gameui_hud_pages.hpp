@@ -22,6 +22,10 @@ constexpr bool handled(uint32_t page){
         page==controlId("P_VirtualKeyboard") || page==controlId("P_MusicsList");
 }
 
+constexpr bool world(uint32_t page){
+    return inventory(page) || saving(page) || training(page) || page==controlId("P_endmission");
+}
+
 inline menu::Layout dialogLayout(const menu::Page& controls,uint32_t page){
     menu::Layout layout(controls,false,page);
     if(page!=controlId("P_MsgBox") && !training(page)) return layout;
@@ -29,11 +33,11 @@ inline menu::Layout dialogLayout(const menu::Page& controls,uint32_t page){
     unsigned action=0,prompt=0;
     for(unsigned i=0;i<controls.count;++i){
         auto& control=controls.controls[i];
-        if(control.id==controlId("L_MSG")) layout.cells[i]={87,110,462,232};
+        if(control.id==controlId("L_MSG")) layout.cells[i]={287,305,426,346};
         else if(control.kind==menu::Kind::Button && control.id)
-            layout.cells[i]={87+157.f*action++,372,148,30};
+            layout.cells[i]={287+144.f*action++,731,134,54};
         else if(control.kind==menu::Kind::Text)
-            layout.cells[i]={87,337+21.f*prompt++,462,22};
+            layout.cells[i]={287,656+36.f*prompt++,426,33};
         else layout.cells[i]={};
     }
     return layout;

@@ -8,6 +8,7 @@
 #include <wrl/client.h>
 #include "vendor/enhanced_engine/protocol/ee_gameui_hud.hpp"
 #include "vendor/enhanced_engine/protocol/ee_gameui_hud_pages.hpp"
+#include "vendor/enhanced_engine/protocol/ee_gameui_graphics.hpp"
 #include "enhanced_page.hpp"
 
 namespace GameUI
@@ -27,7 +28,10 @@ namespace GameUI
             ComPtr<IDirect3DTexture9> texture;
             Surface image;
         };
-        Target before, camera;
+        Target before, camera, picture;
+        float screenWidth = 0, screenHeight = 0;
+        // Our backdrop's colour (the kit's night background), under the presenter wherever it draws.
+        constexpr D3DCOLOR Backdrop = 0xff040906;
         ee_ui_layer frame{};
         ee::gameui::menu::Page controls{};
         ee::gameui::hud::Extra extra{};
@@ -102,16 +106,38 @@ namespace GameUI
             return std::find(std::begin(pages), std::end(pages), page) != std::end(pages);
         }
 
+        void ShellCursor()
+        {
+            if (frame.cursor_x == ee::gameui::menu::hiddenCursor) return;
+            auto point = ee::gameui::menu::toShell(frame.cursor_x, frame.cursor_y, screenWidth, screenHeight);
+            frame.cursor_x = point.x < 0 ? ee::gameui::menu::hiddenCursor : int16_t(std::lround(point.x));
+            frame.cursor_y = int16_t(std::lround(point.y));
+        }
+
         unsigned Snapshot(uint8_t* view, uint8_t* page, uint8_t* hud, uint8_t* training, bool graphics)
         {
-            if (GraphicsSnapshot(frame, view, page, graphics)) return EE_UI_SURFACE_GRAPHICS;
+            if (GraphicsSnapshot(frame, view, page, graphics))
+            {
+                // A paused mission shows its live world right of the panel; everywhere else our backdrop covers it.
+                if (Paused(view))
+                {
+                    ee::gameui::graphics::State state;
+                    std::memcpy(&state, frame.labels, sizeof state);
+                    state.disabled |= ee::gameui::graphics::worldPreview;
+                    std::memcpy(frame.labels, &state, sizeof state);
+                }
+                return EE_UI_SURFACE_GRAPHICS;
+            }
             auto id = frame.page;
             if (HudPageSnapshot(controls, page, training))
             {
                 if (hud && (ee::gameui::hud_pages::inventory(id) || ee::gameui::hud_pages::saving(id) ||
                     ee::gameui::hud_pages::training(id) || id == Id("P_MsgBox")))
                     HudSnapshot(frame, nullptr, hud, hud);
+                if (id != Id("P_QuickInventory_pc")) ShellCursor();
                 frame.selection = -1;
+                for (unsigned i = 0; i < controls.count; ++i)
+                    if (controls.controls[i].focused) frame.selection = int16_t(i);
                 return EE_UI_SURFACE_MENU;
             }
             if (HudPage(id) || (hud && id == Id("P_Panel")))
@@ -122,6 +148,7 @@ namespace GameUI
                 return EE_UI_SURFACE_HUD;
             }
             if (!MenuSnapshot(controls, page)) controls = {};
+            ShellCursor();
             frame.selection = -1;
             for (unsigned i = 0; i < controls.count; ++i)
             {
@@ -131,17 +158,38 @@ namespace GameUI
             return EE_UI_SURFACE_MENU;
         }
 
-        bool KeepNativePreview(IDirect3DDevice9* device, IDirect3DSurface9* back, IDirect3DSurface9* background)
+        bool Ensure(IDirect3DDevice9* device, Target& target, UINT width, UINT height, D3DFORMAT format)
+        {
+            D3DSURFACE_DESC old{};
+            if (target.image && SUCCEEDED(target.image->GetDesc(&old)) && old.Width == width && old.Height == height &&
+                old.Format == format) return true;
+            target = {};
+            return SUCCEEDED(device->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, format, D3DPOOL_DEFAULT,
+                target.texture.ReleaseAndGetAddressOf(), nullptr)) &&
+                SUCCEEDED(target.texture->GetSurfaceLevel(0, &target.image));
+        }
+
+        // The save's or mission's picture is content: the game draws it into its own frame, we move only the
+        // picture into the place our page leaves open for it. Nothing else of the game's page stays.
+        bool MovePreview(IDirect3DDevice9* device, IDirect3DSurface9* back, IDirect3DSurface9* scratch)
         {
             D3DSURFACE_DESC desc{};
             if (FAILED(back->GetDesc(&desc))) return false;
-            const auto [x, y, width, height] = ee::gameui::menu::previewBounds;
-            const float scale = desc.Height / 480.f;
-            const float left = (desc.Width - 640 * scale) / 2;
-            auto screenX = [&](float value) { return std::clamp(LONG(left + value * scale), 0L, LONG(desc.Width)); };
-            const RECT preview{screenX(x), LONG(y * scale), screenX(x + width), LONG((y + height) * scale)};
-            if (preview.left >= preview.right || preview.top >= preview.bottom) return true;
-            return SUCCEEDED(device->StretchRect(back, &preview, background, &preview, D3DTEXF_NONE));
+            using namespace ee::gameui::menu;
+            const float scale = desc.Height / 480.f, left = (desc.Width - 640 * scale) / 2;
+            auto clampX = [&](float value) { return std::clamp(LONG(std::lround(value)), 0L, LONG(desc.Width)); };
+            auto clampY = [&](float value) { return std::clamp(LONG(std::lround(value)), 0L, LONG(desc.Height)); };
+            const RECT source{clampX(left + previewSource.x * scale), clampY(previewSource.y * scale),
+                clampX(left + (previewSource.x + previewSource.width) * scale), clampY((previewSource.y + previewSource.height) * scale)};
+            const auto place = previewTarget(float(desc.Width), float(desc.Height));
+            const RECT target{clampX(place.left), clampY(place.top), clampX(place.right), clampY(place.bottom)};
+            if (source.left >= source.right || source.top >= source.bottom || target.left >= target.right ||
+                target.top >= target.bottom) return SUCCEEDED(device->ColorFill(back, nullptr, Backdrop));
+            if (FAILED(device->StretchRect(back, &source, scratch, &source, D3DTEXF_NONE)) ||
+                !Ensure(device, picture, target.right - target.left, target.bottom - target.top, desc.Format) ||
+                FAILED(device->StretchRect(scratch, &source, picture.image.Get(), nullptr, D3DTEXF_LINEAR)) ||
+                FAILED(device->ColorFill(back, nullptr, Backdrop))) return false;
+            return SUCCEEDED(device->StretchRect(picture.image.Get(), nullptr, back, &target, D3DTEXF_NONE));
         }
 
         bool Publish(ee::gameui::Producer& game, IDirect3DDevice9* device, bool preview)
@@ -155,10 +203,12 @@ namespace GameUI
             if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
             if (preview && !rendered) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, 0xff030906));
             const auto& source = preview ? camera : before;
-            if ((preview || surface == EE_UI_SURFACE_HUD || (complex && frame.length)) && DrawWorldColor(device, source.texture.Get(), back.Get()))
-                return true;
-            if (complex && ee::gameui::menu::nativePreview(frame.page) &&
-                !KeepNativePreview(device, back.Get(), source.image.Get())) return false;
+            bool world = preview || surface == EE_UI_SURFACE_HUD ||
+                (complex && (frame.length || ee::gameui::hud_pages::world(frame.page)));
+            if (world && DrawWorldColor(device, source.texture.Get(), back.Get())) return true;
+            if (complex && ee::gameui::menu::previewPage(frame.page)) return MovePreview(device, back.Get(), source.image.Get());
+            // Menus and Graphics outside a paused mission: none of the game's menu, its movie or chrome remains.
+            if (!world) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, Backdrop));
             return SUCCEEDED(device->StretchRect(source.image.Get(), nullptr, back.Get(), nullptr, D3DTEXF_NONE));
         }
 
@@ -170,7 +220,7 @@ namespace GameUI
             auto id = sent ? frame.page : 0;
             if (previous != id || (selected != frame.selection && surface != EE_UI_SURFACE_HUD))
                 spdlog::info("GameUI: layer {} page {} selection {} labels {} controls {}", sent ? surface : 0,
-                    id, frame.selection, frame.length, surface == EE_UI_SURFACE_MENU && !frame.length ? controls.count : 0);
+                    id, frame.selection, frame.length, surface == EE_UI_SURFACE_MENU ? controls.count : 0);
             if (sent && surface == EE_UI_SURFACE_HUD && (previous != id || presents == 0))
             {
                 ee::gameui::hud::Header status;
@@ -210,7 +260,8 @@ namespace GameUI
         auto layout = ee::gameui::hud_pages::handled(frame.page) ?
             ee::gameui::hud_pages::dialogLayout(controls, frame.page) :
             Layout(controls, frame.page == Id("P_Controls_joystick"), frame.page);
-        int hit = layout.hit(native.x, native.y);
+        auto point = toShell(float(native.x), float(native.y), screenWidth, screenHeight);
+        int hit = layout.hit(point.x, point.y);
         if (hit < 0) return KeyResult::Handled;
         auto& row = controls.controls[hit];
         if (!row.enabled || row.kind == Kind::Text) return KeyResult::Handled;
@@ -222,11 +273,8 @@ namespace GameUI
         }
         if (!EnhancedPage::FocusTab(page, row.id)) return KeyResult::Handled;
         if (row.kind == Kind::Slider)
-        {
-            auto& box = layout.cells[hit];
-            if (native.x >= box.x + box.width - 2 * sliderStepWidth)
-                return native.x < box.x + box.width - sliderStepWidth ? KeyResult::Decrease : KeyResult::Increase;
-        }
+            if (int step = sliderStep(layout.cells[hit], point.x))
+                return step < 0 ? KeyResult::Decrease : KeyResult::Increase;
         return row.kind == Kind::Button || row.kind == Kind::Check ? KeyResult::Activate : KeyResult::Handled;
     }
 
@@ -268,6 +316,7 @@ namespace GameUI
         previewView = nullptr;
         before = {};
         camera = {};
+        picture = {};
         ReleaseWorldColor();
         captured = rendered = false;
     }
@@ -275,6 +324,17 @@ namespace GameUI
     void Capture(uint8_t* stack, uint8_t* view, bool graphics)
     {
         captured = false;
+        if (auto renderer = view ? Read<uint8_t*>(view, 0x60) : nullptr)
+        {
+            Surface back;
+            D3DSURFACE_DESC desc{};
+            auto device = Read<IDirect3DDevice9*>(renderer, 0x4d3c);
+            if (device && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)) && SUCCEEDED(back->GetDesc(&desc)))
+            {
+                screenWidth = float(desc.Width);
+                screenHeight = float(desc.Height);
+            }
+        }
         auto first = Read<uint8_t*>(stack, 4);
         auto last = Read<uint8_t*>(stack, 8);
         if (!view || !first || last <= first) return;
