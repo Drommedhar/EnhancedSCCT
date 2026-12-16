@@ -4,6 +4,7 @@
 #include <wrl/client.h>
 #include <array>
 #include "game_ui_pad.hpp"
+#include "bink_lock.hpp"
 #include <thread>
 
 #pragma comment(lib, "windowscodecs.lib")
@@ -92,10 +93,23 @@ namespace GameUI
         auto tracks = Bink<void(__stdcall*)(unsigned, unsigned*)>("_BinkSetSoundTrack@8");
         auto volume = Bink<void(__stdcall*)(Movie*, unsigned, int)>("_BinkSetVolume@12");
         unsigned track = 0;
-        tracks(1, &track);
-        std::unique_ptr<Movie, decltype(close)> movie(open(path.c_str(), 0x4000), close);
-        ensure(movie && movie->rate && movie->divisor && movie->width && movie->height && uint64_t(movie->width)*movie->height <= 640*480, "No supported intro video");
-        volume(movie.get(), track, 0x4000);
+        // The video's audio ends with the video: silenced first, then closed, so a skip never leaves its sound playing
+        auto release = [&](Movie* m)
+        {
+            std::lock_guard bink(BinkApiLock());
+            if (!m) return;
+            volume(m, track, 0);
+            pause(m, 1);
+            close(m);
+        };
+        std::unique_ptr<Movie, decltype(release)> movie(nullptr, release);
+        {
+            std::lock_guard bink(BinkApiLock());
+            tracks(1, &track);
+            movie.reset(open(path.c_str(), 0x4000));
+            ensure(movie && movie->rate && movie->divisor && movie->width && movie->height && uint64_t(movie->width)*movie->height <= 640*480, "No supported intro video");
+            volume(movie.get(), track, 0x4000);
+        }
         auto w = movie->width, h = movie->height;
         std::vector<uint32_t> pixels(w*h);
         if (game.activeLoad() != id) return;
@@ -105,6 +119,7 @@ namespace GameUI
         {
             auto seek = Bink<void(__stdcall*)(Movie*, unsigned, unsigned)>("_BinkGoto@12");
             auto scene = 1 + 2ull * movie->rate / movie->divisor;
+            std::lock_guard bink(BinkApiLock());
             if (scene < movie->frames) seek(movie.get(), unsigned(scene), 0);
         }
         bool paused = false;
@@ -114,6 +129,7 @@ namespace GameUI
         {
             auto cmd = game.videoCommand();
             if (cmd == EE_UI_VIDEO_STOP) break;
+            std::unique_lock bink(BinkApiLock());
             if ((cmd == EE_UI_VIDEO_PAUSE) != paused)
             {
                 paused = !paused;
@@ -122,19 +138,25 @@ namespace GameUI
             }
             if (paused || wait(movie.get()))
             {
+                bink.unlock();
                 Sleep(1);
                 continue;
             }
             decode(movie.get());
             constexpr unsigned Surface32 = 3;
             copy(movie.get(), pixels.data(), w*4, h, 0, 0, Surface32);
-            if (game.activeLoad() != id || !game.videoFrame(id, 1, movie->current, {w, h, w*4, pixels.data(), EE_UI_BGRX8})) break;
-            if (movie->current == initial || (movie->current - initial) % 30 == 0)
-                spdlog::info("GameUI: Bink track {} frame {} media {} ms elapsed {} ms", track, movie->current,
-                    (movie->current - initial) * 1000. * movie->divisor / movie->rate, ee::sim::elapsedMs(clock));
-            if (movie->current >= movie->frames) break;
-            advance(movie.get());
+            auto current = movie->current;
+            auto frames = movie->frames;
+            if (current < frames) advance(movie.get());
+            bink.unlock();
+            if (game.activeLoad() != id || !game.videoFrame(id, 1, current, {w, h, w*4, pixels.data(), EE_UI_BGRX8})) break;
+            if (current == initial || (current - initial) % 30 == 0)
+                spdlog::info("GameUI: Bink track {} frame {} media {} ms elapsed {} ms", track, current,
+                    (current - initial) * 1000. * movie->divisor / movie->rate, ee::sim::elapsedMs(clock));
+            if (current >= frames) break;
         }
+        spdlog::info("GameUI: Bink video stopped, audio released at {}", GetTickCount64());
+        movie.reset();
         if (game.activeLoad() == id) game.video(id, 1, EE_UI_VIDEO_ENDED);
     }
 

@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "feature.hpp"
 #include "loading_video.hpp"
+#include "bink_lock.hpp"
 #include "game_ui.hpp"
 #include "scct_globals.hpp"
 
@@ -97,15 +98,19 @@ namespace
 
         // The first jump back to frame 1 pauses the sound briefly and later ones do not, so it is made once
         // here, muted, since each jump restarts the sound
-        g_binkGoto(bink, bink->frames, 0);
-        g_binkGoto(bink, 1, 0);
-        // Keep the native loop ready for fallback without mixing two movie tracks.
         bool muted = GameUI::Presenting();
-        g_binkSetVolume(bink, 0, muted ? 0 : MovieVolume);
+        {
+            std::lock_guard bink_lock(BinkApiLock());
+            g_binkGoto(bink, bink->frames, 0);
+            g_binkGoto(bink, 1, 0);
+            // Keep the native loop ready for fallback without mixing two movie tracks.
+            g_binkSetVolume(bink, 0, muted ? 0 : MovieVolume);
+        }
 
         while (!g_stop)
         {
             bool briefing = GameUI::Presenting();
+            std::unique_lock bink_lock(BinkApiLock());
             if (muted != briefing)
             {
                 muted = briefing;
@@ -113,6 +118,7 @@ namespace
             }
             if (g_binkWait(bink))
             {
+                bink_lock.unlock();
                 Sleep(1);
                 continue;
             }
@@ -139,7 +145,10 @@ namespace
             g_decoder = nullptr;
         }
         if (g_bink)
+        {
+            std::lock_guard bink_lock(BinkApiLock());
             g_binkClose(g_bink);
+        }
         if (g_texture)
             g_texture->Release();
         g_bink     = nullptr;
@@ -193,8 +202,11 @@ namespace
     {
         // The renderer sets its own track before each of its opens, and its movies play at this volume
         uint32_t track = 0;
-        g_binkSetSoundTrack(1, &track);
-        g_bink = g_binkOpen(g_path.c_str(), BinkSoundTrack | BinkPreloadAll);
+        {
+            std::lock_guard bink_lock(BinkApiLock());
+            g_binkSetSoundTrack(1, &track);
+            g_bink = g_binkOpen(g_path.c_str(), BinkSoundTrack | BinkPreloadAll);
+        }
         if (!g_bink || g_bink->width > TextureW || g_bink->height > TextureH)
         {
             spdlog::error("LoadingVideo: {} would not open or is larger than {}x{}", g_path, TextureW, TextureH);
@@ -202,7 +214,10 @@ namespace
             return false;
         }
         // Silent until the decode thread has primed the loop
-        g_binkSetVolume(g_bink, track, 0);
+        {
+            std::lock_guard bink_lock(BinkApiLock());
+            g_binkSetVolume(g_bink, track, 0);
+        }
 
         g_frame.assign(size_t(FramePitch) * g_bink->height, 0);
         g_frameNew = false;
@@ -226,6 +241,7 @@ namespace
             spdlog::info("LoadingVideo: closed for {}", name ? name : "a movie");
             Close();
         }
+        std::lock_guard bink_lock(BinkApiLock());
         return g_gameBinkOpen(name, flags);
     }
 
