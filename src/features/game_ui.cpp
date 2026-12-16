@@ -18,7 +18,8 @@ namespace GameUI
     void SelectCamera(SafetyHookContext&);
     void SelectWorld(SafetyHookContext&);
     void WorldDrawn(SafetyHookContext&);
-    void Capture(uint8_t*, uint8_t*, bool);
+    bool Capture(uint8_t*, uint8_t*, bool);
+    void PublishSaveProgress(Producer&, float);
     void SendLayer(Producer&, uint8_t*, uint8_t*, bool);
     void Media(Producer&, uint64_t, std::string, std::string, std::vector<std::string>);
     namespace
@@ -256,11 +257,19 @@ namespace GameUI
         }
     }
 
-    void BeforeStack(uint8_t* stack)
+    bool BeforeStack(uint8_t* stack)
     {
-        if (!game || !scct::GEngine || !game->linked() || game->activeLoad() || DisplayMode_Current() == 0) return;
-        if (game->capabilities() & EE_UI_CAP_SEMANTIC)
-            Capture(stack, Viewport(static_cast<uint8_t*>(scct::GEngine)), (game->capabilities() & EE_UI_CAP_GRAPHICS) != 0);
+        if (!game || !scct::GEngine || !game->linked() || game->activeLoad() || DisplayMode_Current() == 0) return false;
+        if (!(game->capabilities() & EE_UI_CAP_SEMANTIC)) return false;
+        return Capture(stack, Viewport(static_cast<uint8_t*>(scct::GEngine)), (game->capabilities() & EE_UI_CAP_GRAPHICS) != 0);
+    }
+
+    bool ProgressBar(float progress)
+    {
+        if (!game || !game->linked() || !(game->capabilities() & EE_UI_CAP_SEMANTIC) || DisplayMode_Current() == 0)
+            return false;
+        if (!game->activeLoad()) PublishSaveProgress(*game, progress);
+        return true;
     }
 
     bool Enabled()

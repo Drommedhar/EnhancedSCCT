@@ -114,7 +114,7 @@ namespace GameUI
             frame.cursor_y = int16_t(std::lround(point.y));
         }
 
-        unsigned Snapshot(uint8_t* view, uint8_t* page, uint8_t* hud, uint8_t* training, bool graphics)
+        unsigned Snapshot(uint8_t* view, uint8_t* page, uint8_t* hud, uint8_t* training, bool worldMessage, bool graphics)
         {
             if (GraphicsSnapshot(frame, view, page, graphics))
             {
@@ -132,7 +132,7 @@ namespace GameUI
             if (HudPageSnapshot(controls, page, training))
             {
                 if (hud && (ee::gameui::hud_pages::inventory(id) || ee::gameui::hud_pages::saving(id) ||
-                    ee::gameui::hud_pages::training(id) || id == Id("P_MsgBox")))
+                    ee::gameui::hud_pages::training(id) || (id == Id("P_MsgBox") && worldMessage)))
                     HudSnapshot(frame, nullptr, hud, hud);
                 if (id != Id("P_QuickInventory_pc")) ShellCursor();
                 frame.selection = -1;
@@ -321,9 +321,10 @@ namespace GameUI
         captured = rendered = false;
     }
 
-    void Capture(uint8_t* stack, uint8_t* view, bool graphics)
+    bool Capture(uint8_t* stack, uint8_t* view, bool graphics)
     {
         captured = false;
+        surface = EE_UI_SURFACE_NONE;
         if (auto renderer = view ? Read<uint8_t*>(view, 0x60) : nullptr)
         {
             Surface back;
@@ -337,13 +338,13 @@ namespace GameUI
         }
         auto first = Read<uint8_t*>(stack, 4);
         auto last = Read<uint8_t*>(stack, 8);
-        if (!view || !first || last <= first) return;
+        if (!view || !first || last <= first) return false;
         auto page = Read<uint8_t*>(last - 8, 0);
         auto renderer = Read<uint8_t*>(view, 0x60);
-        if (!page || !renderer) return;
+        if (!page || !renderer) return false;
         frame = {};
         frame.page = Read<uint32_t>(page, 0x14);
-        if (frame.page == Id("P_FadeBlack") || frame.page == Id("P_Movies")) return;
+        if (frame.page == Id("P_FadeBlack") || frame.page == Id("P_Movies")) return false;
         frame.cursor_x = MenuCursor_Visible() ? ee::gameui::menu::encodeCursorX(Read<int16_t>(stack, 0x16)) :
             ee::gameui::menu::hiddenCursor;
         frame.cursor_y = Read<int16_t>(stack, 0x18);
@@ -357,12 +358,30 @@ namespace GameUI
             if (id == Id("P_hud") || id == Id("P_hudCoop")) hud = layer;
             if (id == Id("P_MsgBox_Training") || id == Id("P_MsgBox_Training2")) training = layer;
         }
-        surface = Snapshot(view, page, hud, training, graphics);
-        if (surface == EE_UI_SURFACE_NONE) return;
+        const bool worldMessage = hud && last - first >= 16 && Read<uint8_t*>(last - 16, 0) == hud;
+        surface = Snapshot(view, page, hud, training, worldMessage, graphics);
+        if (surface == EE_UI_SURFACE_NONE) return false;
         auto device = Read<IDirect3DDevice9*>(renderer, 0x4d3c);
         Surface back;
         if (device && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
             captured = Copy(device, back.Get(), before);
+        return surface == EE_UI_SURFACE_MENU && ee::gameui::hud_pages::saving(frame.page);
+    }
+
+    void PublishSaveProgress(ee::gameui::Producer& game, float width)
+    {
+        if (surface != EE_UI_SURFACE_MENU || !ee::gameui::hud_pages::saving(frame.page) ||
+            !std::isfinite(width) || screenWidth <= 0) return;
+        const float fraction = width / (screenWidth * (211.f / 640));
+        for (unsigned i = 0; i < controls.count; ++i)
+        {
+            auto& row = controls.controls[i];
+            if (row.id != Id("progress")) continue;
+            row.value = int(std::lround(213 * std::clamp(fraction, 0.f, 1.f)));
+            game.scene(surface, frame.page);
+            game.layer(frame, &controls);
+            break;
+        }
     }
 
     void SendLayer(ee::gameui::Producer& game, uint8_t* renderer, uint8_t* view, bool trace)
