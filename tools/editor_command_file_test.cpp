@@ -4,6 +4,11 @@
 
 int main()
 {
+    auto skins = EditorCommandFile::Assignment(L"plugin setprop Tower Skins (None,Material'Pkg.Red')");
+    assert(skins.target == L"Tower" && skins.property == L"Skins" && skins.value == L"(None,Material'Pkg.Red')");
+    auto shader = EditorCommandFile::Assignment(L"PLUGIN SETPROP MyLevel.Group.Test Diffuse Texture'Pkg.Blue'");
+    assert(shader.target == L"MyLevel.Group.Test" && shader.value == L"Texture'Pkg.Blue'");
+    assert(EditorCommandFile::Assignment(L"PLUGIN SETPROP Foo Skins").target.empty());
     auto commands = EditorCommandFile::Parse(
         L"# Load the stock map\r\n"
         L"\r\n"

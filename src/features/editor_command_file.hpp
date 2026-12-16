@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cwctype>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -52,6 +53,22 @@ namespace EditorCommandFile
             command.remove_prefix(1);
         }
         return verb;
+    }
+
+    struct PropertyAssignment
+    {
+        std::wstring target, property, value;
+    };
+
+    inline PropertyAssignment Assignment(const std::wstring& command)
+    {
+        if (PluginVerb(command) != L"SETPROP") return {};
+        std::wistringstream input(command);
+        PropertyAssignment result;
+        std::wstring word;
+        input >> word >> word >> result.target >> result.property;
+        std::getline(input >> std::ws, result.value);
+        return result.value.empty() ? PropertyAssignment{} : result;
     }
 
     // The value of KEY= in a command, quoted ("a b") or up to the next blank, the way UnrealEd's Parse reads it.

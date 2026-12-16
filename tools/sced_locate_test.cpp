@@ -159,6 +159,8 @@ namespace
         known.Fill();
         known.bytes[0x1E00] = 0x90;                    // the CSG's prologue no longer matches
         auto table = Locate(known.View());
+        Check(table.objectImports == github.objectImports && table.errorOutput == github.errorOutput,
+              "known editor exposes material creation imports");
         Check(table.csg == github.csg && table.fromTable == std::vector<std::string>{"brush CSG"} &&
               table.missing.empty() && table.build == github.name, "a known build falls back to its table entry");
 
@@ -170,6 +172,7 @@ namespace
         Check(!Parse(cut.bytes.data(), 0x100, Fake::Base), "headers cut short");
         Fake empty(0x12345678, 0x8000);
         auto none = Locate(empty.View());
+        Check(!none.objectImports && !none.errorOutput, "no material creation imports for unrecognized builds");
         Check(none.missing.size() == 5 && !none.editorGlobal && !none.exec, "an unknown build with no pattern reports all five");
     }
 

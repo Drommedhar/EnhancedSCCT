@@ -165,6 +165,8 @@ namespace ScctEdLocate
         uint32_t patrolInfo = 0;        // Patrol Tool's MakePatrolInfo(EInfoPoint*)
         uint32_t navMeshFactory = 0;    // STATICMESH ADD NAV=TRUE's nav mesh factory
         uint32_t csg = 0;               // the brush CSG entry BRUSH ADD and SUBTRACT call
+        uint32_t objectImports = 0;    // FName constructor and UObject creation imports
+        uint32_t errorOutput = 0;
         std::string build;              // the known build's name, or "unknown"
         std::vector<std::string> fromTable;
         std::vector<std::string> missing;
@@ -175,15 +177,15 @@ namespace ScctEdLocate
         const char* name;
         uint32_t timestamp;
         uint32_t imageSize;
-        uint32_t editorGlobal, exec, patrolInfo, navMeshFactory, csg;
+        uint32_t editorGlobal, exec, patrolInfo, navMeshFactory, csg, objectImports, errorOutput;
     };
 
     // SCCTEd builds seen so far. The GitHub release is what users get from EnhancedLauncher.exe.
     constexpr std::array<KnownBuild, 2> KnownBuilds{{
         {"Enhanced SCCT v1.0 GitHub release (3,449,344 bytes)", 0x6B1CDBC0, 0x407000,
-         0x28190C, 0x14A60, 0x170EC0, 0x133C00, 0xE3170},
+         0x28190C, 0x14A60, 0x170EC0, 0x133C00, 0xE3170, 0x262C2C, 0x263234},
         {"Enhanced SCCT v1.0 preview (3,437,056 bytes)", 0x6B135FFC, 0x404000,
-         0x27F90C, 0x15C60, 0x16F5A0, 0x131A70, 0xE0EA0},
+         0x27F90C, 0x15C60, 0x16F5A0, 0x131A70, 0xE0EA0, 0x25FD4C, 0x260354},
     }};
 
     inline const KnownBuild* Known(const Image& image)
@@ -245,6 +247,11 @@ namespace ScctEdLocate
     {
         auto found = Scan(image);
         auto known = Known(image);
+        if (known)
+        {
+            found.objectImports = known->objectImports;
+            found.errorOutput = known->errorOutput;
+        }
         found.build = known ? known->name : "unknown";
         auto fill = [&](uint32_t& value, uint32_t table, const char* name) {
             if (value)

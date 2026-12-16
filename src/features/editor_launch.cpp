@@ -12,6 +12,9 @@
 
 #include <atomic>
 #include <deque>
+#include <set>
+#include "scctedit/properties.hpp"
+#include "scctedit/catalog.hpp"
 
 // Launches the editor through SCCTEd.dll when GIsEditor is set.
 // The editor needs the game's GIsEditor store disabled, shared viewport device release skipped,
@@ -520,12 +523,106 @@ namespace
 
     bool ClearDoorPortals();
 
+    namespace Batch
+    {
+        using namespace EditorObjects;
+
+        bool MatchesPath(Object item, const std::string& path)
+        {
+            std::string remaining = path;
+            while (item)
+            {
+                auto dot = remaining.rfind('.');
+                if (_stricmp(remaining.c_str() + (dot + 1), NameOf(item))) return false;
+                item = Field<Object>(item, ObjectOuter);
+                if (dot == remaining.npos) return !item;
+                remaining.resize(dot);
+            }
+            return false;
+        }
+
+        Object PropertyTarget(const std::string& actorName)
+        {
+            if (actorName.find('.') != std::string::npos)
+            {
+                auto leaf = actorName.substr(actorName.rfind('.') + 1);
+                for (auto item : EditorCatalog::Loaded())
+                    if (item && !_stricmp(NameOf(item), leaf.c_str())
+                        && EditorCatalog::Derives(ClassOf(item), "Material") && MatchesPath(item, actorName))
+                        return item;
+                return nullptr;
+            }
+            Object actor = nullptr;
+            auto actors = Field<scct::ScctTArray>(CurrentLevel(), LevelActors);
+            if (actors.ArrayNum > 0 && actors.ArrayNum < 200000 && scct::IsReadable(actors.Data, actors.ArrayNum * sizeof(Object)))
+                for (auto item : std::span(static_cast<Object*>(actors.Data), size_t(actors.ArrayNum)))
+                    if (item && !_stricmp(NameOf(item), actorName.c_str())) { actor = item; break; }
+            return actor;
+        }
+
+        // SCCTEd's New Material dialog creates the package and group. The editor's NEWOBJECT
+        // path constructs a UObject with an FName, flags, template, error device and instance graph.
+        bool NewMaterial(const std::wstring& command, const char* type)
+        {
+            using MakeName = int*(__thiscall*)(int*, const wchar_t*, int, int);
+            using Package = Object(__cdecl*)(Object, const wchar_t*);
+            using Construct = Object(__cdecl*)(Object, Object, int, int, Object, Object, Object);
+            auto imports = EditorHost::ScctEd(&ScctEdLocate::Addresses::objectImports);
+            auto error = EditorHost::ScctEd(&ScctEdLocate::Addresses::errorOutput);
+            auto package = EditorCommandFile::Value(command, L"PACKAGE");
+            auto group = EditorCommandFile::Value(command, L"GROUP");
+            auto name = EditorCommandFile::Value(command, L"NAME");
+            if (!imports || !error || package != L"MyLevel" || group.empty() || name.empty()) return false;
+            auto makeName = Field<MakeName>(imports, 0);
+            auto createPackage = Field<Package>(imports, 0x3c);
+            auto construct = Field<Construct>(imports, 0x34);
+            if (!makeName || !createPackage || !construct) return false;
+            Object cls = nullptr;
+            for (auto item : EditorCatalog::Loaded())
+                if (item && MatchesPath(item, type) && !std::strcmp(NameOf(ClassOf(item)), "Class"))
+                {
+                    cls = item;
+                    break;
+                }
+            if (!cls) return false;
+            auto outer = createPackage(nullptr, package.c_str());
+            if (!outer) return false;
+            auto parent = createPackage(outer, group.c_str());
+            if (!parent) return false;
+            int id = 0;
+            makeName(&id, name.c_str(), 1, 0);
+            constexpr int publicStandalone = 0x80004;
+            return id && construct(cls, parent, id, publicStandalone, nullptr, Field<Object>(Field<Object>(error, 0), 0), nullptr);
+        }
+
+        bool SetProperty(const std::wstring& command)
+        {
+            auto assignment = EditorCommandFile::Assignment(command);
+            if (assignment.target.empty()) return false;
+            auto target = PropertyTarget(Utf8(assignment.target));
+            if (!target) return false;
+            auto key = Utf8(assignment.property);
+            bool written = false;
+            EditorProperties::Visit(target, [&](const EditorProperties::Item& item, uint32_t) {
+                if (_stricmp(key.c_str(), item.name.c_str())) return false;
+                written = item.Write(target, assignment.value);
+                spdlog::info("EditorCommands: {} -> {} ({})", Utf8(command), written, Utf8(item.Read()));
+                return true;
+            });
+            return written;
+        }
+    }
+
     // A command of the command file or of the SCCTEd link: an UnrealEd command, or a PLUGIN verb
     int ExecuteCommand(EditorExec_t exec, void* execThis, void* output, const std::wstring& command)
     {
         auto verb = EditorCommandFile::PluginVerb(command);
+        if (EditorCommandFile::StartsWithWord(command, L"OBJ NEW CLASS=Shader")) return Batch::NewMaterial(command, "Engine.Shader");
+        if (EditorCommandFile::StartsWithWord(command, L"OBJ NEW CLASS=SCX_basic_material"))
+            return Batch::NewMaterial(command, "Engine.SCX_basic_material");
         if (verb.empty())
             return exec(execThis, command.c_str(), output);
+        if (verb == L"SETPROP") return Batch::SetProperty(command);
         if (verb == L"STARTAT" || verb == L"CHECKSTART")
             return EditorHost::StartAt(EditorCommandFile::Value(command, L"FILE"), verb == L"CHECKSTART");
         if (verb == L"BIND" || verb == L"CHECKBIND")
