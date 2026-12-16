@@ -2,6 +2,8 @@
 #include "editor_launch.hpp"
 #include "scctedit/objects.hpp"
 #include "scctedit/catalog.hpp"
+#include <set>
+#include "scctedit/properties.hpp"
 #include "ue_reflect.hpp"
 #include <fstream>
 
@@ -378,6 +380,23 @@ bool EditorHost::World(const std::wstring& file)
     {
         spdlog::error("EditorCommands: PLUGIN WORLD needs FILE= and a loaded level with a model");
         return false;
+    }
+    // The zones' lighting as the level holds it, LevelInfo's too (the zone of places no ZoneInfo claims; Open Map's T3D
+    // copy leaves the LevelInfo out): ZONEPROP <actor> <property>=<text>
+    static const std::set<std::string> zoneKeys{"AmbientHue", "AmbientSaturation", "AmbientBrightness", "bDistanceFog",
+        "DistanceFogColor", "DistanceFogStart", "DistanceFogEnd", "InteriorZone"};
+    EditorCatalog::Array actors(CurrentLevel(), LevelActors, sizeof(Object));
+    for (int i = 0; i < actors.values.ArrayNum; ++i)
+    {
+        auto actor = Raw<Object>(actors.At(i), 0);
+        if (!actor || !EditorCatalog::Derives(ClassOf(actor), "ZoneInfo")) continue;
+        EditorProperties::Visit(actor, [&](const EditorProperties::Item& item, uint32_t) {
+            if (!zoneKeys.contains(item.name)) return false;
+            std::string value;
+            for (wchar_t c : item.Read()) value += c > 31 && c < 127 ? static_cast<char>(c) : '?';
+            rows << "ZONEPROP " << NameOf(actor) << ' ' << item.name << '=' << value << '\n';
+            return false;
+        });
     }
     auto text = rows.str();
     std::ofstream out(std::filesystem::path(file), std::ios::binary);
