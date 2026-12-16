@@ -650,6 +650,9 @@ bool pt::bk::Fail(HRESULT hr, const char* what)
         const HRESULT removed = device ? device->GetDeviceRemovedReason() : S_OK;
         spdlog::error("PathTracing: {} failed ({:08X}, device removed reason {:08X}); path tracing off for this session",
             what, static_cast<uint32_t>(hr), static_cast<uint32_t>(removed));
+        // E_OUTOFMEMORY in this 32-bit process is mostly its address space running out: show what holds it
+        if (hr == E_OUTOFMEMORY)
+            LogAddressSpace("when it ran out");
         pt::Device::ReportRemoval(what);
     }
     disabled = true;
