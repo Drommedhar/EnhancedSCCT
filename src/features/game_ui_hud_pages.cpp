@@ -172,6 +172,15 @@ void training(Page& out,Node page,Node active){
     }
 }
 
+void saveNotice(Page& out,Node page){
+    for(auto id:{controlId("T_saving"),controlId("T_Warning")}) caption(out,page,id);
+    auto progress=read<Node>(element(page,controlId("progress")),4);
+    if(progress){
+        const auto width=read<int16_t>(progress,10)-read<int16_t>(progress,8);
+        add(out,Kind::Slider,controlId("progress")," ",false,std::clamp(width,0,213));
+    }
+}
+
 void missionResult(Page& out,Node page){
     auto result=label(page,controlId("L_missionfailed"));
     if(result.empty()) result=label(page,controlId("L_missionsuccess"));
@@ -188,6 +197,7 @@ bool HudPageSnapshot(menu::Page& out,uint8_t* page,uint8_t* trainingPage){
     out={};
     if(id==controlId("P_QuickInventory_pc")) inventory(out,page,pcSlots);
     else if(id==controlId("P_QuickInventory_New")) inventory(out,page,padSlots);
+    else if(hud_pages::saving(id)) saveNotice(out,page);
     else if(id==controlId("P_endmission")) missionResult(out,page);
     else if(hud_pages::training(id)) training(out,page,trainingPage);
     else if(id==controlId("P_VirtualKeyboard")){
