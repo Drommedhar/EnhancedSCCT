@@ -12,6 +12,8 @@ namespace GameInput
     // Sees every message of the game's window before the game does; true: the game does not get that one
     using Tap = bool (*)(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     void SetTap(Tap tap);
+    // A second tap, ahead of the first, for the game UI presenter's input in exclusive fullscreen (game_ui_composite.cpp)
+    void SetUiTap(Tap tap);
     // The game's window, once the game has read input through it; nullptr before
     HWND Window();
 }
