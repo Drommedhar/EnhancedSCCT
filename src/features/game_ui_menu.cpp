@@ -99,6 +99,15 @@ namespace GameUI
             target[count] = 0;
         }
 
+        std::string Utf8(std::wstring_view text)
+        {
+            std::string utf8(text.size() * 4, 0);
+            auto count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), int(text.size()),
+                utf8.data(), int(utf8.size()), nullptr, nullptr);
+            utf8.resize(count);
+            return utf8;
+        }
+
         using EnhancedPage::Crc32;
         Role TableRole(uint32_t page, uint32_t child)
         {
@@ -162,10 +171,7 @@ namespace GameUI
         if (!length || length > 4096 || capacity < length) return {};
         auto text = capacity < 8 ? reinterpret_cast<const wchar_t*>(item) : *reinterpret_cast<const wchar_t* const*>(item);
         if (!text || !scct::IsReadable(text, (length + 1) * 2) || text[length]) return {};
-        std::string utf8(length * 4, 0);
-        auto n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, length, utf8.data(), int(utf8.size()), nullptr, nullptr);
-        utf8.resize(n);
-        return utf8;
+        return Utf8({text, length});
     }
 
     namespace
@@ -212,12 +218,12 @@ namespace GameUI
         };
 
         constexpr SettingLabel SoundLabels[] = {
-            {Crc32("S_Voice"), Crc32("L_Voice"), Crc32("L_VoiceValue")},
+            {Crc32("B_OriginalVoices"), Crc32("L_OriginalVoices"), Crc32("L_OriginalVoicesValue")},
             {Crc32("S_Music"), Crc32("L_Music"), Crc32("L_MusicValue")},
             {Crc32("S_Ambient"), Crc32("L_Ambient"), Crc32("L_AmbientValue")},
             {Crc32("S_SFX"), Crc32("L_SFX"), Crc32("L_SFXValue")},
             {Crc32("B_Voice"), Crc32("L_VoiceChatEnable"), Crc32("L_VoiceChatEnableValue")},
-            {Crc32("B_OriginalVoices"), Crc32("L_OriginalVoices"), Crc32("L_OriginalVoicesValue")},
+            {Crc32("S_Voice"), Crc32("L_Voice"), Crc32("L_VoiceValue")},
         };
 
         constexpr SettingLabel EnhancedLabels[] = {
@@ -236,7 +242,8 @@ namespace GameUI
             if (page == Crc32("P_SoundSettings")) settings = SoundLabels;
             if (page == Crc32("P_EnhancedSettings")) settings = EnhancedLabels;
             if (settings.empty()) return;
-            auto last = out.controls + out.count;
+            auto first = out.controls;
+            auto last = first + out.count;
             for (auto& setting : settings)
             {
                 auto find = [&](uint32_t id) {
@@ -250,8 +257,35 @@ namespace GameUI
                     caption->id = 0;
                 }
                 if (auto value = find(setting.value); value != last) value->id = 0;
+                std::rotate(first, control, control + 1);
+                ++first;
             }
             out.count = uint32_t(std::remove_if(out.controls, last, [](const Control& row) { return !row.id; }) - out.controls);
+        }
+
+        void AddCurrentTab(Page& out, uint32_t page)
+        {
+            uint32_t id = 0;
+            const wchar_t* name = nullptr;
+            switch (page)
+            {
+            case Crc32("P_Controls_keyboard"): case Crc32("P_Controls_joystick"):
+                id = Crc32("B_Controls"); name = L"Controls"; break;
+            case Crc32("P_SoundSettings"): id = Crc32("B_Sounds"); name = L"Sounds"; break;
+            case Crc32("P_EnhancedSettings"): id = Crc32("B_Enhanced"); name = L"Enhanced"; break;
+            default: return;
+            }
+            auto end = out.controls + out.count;
+            if (out.count == std::size(out.controls) || std::any_of(out.controls, end,
+                [id](const Control& row) { return row.id == id; })) return;
+            auto& tab = out.controls[out.count++];
+            tab.id = id;
+            tab.kind = Kind::Text;
+            tab.role = Role::Tab;
+            tab.checked = true;
+            auto caption = page == Crc32("P_EnhancedSettings") ? std::wstring(L"ENHANCED") :
+                EnhancedPage::Text(L"MenuSettings", name, L"Localization\\PreGame_PC");
+            CopyText(tab.text, Utf8(caption));
         }
 
         void AddPrompts(Page& out, uint8_t* page)
@@ -262,12 +296,11 @@ namespace GameUI
                 std::wstring button, label;
                 while (out.count < std::size(out.controls) && std::getline(prompts, button, L',') && std::getline(prompts, label, L','))
                 {
-                    auto text = button + L"    " + EnhancedPage::Text(L"NAVIGATION", label.c_str(), L"Localization\\System");
-                    int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), int(text.size()), nullptr, 0, nullptr, nullptr);
-                    if (size <= 0 || size >= int(sizeof(Control::text))) continue;
+                    auto labelText = EnhancedPage::Text(L"NAVIGATION", label.c_str(), L"Localization\\System");
+                    if (labelText.empty()) continue;
                     auto& row = out.controls[out.count++];
                     row.kind = Kind::Button;
-                    WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), int(text.size()), row.text, size, nullptr, nullptr);
+                    CopyText(row.text, Utf8(button + L"    " + labelText));
                 }
             }
         }
@@ -317,6 +350,7 @@ namespace GameUI
 
     bool MenuSnapshot(ee::gameui::menu::Page& out, uint8_t* page)
     {
+        if (!EnhancedPage::Resolve()) return false;
         static const auto pages = ReadCatalog();
         auto schema = pages.find(Field<uint32_t>(page, 0x14));
         if (schema == pages.end()) return false;
@@ -347,7 +381,8 @@ namespace GameUI
             if (heading != end) std::rotate(out.controls, heading, heading + 1);
         }
         MergeSettings(out, context.page);
+        AddCurrentTab(out, context.page);
         AddPrompts(out, page);
-        return out.count != 0;
+        return out.count && out.count < std::size(out.controls);
     }
 }

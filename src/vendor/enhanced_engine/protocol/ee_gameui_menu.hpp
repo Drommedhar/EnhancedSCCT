@@ -4,6 +4,8 @@
 #include <algorithm>
 
 namespace ee::gameui::menu {
+constexpr int16_t hiddenCursor=-1;
+constexpr int16_t encodeCursorX(int16_t x){return x==hiddenCursor?-2:x;}
 enum class Kind : uint8_t { Text, Button, Item, Check, Slider, Edit };
 enum class Role : uint8_t {
     Generic, Tab, Heading, Action, Primary, Secondary, Third, SaveName, SaveTime, NameHeader, TimeHeader
@@ -62,6 +64,12 @@ inline bool valid(const Page& page){
 struct Cell {
     float x,y,width,height;
 };
+constexpr Cell previewBounds{59,69,529,162};
+constexpr bool nativePreview(uint32_t page){
+    return page==controlId("P_MenuLoadGame") || page==controlId("P_MenuLoadLevel") ||
+        page==controlId("P_MenuSaveGame") || page==controlId("P_CoopLoadGame") ||
+        page==controlId("P_CoopSaveGame");
+}
 constexpr int sliderStepWidth=40;
 constexpr int tabColumn(uint32_t id){
     switch(id){
@@ -79,7 +87,7 @@ struct Layout {
     unsigned first=0, last=0;
     bool bindings=false, saves=false;
     Cell cells[128]{};
-    explicit Layout(const Page& page,bool joystick=false,bool main=false){
+    explicit Layout(const Page& page,bool joystick=false,uint32_t id=0){
         int base=4096;
         for(unsigned i=0;i<page.count;i++){
             auto& c=page.controls[i];
@@ -88,12 +96,12 @@ struct Layout {
             if(c.role>=Role::Heading && c.role<=Role::SaveTime && c.value<base) base=c.value;
         }
         if(bindings || saves){
-            table(page,base,joystick);
+            table(page,base,joystick,nativePreview(id));
             return;
         }
-        regular(page,main);
+        regular(page,mainPage(id),nativePreview(id));
     }
-    void regular(const Page& page,bool main){
+    void regular(const Page& page,bool main,bool preview){
         unsigned rows=0, actions=0, tabs=0, edits=0, focus=0;
         last=page.count;
         auto end=page.controls+last;
@@ -102,6 +110,7 @@ struct Layout {
         for(unsigned i=0;i<last;i++){
             auto& control=page.controls[i];
             if(main && control.kind==Kind::Text) continue;
+            if(preview && control.id==controlId("L_Level")) continue;
             if(control.role==Role::Tab) ++tabs;
             else if(isAction(control,listPage)) ++actions;
             else if(listPage && control.kind==Kind::Edit) ++edits;
@@ -111,13 +120,17 @@ struct Layout {
             }
         }
         unsigned actionColumns=main?6:4, actionLines=(actions+actionColumns-1)/actionColumns;
-        unsigned perColumn=main?9:std::max(1,12-int(actionLines+edits)-(tabs!=0));
-        unsigned columns=main || rows<=perColumn?1:2;
+        unsigned perColumn=main?9:preview?6:std::max(1,12-int(actionLines+edits)-(tabs!=0));
+        unsigned columns=main || preview || rows<=perColumn?1:2;
         unsigned capacity=perColumn*columns, start=focus/capacity*capacity;
         float width=(main?296.f:466.f)/columns;
         float buttonWidth=(main?534.f:466.f)/actionColumns;
         unsigned row=0, action=0, info=0, edit=0;
         for(unsigned i=0;i<last;i++){
+            if(preview && page.controls[i].id==controlId("L_Level")){
+                cells[i]={87,239,462,22};
+                continue;
+            }
             if(main && page.controls[i].kind==Kind::Text){
                 cells[i]={291,155+17.f*info++,292,17};
                 continue;
@@ -139,7 +152,8 @@ struct Layout {
             if(row>=start && row<start+capacity){
                 unsigned index=row-start;
                 cells[i]={(main?291.f:87.f)+width*(index/perColumn),
-                    (main?225.f:tabs?132.f:112.f)+(main?19.f:24.f)*(index%perColumn),width-4,main?18.f:23.f};
+                    (main?225.f:preview?266.f:tabs?132.f:112.f)+(main?19.f:preview?18.f:24.f)*(index%perColumn),
+                    width-4,main?18.f:preview?17.f:23.f};
             }
             ++row;
         }
@@ -157,12 +171,13 @@ struct Layout {
         }
         return matched?position:-1;
     }
-    void table(const Page& page,int base,bool joystick){
+    void table(const Page& page,int base,bool joystick,bool preview){
         last=page.count;
         unsigned footer=0;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
-            float y=136.f+(float(c.value)-base)*18;
+            float y=(preview?266.f:136.f)+(float(c.value)-base)*18;
+            if(preview && c.role>=Role::SaveName && c.role<=Role::SaveTime && y>=374) continue;
             if(c.role>=Role::Heading && c.role<=Role::Third){
                 int row=bindingRow(page,c);
                 if(row<0 || row>=10) continue;
@@ -175,12 +190,13 @@ struct Layout {
             case Role::Primary: cells[i]=joystick?Cell{398,y,151,17}:Cell{272,y,91,17}; break;
             case Role::Secondary: cells[i]={365,y,91,17}; break;
             case Role::Third: cells[i]={458,y,91,17}; break;
-            case Role::NameHeader: cells[i]={87,110,263,22}; break;
-            case Role::TimeHeader: cells[i]={352,110,197,22}; break;
+            case Role::NameHeader: cells[i]={87,preview?239.f:110.f,263,22}; break;
+            case Role::TimeHeader: cells[i]={352,preview?239.f:110.f,197,22}; break;
             case Role::SaveName: cells[i]={87,y,263,17}; break;
             case Role::SaveTime: cells[i]={352,y,197,17}; break;
             default:
-                if(joystick) cells[i]={87+233.f*(footer%2),338+22.f*(footer/2),229,21};
+                if(preview) cells[i]={87+116.f*(footer%4),378+22.f*(footer/4),112,21};
+                else if(joystick) cells[i]={87+233.f*(footer%2),338+22.f*(footer/2),229,21};
                 else if(bindings && footer>=4)
                     cells[i]={87+154.f*((footer-4)%3),360+22.f*((footer-4)/3),150,21};
                 else cells[i]={87+116.f*(footer%4),338+22.f*(footer/4),112,21};

@@ -229,7 +229,7 @@ namespace EnhancedPage
         auto list = Element(g_findChild(page, id));
         if (!list || !g_listSelect) return false;
         g_listSelect(list, index, 0, 0);
-        return true;
+        return Field<int16_t>(list, List_Selected) == index;
     }
 
     void SelectItem(uint8_t* handler, uint32_t id, int index)

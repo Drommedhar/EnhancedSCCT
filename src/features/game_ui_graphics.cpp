@@ -14,6 +14,7 @@
 #include "turn_off_distance.hpp"
 #include "vendor/enhanced_engine/protocol/ee_gameui_graphics.hpp"
 #include "vendor/enhanced_engine/protocol/ee_gameui_protocol.h"
+#include "vendor/enhanced_engine/protocol/ee_gameui_menu.hpp"
 #include <cmath>
 
 namespace GameUI
@@ -236,7 +237,7 @@ namespace GameUI
 
         POINT Pointer(POINT native)
         {
-            if (!state.width || !state.height || native.x < 0) return {-1, -1};
+            if (!state.width || !state.height) return {-1, -1};
             const double scale = state.height / 480.0;
             const double left = (state.width - 640 * scale) / 2;
             return {LONG(std::lround((left + native.x * scale) * 1000 / state.width)),
@@ -295,7 +296,7 @@ namespace GameUI
 
     bool GraphicsSnapshot(ee_ui_layer& frame, uint8_t* view, uint8_t* page, bool negotiated)
     {
-        if (!negotiated || !IsGraphics(frame.page))
+        if (!negotiated || !IsGraphics(frame.page) || !EnhancedPage::Resolve())
         {
             if (frame.page != Crc32("P_MsgBox")) current = nullptr;
             return false;
@@ -324,9 +325,12 @@ namespace GameUI
             for (auto& row : options)
                 if (row.key >= HDR && !(row.key == HDR && state.values[HDR]))
                     state.disabled |= uint64_t(1) << row.key;
-        auto cursor = Pointer({frame.cursor_x, frame.cursor_y});
-        frame.cursor_x = int16_t(cursor.x);
-        frame.cursor_y = int16_t(cursor.y);
+        if (frame.cursor_x != ee::gameui::menu::hiddenCursor)
+        {
+            auto cursor = Pointer({frame.cursor_x, frame.cursor_y});
+            frame.cursor_x = int16_t(cursor.x);
+            frame.cursor_y = int16_t(cursor.y);
+        }
         frame.selection = int16_t(state.selected);
         frame.length = sizeof state;
         std::memcpy(frame.labels, &state, sizeof state);
@@ -343,15 +347,16 @@ namespace GameUI
         switch (key)
         {
         case VK_LBUTTON: return Click(native, menus);
-        case VK_TAB: case 0xca: return Tab(1);
+        case VK_TAB: return Tab(1);
         case VK_UP: state.selected = (state.selected + Count - 1) % Count; break;
         case VK_DOWN: state.selected = (state.selected + 1) % Count; break;
-        case VK_PRIOR: case 0xcc: state.selected = adjacentGroup(state.selected, -1); break;
-        case VK_NEXT: case 0xcd: state.selected = adjacentGroup(state.selected, 1); break;
+        case VK_PRIOR: state.selected = adjacentGroup(state.selected, -1); break;
+        case VK_NEXT: state.selected = adjacentGroup(state.selected, 1); break;
         case VK_LEFT: Change(-1, menus); break;
         case VK_RIGHT: case VK_RETURN: case 0xc8: Change(1, menus); break;
         case 0xc9: case 0xcf: return KeyResult::Back;
-        case VK_ESCAPE: case VK_RBUTTON: return KeyResult::Native;
+        case VK_ESCAPE: case VK_RBUTTON:
+        case 0xca: case 0xcb: case 0xcc: case 0xcd: return KeyResult::Native;
         default: break;
         }
         return KeyResult::Handled;

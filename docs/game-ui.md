@@ -4,7 +4,8 @@
 
 The presenter reads the native menu cursor and uses the same visibility
 decision as Magma. Mode, Solo and pause snapshots carry native controls,
-including action buttons and the active controller prompt labels.
+including action buttons and the active controller prompt labels. Load, Save
+and Missions preserve the native preview and mission details.
 
 Path tracing persists [PathTracing] Enabled in the plugins copy of
 EnhancedSCCT.ini. Startup configures the game's renderer and reads that
@@ -137,8 +138,8 @@ matched across every pair.
 The localized loadout inventory test passed all 32 selections against
 the mission data and engine renderer. D:\SCCT-ui2\watch2\direct shows
 the selected inventory name and count. The 39 Graphics settings use six
-groups. Page Up and Page Down or the controller shoulders switch groups.
-Arrow keys or the D-pad select and adjust options. The page shows the
+groups. Page Up and Page Down switch groups. The controller shoulders follow
+the native settings tabs. Arrow keys or the D-pad select and adjust options. The page shows the
 running renderer's restrictions even when the saved path tracing or relief
 choice is pending a restart. Emissive lighting forces the traced light meter.
 The shared header's availability checks passed in the hidden x86 stand-in.

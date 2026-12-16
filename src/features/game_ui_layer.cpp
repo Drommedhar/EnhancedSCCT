@@ -120,6 +120,29 @@ namespace GameUI
             return EE_UI_SURFACE_MENU;
         }
 
+        bool RestoreWithPreview(IDirect3DDevice9* device, IDirect3DSurface9* source, IDirect3DSurface9* back)
+        {
+            D3DSURFACE_DESC desc{};
+            if (FAILED(back->GetDesc(&desc))) return false;
+            const auto [x, y, width, height] = ee::gameui::menu::previewBounds;
+            const float scale = desc.Height / 480.f;
+            const float left = (desc.Width - 640 * scale) / 2;
+            auto screenX = [&](float value) { return std::clamp(LONG(left + value * scale), 0L, LONG(desc.Width)); };
+            const RECT preview{screenX(x), LONG(y * scale), screenX(x + width), LONG((y + height) * scale)};
+            const RECT restore[] = {
+                {0, 0, LONG(desc.Width), preview.top},
+                {0, preview.bottom, LONG(desc.Width), LONG(desc.Height)},
+                {0, preview.top, preview.left, preview.bottom},
+                {preview.right, preview.top, LONG(desc.Width), preview.bottom},
+            };
+            for (auto& rect : restore)
+            {
+                if (rect.left >= rect.right || rect.top >= rect.bottom) continue;
+                if (FAILED(device->StretchRect(source, &rect, back, &rect, D3DTEXF_NONE))) return false;
+            }
+            return true;
+        }
+
         bool Publish(ee::gameui::Producer& game, IDirect3DDevice9* device, bool preview)
         {
             if (!device || !captured || surface == EE_UI_SURFACE_NONE) return false;
@@ -132,6 +155,8 @@ namespace GameUI
             const auto& source = preview ? camera : before;
             if ((preview || surface == EE_UI_SURFACE_HUD) && DrawWorldColor(device, source.texture.Get(), back.Get()))
                 return true;
+            if (complex && ee::gameui::menu::nativePreview(frame.page))
+                return RestoreWithPreview(device, source.image.Get(), back.Get());
             return SUCCEEDED(device->StretchRect(source.image.Get(), nullptr, back.Get(), nullptr, D3DTEXF_NONE));
         }
 
@@ -178,14 +203,15 @@ namespace GameUI
     {
         if (!page || surface != EE_UI_SURFACE_MENU || Read<uint32_t>(page, 0x14) != frame.page) return KeyResult::Native;
         using namespace ee::gameui::menu;
-        Layout layout(controls, frame.page == Id("P_Controls_joystick"), mainPage(frame.page));
+        Layout layout(controls, frame.page == Id("P_Controls_joystick"), frame.page);
         int hit = layout.hit(native.x, native.y);
         if (hit < 0) return KeyResult::Handled;
         auto& row = controls.controls[hit];
         if (!row.enabled || row.kind == Kind::Text) return KeyResult::Handled;
         if (row.kind == Kind::Item)
         {
-            if (EnhancedPage::FocusListItem(page, row.id, row.value) && row.focused) return KeyResult::Activate;
+            if (EnhancedPage::FocusListItem(page, row.id, row.value) && (row.focused || mainPage(frame.page)))
+                return KeyResult::Activate;
             return KeyResult::Handled;
         }
         if (!EnhancedPage::FocusTab(page, row.id)) return KeyResult::Handled;
@@ -252,7 +278,8 @@ namespace GameUI
         frame = {};
         frame.page = Read<uint32_t>(page, 0x14);
         if (frame.page == Id("P_FadeBlack") || frame.page == Id("P_Movies")) return;
-        frame.cursor_x = MenuCursor_Visible() ? Read<int16_t>(stack, 0x16) : -1;
+        frame.cursor_x = MenuCursor_Visible() ? ee::gameui::menu::encodeCursorX(Read<int16_t>(stack, 0x16)) :
+            ee::gameui::menu::hiddenCursor;
         frame.cursor_y = Read<int16_t>(stack, 0x18);
         uint8_t* hud = nullptr;
         for (auto entry = first; entry < last; entry += 8)
