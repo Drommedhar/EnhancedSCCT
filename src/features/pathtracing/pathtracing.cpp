@@ -169,6 +169,15 @@ FEATURE(PreInit, PathTracing)
 
     if (bPathTracing != 0)
     {
+        // Without the large-address-aware flag the game has 2 GB of address space, which path tracing runs out of as a
+        // large level starts; the launcher's install sets the flag in the Steam executable (docs/Installer.md)
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(GetModuleHandleW(nullptr));
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(reinterpret_cast<const uint8_t*>(dos) + dos->e_lfanew);
+        if (nt->FileHeader.Characteristics & IMAGE_FILE_LARGE_ADDRESS_AWARE)
+            spdlog::info("PathTracing: the game is large-address-aware (4 GB of address space)");
+        else
+            spdlog::warn("PathTracing: the game is not large-address-aware: 2 GB of address space, which large levels run "
+                "out of with path tracing. Install with the launcher, which sets the flag in the Steam executable");
         if (PathTracing_ForcesGameSettings())
             ForceGameSettings();
         else
