@@ -58,6 +58,7 @@ namespace
     // An overlay's hold on the game's input and its tap on the window's messages (raw_input.hpp)
     bool          bHeld    = false;
     GameInput::Tap inputTap = nullptr;
+    GameInput::Tap uiTap = nullptr;
 
     template <typename T>
     T& At(void* object, ptrdiff_t offset)
@@ -103,6 +104,8 @@ namespace
 
     LRESULT CALLBACK RawInputWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     {
+        if (uiTap && msg != WM_DESTROY && uiTap(hWnd, msg, wParam, lParam))
+            return 0;
         if (inputTap && msg != WM_DESTROY && inputTap(hWnd, msg, wParam, lParam))
             return 0;
 
@@ -249,6 +252,11 @@ bool GameInput::Held()
 void GameInput::SetTap(Tap tap)
 {
     inputTap = tap;
+}
+
+void GameInput::SetUiTap(Tap tap)
+{
+    uiTap = tap;
 }
 
 HWND GameInput::Window()

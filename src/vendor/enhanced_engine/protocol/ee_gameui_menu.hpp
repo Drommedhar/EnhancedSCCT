@@ -68,8 +68,8 @@ struct Cell {
 // the shell panel on the left. The game keeps its cursor and clicks in its 640x480 menu space, centred at 4:3.
 namespace shell {
 inline constexpr float left=11,width=406,tabWidth=107,tabTop=68,tabHeight=51,listTop=209,row=49,tableRow=36,saveRow=40;
-inline constexpr float actionTop=836,actionHeight=44,actionStep=50,promptTop=954,promptHeight=32,promptWidth=100;
-inline constexpr float infoTop=686,infoBottom=910;
+inline constexpr float actionTop=836,actionHeight=44,actionStep=50,promptTop=930,promptHeight=34,promptWidth=100;
+inline constexpr float infoTop=686,infoBottom=910,cardLeft=470,cardWidth=490,cardTop=132,cardBodyTop=290;
 }
 struct Point {
     float x,y;
@@ -79,18 +79,24 @@ constexpr Point toShell(float nativeX,float nativeY,float width,float height){
     float scale=height/480,left=(width-640*scale)/2;
     return {(left+nativeX*scale)*1000/width,nativeY*1000/480};
 }
-// The save's or mission's picture, right of the shell, and the picture the game draws for it in its menu space.
-inline constexpr Cell previewArea{470,132,490,428};
+// The save's or mission's picture and the details panel under it share one column, centred right of the shell.
+inline constexpr Cell previewArea{470,132,490,778};
+// The details panel: padding, one row each for mission, difficulty and save time, and the gap above it.
+inline constexpr float previewGap=20,previewPad=20,previewRow=50,previewRows=3;
+inline constexpr float previewDetailsHeight=previewGap+2*previewPad+previewRows*previewRow;
 inline constexpr Cell previewSource{62,72,153,152};
 struct Rect {
     float left,top,right,bottom;
 };
-// The picture's place in window pixels: the source aspect, as large as the area allows, at its top left.
+// The picture's place in window pixels: the source aspect, as large as the column allows with the details below it,
+// the group centred in the area.
 constexpr Rect previewTarget(float width,float height){
-    float areaWidth=previewArea.width*width/1000,areaHeight=previewArea.height*height/1000;
+    float details=previewDetailsHeight*height/1000;
+    float areaWidth=previewArea.width*width/1000,areaHeight=previewArea.height*height/1000-details;
     float aspect=previewSource.width/previewSource.height;
     float w=std::min(areaWidth,areaHeight*aspect),h=w/aspect;
-    float left=previewArea.x*width/1000,top=previewArea.y*height/1000;
+    float left=(previewArea.x+previewArea.width/2)*width/1000-w/2;
+    float top=(previewArea.y+previewArea.height/2)*height/1000-(h+details)/2;
     return {left,top,left+w,top+h};
 }
 // The save details the game shows beside its picture, read from its save info area.
@@ -149,9 +155,9 @@ struct Layout {
         unsigned prompts=0;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
-            if(previewPage(id) && previewText(c.id)>=0)
-                cells[i]={previewArea.x,previewArea.y+previewArea.height+20+38.f*previewText(c.id),previewArea.width,36};
-            else if(isPrompt(c))
+            // The save details have no cell: the presenter draws them in the panel under the picture.
+            if(previewPage(id) && previewText(c.id)>=0) continue;
+            if(isPrompt(c))
                 cells[i]={20+shell::promptWidth*prompts++,shell::promptTop,shell::promptWidth-4,shell::promptHeight};
             else if(c.role==Role::Tab)
                 cells[i]={shell::tabWidth*tabColumn(c.id),shell::tabTop,shell::tabWidth,shell::tabHeight};
@@ -180,7 +186,7 @@ struct Layout {
         unsigned actionLines=(actions+3)/4;
         float actionsTop=shell::actionTop-shell::actionStep*(actionLines?actionLines-1:0);
         float editTop=actionsTop-(shell::row+6)*edits;
-        float bottom=(main?float(shell::infoTop):editTop)-8;
+        float bottom=editTop-8;
         unsigned perColumn=std::max(1,int((bottom-shell::listTop)/shell::row));
         if(main) perColumn=std::min(perColumn,9u);
         unsigned columns=main || preview || rows<=perColumn?1:2;
@@ -191,7 +197,7 @@ struct Layout {
             auto& control=page.controls[i];
             if(placed(control,preview)) continue;
             if(main && control.kind==Kind::Text){
-                cells[i]={20,shell::infoTop+52+34.f*info++,386,32};
+                cells[i]={shell::cardLeft+24,shell::cardBodyTop+40.f*info++,shell::cardWidth-48,36};
                 continue;
             }
             if(isAction(control,listPage)){

@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "game_ui.hpp"
 #include "game_ui_color.hpp"
+#include "game_ui_composite.hpp"
+#include "display_mode.hpp"
 #include "scct_globals.hpp"
 #include "menu_cursor.hpp"
 #include "vendor/enhanced_engine/gamelink/producer.hpp"
@@ -192,24 +194,35 @@ namespace GameUI
             return SUCCEEDED(device->StretchRect(picture.image.Get(), nullptr, back, &target, D3DTEXF_NONE));
         }
 
+        bool Erase(IDirect3DDevice9* device, IDirect3DSurface9* back, bool preview, bool complex)
+        {
+            if (preview && !rendered) return SUCCEEDED(device->ColorFill(back, nullptr, 0xff030906));
+            const auto& source = preview ? camera : before;
+            const bool world = preview || surface == EE_UI_SURFACE_HUD ||
+                (complex && (frame.length || ee::gameui::hud_pages::world(frame.page)));
+            if (world && DrawWorldColor(device, source.texture.Get(), back)) return true;
+            if (complex && ee::gameui::menu::previewPage(frame.page)) return MovePreview(device, back, source.image.Get());
+            if (!world) return SUCCEEDED(device->ColorFill(back, nullptr, Backdrop));
+            return SUCCEEDED(device->StretchRect(source.image.Get(), nullptr, back, nullptr, D3DTEXF_NONE));
+        }
+
+        bool ShowLayer(ee::gameui::Producer& game, IDirect3DDevice9* device, bool preview)
+        {
+            Surface back;
+            if (!device || FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
+            const bool erased = Erase(device, back.Get(), preview, surface == EE_UI_SURFACE_MENU);
+            if (erased && DisplayMode_Current() == 0)
+                PresenterFrame(device, back.Get(), game.composite(), surface, game.sceneShown() == surface);
+            return erased;
+        }
+
         bool Publish(ee::gameui::Producer& game, IDirect3DDevice9* device, bool preview)
         {
             if (!device || !captured || surface == EE_UI_SURFACE_NONE) return false;
             game.scene(surface, frame.page);
-            bool complex = surface == EE_UI_SURFACE_MENU;
-            bool sent = surface == EE_UI_SURFACE_HUD ? game.layer(frame, extra) : game.layer(frame, complex ? &controls : nullptr);
-            if (!sent) return false;
-            Surface back;
-            if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
-            if (preview && !rendered) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, 0xff030906));
-            const auto& source = preview ? camera : before;
-            bool world = preview || surface == EE_UI_SURFACE_HUD ||
-                (complex && (frame.length || ee::gameui::hud_pages::world(frame.page)));
-            if (world && DrawWorldColor(device, source.texture.Get(), back.Get())) return true;
-            if (complex && ee::gameui::menu::previewPage(frame.page)) return MovePreview(device, back.Get(), source.image.Get());
-            // Menus and Graphics outside a paused mission: none of the game's menu, its movie or chrome remains.
-            if (!world) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, Backdrop));
-            return SUCCEEDED(device->StretchRect(source.image.Get(), nullptr, back.Get(), nullptr, D3DTEXF_NONE));
+            const bool sent = surface == EE_UI_SURFACE_HUD ? game.layer(frame, extra) :
+                game.layer(frame, surface == EE_UI_SURFACE_MENU ? &controls : nullptr);
+            return sent && ShowLayer(game, device, preview);
         }
 
         void Trace(uint8_t* view, bool sent, bool preview, unsigned visible)
@@ -318,6 +331,7 @@ namespace GameUI
         camera = {};
         picture = {};
         ReleaseWorldColor();
+        ReleasePresenterFrame();
         captured = rendered = false;
     }
 
@@ -390,13 +404,17 @@ namespace GameUI
     void SendLayer(ee::gameui::Producer& game, uint8_t* renderer, uint8_t* view, bool trace)
     {
         const bool linked = game.linked() && !game.activeLoad();
+        auto device = renderer ? Read<IDirect3DDevice9*>(renderer, 0x4d3c) : nullptr;
         // The blocking save can present several progress frames between two stack draws.
         if (linked && !captured && surface == EE_UI_SURFACE_MENU && ee::gameui::hud_pages::saving(frame.page))
+        {
+            if (DisplayMode_Current() == 0 && before.image) ShowLayer(game, device, false);
             return;
+        }
         bool active = linked && captured;
         bool preview = active && surface == EE_UI_SURFACE_GRAPHICS && GraphicsActive() && Paused(view);
         previewView = preview ? view : nullptr;
-        bool sent = active && Publish(game, Read<IDirect3DDevice9*>(renderer, 0x4d3c), preview);
+        bool sent = active && Publish(game, device, preview);
         if (!sent) game.scene(EE_UI_SURFACE_NONE, 0);
         if (trace) Trace(view, sent, preview, sent && game.sceneShown() == surface ? frame.page : 0);
         captured = rendered = false;
