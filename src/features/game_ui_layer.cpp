@@ -389,7 +389,11 @@ namespace GameUI
 
     void SendLayer(ee::gameui::Producer& game, uint8_t* renderer, uint8_t* view, bool trace)
     {
-        bool active = game.linked() && !game.activeLoad() && captured;
+        const bool linked = game.linked() && !game.activeLoad();
+        // The blocking save can present several progress frames between two stack draws.
+        if (linked && !captured && surface == EE_UI_SURFACE_MENU && ee::gameui::hud_pages::saving(frame.page))
+            return;
+        bool active = linked && captured;
         bool preview = active && surface == EE_UI_SURFACE_GRAPHICS && GraphicsActive() && Paused(view);
         previewView = preview ? view : nullptr;
         bool sent = active && Publish(game, Read<IDirect3DDevice9*>(renderer, 0x4d3c), preview);
