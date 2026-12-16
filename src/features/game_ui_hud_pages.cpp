@@ -3,6 +3,7 @@
 #include "virtual_keyboard.hpp"
 #include "vendor/enhanced_engine/protocol/ee_gameui_hud_pages.hpp"
 #include <bit>
+#include <cmath>
 #include <span>
 
 namespace GameUI {
@@ -145,6 +146,11 @@ void music(Page& out,Node page){
     const bool focused=read<Node>(page,0x24)==child(page,id);
     for(int i=start;i<std::min(start+visible,int(rows.size()));++i)
         add(out,Kind::Item,id,rowText(rows[i],'\t'),focused && i==selected,i,read<uint32_t>(rows[i].data,0x30)!=0);
+    constexpr auto scrollbar=controlId("Slider_profile");
+    if(auto slider=child(page,scrollbar)){
+        int last=std::max(1,int(rows.size())-visible);
+        add(out,Kind::Slider,scrollbar," ",false,1000*start/last,(read<uint8_t>(slider,0x4c)&2)!=0);
+    }
 }
 
 void continuePrompt(Page& out,Node node){
@@ -226,6 +232,16 @@ bool HudPageSnapshot(menu::Page& out,uint8_t* page,uint8_t* trainingPage){
             const auto body=id==controlId("P_MsgBox")?controlId("L_MSG"):controlId("L_ChatBox");
             remove(out,body);
             caption(out,page,body);
+        }
+        if(id==controlId("P_GameOverOnline")){
+            constexpr auto scrollbar=controlId("Slider_chat");
+            auto slider=child(page,scrollbar);
+            if(slider){
+                auto value=read<float>(read<Node>(slider,8),0x8c);
+                if(std::isfinite(value))
+                    add(out,Kind::Slider,scrollbar," ",read<Node>(page,0x24)==slider,
+                        int(std::lround(value)),(read<uint8_t>(slider,0x4c)&2)!=0);
+            }
         }
     }
     return true;

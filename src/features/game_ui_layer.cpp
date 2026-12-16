@@ -256,7 +256,7 @@ namespace GameUI
         if (!page || surface != EE_UI_SURFACE_MENU || Read<uint32_t>(page, 0x14) != frame.page) return KeyResult::Native;
         using namespace ee::gameui::menu;
         if (ee::gameui::hud_pages::inventory(frame.page) || frame.page == Id("P_VirtualKeyboard") ||
-            frame.page == Id("P_endmission")) return KeyResult::Native;
+            frame.page == Id("P_endmission") || frame.page == Id("P_MusicsList")) return KeyResult::Native;
         auto layout = ee::gameui::hud_pages::handled(frame.page) ?
             ee::gameui::hud_pages::dialogLayout(controls, frame.page) :
             Layout(controls, frame.page == Id("P_Controls_joystick"), frame.page);
