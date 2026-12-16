@@ -2,6 +2,25 @@
 
 ## State
 
+Quick inventory and interactions (2026-12-16)
+
+The presenter leaves both quick inventory pages native. Ctrl and the
+right stick button retain the game's cursor targets, icon layout, counts,
+attachment navigation and release handling. On Lighthouse both held
+pages advanced level time at normal speed with input depth one.
+The presenter resumes when the page closes. The old inventory rendering
+path remains for compatibility with earlier producers.
+
+The HUD reads the first column of every interaction row in native order.
+The current index persists at rest. The row marker activates on held Use.
+An incomplete, oversized or unrecognized list keeps the native HUD.
+Lighthouse verified both sides of a door, computer, Grab Character,
+Interrogate and Body. Bank verified keypad, locked door and no action
+list at the ladder. Wheel down, down, up with Space held and D-pad down
+with B held matched the original. Live captures used 2560×1440, with
+1920×1080 covered by the hidden HUD render test. Local comparison index
+is D:/SCCT-w4a/index.html.
+
 The completion pass on integration/gameui2 pairs with eng/gameui2.
 The 1.2 batch at D:\SCCT-ui2\semantic3 verified the main menu,
 profile, save names, difficulty, menu-started gameplay, native starts,
