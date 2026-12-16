@@ -548,7 +548,7 @@ namespace
                 auto leaf = actorName.substr(actorName.rfind('.') + 1);
                 for (auto item : EditorCatalog::Loaded())
                     if (item && !_stricmp(NameOf(item), leaf.c_str())
-                        && EditorCatalog::Derives(ClassOf(item), "Shader") && MatchesPath(item, actorName))
+                        && EditorCatalog::Derives(ClassOf(item), "Material") && MatchesPath(item, actorName))
                         return item;
                 return nullptr;
             }
@@ -562,7 +562,7 @@ namespace
 
         // SCCTEd's New Material dialog creates the package and group. The editor's NEWOBJECT
         // path constructs a UObject with an FName, flags, template, error device and instance graph.
-        bool NewShader(const std::wstring& command)
+        bool NewMaterial(const std::wstring& command, const char* type)
         {
             using MakeName = int*(__thiscall*)(int*, const wchar_t*, int, int);
             using Package = Object(__cdecl*)(Object, const wchar_t*);
@@ -579,7 +579,7 @@ namespace
             if (!makeName || !createPackage || !construct) return false;
             Object cls = nullptr;
             for (auto item : EditorCatalog::Loaded())
-                if (item && MatchesPath(item, "Engine.Shader") && !std::strcmp(NameOf(ClassOf(item)), "Class"))
+                if (item && MatchesPath(item, type) && !std::strcmp(NameOf(ClassOf(item)), "Class"))
                 {
                     cls = item;
                     break;
@@ -617,7 +617,9 @@ namespace
     int ExecuteCommand(EditorExec_t exec, void* execThis, void* output, const std::wstring& command)
     {
         auto verb = EditorCommandFile::PluginVerb(command);
-        if (EditorCommandFile::StartsWithWord(command, L"OBJ NEW CLASS=Shader")) return Batch::NewShader(command);
+        if (EditorCommandFile::StartsWithWord(command, L"OBJ NEW CLASS=Shader")) return Batch::NewMaterial(command, "Engine.Shader");
+        if (EditorCommandFile::StartsWithWord(command, L"OBJ NEW CLASS=SCX_basic_material"))
+            return Batch::NewMaterial(command, "Engine.SCX_basic_material");
         if (verb.empty())
             return exec(execThis, command.c_str(), output);
         if (verb == L"SETPROP") return Batch::SetProperty(command);
