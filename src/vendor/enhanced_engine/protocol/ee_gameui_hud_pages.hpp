@@ -24,6 +24,7 @@ constexpr bool handled(uint32_t page){
 inline constexpr std::array savingSteps{
     controlId("square2"),controlId("square1"),controlId("square"),controlId("square3"),controlId("square4")
 };
+inline constexpr float trainingBottom=650,modalActionStep=56,modalActionInset=12;
 
 constexpr bool world(uint32_t page){
     return inventory(page) || saving(page) || training(page) || page==controlId("P_endmission");
@@ -38,6 +39,7 @@ inline menu::Layout dialogLayout(const menu::Page& controls,uint32_t page){
             case controlId("Slider_chat"): layout.cells[i]={480,661,466,44}; break;
             case controlId("L_Chat"): layout.cells[i]={480,720,336,55}; break;
             case controlId("B_Send"): layout.cells[i]={828,720,118,55}; break;
+            case controlId("L_OverText"): layout.cells[i]={20,752,386,48}; break;
             }
         }
         return layout;
@@ -45,9 +47,18 @@ inline menu::Layout dialogLayout(const menu::Page& controls,uint32_t page){
     if(page!=controlId("P_MsgBox") && !training(page)) return layout;
 
     unsigned action=0,prompt=0;
+    const unsigned actions=unsigned(std::count_if(controls.controls,controls.controls+controls.count,
+        [](const auto& c){return c.id && c.kind==menu::Kind::Button;}));
     for(unsigned i=0;i<controls.count;++i){
         auto& control=controls.controls[i];
-        if(control.id==controlId("L_MSG")) layout.cells[i]={287,305,426,346};
+        if(training(page)){
+            if(control.id && control.kind==menu::Kind::Button){
+                if(page==controlId("P_Footer_training2"))
+                    layout.cells[i]={362+140.f*action++,12,134,40};
+                else layout.cells[i]={281,trainingBottom-(actions-action++)*modalActionStep-modalActionInset,438,49};
+            }else layout.cells[i]={};
+        }
+        else if(control.id==controlId("L_MSG")) layout.cells[i]={287,305,426,346};
         else if(control.kind==menu::Kind::Button && control.id)
             layout.cells[i]={287+144.f*action++,731,134,54};
         else if(control.kind==menu::Kind::Text)

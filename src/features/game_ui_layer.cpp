@@ -20,6 +20,7 @@ namespace GameUI
     std::string MenuLabel(const uint8_t*);
     bool HudSnapshot(ee_ui_layer&, ee::gameui::hud::Extra*, uint8_t*, uint8_t*);
     bool HudPageSnapshot(ee::gameui::menu::Page&, uint8_t*, uint8_t*);
+    uint8_t* TrainingButtonArea(uint8_t*);
     void SpeechSnapshot(ee::gameui::hud::Extra&, uint8_t*, uint8_t*);
     namespace
     {
@@ -284,7 +285,9 @@ namespace GameUI
                 return KeyResult::Activate;
             return KeyResult::Handled;
         }
-        if (!EnhancedPage::FocusTab(page, row.id)) return KeyResult::Handled;
+        if (ee::gameui::hud_pages::training(frame.page) && row.kind == Kind::Button)
+            page = TrainingButtonArea(page);
+        if (!page || !EnhancedPage::FocusTab(page, row.id)) return KeyResult::Handled;
         if (row.kind == Kind::Slider)
             if (int step = sliderStep(layout.cells[hit], point.x))
                 return step < 0 ? KeyResult::Decrease : KeyResult::Increase;

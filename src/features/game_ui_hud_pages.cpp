@@ -153,13 +153,13 @@ void music(Page& out,Node page){
     }
 }
 
-void continuePrompt(Page& out,Node node){
+void continuePrompt(Page& out,Node node,bool compactPad=false){
     for(const auto id:{controlId("L_Continue"),controlId("L_Waiting")})
         add(out,Kind::Text,id,label(node,id),false,frameAlpha(node,id));
     auto press=label(node,controlId("L_Press"));
     auto next=label(node,controlId("L_ContinuePad"));
     if(!press.empty() && !next.empty())
-        add(out,Kind::Text,controlId("L_ContinuePad"),press+" A "+next,false,
+        add(out,Kind::Text,controlId("L_ContinuePad"),compactPad?next:press+" A "+next,false,
             frameAlpha(node,controlId("L_ContinuePad")));
 }
 
@@ -174,6 +174,7 @@ void training(Page& out,Node page,Node active){
         body+=rowText(row,'\n');
     }
     add(out,Kind::Text,controlId("L_MSG"),body);
+    add(out,Kind::Text,controlId("BG_ingame")," ",false,frameAlpha(popup,controlId("BG_ingame")));
 
     auto footer=read<uint32_t>(page,0x14)==controlId("P_Footer_training2")?page:read<Node>(list,0x54);
     continuePrompt(out,footer);
@@ -204,9 +205,19 @@ void missionResult(Page& out,Node page){
     }
     copy(out.name,result);
     add(out,Kind::Text,id,result,false,frameAlpha(page,id));
-    add(out,Kind::Text,controlId("Black")," ",false,frameAlpha(page,controlId("Black")));
-    continuePrompt(out,page);
+    // Magma can retain the final image keyframe until the opening animation first evaluates it.
+    const int frameTime=read<int32_t>(page,0x1c);
+    const int elapsed=read<int32_t>(page,0x18);
+    const float frame=frameTime>0?float(elapsed)/frameTime:0;
+    const auto fade=std::clamp((frame-16.f)/8.f,0.f,1.f);
+    add(out,Kind::Text,controlId("Black")," ",false,int(std::lround(255*fade)));
+    continuePrompt(out,page,true);
 }
+}
+
+uint8_t* TrainingButtonArea(uint8_t* page){
+    if(read<uint32_t>(page,0x14)==controlId("P_Footer_training2")) return page;
+    return const_cast<uint8_t*>(read<Node>(element(page,controlId("Lst_text")),0x54));
 }
 
 bool HudPageSnapshot(menu::Page& out,uint8_t* page,uint8_t* trainingPage){
@@ -234,6 +245,7 @@ bool HudPageSnapshot(menu::Page& out,uint8_t* page,uint8_t* trainingPage){
             caption(out,page,body);
         }
         if(id==controlId("P_GameOverOnline")){
+            caption(out,read<Node>(element(page,controlId("A_OverArea")),0x1c),controlId("L_OverText"));
             constexpr auto scrollbar=controlId("Slider_chat");
             auto slider=child(page,scrollbar);
             if(slider){
