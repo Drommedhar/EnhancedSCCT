@@ -2,6 +2,19 @@
 
 ## State
 
+### Conversation box, OPSAT and mission end (2026-12-16)
+
+Branch gameui-opsat-dialog pairs with engine eng/gameui-opsat-dialog. SpeechSnapshot in game_ui_hud.cpp reads P_hud
+A_Communications L_Text only while the game opens the box: back_black grows from zero height (top 39, bottom 39)
+to bottom 110. Between transmissions the element stays visible with its .mgm placeholder, which must never be shown.
+HUD frames send the text in a slot-backed hud::Extra block, so it never competes with the 448-byte inline record.
+Speech changes and box opening and closing are logged. The live Displace log shows the game revealing the line one
+character at a time, which the presenter follows. OPSAT pages, P_Computer and P_KeyPad, P_endmission,
+P_MenuGameOver, P_GameOverOnline and, during a mission, P_SavingScreen and the training pop-ups stay native.
+Evidence and limits are in the engine's docs/gameui.md State.
+
+### Phase 10 state
+
 The completion pass on integration/gameui2 pairs with eng/gameui2.
 The 1.2 batch at D:\SCCT-ui2\semantic3 verified the main menu,
 profile, save names, difficulty, menu-started gameplay, native starts,
