@@ -79,20 +79,24 @@ constexpr Point toShell(float nativeX,float nativeY,float width,float height){
     float scale=height/480,left=(width-640*scale)/2;
     return {(left+nativeX*scale)*1000/width,nativeY*1000/480};
 }
-// The save's or mission's picture, right of the shell, and the picture the game draws for it in its menu space.
-inline constexpr Cell previewArea{470,132,490,380};
-// The save details under the picture: one line each for mission, difficulty and the save time.
-inline constexpr Cell previewDetails{470,540,490,370};
+// The save's or mission's picture and the details panel under it share one column, centred right of the shell.
+inline constexpr Cell previewArea{470,132,490,778};
+// The details panel: padding, one row each for mission, difficulty and save time, and the gap above it.
+inline constexpr float previewGap=20,previewPad=20,previewRow=50,previewRows=3;
+inline constexpr float previewDetailsHeight=previewGap+2*previewPad+previewRows*previewRow;
 inline constexpr Cell previewSource{62,72,153,152};
 struct Rect {
     float left,top,right,bottom;
 };
-// The picture's place in window pixels: the source aspect, as large as the area allows, at its top left.
+// The picture's place in window pixels: the source aspect, as large as the column allows with the details below it,
+// the group centred in the area.
 constexpr Rect previewTarget(float width,float height){
-    float areaWidth=previewArea.width*width/1000,areaHeight=previewArea.height*height/1000;
+    float details=previewDetailsHeight*height/1000;
+    float areaWidth=previewArea.width*width/1000,areaHeight=previewArea.height*height/1000-details;
     float aspect=previewSource.width/previewSource.height;
     float w=std::min(areaWidth,areaHeight*aspect),h=w/aspect;
-    float left=previewArea.x*width/1000,top=previewArea.y*height/1000;
+    float left=(previewArea.x+previewArea.width/2)*width/1000-w/2;
+    float top=(previewArea.y+previewArea.height/2)*height/1000-(h+details)/2;
     return {left,top,left+w,top+h};
 }
 // The save details the game shows beside its picture, read from its save info area.
@@ -151,12 +155,9 @@ struct Layout {
         unsigned prompts=0;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
-            if(previewPage(id) && previewText(c.id)>=0){
-                int index=previewText(c.id);
-                float left=previewDetails.x+24+(index%2?170.f:0.f);
-                cells[i]={left,previewDetails.y+20+50.f*(index/2),index%2?296.f:166.f,44};
-            }
-            else if(isPrompt(c))
+            // The save details have no cell: the presenter draws them in the panel under the picture.
+            if(previewPage(id) && previewText(c.id)>=0) continue;
+            if(isPrompt(c))
                 cells[i]={20+shell::promptWidth*prompts++,shell::promptTop,shell::promptWidth-4,shell::promptHeight};
             else if(c.role==Role::Tab)
                 cells[i]={shell::tabWidth*tabColumn(c.id),shell::tabTop,shell::tabWidth,shell::tabHeight};
