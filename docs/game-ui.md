@@ -17,9 +17,21 @@ An incomplete, oversized or unrecognized list keeps the native HUD.
 Lighthouse verified both sides of a door, computer, Grab Character,
 Interrogate and Body. Bank verified keypad, locked door and no action
 list at the ladder. Wheel down, down, up with Space held and D-pad down
-with B held matched the original. Live captures used 2560×1440, with
-1920×1080 covered by the hidden HUD render test. Local comparison index
+with B held matched the original. Live captures used 2560x1440, with
+1920x1080 covered by the hidden HUD render test. Local comparison index
 is D:/SCCT-w4a/index.html.
+
+After a Release Win32 build, run the interaction regression from the
+mod root in an x86 VS prompt. It links the production HUD reader and
+menu label decoder with a synthetic Magma page. It checks row order,
+inactive and active selection, invalid columns, packet capacity, and
+native inventory fallback. Keep assertions enabled.
+
+```bat
+set obj=build\EnhancedSCCT\Release
+cl /nologo /std:c++latest /O2 /MT /EHsc /utf-8 /Isrc tools\game_ui_interaction_test.cpp /Fobuild\interaction.obj %obj%\game_ui_hud.obj %obj%\game_ui_menu.obj %obj%\stdafx.obj /Fe:build\interaction.exe /link /LTCG /OPT:REF
+build\interaction.exe
+```
 
 The completion pass on integration/gameui2 pairs with eng/gameui2.
 The 1.2 batch at D:\SCCT-ui2\semantic3 verified the main menu,
