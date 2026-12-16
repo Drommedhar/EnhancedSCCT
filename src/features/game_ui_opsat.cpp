@@ -9,6 +9,7 @@ namespace GameUI {
 void SpeechSnapshot(ee::gameui::hud::Extra&,uint8_t*,uint8_t*);
 bool MenuSnapshot(ee::gameui::menu::Page&,uint8_t*);
 std::string MenuLabel(const uint8_t*);
+std::string MenuUtf8(std::wstring_view);
 namespace {
 using namespace ee::gameui;
 using namespace menu;
@@ -142,6 +143,7 @@ void objectiveStates(Page& data,uint8_t* view){
     auto controller=ue::Reference(Field<Node>(view,0x30));
     auto mission=ue::Reference(property<Node>(controller,"MISSION"));
     auto goals=property<Array<Objective>>(mission,"Objectives");
+    std::string detail;
     for(int i=0;i<128;i++){
         auto goal=goals.at(i);
         if(!goal) break;
@@ -154,10 +156,31 @@ void objectiveStates(Page& data,uint8_t* view){
             if(c.id!=controlId("Lst_Goals") || c.kind!=Kind::Item) continue;
             wchar_t label[256]{};
             if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,c.text,-1,label,256)) continue;
-            if(CompareStringOrdinal(label,-1,localized.c_str(),-1,TRUE)==CSTR_EQUAL) c.checked=goal->status;
+            if(CompareStringOrdinal(label,-1,localized.c_str(),-1,TRUE)!=CSTR_EQUAL) continue;
+            c.checked=goal->status;
+            auto detailKey=terminated(goal->detail);
+            if(c.focused && detailKey && *detailKey){
+                auto description=EnhancedPage::Text(section,detailKey,package);
+                if(!description.starts_with(L"???")) detail=MenuUtf8(description);
+            }
         }
     }
+    if(!detail.empty()) append(data,{controlId("detailkey"),Kind::Text},detail);
 }
+
+// EKeyPad exposes result indicators, but no attempt counter. Count each
+// rising edge once, clearing the session when the player leaves the device.
+struct Attempts {
+    Node active=nullptr;
+    unsigned submitted=0;
+    bool showing=false;
+    void update(Node device,bool result){
+        if(active!=device) *this={device};
+        if(result && !showing) ++submitted;
+        showing=result;
+    }
+};
+Attempts attempts;
 
 void keypad(Page& data,ue::ObjectRef device){
     strcpy_s(data.name,"Keypad");
@@ -167,11 +190,22 @@ void keypad(Page& data,ue::ObjectRef device){
     constexpr std::string_view labels="123456789*0#";
     for(int i=0;i<12;i++)
         append(data,{opsat::key,Kind::Button,uint8_t(selected==i),1,0,i},labels.substr(i,1));
+    auto linked=ue::Reference(property<Node>(device,"LinkedLowRes"));
+    auto door=ue::Reference(property<Node>(linked.type?linked:device,"LinkedDoor"));
+    auto terminal=door.type?door:linked.type?linked:device;
+    if(terminal.type){
+        if(auto name=scct::NameAnsi(terminal.name)) append(data,{controlId("LinkedDoor"),Kind::Text},name);
+    }
+    bool result=false;
     for(auto name:{"dDenied","dGranted"}){
         auto light=ue::Reference(property<Node>(device,name));
-        if(light.type && !ue::ReadBool(light.Open(),ue::FindProperty(light.type,"bHidden","BoolProperty")).value_or(true))
+        if(light.type && !ue::ReadBool(light.Open(),ue::FindProperty(light.type,"bHidden","BoolProperty")).value_or(true)){
+            result=true;
             append(data,{controlId(name),Kind::Text},name==std::string_view("dGranted")?"Access granted":"Access denied");
+        }
     }
+    attempts.update(static_cast<Node>(device.address),result);
+    append(data,{controlId("Attempts"),Kind::Text},std::to_string(attempts.submitted));
 }
 
 // EHackingGameplay stores indices into each column's localized TextBit array.
@@ -235,6 +269,13 @@ bool OpsatSnapshot(Page& data,uint8_t* view,uint8_t* page){
     data.count=uint32_t(end-data.controls);
     children(data,page);
     if(id==controlId("P_Goals") && EnhancedPage::Resolve()) objectiveStates(data,view);
+    if(opsat::mapPage(id) && view){
+        auto controller=Field<uint8_t*>(view,0x30);
+        if(controller && scct::IsReadable(controller+0xf8,4)){
+            int yaw=Field<int>(controller,0xf8)&65535;
+            append(data,{controlId("MapCompass"),Kind::Text,0,0,0,yaw},{});
+        }
+    }
     return true;
 }
 
@@ -243,6 +284,7 @@ bool DeviceSnapshot(Page& data,ee_ui_layer& frame,uint8_t* view){
     auto player=Field<uint8_t*>(view,0x30);
     if(!player || !scct::IsReadable(player+0x4ad,1)) return false;
     auto type=player[0x4ad];
+    if(type!=3) attempts={};
     if(type!=1 && type!=3) return false;
     auto controller=ue::Reference(player);
     auto device=ue::Reference(property<Node>(controller,type==1?"HighResHacking":"HighResKeypad"));

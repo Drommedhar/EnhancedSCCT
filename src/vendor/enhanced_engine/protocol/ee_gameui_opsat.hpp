@@ -27,18 +27,28 @@ constexpr uint32_t content(uint32_t page){
     default: return 0;
     }
 }
-// The keypad is a projected model. EKeyPadInteraction performs its own hit test in the
-// 640x480 viewport, so the presenter places its keys over those same centres.
+constexpr bool mapPage(uint32_t page){return page==controlId("P_Map") || page==controlId("P_map");}
+constexpr int zoom(uint32_t id){
+    return id==controlId("B_View1")?1:id==controlId("B_View2")?2:id==controlId("B_View3")?3:0;
+}
+constexpr bool category(uint32_t id){return id==controlId("B_ArrowPrev") || id==controlId("B_ArrowNext");}
+// Keep the game's projected interaction intact. Map the original key centres
+// (185 + 30 * column, 201 + 36 * row) and the pointer into the same larger grid.
+constexpr menu::Point keypadPoint(float x,float y){
+    return {106+(x-185)*108/30,375+(y-201)*124/36};
+}
 constexpr menu::Cell deviceBounds(uint32_t id,int i,float width,float height){
-    // Projected centres in the game's 640x480 coordinates. The two address lists
-    // are separated by a hinge and the four selectable parts sit on a slope.
-    float x=185.f+30.f*(i%3),y=201.f+36.f*(i/3),w=26,h=30;
+    if(id==key){
+        auto centre=keypadPoint(185.f+30*(i%3),201.f+36*(i/3));
+        return {centre.x-50,centre.y-56,100,112};
+    }
+    float x,y,w,h;
     if(id==candidate){
         x=243;
         y=(i<8?43.5f:270.f)+18.9f*(i%8);
         w=120;
         h=18;
-    }else if(id==bit){
+    }else{
         x=391.f+34.f*i;
         y=384.f+8.f*i;
         w=32;
@@ -58,15 +68,13 @@ constexpr menu::Cell picture(uint32_t page,float width,float height){
 struct Layout {
     menu::Cell cells[128]{};
     Layout(uint32_t page,const menu::Page& data,float w=16,float h=9){
-        int items=0,actions=0,buttons=0;
-        for(unsigned i=0;i<data.count;++i){
-            auto& c=data.controls[i];
-            if(c.kind==menu::Kind::Button && c.id && c.id!=key && c.id!=bit && c.id!=controlId("B_securityaccess")) ++buttons;
-        }
-        float width=390.f/std::max(1,buttons);
+        int items=0,actions=0;
+        constexpr float width=menu::shell::width/4;
         for(unsigned i=0;i<data.count;++i){
             auto& c=data.controls[i];
             if(c.id==key || c.id==candidate || c.id==bit) cells[i]=deviceBounds(c.id,c.value,w,h);
+            else if(category(c.id)) cells[i]={c.id==controlId("B_ArrowPrev")?0.f:428.f*2/3,132,428.f/3,59};
+            else if(int level=zoom(c.id)) cells[i]={11.f+(level-1)*137,400,132,54};
             else if(c.id==controlId("B_securityaccess")) cells[i]={11,209,406,48};
             else if(c.kind==menu::Kind::Item){
                 bool main=page==controlId("P_Opsat");
@@ -74,7 +82,7 @@ struct Layout {
                 cells[i]={11,(computer?260.f:209.f)+(main?66:computer?46:49)*items,406,main?64.f:computer?45.f:48.f};
                 ++items;
             }else if(c.kind==menu::Kind::Button && c.id){
-                cells[i]={20.f+width*actions,843,width-5,58};
+                cells[i]={menu::shell::left+width*(actions%4),menu::shell::actionTop,width-6,menu::shell::actionHeight};
                 ++actions;
             }
         }

@@ -61,7 +61,10 @@ labels continue in adjacent records. DeviceSnapshot reads only visible gameplay 
 selected key, indicator lights, candidate addresses, scanned columns and timer. The game retains its interaction
 and pause logic. The menu layout and projected device centres are shared with eng/u2-opsat. show_hud.cpp hides
 chrome during DrawStack. game_ui_layer.cpp moves the isolated content to its presenter rectangle. The map uses
-the pre-Magma scene. See the engine's docs/gameui.md for live captures.
+the pre-Magma scene. The map compass uses the controller yaw in Unreal rotation units. For the selected objective
+the mission manager's detail key is localized in its section and package. On keypads, LinkedLowRes and LinkedDoor
+identify the terminal. The attempts number counts transitions into granted or denied during this interaction.
+There is no lifetime limit inferred from the number. See the engine's docs/gameui.md for live captures.
 
 ### Conversation box, OPSAT and mission end (2026-12-16)
 
