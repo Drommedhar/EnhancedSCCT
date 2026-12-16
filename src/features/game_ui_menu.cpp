@@ -221,7 +221,6 @@ namespace GameUI
                     auto& date = out.controls[out.count++];
                     date = row;
                     date.role = Role::SaveTime;
-                    date.checked = false;
                     CopyText(date.text, timestamp);
                 }
             }
