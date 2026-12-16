@@ -258,7 +258,7 @@ namespace GameUI
 
     void BeforeStack(uint8_t* stack)
     {
-        if (!game || !scct::GEngine || !game->linked() || game->activeLoad() || DisplayMode_Current() == 0) return;
+        if (!game || !scct::GEngine || !game->linked() || game->activeLoad()) return;
         if (game->capabilities() & EE_UI_CAP_SEMANTIC)
             Capture(stack, Viewport(static_cast<uint8_t*>(scct::GEngine)), (game->capabilities() & EE_UI_CAP_GRAPHICS) != 0);
     }
