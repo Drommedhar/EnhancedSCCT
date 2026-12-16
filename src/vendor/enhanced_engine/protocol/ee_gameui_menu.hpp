@@ -68,8 +68,8 @@ struct Cell {
 // the shell panel on the left. The game keeps its cursor and clicks in its 640x480 menu space, centred at 4:3.
 namespace shell {
 inline constexpr float left=11,width=406,tabWidth=107,tabTop=68,tabHeight=51,listTop=209,row=49,tableRow=36,saveRow=40;
-inline constexpr float actionTop=836,actionHeight=44,actionStep=50,promptTop=954,promptHeight=32,promptWidth=100;
-inline constexpr float infoTop=686,infoBottom=910;
+inline constexpr float actionTop=836,actionHeight=44,actionStep=50,promptTop=930,promptHeight=34,promptWidth=100;
+inline constexpr float infoTop=686,infoBottom=910,cardLeft=470,cardWidth=490,cardTop=132,cardBodyTop=290;
 }
 struct Point {
     float x,y;
@@ -80,7 +80,9 @@ constexpr Point toShell(float nativeX,float nativeY,float width,float height){
     return {(left+nativeX*scale)*1000/width,nativeY*1000/480};
 }
 // The save's or mission's picture, right of the shell, and the picture the game draws for it in its menu space.
-inline constexpr Cell previewArea{470,132,490,428};
+inline constexpr Cell previewArea{470,132,490,380};
+// The save details under the picture: one line each for mission, difficulty and the save time.
+inline constexpr Cell previewDetails{470,540,490,370};
 inline constexpr Cell previewSource{62,72,153,152};
 struct Rect {
     float left,top,right,bottom;
@@ -149,8 +151,11 @@ struct Layout {
         unsigned prompts=0;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
-            if(previewPage(id) && previewText(c.id)>=0)
-                cells[i]={previewArea.x,previewArea.y+previewArea.height+20+38.f*previewText(c.id),previewArea.width,36};
+            if(previewPage(id) && previewText(c.id)>=0){
+                int index=previewText(c.id);
+                float left=previewDetails.x+24+(index%2?170.f:0.f);
+                cells[i]={left,previewDetails.y+20+50.f*(index/2),index%2?296.f:166.f,44};
+            }
             else if(isPrompt(c))
                 cells[i]={20+shell::promptWidth*prompts++,shell::promptTop,shell::promptWidth-4,shell::promptHeight};
             else if(c.role==Role::Tab)
@@ -180,7 +185,7 @@ struct Layout {
         unsigned actionLines=(actions+3)/4;
         float actionsTop=shell::actionTop-shell::actionStep*(actionLines?actionLines-1:0);
         float editTop=actionsTop-(shell::row+6)*edits;
-        float bottom=(main?float(shell::infoTop):editTop)-8;
+        float bottom=editTop-8;
         unsigned perColumn=std::max(1,int((bottom-shell::listTop)/shell::row));
         if(main) perColumn=std::min(perColumn,9u);
         unsigned columns=main || preview || rows<=perColumn?1:2;
@@ -191,7 +196,7 @@ struct Layout {
             auto& control=page.controls[i];
             if(placed(control,preview)) continue;
             if(main && control.kind==Kind::Text){
-                cells[i]={20,shell::infoTop+52+34.f*info++,386,32};
+                cells[i]={shell::cardLeft+24,shell::cardBodyTop+40.f*info++,shell::cardWidth-48,36};
                 continue;
             }
             if(isAction(control,listPage)){
