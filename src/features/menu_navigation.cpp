@@ -210,9 +210,8 @@ namespace
             auto context = Context(self);
             int16_t pos[2]{-1, -1};
             if (context) std::memcpy(pos, context + 0x16, sizeof pos);
-            auto menus = *reinterpret_cast<void**>(static_cast<uint8_t*>(self) + Interaction_Menus);
             POINT pointer{pos[0], pos[1]};
-            auto action = click ? GameUI::MenuClick(top, pointer) : GameUI::GraphicsKey(top, key, pointer, menus);
+            auto action = click ? GameUI::MenuClick(top, pointer) : GameUI::GraphicsKey(top, key, pointer);
             if (action != GameUI::KeyResult::Native)
             {
                 s_swallowRelease[key] = true;

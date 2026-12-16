@@ -8,6 +8,7 @@
 #include "fps_limit.hpp"
 #include "pathtracing/pathtracing.hpp"
 #include "pathtracing/pt_device.hpp"
+#include "pathtracing/pt_runtime_files.hpp"
 #include "script_call.hpp"
 #include "smaa.hpp"
 #include "shadow_resolution.hpp"
@@ -26,6 +27,9 @@ namespace GameUI
         using EnhancedPage::Field;
 
         State state{};
+        enum class TracingPrompt { None, Warning, Download };
+        TracingPrompt tracingPrompt = TracingPrompt::None;
+        TracingModal tracingModal{};
         uint8_t* current = nullptr;
         HWND window = nullptr;
         uint8_t* viewport = nullptr;
@@ -191,7 +195,7 @@ namespace GameUI
             return true;
         }
 
-        bool Apply(Key key, int n, int step, void* menus)
+        bool Apply(Key key, int n, int step)
         {
             float scaled = n * .01f;
             switch (key)
@@ -206,7 +210,6 @@ namespace GameUI
             }
             case SMAA: return Smaa_Set(n != 0);
             case TurnOffDistanceScale: return TurnOffDistance_Set(float(distances[n]));
-            case PathTracing: return EnhancedGraphics_RequestTracing(n != 0, menus);
             case Upscaler: return PathTracing_SetUpscaler(n);
             case UpscalerQuality: return PathTracing_SetUpscaleQuality(n);
             case Denoiser: return PathTracing_SetDenoiser(n != 0);
@@ -251,19 +254,92 @@ namespace GameUI
                 page == Crc32("P_EnhancedPathTracing") || page == Crc32("P_EnhancedHdr");
         }
 
-        void Change(int step, void* menus)
+        void OpenTracingPrompt(TracingPrompt prompt)
+        {
+            tracingPrompt = prompt;
+            tracingModal = {};
+            tracingModal.focused = 1;
+            EnhancedGraphics_TracingModal(prompt == TracingPrompt::Download, tracingModal);
+            spdlog::info("GameUI: path tracing {} confirmation opened",
+                prompt == TracingPrompt::Warning ? "notice" : "download");
+        }
+
+        void SaveTracing(bool enabled)
+        {
+            if (enabled && !pt::Device::Supported())
+            {
+                state.error = 1;
+                spdlog::warn("GameUI: the selected GPU does not support path tracing");
+                return;
+            }
+
+            state.error = !PathTracing_Set(enabled);
+            state.values[PathTracing] = PathTracing_Setting();
+            if (state.error)
+            {
+                spdlog::warn("GameUI: could not save PathTracing.Enabled={} to EnhancedSCCT.ini", int(enabled));
+                return;
+            }
+            if (enabled)
+            {
+                const auto files = PtFiles_Status().state;
+                if (files == PtFilesState::Missing || files == PtFilesState::Failed)
+                    OpenTracingPrompt(TracingPrompt::Download);
+            }
+        }
+
+        void AnswerTracingPrompt(bool yes)
+        {
+            const auto prompt = std::exchange(tracingPrompt, TracingPrompt::None);
+            spdlog::info("GameUI: path tracing {} confirmation {}",
+                prompt == TracingPrompt::Warning ? "notice" : "download", yes ? "accepted" : "declined");
+            if (!yes) return;
+            if (prompt == TracingPrompt::Download)
+                PtFiles_StartDownload();
+            else if (EnhancedGraphics_AcceptTracingNotice())
+                SaveTracing(true);
+            else
+                state.error = 1;
+        }
+
+        void TracingPromptInput(int key, POINT native)
+        {
+            switch (key)
+            {
+            case VK_LBUTTON:
+            {
+                const auto p = Pointer(native);
+                const auto option = tracingOptionAt(p.x, p.y);
+                if (option >= 0) AnswerTracingPrompt(option == 0);
+                break;
+            }
+            case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT:
+                tracingModal.focused = 1 - tracingModal.focused;
+                break;
+            case VK_RETURN: case 0xc8:
+                AnswerTracingPrompt(tracingModal.focused == 0);
+                break;
+            case VK_ESCAPE: case VK_RBUTTON: case 0xc9: case 0xcf:
+                AnswerTracingPrompt(false);
+                break;
+            }
+        }
+
+        void Change(int step)
         {
             auto& row = options[state.selected];
             if (!active(state, row.key)) return;
             auto& previous = state.values[row.key];
-            int value = advance(row, previous, step);
-            state.error = !Apply(row.key, value, step, menus);
+            const int value = advance(row, previous, step);
             if (row.key == PathTracing)
             {
-                previous = PathTracing_Setting();
-                spdlog::info("GameUI: graphics PathTracing requested {} saved {} accepted {}", value, previous, !state.error);
+                if (value && !EnhancedGraphics_TracingNoticeAccepted())
+                    OpenTracingPrompt(TracingPrompt::Warning);
+                else
+                    SaveTracing(value != 0);
                 return;
             }
+            state.error = !Apply(row.key, value, step);
             if (!state.error) previous = value;
             spdlog::info("GameUI: graphics {} index {} applied {}", row.id, value, !state.error);
         }
@@ -275,7 +351,7 @@ namespace GameUI
                 ? KeyResult::Activate : KeyResult::Handled;
         }
 
-        KeyResult Click(POINT native, void* menus)
+        KeyResult Click(POINT native)
         {
             auto [x, y] = Pointer(native);
             if (x < 0 || x >= panelWidth) return KeyResult::Handled;
@@ -288,7 +364,7 @@ namespace GameUI
             if (index < Count && options[index].group == group)
             {
                 state.selected = index;
-                if (x >= 250) Change(x < 327 ? -1 : 1, menus);
+                if (x >= 250) Change(x < 327 ? -1 : 1);
             }
             return KeyResult::Handled;
         }
@@ -298,11 +374,10 @@ namespace GameUI
     {
         if (!negotiated || !IsGraphics(frame.page) || !EnhancedPage::Resolve())
         {
-            if (frame.page == Crc32("P_MsgBox")) EnhancedGraphics_BoxWatch(true);
-            else current = nullptr;
+            current = nullptr;
+            tracingPrompt = TracingPrompt::None;
             return false;
         }
-        EnhancedGraphics_BoxWatch(false);
         auto owner = Field<uint8_t*>(view, 0x1f0);
         window = owner ? Field<HWND>(owner, 4) : nullptr;
         if (!window) return false;
@@ -311,6 +386,7 @@ namespace GameUI
         {
             current = page;
             state = {};
+            tracingPrompt = TracingPrompt::None;
             if (frame.page == Crc32("P_EnhancedHdr")) state.selected = HDR;
             if (frame.page == Crc32("P_EnhancedPathTracing") || frame.page == Crc32("P_EnhancedGraphics"))
                 state.selected = PathTracing;
@@ -319,7 +395,6 @@ namespace GameUI
             ReadProperties();
         }
         ReadRenderer();
-        if (EnhancedGraphics_TakeTracingFailure() && state.selected == PathTracing) state.error = 1;
         availability(state, pt::Device::Active(), PathTracing_ForcesGameSettings(), PathTracing_ReliefRunning());
         if (!pt::Device::Supported() && !state.values[PathTracing])
             state.disabled |= uint64_t(1) << PathTracing;
@@ -336,26 +411,36 @@ namespace GameUI
         frame.selection = int16_t(state.selected);
         frame.length = sizeof state;
         std::memcpy(frame.labels, &state, sizeof state);
+        if (tracingPrompt != TracingPrompt::None)
+        {
+            std::memcpy(frame.labels + sizeof state, &tracingModal, sizeof tracingModal);
+            frame.length += sizeof tracingModal;
+        }
         return true;
     }
 
-    KeyResult GraphicsKey(uint8_t* page, int key, POINT native, void* menus)
+    KeyResult GraphicsKey(uint8_t* page, int key, POINT native)
     {
         if (!page || current != page || !IsGraphics(Field<uint32_t>(page, 0x14))) return KeyResult::Native;
         constexpr int directions[] = {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT};
         if (key >= 0x97 && key <= 0x9a) key = directions[key - 0x97];
         if (key >= 0xc4 && key <= 0xc7) key = directions[key - 0xc4];
+        if (tracingPrompt != TracingPrompt::None)
+        {
+            TracingPromptInput(key, native);
+            return KeyResult::Handled;
+        }
         state.error = 0;
         switch (key)
         {
-        case VK_LBUTTON: return Click(native, menus);
+        case VK_LBUTTON: return Click(native);
         case VK_TAB: return Tab(1);
         case VK_UP: state.selected = (state.selected + Count - 1) % Count; break;
         case VK_DOWN: state.selected = (state.selected + 1) % Count; break;
         case VK_PRIOR: state.selected = adjacentGroup(state.selected, -1); break;
         case VK_NEXT: state.selected = adjacentGroup(state.selected, 1); break;
-        case VK_LEFT: Change(-1, menus); break;
-        case VK_RIGHT: case VK_RETURN: case 0xc8: Change(1, menus); break;
+        case VK_LEFT: Change(-1); break;
+        case VK_RIGHT: case VK_RETURN: case 0xc8: Change(1); break;
         default: return KeyResult::Native;
         }
         return KeyResult::Handled;

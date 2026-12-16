@@ -650,14 +650,6 @@ namespace
     }
 }
 
-uint8_t* EnhancedSettings_GraphicsHandler(void* menus)
-{
-    for (auto& [controller, handler] : g_handlers)
-        if (handler.menus == menus)
-            if (auto graphics = OurGraphics(static_cast<uint8_t*>(controller))) return graphics;
-    return nullptr;
-}
-
 FEATURE(PreInit, EnhancedSettings)
 {
     if (!bEnhancedSettings)
