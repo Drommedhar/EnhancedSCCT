@@ -198,6 +198,17 @@ namespace EditorCatalog
         constexpr size_t nodeSize = 128, modelSize = 0x800;
         if (!Surfaces(level, -1, rows)) return false;
         auto model = Field<Object>(level, 0x80);
+        // Each surface's material by its full path (SURFACES gives the bare name): Package.Group.Name
+        Array surfaces(model, 0x98, 0x7C);
+        for (int i = 0; i < surfaces.values.ArrayNum; ++i)
+            if (auto material = Raw<Object>(surfaces.At(i), 0))
+            {
+                std::string path = NameOf(material);
+                auto outer = Field<Object>(material, ObjectOuter);
+                for (int depth = 0; outer && depth < 16; ++depth, outer = Field<Object>(outer, ObjectOuter))
+                    path = std::string(NameOf(outer)) + '.' + path;
+                rows << "T " << i << ' ' << path << '\n';
+            }
         Array nodes(model, 0x58, nodeSize);
         rows << "NODES " << nodes.values.ArrayNum << ' ' << nodeSize << '\n';
         for (int i = 0; i < nodes.values.ArrayNum; ++i)
