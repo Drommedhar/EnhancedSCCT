@@ -84,6 +84,10 @@ static Config::Float  fPtSharpness("PathTracing", "Sharpening", 0.25f);
 // pt_frame_final.bmp, the main view once the game has drawn its translucent surfaces over the traced image.
 // F11, or a file plugins\pt_dump.request (FileDumpRequest), writes the same set as pt_dump_*.bmp.
 static Config::Value  bPtDumpFrame("PathTracingDev", "DumpFrame", 0);
+// Debug: 0 keeps only the game's frame, the traced and the final one in a dump. Each shot holds a readback buffer of the
+// frame's size (about 30 MB at 2560x1440) in the 32-bit address space; all nine at once can fail there, and the failure
+// turns path tracing off for the session (no later dump then)
+static Config::Value  bPtDumpLayers("PathTracingDev", "DumpLayers", 1);
 
 namespace
 {
@@ -1052,7 +1056,7 @@ bool pt::Backend::RenderAndComposite(IDirect3DDevice9* d3d9, const Frame& frame,
                 { raster.reflection, Shot_Reflection }, { raster.effects, Shot_Effects }, { raster.unlit, Shot_Unlit },
                 { raster.normal, Shot_Normal }, { raster.specular, Shot_Specular } };
             for (const auto& [layer, shot] : layers)
-                if (ID3D12Resource* layer12 = compUnwrapper.Get(compList, layer, D3D12_RESOURCE_STATE_COPY_SOURCE))
+                if (ID3D12Resource* layer12 = bPtDumpLayers != 0 ? compUnwrapper.Get(compList, layer, D3D12_RESOURCE_STATE_COPY_SOURCE) : nullptr)
                     RecordDump(compList, compUnwrapper, layer, layer12, RenderTargetFormat(layer12->GetDesc().Format), shots[shot]);
         }
         constexpr auto read = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
