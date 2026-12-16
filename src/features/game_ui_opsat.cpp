@@ -49,12 +49,15 @@ void listRows(Page& data,uint8_t* list,uint32_t id){
     if(!first || end<=first || end-first>4096*stride || (end-first)%stride ||
         !scct::IsReadable(reinterpret_cast<Node>(first),end-first)) return;
     int count=int(end-first)/stride,current=Field<int16_t>(list,0xa8);
+    bool filesInactive=id==controlId("Lst_files") && std::any_of(data.controls,data.controls+data.count,[](auto& c){
+        return c.id==controlId("B_securityaccess") && c.focused;
+    });
     int base=std::clamp(current-5,0,std::max(0,count-opsat::rows));
     for(int i=base;i<std::min(count,base+opsat::rows);i++){
         auto item=reinterpret_cast<uint8_t*>(first+i*stride);
         auto label=columns(item);
         if(id==controlId("Lst_Slots")) label=std::to_string(i+1);
-        Control c{id,Kind::Item,uint8_t(i==current),1,0,i};
+        Control c{id,Kind::Item,uint8_t(i==current && !filesInactive),1,0,i};
         append(data,c,label);
     }
 }
