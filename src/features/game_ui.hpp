@@ -11,13 +11,13 @@ namespace GameUI
     bool GraphicsActive();
     void PausedCamera(IDirect3DDevice9*, IDirect3DSurface9*);
     void ReleaseTargets();
-    enum class KeyResult { Native, Handled, Activate, Back };
+    enum class KeyResult { Native, Handled, Activate, Back, Decrease, Increase };
     bool Enabled();
     struct SaveRow { std::string name, date; };
     void UpdateSaveList(uint8_t* list, std::vector<SaveRow> rows);
     bool MenuActive();
-    KeyResult MenuClick(uint8_t* page);
-    KeyResult GraphicsKey(uint8_t* page, int key);
+    KeyResult MenuClick(uint8_t* page, POINT native);
+    KeyResult GraphicsKey(uint8_t* page, int key, POINT native, void* menus);
     bool Presenting();
     bool WaitingForChoice();
     void Briefing(uint8_t* briefing, bool show, void* map);

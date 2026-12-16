@@ -27,3 +27,5 @@ void ButtonPrompts_AfterMenuKey(uint8_t* page);
 
 // Pushes (as a top-level page) or pops a menu page
 bool ButtonPrompts_ShowPage(void* menus, void* page, bool show);
+
+std::wstring_view ButtonPrompts_Current(uint8_t* page, int side);

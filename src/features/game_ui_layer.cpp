@@ -2,7 +2,7 @@
 #include "game_ui.hpp"
 #include "game_ui_color.hpp"
 #include "scct_globals.hpp"
-#include "sdl_controller.hpp"
+#include "menu_cursor.hpp"
 #include "vendor/enhanced_engine/gamelink/producer.hpp"
 #include <d3d9.h>
 #include <wrl/client.h>
@@ -36,33 +36,6 @@ namespace GameUI
             T value;
             std::memcpy(&value, p + offset, sizeof value);
             return value;
-        }
-
-        void Rows(uint8_t* page)
-        {
-            auto child = Read<uint8_t**>(page, 8);
-            auto end = Read<uint8_t**>(page, 12);
-            for (; child && child < end; ++child)
-            {
-                if (!*child || Read<uint32_t>(*child, 4) != Id("Lst_menu")) continue;
-                auto list = Read<uint8_t*>(*child, 8);
-                if (!list) return;
-                auto first = Read<uint8_t*>(list, 0x6c);
-                auto last = Read<uint8_t*>(list, 0x70);
-                if (!first || last <= first || last - first > 12 * 0x3c) return;
-                frame.selection = Read<int16_t>(list, 0xa8);
-                std::string labels;
-                for (auto item = first; item + 0x3c <= last; item += 0x3c)
-                {
-                    auto name = MenuLabel(item);
-                    if (name.empty() || name.find_first_of("\r\n") != name.npos) return;
-                    if (!labels.empty()) labels += '\n';
-                    labels += name;
-                }
-                if (labels.size() > sizeof frame.labels) return;
-                frame.length = uint16_t(labels.size());
-                std::memcpy(frame.labels, labels.data(), labels.size());
-            }
         }
 
         bool Copy(IDirect3DDevice9* device, IDirect3DSurface9* source, Target& target)
@@ -129,26 +102,29 @@ namespace GameUI
         {
             if (GraphicsSnapshot(frame, view, page, graphics)) return EE_UI_SURFACE_GRAPHICS;
             auto id = frame.page;
-            if (id == Id("P_MenuGameType") || id == Id("P_MenuSolo") || id == Id("P_Pause"))
+            if (HudPage(id) || (hud && id == Id("P_Panel")))
             {
-                Rows(page);
-                if (frame.length) return EE_UI_SURFACE_MENU;
+                return HudSnapshot(frame, view, page, hud) ? EE_UI_SURFACE_HUD : EE_UI_SURFACE_NONE;
             }
-            if (!HudPage(id) && MenuSnapshot(controls, page)) return EE_UI_SURFACE_MENU;
-            if (HudPage(id) || hud)
+            if (id == Id("P_MsgBox") || id == Id("P_MsgBox_Training") || id == Id("P_MsgBox_Training2") ||
+                id == Id("P_VirtualKeyboard") || id == Id("P_TrainingVideo") ||
+                id == Id("P_LoadingScreen") || id == Id("P_SavingScreen") || id == Id("P_SavingScreen1"))
+                return EE_UI_SURFACE_NONE;
+            if (!MenuSnapshot(controls, page)) return EE_UI_SURFACE_NONE;
+            frame.selection = -1;
+            for (unsigned i = 0; i < controls.count; ++i)
             {
-                HudSnapshot(frame, view, page, hud);
-                return EE_UI_SURFACE_HUD;
+                auto& row = controls.controls[i];
+                if (row.focused && row.kind == ee::gameui::menu::Kind::Item) frame.selection = int16_t(row.value);
             }
-            controls = {};
             return EE_UI_SURFACE_MENU;
         }
 
         bool Publish(ee::gameui::Producer& game, IDirect3DDevice9* device, bool preview)
         {
-            if (!device || !captured) return false;
+            if (!device || !captured || surface == EE_UI_SURFACE_NONE) return false;
             game.scene(surface, frame.page);
-            bool complex = surface == EE_UI_SURFACE_MENU && !frame.length;
+            bool complex = surface == EE_UI_SURFACE_MENU;
             if (!game.layer(frame, complex ? &controls : nullptr)) return false;
             Surface back;
             if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
@@ -165,7 +141,7 @@ namespace GameUI
             static int selected = -1;
             static auto start = ee::sim::qpc();
             auto id = sent ? frame.page : 0;
-            if (previous != id || (frame.length && selected != frame.selection && surface != EE_UI_SURFACE_HUD))
+            if (previous != id || (selected != frame.selection && surface != EE_UI_SURFACE_HUD))
                 spdlog::info("GameUI: layer {} page {} selection {} labels {} controls {}", sent ? surface : 0,
                     id, frame.selection, frame.length, surface == EE_UI_SURFACE_MENU && !frame.length ? controls.count : 0);
             if (sent && surface == EE_UI_SURFACE_HUD && (previous != id || presents == 0))
@@ -198,12 +174,12 @@ namespace GameUI
         }
     }
 
-    KeyResult MenuClick(uint8_t* page)
+    KeyResult MenuClick(uint8_t* page, POINT native)
     {
-        if (!page || Read<uint32_t>(page, 0x14) != frame.page || frame.length) return KeyResult::Native;
+        if (!page || surface != EE_UI_SURFACE_MENU || Read<uint32_t>(page, 0x14) != frame.page) return KeyResult::Native;
         using namespace ee::gameui::menu;
-        Layout layout(controls,frame.page == Id("P_Controls_joystick"));
-        int hit = layout.hit(frame.cursor_x, frame.cursor_y);
+        Layout layout(controls, frame.page == Id("P_Controls_joystick"), mainPage(frame.page));
+        int hit = layout.hit(native.x, native.y);
         if (hit < 0) return KeyResult::Handled;
         auto& row = controls.controls[hit];
         if (!row.enabled || row.kind == Kind::Text) return KeyResult::Handled;
@@ -213,6 +189,12 @@ namespace GameUI
             return KeyResult::Handled;
         }
         if (!EnhancedPage::FocusTab(page, row.id)) return KeyResult::Handled;
+        if (row.kind == Kind::Slider)
+        {
+            auto& box = layout.cells[hit];
+            if (native.x >= box.x + box.width - 2 * sliderStepWidth)
+                return native.x < box.x + box.width - sliderStepWidth ? KeyResult::Decrease : KeyResult::Increase;
+        }
         return row.kind == Kind::Button || row.kind == Kind::Check ? KeyResult::Activate : KeyResult::Handled;
     }
 
@@ -270,7 +252,7 @@ namespace GameUI
         frame = {};
         frame.page = Read<uint32_t>(page, 0x14);
         if (frame.page == Id("P_FadeBlack") || frame.page == Id("P_Movies")) return;
-        frame.cursor_x = SDLController_InUse() ? -1 : Read<int16_t>(stack, 0x16);
+        frame.cursor_x = MenuCursor_Visible() ? Read<int16_t>(stack, 0x16) : -1;
         frame.cursor_y = Read<int16_t>(stack, 0x18);
         uint8_t* hud = nullptr;
         for (auto entry = first; entry < last; entry += 8)

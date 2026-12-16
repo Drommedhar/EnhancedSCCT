@@ -9,7 +9,6 @@
 #include "pathtracing/pathtracing.hpp"
 #include "pathtracing/pt_device.hpp"
 #include "script_call.hpp"
-#include "sdl_controller.hpp"
 #include "smaa.hpp"
 #include "shadow_resolution.hpp"
 #include "turn_off_distance.hpp"
@@ -191,7 +190,7 @@ namespace GameUI
             return true;
         }
 
-        bool Apply(Key key, int n, int step)
+        bool Apply(Key key, int n, int step, void* menus)
         {
             float scaled = n * .01f;
             switch (key)
@@ -206,7 +205,7 @@ namespace GameUI
             }
             case SMAA: return Smaa_Set(n != 0);
             case TurnOffDistanceScale: return TurnOffDistance_Set(float(distances[n]));
-            case PathTracing: return EnhancedGraphics_RequestTracing(n != 0);
+            case PathTracing: return EnhancedGraphics_RequestTracing(n != 0, menus);
             case Upscaler: return PathTracing_SetUpscaler(n);
             case UpscalerQuality: return PathTracing_SetUpscaleQuality(n);
             case Denoiser: return PathTracing_SetDenoiser(n != 0);
@@ -235,11 +234,13 @@ namespace GameUI
             return PathTracing_SetHdrLook(look);
         }
 
-        POINT Pointer()
+        POINT Pointer(POINT native)
         {
-            POINT p{};
-            if (!state.width || !state.height || !GetCursorPos(&p) || !ScreenToClient(window, &p)) return {-1, -1};
-            return {MulDiv(p.x, 1000, state.width), MulDiv(p.y, 1000, state.height)};
+            if (!state.width || !state.height || native.x < 0) return {-1, -1};
+            const double scale = state.height / 480.0;
+            const double left = (state.width - 640 * scale) / 2;
+            return {LONG(std::lround((left + native.x * scale) * 1000 / state.width)),
+                    MulDiv(native.y, 1000, 480)};
         }
 
         bool IsGraphics(uint32_t page)
@@ -249,13 +250,19 @@ namespace GameUI
                 page == Crc32("P_EnhancedPathTracing") || page == Crc32("P_EnhancedHdr");
         }
 
-        void Change(int step)
+        void Change(int step, void* menus)
         {
             auto& row = options[state.selected];
             if (!active(state, row.key)) return;
             auto& previous = state.values[row.key];
             int value = advance(row, previous, step);
-            state.error = !Apply(row.key, value, step);
+            state.error = !Apply(row.key, value, step, menus);
+            if (row.key == PathTracing)
+            {
+                previous = PathTracing_Setting();
+                spdlog::info("GameUI: graphics PathTracing requested {} saved {} accepted {}", value, previous, !state.error);
+                return;
+            }
             if (!state.error) previous = value;
             spdlog::info("GameUI: graphics {} index {} applied {}", row.id, value, !state.error);
         }
@@ -267,9 +274,9 @@ namespace GameUI
                 ? KeyResult::Activate : KeyResult::Handled;
         }
 
-        KeyResult Click()
+        KeyResult Click(POINT native, void* menus)
         {
-            auto [x, y] = Pointer();
+            auto [x, y] = Pointer(native);
             if (x < 0 || x >= panelWidth) return KeyResult::Handled;
             if (y >= tabTop && y < tabBottom) return Tab(x * 4 / panelWidth);
             if (y >= groupTop && y < groupBottom)
@@ -280,7 +287,7 @@ namespace GameUI
             if (index < Count && options[index].group == group)
             {
                 state.selected = index;
-                if (x >= 250) Change(x < 327 ? -1 : 1);
+                if (x >= 250) Change(x < 327 ? -1 : 1, menus);
             }
             return KeyResult::Handled;
         }
@@ -290,7 +297,7 @@ namespace GameUI
     {
         if (!negotiated || !IsGraphics(frame.page))
         {
-            current = nullptr;
+            if (frame.page != Crc32("P_MsgBox")) current = nullptr;
             return false;
         }
         auto owner = Field<uint8_t*>(view, 0x1f0);
@@ -309,13 +316,16 @@ namespace GameUI
             ReadProperties();
         }
         ReadRenderer();
+        if (EnhancedGraphics_TakeTracingFailure() && state.selected == PathTracing) state.error = 1;
         availability(state, pt::Device::Active(), PathTracing_ForcesGameSettings(), PathTracing_ReliefRunning());
+        if (!pt::Device::Supported() && !state.values[PathTracing])
+            state.disabled |= uint64_t(1) << PathTracing;
         if (PathTracing_HdrState() != PathTracingHdrState::Ready)
             for (auto& row : options)
                 if (row.key >= HDR && !(row.key == HDR && state.values[HDR]))
                     state.disabled |= uint64_t(1) << row.key;
-        auto cursor = Pointer();
-        frame.cursor_x = SDLController_InUse() ? -1 : int16_t(cursor.x);
+        auto cursor = Pointer({frame.cursor_x, frame.cursor_y});
+        frame.cursor_x = int16_t(cursor.x);
         frame.cursor_y = int16_t(cursor.y);
         frame.selection = int16_t(state.selected);
         frame.length = sizeof state;
@@ -323,7 +333,7 @@ namespace GameUI
         return true;
     }
 
-    KeyResult GraphicsKey(uint8_t* page, int key)
+    KeyResult GraphicsKey(uint8_t* page, int key, POINT native, void* menus)
     {
         if (!page || current != page || !IsGraphics(Field<uint32_t>(page, 0x14))) return KeyResult::Native;
         constexpr int directions[] = {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT};
@@ -332,14 +342,14 @@ namespace GameUI
         state.error = 0;
         switch (key)
         {
-        case VK_LBUTTON: return Click();
+        case VK_LBUTTON: return Click(native, menus);
         case VK_TAB: case 0xca: return Tab(1);
         case VK_UP: state.selected = (state.selected + Count - 1) % Count; break;
         case VK_DOWN: state.selected = (state.selected + 1) % Count; break;
         case VK_PRIOR: case 0xcc: state.selected = adjacentGroup(state.selected, -1); break;
         case VK_NEXT: case 0xcd: state.selected = adjacentGroup(state.selected, 1); break;
-        case VK_LEFT: Change(-1); break;
-        case VK_RIGHT: case VK_RETURN: case 0xc8: Change(1); break;
+        case VK_LEFT: Change(-1, menus); break;
+        case VK_RIGHT: case VK_RETURN: case 0xc8: Change(1, menus); break;
         case 0xc9: case 0xcf: return KeyResult::Back;
         case VK_ESCAPE: case VK_RBUTTON: return KeyResult::Native;
         default: break;

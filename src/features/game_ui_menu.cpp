@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "game_ui.hpp"
+#include "button_prompts.hpp"
 #include "enhanced_page.hpp"
 #include "scct_globals.hpp"
 #include "vendor/enhanced_engine/protocol/ee_gameui_menu.hpp"
@@ -7,6 +8,7 @@
 #include <charconv>
 #include <cmath>
 #include <fstream>
+#include <sstream>
 #include <unordered_map>
 
 namespace GameUI
@@ -106,6 +108,12 @@ namespace GameUI
                 if (child == Crc32("L_Name")) return Role::NameHeader;
                 if (child == Crc32("L_Date_time")) return Role::TimeHeader;
             }
+            switch (child)
+            {
+            case Crc32("B_Display"): case Crc32("B_Sounds"): case Crc32("B_Controls"):
+            case Crc32("B_Enhanced"): return Role::Tab;
+            default: break;
+            }
             if (page != Crc32("P_Controls_keyboard") && page != Crc32("P_Controls_joystick")) return Role::Generic;
             switch (child)
             {
@@ -114,8 +122,6 @@ namespace GameUI
             case Crc32("Lst_ControlItemA"): case Crc32("Lst_JoystickBindings"): return Role::Primary;
             case Crc32("Lst_ControlItemB"): return Role::Secondary;
             case Crc32("Lst_ControlItemC"): return Role::Third;
-            case Crc32("B_Display"): case Crc32("B_Sounds"): case Crc32("B_Controls"):
-            case Crc32("B_Enhanced"): return Role::Tab;
             default: return Role::Generic;
             }
         }
@@ -199,6 +205,72 @@ namespace GameUI
             }
         }
 
+        struct SettingLabel
+        {
+            uint32_t control, label, value;
+        };
+
+        constexpr SettingLabel SoundLabels[] = {
+            {Crc32("S_Voice"), Crc32("L_Voice"), Crc32("L_VoiceValue")},
+            {Crc32("S_Music"), Crc32("L_Music"), Crc32("L_MusicValue")},
+            {Crc32("S_Ambient"), Crc32("L_Ambient"), Crc32("L_AmbientValue")},
+            {Crc32("S_SFX"), Crc32("L_SFX"), Crc32("L_SFXValue")},
+            {Crc32("B_Voice"), Crc32("L_VoiceChatEnable"), Crc32("L_VoiceChatEnableValue")},
+            {Crc32("B_OriginalVoices"), Crc32("L_OriginalVoices"), Crc32("L_OriginalVoicesValue")},
+        };
+
+        constexpr SettingLabel EnhancedLabels[] = {
+            {Crc32("B_SkipIntro"), Crc32("L_SkipIntro"), Crc32("L_SkipIntroValue")},
+            {Crc32("B_WidescreenBink"), Crc32("L_WidescreenBink"), Crc32("L_WidescreenBinkValue")},
+            {Crc32("B_LoadingVideos"), Crc32("L_LoadingVideos"), Crc32("L_LoadingVideosValue")},
+            {Crc32("B_UnlockAllMissions"), Crc32("L_UnlockAllMissions"), Crc32("L_UnlockAllMissionsValue")},
+            {Crc32("B_RandomizeLockpick"), Crc32("L_RandomizeLockpick"), Crc32("L_RandomizeLockpickValue")},
+            {Crc32("B_ShowHUD"), Crc32("L_ShowHUD"), Crc32("L_ShowHUDValue")},
+            {Crc32("B_ShowGoggleBorder"), Crc32("L_ShowGoggleBorder"), Crc32("L_ShowGoggleBorderValue")},
+        };
+
+        void MergeSettings(Page& out, uint32_t page)
+        {
+            std::span<const SettingLabel> settings;
+            if (page == Crc32("P_SoundSettings")) settings = SoundLabels;
+            if (page == Crc32("P_EnhancedSettings")) settings = EnhancedLabels;
+            if (settings.empty()) return;
+            auto last = out.controls + out.count;
+            for (auto& setting : settings)
+            {
+                auto find = [&](uint32_t id) {
+                    return std::find_if(out.controls, last, [id](const Control& row) { return row.id == id; });
+                };
+                auto control = find(setting.control);
+                if (control == last) continue;
+                if (auto caption = find(setting.label); caption != last)
+                {
+                    std::memcpy(control->text, caption->text, sizeof control->text);
+                    caption->id = 0;
+                }
+                if (auto value = find(setting.value); value != last) value->id = 0;
+            }
+            out.count = uint32_t(std::remove_if(out.controls, last, [](const Control& row) { return !row.id; }) - out.controls);
+        }
+
+        void AddPrompts(Page& out, uint8_t* page)
+        {
+            for (int side : {0, 1})
+            {
+                std::wistringstream prompts{std::wstring(ButtonPrompts_Current(page, side))};
+                std::wstring button, label;
+                while (out.count < std::size(out.controls) && std::getline(prompts, button, L',') && std::getline(prompts, label, L','))
+                {
+                    auto text = button + L"    " + EnhancedPage::Text(L"NAVIGATION", label.c_str(), L"Localization\\System");
+                    int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), int(text.size()), nullptr, 0, nullptr, nullptr);
+                    if (size <= 0 || size >= int(sizeof(Control::text))) continue;
+                    auto& row = out.controls[out.count++];
+                    row.kind = Kind::Button;
+                    WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), int(text.size()), row.text, size, nullptr, nullptr);
+                }
+            }
+        }
+
         void AddControl(Page& out, uint8_t* child, const Definition& def, Context context)
         {
             auto element = Field<uint8_t*>(child, 8);
@@ -217,7 +289,10 @@ namespace GameUI
             switch (def.kind)
             {
             case Kind::Item: return AddList(out, element, row, context.first);
-            case Kind::Button: text = MenuLabel(element + 0x28); break;
+            case Kind::Button:
+                text = MenuLabel(element + 0x28);
+                if (text.empty() && row.id != Crc32("B_Back") && row.id != Crc32("B_Exit")) return;
+                break;
             case Kind::Check: row.checked = Field<uint8_t>(child, 0x50) != 0; break;
             case Kind::Slider:
                 row.value = int(std::lround(Field<float>(element, 0x8c)));
@@ -263,6 +338,8 @@ namespace GameUI
             }
             AddControl(out, *first, def->second, context);
         }
-        return true;
+        MergeSettings(out, context.page);
+        AddPrompts(out, page);
+        return out.count != 0;
     }
 }

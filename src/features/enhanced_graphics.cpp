@@ -59,6 +59,7 @@ namespace
     Config::Value bPtWarned("PathTracing", "NoticeAccepted", 0);
 
     bool         g_presenterPrompt = false;
+    bool         g_presenterFailed = false;
     int          g_pendingBox = 0;          // opened at the page's next tick
     bool         g_restartOffered = false;
     uint8_t*     g_handler = nullptr;       // the page's handler, as of its last Bind
@@ -216,8 +217,17 @@ namespace
             auto warned = bPtWarned;
             warned.value = 1.0f;
             if (Config::Write(warned))
+            {
                 bPtWarned.value = 1.0f;
-            AskNext();
+                AskNext();
+            }
+            else
+            {
+                g_shown.pathTracing = false;
+                g_presenterFailed = std::exchange(g_presenterPrompt, false);
+                Changed(self);
+                return;
+            }
         }
         else
         {
@@ -227,7 +237,8 @@ namespace
         {
             if (yes && g_pendingBox) return;
             g_presenterPrompt = false;
-            if (yes && (box == Box_Download || !FilesMissing())) PathTracing_Set(true);
+            if (yes && (box == Box_Download || !FilesMissing()))
+                g_presenterFailed = !PathTracing_Set(true);
             g_shown.pathTracing = Saved().pathTracing;
             return;
         }
@@ -255,11 +266,8 @@ namespace
         g_labelShown = label;
     }
 
-    bool __fastcall OnBind(uint8_t* self, void*)
+    void BindListener(uint8_t* self)
     {
-        // The handler answers its own message box
-        g_presenterPrompt = false;
-        g_handler = self;
         auto& listener = Field<uintptr_t*>(self, Handler_BoxListener);
         if (listener && listener != g_listenerVTable)
         {
@@ -269,6 +277,13 @@ namespace
             g_listenerVTable[1] = reinterpret_cast<uintptr_t>(&AnswerNo);
             listener = g_listenerVTable;
         }
+    }
+
+    bool __fastcall OnBind(uint8_t* self, void*)
+    {
+        g_presenterPrompt = false;
+        g_handler = self;
+        BindListener(self);
         return EnhancedPage::Bind(self, P_EnhancedGraphics);
     }
 
@@ -413,13 +428,21 @@ void EnhancedGraphics_Shown(uint8_t* page)
         OpenBox(self, std::exchange(g_pendingBox, 0));
 }
 
-bool EnhancedGraphics_RequestTracing(bool on)
+bool EnhancedGraphics_RequestTracing(bool on, void* menus)
 {
-    if (!g_handler || !Field<bool>(g_handler, 0x3c) || g_presenterPrompt) return false;
+    if (g_presenterPrompt || (on && !pt::Device::Supported())) return false;
     g_pendingBox = 0;
     if (on) AskNext();
     if (g_pendingBox)
     {
+        auto handler = EnhancedSettings_GraphicsHandler(menus);
+        if (!handler || !g_msgBox)
+        {
+            g_pendingBox = 0;
+            return false;
+        }
+        g_handler = handler;
+        BindListener(handler);
         g_presenterPrompt = true;
         return true;
     }
@@ -431,5 +454,13 @@ bool EnhancedGraphics_RequestTracing(bool on)
 void EnhancedGraphics_PresenterTick()
 {
     if (g_handler && g_presenterPrompt && g_pendingBox && !OpenBox(g_handler, std::exchange(g_pendingBox, 0)))
+    {
         g_presenterPrompt = false;
+        g_presenterFailed = true;
+    }
+}
+
+bool EnhancedGraphics_TakeTracingFailure()
+{
+    return std::exchange(g_presenterFailed, false);
 }

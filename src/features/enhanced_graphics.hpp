@@ -21,5 +21,7 @@ void EnhancedGraphics_Shown(uint8_t* page);
 bool EnhancedGraphics_PathTracingShown();
 
 // Use the same warning and file download prompts from the presenter.
-bool EnhancedGraphics_RequestTracing(bool on);
+bool EnhancedGraphics_RequestTracing(bool on, void* menus);
+uint8_t* EnhancedSettings_GraphicsHandler(void* menus);
 void EnhancedGraphics_PresenterTick();
+bool EnhancedGraphics_TakeTracingFailure();

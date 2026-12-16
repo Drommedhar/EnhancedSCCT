@@ -1200,6 +1200,18 @@ namespace
     }
 }
 
+std::wstring_view ButtonPrompts_Current(uint8_t* page, int side)
+{
+    if (!g_findChild || !SDLController_InUse()) return {};
+    auto area = PanelArea(page, side);
+    auto active = area ? g_filled.find(area) : g_filled.end();
+    if (active == g_filled.end()) return {};
+    auto first = Field<uint8_t**>(area, Area_Children);
+    auto last = Field<uint8_t**>(area, Area_Children + sizeof(void*));
+    if (!first || first == last || !(Field<uint8_t>(*first, Child_Flags) & 1)) return {};
+    return active->second;
+}
+
 bool ButtonPrompts_InNetSession()
 {
     return IsNetSession();

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <cstring>
+#include <algorithm>
 
 namespace ee::gameui::menu {
 enum class Kind : uint8_t { Text, Button, Item, Check, Slider, Edit };
@@ -27,28 +28,53 @@ struct Page {
     Control controls[128];
 };
 static_assert(sizeof(Control)==256 && sizeof(Page)==32832);
+constexpr uint32_t controlId(const char* name){
+    uint32_t crc=~0u;
+    for(;*name;++name){
+        crc^=static_cast<uint8_t>(*name);
+        for(int i=0;i<8;i++) crc=(crc>>1)^(0xedb88320u&(0u-(crc&1)));
+    }
+    return ~crc;
+}
+constexpr bool commandId(uint32_t id){
+    switch(id){
+    case controlId("B_Back"): case controlId("B_Exit"): case controlId("B_Save"):
+    case controlId("B_Reset"): case controlId("B_Accept"): case controlId("B_Cancel"):
+    case controlId("B_Next"): case controlId("B_Select"): case controlId("B_Create"):
+    case controlId("B_Delete"): case controlId("B_Load"): case controlId("B_Continue"):
+    case controlId("B_LoadMission"): case controlId("B_LoadSave"): return true;
+    default: return false;
+    }
+}
+constexpr bool mainPage(uint32_t page){
+    return page==controlId("P_MenuGameType") || page==controlId("P_MenuSolo") || page==controlId("P_Pause");
+}
 inline bool valid(const Page& page){
     if(page.count>128 || page.name[59]) return false;
     for(unsigned i=0;i<page.count;i++){
         auto& control=page.controls[i];
         if(control.role>=Role::Heading && control.role<=Role::SaveTime && (control.value<0 || control.value>=4096)) return false;
         if(control.kind>Kind::Edit || control.text[242] || control.role>Role::TimeHeader) return false;
+        if(control.kind==Kind::Item && commandId(control.id)) return false;
     }
     return true;
 }
 struct Cell {
     float x,y,width,height;
 };
+constexpr int sliderStepWidth=40;
+constexpr bool isAction(const Control& control,bool listPage){
+    return control.kind==Kind::Button && control.role!=Role::Tab &&
+        (listPage || !control.id || commandId(control.id));
+}
 struct Layout {
     unsigned first=0, last=0;
     bool bindings=false, saves=false;
     Cell cells[128]{};
-    explicit Layout(const Page& page,bool joystick=false){
-        unsigned focus=0;
+    explicit Layout(const Page& page,bool joystick=false,bool main=false){
         int base=4096;
         for(unsigned i=0;i<page.count;i++){
             auto& c=page.controls[i];
-            if(c.focused) focus=i;
             bindings|=c.role>=Role::Heading && c.role<=Role::Third;
             saves|=c.role>=Role::SaveName;
             if(c.role>=Role::Heading && c.role<=Role::SaveTime && c.value<base) base=c.value;
@@ -57,12 +83,58 @@ struct Layout {
             table(page,base,joystick);
             return;
         }
-        unsigned columns=page.count>12?2:1, capacity=12*columns;
-        first=focus/capacity*capacity;
-        last=page.count<first+capacity?page.count:first+capacity;
-        float width=466.f/columns;
-        for(unsigned i=first;i<last;i++)
-            cells[i]={87+width*((i-first)/12),112+24.f*((i-first)%12),width-4,23};
+        regular(page,main);
+    }
+    void regular(const Page& page,bool main){
+        unsigned rows=0, actions=0, tabs=0, edits=0, focus=0;
+        last=page.count;
+        auto end=page.controls+last;
+        bool listPage=std::any_of(page.controls,end,[](auto& c){return c.kind==Kind::Item;}) &&
+            std::none_of(page.controls,end,[](auto& c){return c.kind==Kind::Slider || c.kind==Kind::Check;});
+        for(unsigned i=0;i<last;i++){
+            auto& control=page.controls[i];
+            if(main && control.kind==Kind::Text) continue;
+            if(control.role==Role::Tab) ++tabs;
+            else if(isAction(control,listPage)) ++actions;
+            else if(listPage && control.kind==Kind::Edit) ++edits;
+            else{
+                if(control.focused) focus=rows;
+                ++rows;
+            }
+        }
+        unsigned actionColumns=main?6:4, actionLines=(actions+actionColumns-1)/actionColumns;
+        unsigned perColumn=main?9:std::max(1,12-int(actionLines+edits)-(tabs!=0));
+        unsigned columns=main || rows<=perColumn?1:2;
+        unsigned capacity=perColumn*columns, start=focus/capacity*capacity;
+        float width=(main?296.f:466.f)/columns;
+        float buttonWidth=(main?534.f:466.f)/actionColumns;
+        unsigned row=0, action=0, tab=0, info=0, edit=0;
+        for(unsigned i=0;i<last;i++){
+            if(main && page.controls[i].kind==Kind::Text){
+                cells[i]={291,155+17.f*info++,292,17};
+                continue;
+            }
+            if(page.controls[i].role==Role::Tab){
+                cells[i]={87+116.f*tab++,106,112,21};
+                continue;
+            }
+            if(isAction(page.controls[i],listPage)){
+                cells[i]={(main?53.f:87.f)+buttonWidth*(action%actionColumns),
+                    (main?429.f:412.f)-24.f*(actionLines-1-action/actionColumns),buttonWidth-4,22};
+                ++action;
+                continue;
+            }
+            if(listPage && page.controls[i].kind==Kind::Edit){
+                cells[i]={87,412-24.f*(actionLines+edits-edit++-1),462,22};
+                continue;
+            }
+            if(row>=start && row<start+capacity){
+                unsigned index=row-start;
+                cells[i]={(main?291.f:87.f)+width*(index/perColumn),
+                    (main?225.f:tabs?132.f:112.f)+(main?19.f:24.f)*(index%perColumn),width-4,main?18.f:23.f};
+            }
+            ++row;
+        }
     }
     // The keyboard page interleaves action labels and their key slots on adjacent native lines.
     // Keep the original value for clicks, and anchor a slot to its label even with empty columns.

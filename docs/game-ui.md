@@ -2,6 +2,18 @@
 
 ## State
 
+The presenter reads the native menu cursor and uses the same visibility
+decision as Magma. Mode, Solo and pause snapshots carry native controls,
+including action buttons and the active controller prompt labels.
+
+Path tracing persists [PathTracing] Enabled in the plugins copy of
+EnhancedSCCT.ini. Startup configures the game's renderer and reads that
+value before installing the tracing device. EnhancedSCCT_PathTracing.ini
+holds per-map tracing values. The saved renderer selection is shown in
+Graphics with its restart timing. The first-use notice and renderer-file
+prompt use the active settings controller, including from the Solo and
+pause menus.
+
 The completion pass on integration/gameui2 pairs with eng/gameui2.
 The 1.2 batch at D:\SCCT-ui2\semantic3 verified the main menu,
 profile, save names, difficulty, menu-started gameplay, native starts,

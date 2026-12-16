@@ -207,13 +207,27 @@ namespace
         bool click = key == IK_LeftMouse && GameUI::MenuActive();
         if (click || (key >= 0 && key < 256 && GameUI::GraphicsActive()))
         {
-            auto action = click ? GameUI::MenuClick(top) : GameUI::GraphicsKey(top, key);
+            auto context = Context(self);
+            int16_t pos[2]{-1, -1};
+            if (context) std::memcpy(pos, context + 0x16, sizeof pos);
+            auto menus = *reinterpret_cast<void**>(static_cast<uint8_t*>(self) + Interaction_Menus);
+            POINT pointer{pos[0], pos[1]};
+            auto action = click ? GameUI::MenuClick(top, pointer) : GameUI::GraphicsKey(top, key, pointer, menus);
             if (action != GameUI::KeyResult::Native)
             {
                 s_swallowRelease[key] = true;
-                if (action == GameUI::KeyResult::Activate || action == GameUI::KeyResult::Back)
+                using enum GameUI::KeyResult;
+                int mapped = 0;
+                switch (action)
                 {
-                    int mapped = action == GameUI::KeyResult::Back ? IK_Escape : VK_RETURN;
+                case Activate: mapped = VK_RETURN; break;
+                case Back: mapped = IK_Escape; break;
+                case Decrease: mapped = VK_LEFT; break;
+                case Increase: mapped = VK_RIGHT; break;
+                default: break;
+                }
+                if (mapped)
+                {
                     g_pressState.thiscall<int>(self, mapped, delta);
                     if (TopPage(self) == top) g_releaseState.thiscall<int>(self, mapped, delta);
                 }
