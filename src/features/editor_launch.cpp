@@ -532,6 +532,8 @@ namespace
             return EditorHost::Bind(EditorCommandFile::Value(command, L"FILE"), verb == L"CHECKBIND");
         if (verb == L"PATROL" || verb == L"CHECKPATROL")
             return EditorHost::Patrol(EditorCommandFile::Value(command, L"FILE"), verb == L"CHECKPATROL");
+        if (verb == L"WORLD")
+            return EditorHost::World(EditorCommandFile::Value(command, L"FILE"));
         if (verb == L"CLEARDOORPORTALS")
             return ClearDoorPortals();
         if (verb == L"COPYT3D")

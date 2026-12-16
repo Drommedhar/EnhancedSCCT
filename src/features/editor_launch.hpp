@@ -11,6 +11,8 @@ namespace EditorHost
     bool StartAt(const std::wstring& file, bool verify);
     bool Bind(const std::wstring& file, bool verify);
     bool Patrol(const std::wstring& file, bool verify);
+    // PLUGIN WORLD FILE=<path>: the level's compiled BSP and zone records (scctedit/catalog.hpp World)
+    bool World(const std::wstring& file);
     int Execute(const std::wstring& command);
 
     // The editor's main frame: its largest visible top-level window that is not a dialog. Null before it exists.

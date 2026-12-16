@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "editor_launch.hpp"
 #include "scctedit/objects.hpp"
+#include "scctedit/catalog.hpp"
 #include "ue_reflect.hpp"
 #include <fstream>
 
@@ -368,4 +369,20 @@ bool EditorHost::StartAt(const std::wstring& file, bool verify)
     if (!start) return false;
     spdlog::info("Gameplay: {} start {} {} {}", NameOf(start), position[0], position[1], position[2]);
     return PropertyValue(ue::Reference(start), "Location", "StructProperty", position, verify);
+}
+
+bool EditorHost::World(const std::wstring& file)
+{
+    std::ostringstream rows;
+    if (file.empty() || !EditorCatalog::World(CurrentLevel(), rows))
+    {
+        spdlog::error("EditorCommands: PLUGIN WORLD needs FILE= and a loaded level with a model");
+        return false;
+    }
+    auto text = rows.str();
+    std::ofstream out(std::filesystem::path(file), std::ios::binary);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!out) return false;
+    spdlog::info("EditorCommands: PLUGIN WORLD wrote {} bytes", text.size());
+    return true;
 }
