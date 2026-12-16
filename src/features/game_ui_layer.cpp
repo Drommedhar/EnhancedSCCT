@@ -233,6 +233,19 @@ namespace GameUI
         return captured && ee::gameui::opsat::handles(frame.page) ? frame.page : 0;
     }
 
+    bool OpsatHover(uint8_t* stack, uint8_t* event)
+    {
+        if (!stack || !event || surface != EE_UI_SURFACE_MENU || !ee::gameui::opsat::handles(frame.page) ||
+            frame.page == Id("P_Map") || frame.page == Id("P_KeyPad") || !MenuActive()) return false;
+        auto last = Read<uint8_t*>(stack, 8);
+        if (!last || last <= Read<uint8_t*>(stack, 4)) return false;
+        auto page = Read<uint8_t*>(last - 8, 0);
+        if (!page || Read<uint32_t>(page, 0x14) != frame.page) return false;
+        std::memcpy(stack + 0x16, event + 4, 4);
+        OpsatClick(controls, page, {Read<int16_t>(stack, 0x16), Read<int16_t>(stack, 0x18)});
+        return true;
+    }
+
     KeyResult MenuClick(uint8_t* page, POINT native)
     {
         if (!page || surface != EE_UI_SURFACE_MENU || Read<uint32_t>(page, 0x14) != frame.page) return KeyResult::Native;
@@ -331,7 +344,7 @@ namespace GameUI
         if (device && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
         {
             captured = Copy(device, back.Get(), before);
-            if (OpsatPage()) device->ColorFill(back.Get(), nullptr, 0xff000000);
+            if (OpsatPage() && frame.page != Id("P_Map")) device->ColorFill(back.Get(), nullptr, 0xff000000);
         }
     }
 

@@ -52,7 +52,7 @@ void listRows(Page& data,uint8_t* list,uint32_t id){
         auto item=reinterpret_cast<uint8_t*>(first+i*stride);
         auto label=columns(item);
         if(id==controlId("Lst_Slots")) label=std::to_string(i+1);
-        Control c{id,Kind::Item,uint8_t(i==current),1,uint8_t(i==current),i};
+        Control c{id,Kind::Item,uint8_t(i==current),1,0,i};
         append(data,c,label);
     }
 }
@@ -78,6 +78,7 @@ void children(Page& data,uint8_t* page){
         if(opsat::body(id)) append(data,{id,Kind::Text},MenuLabel(element+0x38));
         const char* symbol=nullptr;
         switch(id){
+        case controlId("B_ClosePage"):case controlId("B_Close"):symbol="X";break;
         case controlId("B_ArrowPrev"):symbol="<";break;
         case controlId("B_ArrowNext"):symbol=">";break;
         case controlId("B_View1"):symbol="1";break;
@@ -112,6 +113,45 @@ std::string digits(Array<wchar_t> text){
         result.push_back(char(*ch));
     }
     return result;
+}
+
+// EMissionManager.sPSObjective, matched by the localized row to preserve category filtering and priority order.
+using String=Array<wchar_t>;
+struct Objective {
+    String package,section,key,id;
+    uint8_t category,rule;
+    int rating;
+    float limit;
+    uint8_t status;
+    int priority;
+    String detail;
+};
+static_assert(sizeof(Objective)==80);
+
+const wchar_t* terminated(String value){
+    auto last=value.at(value.count-1);
+    return last && !*last && scct::IsReadable(value.data,value.count*sizeof(wchar_t))?value.data:nullptr;
+}
+
+void objectiveStates(Page& data,uint8_t* view){
+    auto controller=ue::Reference(Field<Node>(view,0x30));
+    auto mission=ue::Reference(property<Node>(controller,"MISSION"));
+    auto goals=property<Array<Objective>>(mission,"Objectives");
+    for(int i=0;i<128;i++){
+        auto goal=goals.at(i);
+        if(!goal) break;
+        auto package=terminated(goal->package),section=terminated(goal->section),key=terminated(goal->key);
+        if(!package || !section || !key || goal->status>2) continue;
+        auto localized=EnhancedPage::Text(section,key,package);
+        if(localized.empty()) continue;
+        for(unsigned j=0;j<data.count;j++){
+            auto& c=data.controls[j];
+            if(c.id!=controlId("Lst_Goals") || c.kind!=Kind::Item) continue;
+            wchar_t label[256]{};
+            if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,c.text,-1,label,256)) continue;
+            if(CompareStringOrdinal(label,-1,localized.c_str(),-1,TRUE)==CSTR_EQUAL) c.checked=goal->status;
+        }
+    }
 }
 
 void keypad(Page& data,ue::ObjectRef device){
@@ -168,7 +208,7 @@ void hacking(Page& data,ue::ObjectRef device){
 }
 }
 
-bool OpsatSnapshot(Page& data,uint8_t*,uint8_t* page){
+bool OpsatSnapshot(Page& data,uint8_t* view,uint8_t* page){
     auto id=Field<uint32_t>(page,0x14);
     if(!opsat::handles(id)) return false;
     data={};
@@ -179,6 +219,7 @@ bool OpsatSnapshot(Page& data,uint8_t*,uint8_t* page){
     });
     data.count=uint32_t(end-data.controls);
     children(data,page);
+    if(id==controlId("P_Goals") && EnhancedPage::Resolve()) objectiveStates(data,view);
     return true;
 }
 
@@ -191,9 +232,11 @@ bool DeviceSnapshot(Page& data,ee_ui_layer& frame,uint8_t* view){
     auto controller=ue::Reference(player);
     auto device=ue::Reference(property<Node>(controller,type==1?"HighResHacking":"HighResKeypad"));
     data={};
+    auto x=frame.cursor_x,y=frame.cursor_y;
     frame={};
     frame.page=type==1?opsat::hack:opsat::keypad;
-    frame.cursor_x=hiddenCursor;
+    frame.cursor_x=type==3?x:hiddenCursor;
+    frame.cursor_y=y;
     if(type==1) hacking(data,device);
     else keypad(data,device);
     return true;
