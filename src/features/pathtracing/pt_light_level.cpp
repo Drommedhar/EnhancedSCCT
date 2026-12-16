@@ -90,7 +90,8 @@ namespace
     // The setting, or the emissive lighting the game started with, which needs it (pt_lights.cpp EmissiveLighting)
     bool Wanted()
     {
-        return bPtLightLevel || PathTracing_LightingEmissiveAtStart();
+        // The emissive mode first: its first read fixes it for the whole run (PreInit), whatever TracedLightLevel says
+        return PathTracing_LightingEmissiveAtStart() || bPtLightLevel;
     }
 
     bool Fresh()
@@ -379,7 +380,9 @@ void pt::LightLevel::Measured(const Probe& probe, const uint8_t* readback)
 FEATURE(PreInit, PathTracingLightLevel)
 {
     // PathTracing.LightingMode = emissive runs the light level whatever PathTracing.TracedLightLevel says
-    if (!Wanted() || !PathTracing_Setting())
+    // Emissive installs them even when path tracing starts off: the in-game switch can turn it on later, and the hooks
+    // pass the game's value through until the traced one is fresh (Applied)
+    if (!Wanted() || (!PathTracing_Setting() && !PathTracing_LightingEmissiveAtStart()))
         return;
     // The pawn's luminosity update and GetLuminosity (both virtual, each in three vtables; hooked in their bodies)
     auto update = hook::pattern("83 EC 10 53 56 8B F1 8B 86 18 15 00 00 8B 0D ? ? ? ? 57 99 52 50 A1");

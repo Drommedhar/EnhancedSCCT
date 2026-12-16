@@ -1777,12 +1777,17 @@ bool PathTracing_SetLightingEmissive(bool on)
 
 bool pt::Lights::EmissiveLighting()
 {
-    // The traced light level's hooks are in from the start (PreInit) or never; the mode chosen then goes in with them
-    const bool on = PathTracing_LightingEmissiveAtStart() && PathTracing_LightLevelRunning();
+    // The mode the game started with, alone: the renderer never falls back to the placed lights in emissive. The traced
+    // light level (its hooks go in at PreInit) only decides what the guards see; when its hooks are missing the game's
+    // own light level is used, and the log says so, but the picture stays emissive
+    const bool on = PathTracing_LightingEmissiveAtStart();
     static const bool logged = [on] {
         spdlog::info("PathTracing: emissive lighting {} (PathTracing.LightingMode {}, traced light level {})",
             on ? "on: glowing surfaces light the scene, the game's placed lights and ambient are left out" : "off",
             static_cast<const std::string&>(sPtLightingMode), PathTracing_LightLevelRunning() ? "on" : "off");
+        if (on && !PathTracing_LightLevelRunning())
+            spdlog::warn("PathTracing: emissive lighting without the traced light level (its hooks are not in): the guards "
+                "see Sam by the game's own light level");
         return true;
     }();
     return on;
