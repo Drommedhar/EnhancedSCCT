@@ -358,6 +358,8 @@ namespace GameUI
         if (!row.enabled || row.kind == Kind::Text) return KeyResult::Handled;
         // A settings tab's commands are the hint bar's caps: the same press as F2, F3, Esc and F4.
         if (layout.settingsCommand(row)) return SettingsCommand(page, unsigned(settings::command(row.id)));
+        // Every other page's command caps: the same press as their keys.
+        if (int k = layout.bar.at(hit); k >= 0) return PressCommand(page, layout.bar, unsigned(k));
         if (row.kind == Kind::Item)
         {
             if (EnhancedPage::FocusListItem(page, row.id, row.value) && (row.focused || mainPage(frame.page)))
