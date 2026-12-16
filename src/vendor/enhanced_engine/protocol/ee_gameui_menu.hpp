@@ -84,7 +84,7 @@ constexpr bool isAction(const Control& control,bool listPage){
         (listPage || !control.id || commandId(control.id));
 }
 struct Layout {
-    unsigned first=0, last=0;
+    unsigned last=0;
     bool bindings=false, saves=false;
     Cell cells[128]{};
     explicit Layout(const Page& page,bool joystick=false,uint32_t id=0){
@@ -205,7 +205,7 @@ struct Layout {
         }
     }
     int hit(int x,int y) const {
-        for(unsigned i=first;i<last;i++){
+        for(unsigned i=0;i<last;i++){
             auto& box=cells[i];
             if(x>=box.x && x<box.x+box.width && y>=box.y && y<box.y+box.height) return int(i);
         }
