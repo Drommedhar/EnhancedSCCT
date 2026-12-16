@@ -121,11 +121,22 @@ void readInventory(Writer& out,Node page,bool radial){
 }
 
 // The conversation box (Lambert, Grim, NPC speech, interrogations): its text exactly as the game set it.
-// Magma shows A_Communications only while a transmission runs, so a hidden box reads as empty.
+// A_Communications stays visible between transmissions with its .mgm placeholder text; the game opens the box by
+// animating its backing image (back_black) from zero height (top 39, bottom 39) to bottom 110 and closes it the same
+// way. Only an open box is a transmission.
 void SpeechSnapshot(Extra& out,uint8_t* page,uint8_t* hudPage){
     out={};
-    auto text=caption(element(area(hudPage?hudPage:page,Crc32("A_Communications")),Crc32("L_Text")));
-    if(text.find_first_not_of(" \r\n\t")!=std::string::npos) out.add(Field::Speech,text);
+    auto box=area(hudPage?hudPage:page,Crc32("A_Communications"));
+    auto back=get<Node>(element(box,Crc32("back_black")),4);
+    int height=back?get<int16_t>(back,14)-get<int16_t>(back,12):0;
+    auto text=height>0?caption(element(box,Crc32("L_Text"))):std::string{};
+    if(text.starts_with("COMMUNICATION ...") || text.find_first_not_of(" \r\n\t")==std::string::npos) text.clear();
+    static std::string shown;
+    if(text!=shown){
+        spdlog::info("GameUI: speech height {} bytes {} {}",height,text.size(),text);
+        shown=text;
+    }
+    if(!text.empty()) out.add(Field::Speech,text);
 }
 
 bool HudSnapshot(ee_ui_layer& frame,uint8_t*,uint8_t* page,uint8_t* hudPage){
