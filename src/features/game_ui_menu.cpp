@@ -310,6 +310,7 @@ namespace GameUI
             auto element = Field<uint8_t*>(child, 8);
             if (!element || !(Field<uint8_t>(child, 0x18) & 1)) return;
             Control row{Field<uint32_t>(child, 4), def.kind, uint8_t(context.focus == child), 1};
+            if (row.kind == Kind::Check && row.id == Crc32("Element")) return;
             row.role = TableRole(context.page, row.id);
             if (context.page == Crc32("P_Controls_keyboard") &&
                 (row.id == Crc32("L_SensitivityMouse") || row.id == Crc32("L_SensitivityValue") ||
@@ -341,7 +342,6 @@ namespace GameUI
                 if (text.empty() || text == " ") return;
                 break;
             }
-            if (context.page == Crc32("P_MenuLoadLevel") && row.id == Crc32("Element")) return;
             if (row.id == Crc32("B_CurrentJoystick") && !text.empty()) text = "Controller    " + text;
             CopyText(row.text, text.empty() && row.kind != Kind::Edit ? def.name : text);
             out.controls[out.count++] = row;
