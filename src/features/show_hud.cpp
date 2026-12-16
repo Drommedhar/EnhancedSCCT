@@ -3,7 +3,8 @@
 #include "feature.hpp"
 #include "scct_globals.hpp"
 #include "show_hud.hpp"
-#include "game_ui.hpp"
+#include "game_ui_opsat.hpp"
+#include "menu_cursor.hpp"
 #include "pathtracing/pathtracing.hpp"
 
 #include <span>
@@ -184,7 +185,8 @@ namespace
         GameUI::BeforeStack(stack);
         const bool popObject = InPopObjectView();
         const bool showHUD = bShowHUD && !popObject;
-        if (showHUD && bShowGoggleBorder)
+        const auto opsat = GameUI::OpsatPage();
+        if (!opsat && showHUD && bShowGoggleBorder)
         {
             g_drawStack.fastcall<void>(stack);
             CoopLoadingReady_DrawPage();
@@ -202,6 +204,15 @@ namespace
             auto page = *reinterpret_cast<uint8_t**>(begin + i * Stack_Entry);
             if (!page)
                 continue;
+
+            if (opsat)
+            {
+                auto content = ee::gameui::opsat::content(opsat);
+                for (auto child : Children(page))
+                    if (child && (!content || At<uint32_t>(page, Page_Id) != opsat || At<uint32_t>(child, Element_Id) != content))
+                        Hide(child, hidden);
+                continue;
+            }
 
             if (!bShowGoggleBorder)
                 HideGoggleLens(page, hidden);
@@ -222,7 +233,9 @@ namespace
             }
         }
 
+        if (opsat) MenuCursor_Suppress(true);
         g_drawStack.fastcall<void>(stack);
+        if (opsat) MenuCursor_Suppress(false);
         CoopLoadingReady_DrawPage();
 
         for (auto child : hidden)

@@ -61,7 +61,7 @@ struct Option {
 inline constexpr const char* groups[]={"Display","Textures and effects","Shadows and edges","Reconstruction","Traced lighting","HDR output"};
 inline constexpr Option options[]={
     {Mode,0,"Mode","Display mode","Fullscreen,Borderless,Windowed",0,2,1,Live,
-        "Changes how the game window occupies the screen. Exclusive fullscreen uses the native menus."},
+        "Changes how the game window occupies the screen."},
     {Resolution,0,"Resolution","Resolution","",0,0,1,Live,
         "Changes the game resolution. Borderless mode always follows the monitor."},
     {FPSLimit,0,"FPSLimit","Frame limit","30,40,50,60,75,90,100,120,144,165,180,200,240,300,360,Refresh,Uncapped",0,16,1,Live,
@@ -155,6 +155,8 @@ struct State {
     uint32_t selected,width,height,error,shadowWidth;
 };
 static_assert(sizeof(State)==184);
+// Set in State::disabled above the keys while the game shows the live world right of the panel (paused mission).
+inline constexpr uint64_t worldPreview=uint64_t(1)<<63;
 inline constexpr int panelWidth=428,tabTop=68,tabBottom=119,groupTop=132,groupBottom=191,listTop=209,rowHeight=49;
 constexpr unsigned firstRow(unsigned group){
     for(unsigned i=0;i<Count;++i) if(options[i].group==group) return i;

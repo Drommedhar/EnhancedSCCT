@@ -64,15 +64,64 @@ inline bool valid(const Page& page){
 struct Cell {
     float x,y,width,height;
 };
-constexpr Cell previewBounds{59,69,529,162};
+// Every menu page is laid out in the Graphics settings page's space: thousandths of the window width and height,
+// the shell panel on the left. The game keeps its cursor and clicks in its 640x480 menu space, centred at 4:3.
+namespace shell {
+inline constexpr float left=11,width=406,tabWidth=107,tabTop=68,tabHeight=51,listTop=209,row=49,tableRow=36,saveRow=40;
+inline constexpr float actionTop=836,actionHeight=44,actionStep=50,promptTop=930,promptHeight=34,promptWidth=100;
+inline constexpr float infoTop=686,infoBottom=910,cardLeft=470,cardWidth=490,cardTop=132,cardBodyTop=290;
+}
+struct Point {
+    float x,y;
+};
+constexpr Point toShell(float nativeX,float nativeY,float width,float height){
+    if(width<=0 || height<=0) return {-1,-1};
+    float scale=height/480,left=(width-640*scale)/2;
+    return {(left+nativeX*scale)*1000/width,nativeY*1000/480};
+}
+// The save's or mission's picture and the details panel under it share one column, centred right of the shell.
+inline constexpr Cell previewArea{470,132,490,778};
+// The details panel: padding, one row each for mission, difficulty and save time, and the gap above it.
+inline constexpr float previewGap=20,previewPad=20,previewRow=50,previewRows=3;
+inline constexpr float previewDetailsHeight=previewGap+2*previewPad+previewRows*previewRow;
+inline constexpr Cell previewSource{62,72,153,152};
+struct Rect {
+    float left,top,right,bottom;
+};
+// The picture's place in window pixels: the source aspect, as large as the column allows with the details below it,
+// the group centred in the area.
+constexpr Rect previewTarget(float width,float height){
+    float details=previewDetailsHeight*height/1000;
+    float areaWidth=previewArea.width*width/1000,areaHeight=previewArea.height*height/1000-details;
+    float aspect=previewSource.width/previewSource.height;
+    float w=std::min(areaWidth,areaHeight*aspect),h=w/aspect;
+    float left=(previewArea.x+previewArea.width/2)*width/1000-w/2;
+    float top=(previewArea.y+previewArea.height/2)*height/1000-(h+details)/2;
+    return {left,top,left+w,top+h};
+}
+// The save details the game shows beside its picture, read from its save info area.
+constexpr int previewText(uint32_t id){
+    switch(id){
+    case controlId("L_Map"): return 0;
+    case controlId("L_MapValue"): return 1;
+    case controlId("L_Difficulty"): return 2;
+    case controlId("L_DifficultyValue"): return 3;
+    default: return -1;
+    }
+}
 constexpr bool savePage(uint32_t page){
     return page==controlId("P_MenuSaveGame") || page==controlId("P_CoopSaveGame");
 }
-constexpr bool nativePreview(uint32_t page){
+constexpr bool previewPage(uint32_t page){
     return page==controlId("P_MenuLoadGame") || page==controlId("P_MenuLoadLevel") ||
         page==controlId("P_CoopLoadGame") || savePage(page);
 }
-constexpr int sliderStepWidth=40;
+// A value cell's step under a point: 0 outside the value, -1 on its left half, +1 on its right half.
+constexpr int sliderStep(const Cell& c,float x){
+    float value=c.x+c.width*(239.f/406),middle=c.x+c.width*(316.f/406);
+    if(x<value || x>=c.x+c.width) return 0;
+    return x<middle?-1:1;
+}
 constexpr int tabColumn(uint32_t id){
     switch(id){
     case controlId("B_Controls"): return 1;
@@ -81,8 +130,12 @@ constexpr int tabColumn(uint32_t id){
     default: return 0;
     }
 }
+// The game's controller prompts ("A    LOAD"): no id, never enabled. They go to the hint line.
+constexpr bool isPrompt(const Control& control){
+    return control.kind==Kind::Button && !control.id && !control.enabled && control.role==Role::Generic;
+}
 constexpr bool isAction(const Control& control,bool listPage){
-    return control.kind==Kind::Button && control.role!=Role::Tab &&
+    return control.kind==Kind::Button && control.role!=Role::Tab && !isPrompt(control) &&
         (listPage || !control.id || commandId(control.id));
 }
 struct Layout {
@@ -98,65 +151,67 @@ struct Layout {
             saves|=c.role>=Role::SaveName;
             if(c.role>=Role::Heading && c.role<=Role::SaveTime && c.value<base) base=c.value;
         }
-        if(bindings || saves){
-            table(page,base,joystick,id);
-            return;
+        last=page.count;
+        unsigned prompts=0;
+        for(unsigned i=0;i<last;i++){
+            auto& c=page.controls[i];
+            // The save details have no cell: the presenter draws them in the panel under the picture.
+            if(previewPage(id) && previewText(c.id)>=0) continue;
+            if(isPrompt(c))
+                cells[i]={20+shell::promptWidth*prompts++,shell::promptTop,shell::promptWidth-4,shell::promptHeight};
+            else if(c.role==Role::Tab)
+                cells[i]={shell::tabWidth*tabColumn(c.id),shell::tabTop,shell::tabWidth,shell::tabHeight};
         }
-        regular(page,mainPage(id),nativePreview(id));
+        if(bindings || saves) table(page,base,joystick,id);
+        else regular(page,mainPage(id),previewPage(id));
+    }
+    bool placed(const Control& c,bool preview) const {
+        return isPrompt(c) || c.role==Role::Tab || (preview && previewText(c.id)>=0);
     }
     void regular(const Page& page,bool main,bool preview){
-        unsigned rows=0, actions=0, tabs=0, edits=0, focus=0;
-        last=page.count;
+        unsigned rows=0, actions=0, edits=0, focus=0, info=0;
         auto end=page.controls+last;
         bool listPage=std::any_of(page.controls,end,[](auto& c){return c.kind==Kind::Item;}) &&
             std::none_of(page.controls,end,[](auto& c){return c.kind==Kind::Slider || c.kind==Kind::Check;});
         for(unsigned i=0;i<last;i++){
             auto& control=page.controls[i];
-            if(main && control.kind==Kind::Text) continue;
-            if(preview && control.id==controlId("L_Level")) continue;
-            if(control.role==Role::Tab) ++tabs;
-            else if(isAction(control,listPage)) ++actions;
+            if(placed(control,preview) || (main && control.kind==Kind::Text)) continue;
+            if(isAction(control,listPage)) ++actions;
             else if(listPage && control.kind==Kind::Edit) ++edits;
             else{
                 if(control.focused) focus=rows;
                 ++rows;
             }
         }
-        unsigned actionColumns=main?6:4, actionLines=(actions+actionColumns-1)/actionColumns;
-        unsigned perColumn=main?9:preview?6:std::max(1,12-int(actionLines+edits)-(tabs!=0));
+        unsigned actionLines=(actions+3)/4;
+        float actionsTop=shell::actionTop-shell::actionStep*(actionLines?actionLines-1:0);
+        float editTop=actionsTop-(shell::row+6)*edits;
+        float bottom=editTop-8;
+        unsigned perColumn=std::max(1,int((bottom-shell::listTop)/shell::row));
+        if(main) perColumn=std::min(perColumn,9u);
         unsigned columns=main || preview || rows<=perColumn?1:2;
         unsigned capacity=perColumn*columns, start=focus/capacity*capacity;
-        float width=(main?296.f:466.f)/columns;
-        float buttonWidth=(main?534.f:466.f)/actionColumns;
-        unsigned row=0, action=0, info=0, edit=0;
+        float width=shell::width/columns, buttonWidth=shell::width/4;
+        unsigned row=0, action=0, edit=0;
         for(unsigned i=0;i<last;i++){
-            if(preview && page.controls[i].id==controlId("L_Level")){
-                cells[i]={87,239,462,22};
+            auto& control=page.controls[i];
+            if(placed(control,preview)) continue;
+            if(main && control.kind==Kind::Text){
+                cells[i]={shell::cardLeft+24,shell::cardBodyTop+40.f*info++,shell::cardWidth-48,36};
                 continue;
             }
-            if(main && page.controls[i].kind==Kind::Text){
-                cells[i]={291,155+17.f*info++,292,17};
-                continue;
-            }
-            if(page.controls[i].role==Role::Tab){
-                cells[i]={87+116.f*tabColumn(page.controls[i].id),106,112,21};
-                continue;
-            }
-            if(isAction(page.controls[i],listPage)){
-                cells[i]={(main?53.f:87.f)+buttonWidth*(action%actionColumns),
-                    (main?429.f:412.f)-24.f*(actionLines-1-action/actionColumns),buttonWidth-4,22};
+            if(isAction(control,listPage)){
+                cells[i]={shell::left+buttonWidth*(action%4),actionsTop+shell::actionStep*(action/4),buttonWidth-6,shell::actionHeight};
                 ++action;
                 continue;
             }
-            if(listPage && page.controls[i].kind==Kind::Edit){
-                cells[i]={87,412-24.f*(actionLines+edits-edit++-1),462,22};
+            if(listPage && control.kind==Kind::Edit){
+                cells[i]={shell::left,editTop+(shell::row+6)*edit++,shell::width,shell::row};
                 continue;
             }
             if(row>=start && row<start+capacity){
                 unsigned index=row-start;
-                cells[i]={(main?291.f:87.f)+width*(index/perColumn),
-                    (main?225.f:preview?266.f:tabs?132.f:112.f)+(main?19.f:preview?18.f:24.f)*(index%perColumn),
-                    width-4,main?18.f:preview?17.f:23.f};
+                cells[i]={shell::left+width*(index/perColumn),shell::listTop+shell::row*(index%perColumn),width-4,shell::row};
             }
             ++row;
         }
@@ -175,44 +230,48 @@ struct Layout {
         return matched?position:-1;
     }
     void table(const Page& page,int base,bool joystick,uint32_t id){
-        last=page.count;
-        bool preview=nativePreview(id), saveEditor=savePage(id);
-        unsigned footer=0;
+        bool preview=previewPage(id), saveEditor=savePage(id);
+        unsigned footer=0, footers=0;
         for(unsigned i=0;i<last;i++){
             auto& c=page.controls[i];
+            if(!placed(c,preview) && !(saveEditor && c.kind==Kind::Edit) && c.role==Role::Generic) ++footers;
+        }
+        unsigned footerColumns=bindings?2:4, footerLines=(footers+footerColumns-1)/footerColumns;
+        float footerTop=bindings?600:shell::actionTop-shell::actionStep*(footerLines?footerLines-1:0);
+        for(unsigned i=0;i<last;i++){
+            auto& c=page.controls[i];
+            if(placed(c,preview)) continue;
             if(saveEditor && c.kind==Kind::Edit){
-                cells[i]={87,374,462,22};
+                cells[i]={shell::left,676,shell::width,shell::row};
                 continue;
             }
-            float y=(preview?266.f:136.f)+(float(c.value)-base)*18;
-            if(preview && c.role>=Role::SaveName && c.role<=Role::SaveTime && y>=374) continue;
+            float y=shell::listTop+28+(float(c.value)-base)*shell::saveRow;
+            if(c.role>=Role::SaveName && c.role<=Role::SaveTime && c.value-base>=visibleRows(Role::SaveName)) continue;
             if(c.role>=Role::Heading && c.role<=Role::Third){
                 int row=bindingRow(page,c);
                 if(row<0 || row>=10) continue;
-                y=154.f+row*18;
+                y=shell::listTop+row*shell::tableRow;
             }
+            float h=c.role>=Role::Heading && c.role<=Role::Third?shell::tableRow:shell::saveRow;
             switch(c.role){
-            case Role::Tab: cells[i]={87+116.f*tabColumn(c.id),106,112,21}; break;
-            case Role::Heading: cells[i]={87,y,462,17}; break;
-            case Role::Action: cells[i]={87,y,joystick?309.f:183.f,17}; break;
-            case Role::Primary: cells[i]=joystick?Cell{398,y,151,17}:Cell{272,y,91,17}; break;
-            case Role::Secondary: cells[i]={365,y,91,17}; break;
-            case Role::Third: cells[i]={458,y,91,17}; break;
-            case Role::NameHeader: cells[i]={87,preview?239.f:110.f,263,22}; break;
-            case Role::TimeHeader: cells[i]={352,preview?239.f:110.f,197,22}; break;
-            case Role::SaveName: cells[i]={87,y,263,17}; break;
-            case Role::SaveTime: cells[i]={352,y,197,17}; break;
-            default:
-                if(preview) cells[i]={87+116.f*(footer%4),(saveEditor?400.f:378.f)+22.f*(footer/4),112,21};
-                else if(joystick) cells[i]={87+233.f*(footer%2),338+22.f*(footer/2),229,21};
-                else if(bindings && footer>=4)
-                    cells[i]={87+154.f*((footer-4)%3),360+22.f*((footer-4)/3),150,21};
-                else cells[i]={87+116.f*(footer%4),338+22.f*(footer/4),112,21};
+            case Role::Heading: cells[i]={shell::left,y,shell::width,h}; break;
+            case Role::Action: cells[i]={shell::left,y,joystick?289.f:172.f,h}; break;
+            case Role::Primary: cells[i]=joystick?Cell{302,y,115,h}:Cell{185,y,76,h}; break;
+            case Role::Secondary: cells[i]={263,y,76,h}; break;
+            case Role::Third: cells[i]={341,y,76,h}; break;
+            case Role::NameHeader: cells[i]={shell::left,shell::listTop-12,250,36}; break;
+            case Role::TimeHeader: cells[i]={263,shell::listTop-12,154,36}; break;
+            case Role::SaveName: cells[i]={shell::left,y,250,h}; break;
+            case Role::SaveTime: cells[i]={263,y,154,h}; break;
+            default:{
+                float w=shell::width/footerColumns;
+                cells[i]={shell::left+w*(footer%footerColumns),footerTop+shell::actionStep*(footer/footerColumns),w-6,shell::actionHeight};
                 ++footer;
+            }
             }
         }
     }
-    int hit(int x,int y) const {
+    int hit(float x,float y) const {
         for(unsigned i=0;i<last;i++){
             auto& box=cells[i];
             if(x>=box.x && x<box.x+box.width && y>=box.y && y<box.y+box.height) return int(i);

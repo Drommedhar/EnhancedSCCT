@@ -161,6 +161,8 @@ namespace GameUI
         saves = std::move(names);
     }
 
+    std::string MenuUtf8(std::wstring_view text) { return Utf8(text); }
+
     std::string MenuLabel(const uint8_t* item)
     {
         if (!item || !scct::IsReadable(item, 28)) return {};
@@ -363,6 +365,34 @@ namespace GameUI
         }
     }
 
+    namespace
+    {
+        // The save details (mission, difficulty) live in an area instance beside the picture: content we draw.
+        void AddSaveInfo(Page& out, uint8_t* child)
+        {
+            constexpr ptrdiff_t AreaInstArea = 0x1C, Children = 0x08;
+            auto type = Field<uint8_t*>(child, 8);
+            if (!type || !scct::IsReadable(type + AreaInstArea, sizeof(void*))) return;
+            auto area = Field<uint8_t*>(type, AreaInstArea);
+            if (!area || !scct::IsReadable(area + Children, 2 * sizeof(void*))) return;
+            auto part = Field<uint8_t**>(area, Children);
+            auto end = Field<uint8_t**>(area, Children + 4);
+            if (!part || end <= part || end - part > 64 || !scct::IsReadable(part, (end - part) * sizeof(void*))) return;
+            for (; part < end && out.count < std::size(out.controls); ++part)
+            {
+                if (!*part || !scct::IsReadable(*part, 0x1c)) continue;
+                auto id = Field<uint32_t>(*part, 4);
+                auto element = Field<uint8_t*>(*part, 8);
+                if (previewText(id) < 0 || !element || !(Field<uint8_t>(*part, 0x18) & 1)) continue;
+                auto text = MenuLabel(element + 0x38);
+                if (text.empty() || text == " ") continue;
+                Control row{id, Kind::Text, 0, 1};
+                CopyText(row.text, text);
+                out.controls[out.count++] = row;
+            }
+        }
+    }
+
     bool MenuSnapshot(ee::gameui::menu::Page& out, uint8_t* page)
     {
         if (!EnhancedPage::Resolve()) return false;
@@ -378,6 +408,11 @@ namespace GameUI
         for (; first < end && out.count < std::size(out.controls); ++first)
         {
             if (!*first) continue;
+            if (previewPage(context.page) && Field<uint32_t>(*first, 4) == Crc32("AInst_SaveInfo"))
+            {
+                if (Field<uint8_t>(*first, 0x18) & 1) AddSaveInfo(out, *first);
+                continue;
+            }
             auto def = schema->second.controls.find(Field<uint32_t>(*first, 4));
             if (def == schema->second.controls.end()) continue;
             if (Field<uint32_t>(*first, 4) == EnhancedPage::Crc32("L_Title"))

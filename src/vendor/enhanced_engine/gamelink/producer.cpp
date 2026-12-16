@@ -11,6 +11,9 @@ std::wstring channelBase(const std::wstring& name){
 std::wstring pixelsName(const std::wstring& base,uint32_t gamePid){
     return base+L".pixels."+std::to_wstring(gamePid);
 }
+std::wstring compositeName(const std::wstring& base,uint32_t gamePid){
+    return base+L".composite."+std::to_wstring(gamePid);
+}
 static void store(uint32_t& word,uint32_t value){
     InterlockedExchange(reinterpret_cast<volatile LONG*>(&word),LONG(value));
 }
@@ -84,7 +87,8 @@ bool Producer::beginLoad(std::string_view map,uint32_t flags){
     if(load) enqueue(ee_ui_abort{{},load,EE_UI_ABORT_FALLBACK},EE_UI_ABORT);
     load=0;
     bool preload=!gameWindow && (flags&EE_UI_LOAD_PRELOAD) && (acknowledged&EE_UI_CAP_PRELOAD) && displayInfo;
-    if(!isLinked || (!gameWindow && !preload) || (windowFlags&EE_UI_WINDOW_EXCLUSIVE)) return false;
+    bool covered=!(windowFlags&EE_UI_WINDOW_EXCLUSIVE) || (acknowledged&EE_UI_CAP_COMPOSITE);
+    if(!isLinked || (!gameWindow && !preload) || !covered) return false;
     if(!preload) flags&=~uint32_t(EE_UI_LOAD_PRELOAD);
     pendingLayer.reset();
     load=++loadCount;
@@ -227,6 +231,9 @@ void Producer::scene(uint32_t surface,uint32_t flags){
     pendingLayer.reset();
     sceneDirty=true;
     SetEvent(wake.get());
+}
+std::wstring Producer::composite() const {
+    return compositeName(base,GetCurrentProcessId());
 }
 uint32_t Producer::sceneShown() const {
     return isLinked?shownSurface.load():EE_UI_SURFACE_NONE;
