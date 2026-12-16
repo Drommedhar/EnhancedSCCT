@@ -118,15 +118,14 @@ void readInventory(Writer& out,Node page,bool radial){
     }
 }
 
-void readOpsat(Writer& out,Node page){
-    out.add(Field::Title,caption(element(page,Crc32("L_Title"))));
-    for(auto id:{Crc32("Lst_Main_Menu"),Crc32("Lst_Goals"),Crc32("Lst_Notes"),Crc32("Lst_Datas"),Crc32("Lst_Slots")})
-        readList(out,element(page,id));
-    for(auto id:{Crc32("L_GoalType"),Crc32("L_GoalDetails"),Crc32("L_DatasType"),Crc32("L_DatasLocation"),
-                 Crc32("L_DatasFrom"),Crc32("L_DatasName"),Crc32("L_Objective"),Crc32("L_Alarm_triggered_nbr"),
-                 Crc32("L_item"),Crc32("L_ammo"),Crc32("L_infos"),Crc32("T_datatext"),Crc32("T_audio"),Crc32("L_Text")})
-        out.add(Field::Detail,caption(element(page,id)));
 }
+
+// The conversation box (Lambert, Grim, NPC speech, interrogations): its text exactly as the game set it.
+// Magma shows A_Communications only while a transmission runs, so a hidden box reads as empty.
+void SpeechSnapshot(Extra& out,uint8_t* page,uint8_t* hudPage){
+    out={};
+    auto text=caption(element(area(hudPage?hudPage:page,Crc32("A_Communications")),Crc32("L_Text")));
+    if(text.find_first_not_of(" \r\n\t")!=std::string::npos) out.add(Field::Speech,text);
 }
 
 bool HudSnapshot(ee_ui_layer& frame,uint8_t*,uint8_t* page,uint8_t* hudPage){
@@ -137,9 +136,10 @@ bool HudSnapshot(ee_ui_layer& frame,uint8_t*,uint8_t* page,uint8_t* hudPage){
     case Crc32("P_Opsat"): case Crc32("P_Goals"): case Crc32("P_Goals_details"): case Crc32("P_Notes"):
     case Crc32("P_Datas"): case Crc32("P_Map"): case Crc32("P_map"): case Crc32("P_Equipment"):
     case Crc32("P_Email"): case Crc32("P_Image"): case Crc32("P_Sound"): case Crc32("P_Computer"):
-        header.mode=frame.page==Crc32("P_Computer")?Mode::Terminal:Mode::Opsat;
-        readOpsat(out,page);
-        break;
+    case Crc32("P_KeyPad"):
+        // The OPSAT tabs, the map, data images and audio, terminals and keypads are native pages whose mouse
+        // targets are the game's own rectangles. Our list cannot show them fully, so the game draws them.
+        return false;
     case Crc32("P_QuickInventory_pc"): case Crc32("P_QuickInventory_New"):
         header.mode=Mode::Inventory;
         readInventory(out,page,frame.page==Crc32("P_QuickInventory_New"));

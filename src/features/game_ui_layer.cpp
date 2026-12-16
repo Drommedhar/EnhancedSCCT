@@ -15,6 +15,7 @@ namespace GameUI
     bool MenuSnapshot(ee::gameui::menu::Page&, uint8_t*);
     std::string MenuLabel(const uint8_t*);
     bool HudSnapshot(ee_ui_layer&, uint8_t*, uint8_t*, uint8_t*);
+    void SpeechSnapshot(ee::gameui::hud::Extra&, uint8_t*, uint8_t*);
     namespace
     {
         using Microsoft::WRL::ComPtr;
@@ -27,6 +28,7 @@ namespace GameUI
         Target before, camera;
         ee_ui_layer frame{};
         ee::gameui::menu::Page controls{};
+        ee::gameui::hud::Extra extra{};
         unsigned surface = 0;
         bool captured = false, rendered = false;
         constexpr auto Id = EnhancedPage::Crc32;
@@ -137,7 +139,8 @@ namespace GameUI
             if (!HudPage(id) && MenuSnapshot(controls, page)) return EE_UI_SURFACE_MENU;
             if (HudPage(id) || hud)
             {
-                HudSnapshot(frame, view, page, hud);
+                if (!HudSnapshot(frame, view, page, hud)) return EE_UI_SURFACE_NONE;
+                SpeechSnapshot(extra, page, hud);
                 return EE_UI_SURFACE_HUD;
             }
             controls = {};
@@ -149,7 +152,8 @@ namespace GameUI
             if (!device || !captured) return false;
             game.scene(surface, frame.page);
             bool complex = surface == EE_UI_SURFACE_MENU && !frame.length;
-            if (!game.layer(frame, complex ? &controls : nullptr)) return false;
+            bool sent = surface == EE_UI_SURFACE_HUD ? game.layer(frame, extra) : game.layer(frame, complex ? &controls : nullptr);
+            if (!sent) return false;
             Surface back;
             if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
             if (preview && !rendered) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, 0xff030906));
@@ -281,6 +285,7 @@ namespace GameUI
             if (id == Id("P_hud") || id == Id("P_hudCoop")) hud = layer;
         }
         surface = Snapshot(view, page, hud, graphics);
+        if (surface == EE_UI_SURFACE_NONE) return;
         auto device = Read<IDirect3DDevice9*>(renderer, 0x4d3c);
         Surface back;
         if (device && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
