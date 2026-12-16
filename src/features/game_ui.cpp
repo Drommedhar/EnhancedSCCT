@@ -9,6 +9,7 @@
 #include "vendor/enhanced_engine/gamelink/producer.hpp"
 #include <thread>
 #include <array>
+#include <utility>
 
 namespace GameUI
 {
@@ -27,7 +28,7 @@ namespace GameUI
     {
         Producer* game = nullptr;
         SafetyHookMid begin, package, actors, menus, loaded;
-        SafetyHookInline done, present;
+        SafetyHookInline loadSave, done, present;
         SafetyHookMid depth, camera, worldGate, worldDrawn;
         uint8_t* pendingLoadout = nullptr;
         uint8_t* loadoutPage = nullptr;
@@ -54,6 +55,7 @@ namespace GameUI
         bool releasing = false;
         bool sentKey = false;
         bool preload = false;
+        bool restoringSave = false;
         uint8_t* pendingScreen = nullptr;
 
         template<class T> T& Field(uint8_t* object, size_t offset)
@@ -135,25 +137,52 @@ namespace GameUI
             std::thread(Media, std::ref(*game), game->activeLoad(), Lower(mission), icon, people).detach();
         }
 
+        void ResetLoad()
+        {
+            if (game)
+            {
+                game->scene(EE_UI_SURFACE_NONE, 0);
+                game->abort(EE_UI_ABORT_FALLBACK);
+            }
+            page = pendingLoadout = loadoutPage = loadingPage = nullptr;
+            top = pendingScreen = nullptr;
+            started = confirmed = finished = 0;
+            inventoryApplied = playing = releasing = false;
+            sentKey = false;
+            preload = false;
+            mission.clear();
+            offered.clear();
+        }
+
+        struct SaveRestore
+        {
+            const bool previous = std::exchange(restoringSave, true);
+            ~SaveRestore() { restoringSave = previous; }
+        };
+
+        int __fastcall LoadSave(uint8_t* engine, void*, const wchar_t* filename)
+        {
+            // Quickload and the save menu both enter LoadGame, even for an in-place restore.
+            const SaveRestore restore;
+            ResetLoad();
+            if (trace) spdlog::info("GameUI: restoring save");
+            const auto result = loadSave.thiscall<int>(engine, filename);
+            if (trace) spdlog::info("GameUI: save restore finished {}", result);
+            return result;
+        }
+
         void Begin(SafetyHookContext& ctx)
         {
             if (trace) spdlog::info("GameUI: load event connected {}", game && game->linked());
+            ResetLoad();
             if (!game || !game->linked()) return;
-            game->scene(EE_UI_SURFACE_NONE, 0);
-            game->abort(EE_UI_ABORT_FALLBACK);
-            page = pendingLoadout = nullptr;
-            confirmed = finished = 0;
-            playing = releasing = false;
-            sentKey = false;
-            top = pendingScreen = nullptr;
             auto engine = reinterpret_cast<uint8_t*>(ctx.ebx);
             auto url = *reinterpret_cast<void**>(ctx.ebp + 8);
+            const bool saved = restoringSave || (url && option(url, L"load", nullptr));
             if (trace && engine && ctx.eax)
                 spdlog::info("GameUI: load map {} net {} save {}", Lower(reinterpret_cast<const wchar_t*>(ctx.eax)),
-                    Field<int>(engine, 0xa8), option(url, L"load", nullptr) != nullptr);
-            if (!ctx.eax || !engine || Field<int>(engine, 0xa8) || wcsstr(GetCommandLineW(), L"-playtimedemo")) return;
-            if (option(url, L"load", nullptr)) return;
-            inventoryApplied = false;
+                    Field<int>(engine, 0xa8), saved);
+            if (saved || !ctx.eax || !engine || Field<int>(engine, 0xa8) || wcsstr(GetCommandLineW(), L"-playtimedemo")) return;
             try
             {
                 mission = reinterpret_cast<const wchar_t*>(ctx.eax);
@@ -167,7 +196,6 @@ namespace GameUI
                     if (trace) spdlog::info("GameUI: native start without presenter briefing for {}", name);
                     return;
                 }
-                offered.clear();
                 wchar_t probe[4];
                 for (uint32_t i = 0; i < std::size(InventorySections); ++i)
                     if (GetPrivateProfileSectionW(InventorySections[i], probe, std::size(probe), ini.c_str())) offered.push_back(i);
@@ -304,7 +332,7 @@ namespace GameUI
 
     bool WaitingForChoice()
     {
-        return game && game->activeLoad() && page;
+        return !restoringSave && game && game->activeLoad() && page;
     }
 
     void Playing()
@@ -348,6 +376,7 @@ namespace GameUI
 
     void Opened(uint8_t* loadout)
     {
+        if (!WaitingForChoice()) return;
         pendingLoadout = loadout;
         loadoutPage = Field<uint8_t*>(loadout, 0x2c);
         spdlog::info("GameUI: loadout opened");
@@ -375,6 +404,7 @@ namespace GameUI
 
     void Accept(uint8_t* loadout)
     {
+        if (!WaitingForChoice()) return;
         Choice choice;
         auto menusObject = Field<uint8_t*>(loadout, 0x10);
         if (!menusObject || Field<int>(menusObject, 0x18) != 1 || game->decide(choice) != Decision::Apply ||
@@ -421,6 +451,7 @@ namespace GameUI
             return match.get_first<uint8_t>();
         };
         auto first = site("50 8D 8C 24 94 0A 00 00 68 ? ? ? ? 51 E8 ? ? ? ? 8B 0D ? ? ? ? 8B 44 24 2C");
+        auto restore = site("81 EC 3C 08 00 00 A1 ? ? ? ? 53 55 8B E9 8B 0D ? ? ? ? 56 89 84 24 44 08 00 00");
         auto world = site("68 ? ? ? ? 56 52 E8 ? ? ? ? 89 83 7C 01 00 00 8B 0D ? ? ? ? 8B 01 83 C4 18");
         auto setup = site("68 ? ? ? ? 8B CE 89 38 E8 ? ? ? ? 6A 00 68 ? ? ? ? 8B CE 8B F8 E8");
         auto ui = site("68 ? ? ? ? 89 7C 24 24 8B 01 68 ? ? ? ? FF 10 8B 0D ? ? ? ? 6A 00 8D 54 24 14");
@@ -447,6 +478,7 @@ namespace GameUI
         worldGate = safetyhook::create_mid(scene + 13, SelectWorld);
         if (diagnostics) worldDrawn = safetyhook::create_mid(drawn + 11, WorldDrawn);
         ensure(depth && camera && worldGate && (!diagnostics || worldDrawn), "Game UI camera hook failed");
+        loadSave = safetyhook::create_inline(restore, LoadSave);
         begin = safetyhook::create_mid(first, Begin);
         package = safetyhook::create_mid(world, [](SafetyHookContext&){ Progress(1); });
         actors = safetyhook::create_mid(setup, [](SafetyHookContext&){ Progress(2); });
@@ -454,7 +486,7 @@ namespace GameUI
         loaded = safetyhook::create_mid(last, [](SafetyHookContext&){ Progress(4); });
         done = safetyhook::create_inline(screenDone, Done);
         present = safetyhook::create_inline(frame, Present);
-        ensure(begin && package && actors && menus && loaded && done && present, "Game UI hook failed");
+        ensure(loadSave && begin && package && actors && menus && loaded && done && present, "Game UI hook failed");
         producer->start();
         trace = diagnostics;
         game = producer.release();
