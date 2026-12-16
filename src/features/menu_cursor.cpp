@@ -116,6 +116,14 @@ void MenuCursor_Update(uint64_t lastPadInput)
     spdlog::info("MenuCursor: {}", hide ? "controller in use, cursor hidden" : "mouse in use, cursor shown");
 }
 
+void MenuCursor_Suppress(bool suppress)
+{
+    bool hidden = g_hidden;
+    g_hidden |= suppress;
+    Apply();
+    g_hidden = hidden;
+}
+
 bool MenuCursor_Visible()
 {
     return !g_hidden;
