@@ -844,15 +844,14 @@ namespace
         return 1;
     }
 
-    // The toolbar still emits BRUSH FROM, but the shipping BRUSH parser
-    // (+CDBE7) has no FROM case. Use the same CSG entry as ADD/SUBTRACT
-    // (+CEF0D), with the builder as destination for operations 3 and 4.
+    // The toolbar still emits BRUSH FROM, but the shipping BRUSH parser has no FROM case. Use the same CSG entry as
+    // BRUSH ADD/SUBTRACT (sced_locate.hpp finds it in either SCCTEd build), with the builder as destination for
+    // operations 3 and 4.
     bool IntersectBuilder(bool outside)
     {
-        auto dll = reinterpret_cast<Object>(GetModuleHandleW(L"SCCTEd.dll"));
-        constexpr uint8_t entry[]{0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x81, 0xEC, 0xB8, 0x02, 0x00, 0x00};
-        if (!dll || !scct::IsReadable(dll + 0xE0EA0, sizeof entry) ||
-            std::memcmp(dll + 0xE0EA0, entry, sizeof entry)) return false;
+        using Csg = int(__thiscall*)(Object, Object, Object, uint32_t, int, int, int);
+        auto csg = reinterpret_cast<Csg>(EditorHost::ScctEd(&ScctEdLocate::Addresses::csg));
+        if (!csg) return false;
         auto editor = static_cast<Object>(EditorHost::EditorEngine());
         auto trans = Field<Object>(editor, 0x198);
         auto level = EditorLevel();
@@ -863,8 +862,6 @@ namespace
         auto polys = Field<Object>(model, 0x54);
         if (!trans || !world || world == model || !EditorCatalog::Derives(ClassOf(builder), "Brush") ||
             Field<int>(polys, 0x2C) <= 0) return false;
-        using Csg = int(__thiscall*)(Object, Object, Object, uint32_t, int, int, int);
-        auto csg = reinterpret_cast<Csg>(dll + 0xE0EA0);
         EditorProperties::Invoke<void>(trans, 0x64, outside ? L"Deintersect" : L"Intersect", 1);
         EditorProperties::Invoke<void>(builder, 0x1C);
         EditorProperties::Invoke<void>(model, 0x1C);

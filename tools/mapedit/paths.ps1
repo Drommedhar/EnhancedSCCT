@@ -4,7 +4,9 @@
 # ENHANCED_SCCT_CONFIG. The engine's EnhancedLauncher.exe writes it; every key is optional:
 #   game      the Steam install (default: the Steam registry entries and libraryfolders.vdf)
 #   profile   the game profile (default: %ProgramData%\Ubisoft\Tom Clancy's Splinter Cell Chaos Theory)
-#   release   the Enhanced SCCT release folder with System\ (default: Downloads\Enhanced-SCCT-v*)
+#   release   the folder with the Enhanced SCCT release (default: %LOCALAPPDATA%\EnhancedSCCT\release\v1.0, where
+#             EnhancedLauncher.exe caches Enhanced-SCCT-v1.0.7z from GitHub). Either the cached 7z, which
+#             Get-ScctReleaseSystem checks and unpacks, or an unpacked release with System\ for another build.
 #   textures  extract_textures.py output (default: <mod>\build\extracted_textures)
 #   backup    the launcher's backup folder with manifest.json (default: %LOCALAPPDATA%\EnhancedSCCT\backup)
 #   lock      the folder taken while a script uses the install (default: %LOCALAPPDATA%\EnhancedSCCT\game.lock)
@@ -70,12 +72,7 @@ function Get-ScctPaths {
     if (-not $game -or -not (Test-Path -LiteralPath "$game\System\splintercell3.exe")) {
         throw "Splinter Cell Chaos Theory was not found through Steam; set ""game"" in $(Get-ScctConfigFile)"
     }
-    $release = $config.release
-    if (-not $release) {
-        $release = Get-ChildItem -Directory -ErrorAction Ignore (Join-Path $env:USERPROFILE 'Downloads') -Filter 'Enhanced-SCCT-v*' |
-            Where-Object { Test-Path -LiteralPath "$($_.FullName)\System\plugins\SCCTEd.dll" } |
-            Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
-    }
+    $release = if ($config.release) { $config.release } else { Join-Path $env:LOCALAPPDATA 'EnhancedSCCT\release\v1.0' }
     [pscustomobject]@{
         Game     = $game
         System   = Join-Path $game 'System'
@@ -87,6 +84,69 @@ function Get-ScctPaths {
         Snapshot = $config.snapshot
         Mod      = $mod
     }
+}
+
+# The release users get: EnhancedLauncher.exe downloads this file from GitHub (src/launcher/release.cpp pins it too)
+$ScctRelease = [pscustomobject]@{
+    Url    = 'https://github.com/Joshhhuaaa/EnhancedSCCT/releases/download/v1.0/Enhanced-SCCT-v1.0.7z'
+    File   = 'Enhanced-SCCT-v1.0.7z'
+    Sha256 = 'ec72317e5a34282b7134a65e601943801ac7a0b09a583ad3ce44216bc28a5f22'
+    Bytes  = 85109461
+    # SCCTEd.dll inside it; another SCCTEd.dll is a build users never get
+    Editor = 'ba8ffd08f0e5f1a84cc8fc13766e246462ac4e56336ba0e62e935a66c6922227'
+}
+
+# The release's System folder. An unpacked release in "release" is used as it is (with a warning when its SCCTEd.dll is
+# not the GitHub build). Otherwise the cached 7z is downloaded when missing, checked against the pinned size and
+# SHA-256, and unpacked once with Windows' tar into <release>\unpacked-<sha>.
+function Get-ScctReleaseSystem {
+    [CmdletBinding()]
+    param($paths)
+    $folder = $paths.Release
+    $editor = { param($system)
+        $hash = (Get-FileHash -LiteralPath "$system\plugins\SCCTEd.dll" -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($hash -ne $ScctRelease.Editor) {
+            Write-Warning "$system\plugins\SCCTEd.dll is not the GitHub release's build ($hash); users get $($ScctRelease.Editor)"
+        }
+    }
+    if (Test-Path -LiteralPath "$folder\System\plugins\SCCTEd.dll") {
+        & $editor "$folder\System"
+        return "$folder\System"
+    }
+    $unpacked = Join-Path $folder ('unpacked-' + $ScctRelease.Sha256.Substring(0, 12))
+    if ((Test-Path -LiteralPath "$unpacked\complete.txt") -and (Test-Path -LiteralPath "$unpacked\System\plugins\SCCTEd.dll")) {
+        return "$unpacked\System"
+    }
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    $archive = Join-Path $folder $ScctRelease.File
+    if (-not (Test-Path -LiteralPath $archive)) {
+        $download = Join-Path $folder ('download-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory $download | Out-Null
+        $part = Join-Path $download $ScctRelease.File
+        Write-Output "downloading $($ScctRelease.Url)" | Out-Host
+        & "$env:SystemRoot\System32\curl.exe" -L --fail --silent --show-error -o $part $ScctRelease.Url | Out-Host
+        if ($LASTEXITCODE) { Remove-Item -LiteralPath $download -Recurse -Force; throw "the release download failed (curl exit $LASTEXITCODE)" }
+        Move-Item -LiteralPath $part $archive
+        Remove-Item -LiteralPath $download -Recurse -Force
+    }
+    $item = Get-Item -LiteralPath $archive
+    $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($item.Length -ne $ScctRelease.Bytes -or $hash -ne $ScctRelease.Sha256) {
+        throw "$archive is not the pinned release ($($item.Length) bytes, SHA-256 $hash); delete it so it is downloaded again"
+    }
+    # A new empty folder for the archive's files, renamed into place once it is complete
+    $stage = Join-Path $folder ('unpack-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory $stage | Out-Null
+    & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $stage | Out-Host
+    if ($LASTEXITCODE -or -not (Test-Path -LiteralPath "$stage\System\plugins\SCCTEd.dll")) {
+        Remove-Item -LiteralPath $stage -Recurse -Force
+        throw "unpacking $archive failed (tar exit $LASTEXITCODE)"
+    }
+    & $editor "$stage\System"
+    Set-Content -LiteralPath "$stage\complete.txt" $hash
+    if (Test-Path -LiteralPath $unpacked) { Remove-Item -LiteralPath $unpacked -Recurse -Force }
+    Rename-Item -LiteralPath $stage (Split-Path $unpacked -Leaf)
+    return "$unpacked\System"
 }
 
 # 'test' (game_install.ps1 -Install), 'launcher' (EnhancedLauncher.exe installed the mod) or $null

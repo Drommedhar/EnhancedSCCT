@@ -7,6 +7,7 @@
 #include "ue_reflect.hpp"
 #include "editor_command_file.hpp"
 #include "editor_launch.hpp"
+#include "sced_locate.hpp"
 #include "pathtracing/pt_device.hpp"
 
 #include <atomic>
@@ -39,8 +40,6 @@ namespace
 
     constexpr size_t EditorEngineExecThisOffset = 40;
     constexpr size_t EditorEngineExecSlot = 0;
-    constexpr uintptr_t EditorEngineExecRva = 0x15C60;
-    constexpr uintptr_t EditorEngineGlobalRva = 0x27F90C;
     constexpr UINT EditorCommandMessage = WM_APP + 0x3A1;
 
     constexpr size_t    GIsEditorStoreSize = 6;                        // MOV [GIsEditor], ESI
@@ -246,24 +245,73 @@ namespace
         return true;
     }
 
+    // The SCCTEd.dll addresses for the loaded build (sced_locate.hpp), found once per module and logged
+    struct LocatedScctEd
+    {
+        uintptr_t module = 0;
+        ScctEdLocate::Addresses found;
+    };
+
+    const LocatedScctEd* ScctEdAddresses()
+    {
+        static std::mutex mutex;
+        static LocatedScctEd located;
+        auto module = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"SCCTEd.dll"));
+        if (!module)
+            return nullptr;
+        std::lock_guard lock(mutex);
+        if (located.module == module)
+            return &located;
+
+        auto* bytes = reinterpret_cast<const uint8_t*>(module);
+        uint32_t nt = scct::IsReadable(bytes + 0x3C, 4) ? *reinterpret_cast<const uint32_t*>(bytes + 0x3C) : 0;
+        uint32_t size = nt < 0x1000 && scct::IsReadable(bytes + nt + 24 + 56, 4)
+            ? *reinterpret_cast<const uint32_t*>(bytes + nt + 24 + 56) : 0;
+        auto image = size && scct::IsReadable(bytes, size) ? ScctEdLocate::Parse(bytes, size, module) : std::nullopt;
+        if (!image)
+        {
+            spdlog::error("EditorLaunch: SCCTEd.dll at {:08X} has no readable PE image; the editor cannot run commands", module);
+            return nullptr;
+        }
+        located = {module, ScctEdLocate::Locate(*image)};
+        auto& found = located.found;
+        spdlog::info("EditorLaunch: SCCTEd.dll {} (PE timestamp {:08X}, image {:X}): GEditor +{:X}, Exec +{:X}, "
+                     "MakePatrolInfo +{:X}, nav factory +{:X}, brush CSG +{:X}",
+            found.build, image->timestamp, image->imageSize, found.editorGlobal, found.exec, found.patrolInfo,
+            found.navMeshFactory, found.csg);
+        auto list = [](const std::vector<std::string>& names) {
+            std::string text;
+            for (auto& name : names)
+                text += (text.empty() ? "" : ", ") + name;
+            return text;
+        };
+        if (!found.fromTable.empty())
+            spdlog::warn("EditorLaunch: SCCTEd.dll patterns missed {}; using the known build's addresses", list(found.fromTable));
+        if (!found.missing.empty())
+            spdlog::error("EditorLaunch: unsupported SCCTEd.dll build (PE timestamp {:08X}, image {:X}): {} not found. "
+                          "Install SCCTEd.dll from the Enhanced SCCT v1.0 release through EnhancedLauncher.exe.",
+                image->timestamp, image->imageSize, list(found.missing));
+        return &located;
+    }
+
     EditorExec_t EditorExec(void* engine)
     {
-        auto module = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"SCCTEd.dll"));
+        auto located = ScctEdAddresses();
         auto* execInterface = static_cast<uint8_t*>(engine) + EditorEngineExecThisOffset;
         auto vtable = reinterpret_cast<uintptr_t*>(scct::VTableOf(execInterface));
-        if (!module || !scct::IsReadable(vtable, (EditorEngineExecSlot + 1) * sizeof(uintptr_t)))
+        if (!located || !scct::IsReadable(vtable, (EditorEngineExecSlot + 1) * sizeof(uintptr_t)))
         {
             spdlog::error("EditorCommands: GEngine vtable is unavailable");
             return nullptr;
         }
 
         auto exec = vtable[EditorEngineExecSlot];
-        auto expected = module + EditorEngineExecRva;
-        if (exec != expected || !scct::IsReadable(reinterpret_cast<void*>(exec), 1))
+        auto expected = located->found.exec ? located->module + located->found.exec : 0;
+        if (!expected || exec != expected || !scct::IsReadable(reinterpret_cast<void*>(exec), 1))
         {
             spdlog::error("EditorCommands: UEditorEngine::Exec interface offset {} slot {} is {:08X}; expected SCCTEd+{:X} at {:08X}",
                 EditorEngineExecThisOffset,
-                EditorEngineExecSlot, exec, EditorEngineExecRva, expected);
+                EditorEngineExecSlot, exec, located->found.exec, expected);
             return nullptr;
         }
         return reinterpret_cast<EditorExec_t>(exec);
@@ -271,9 +319,11 @@ namespace
 
     void* EditorEngineObject()
     {
-        auto module = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"SCCTEd.dll"));
-        auto global = reinterpret_cast<void**>(module + EditorEngineGlobalRva);
-        return module && scct::IsReadable(global, sizeof(*global)) ? *global : nullptr;
+        auto located = ScctEdAddresses();
+        if (!located || !located->found.editorGlobal)
+            return nullptr;
+        auto global = reinterpret_cast<void**>(located->module + located->found.editorGlobal);
+        return scct::IsReadable(global, sizeof(*global)) ? *global : nullptr;
     }
 
     void* EditorOutputDevice()
@@ -783,6 +833,14 @@ int EditorHost::Execute(const std::wstring& command)
 HWND EditorHost::MainWindow() { return FindEditorWindow(); }
 bool EditorHost::Ready() { return g_report && g_report() >= 60; }
 void* EditorHost::EditorEngine() { return EditorEngineObject(); }
+
+void* EditorHost::ScctEd(uint32_t ScctEdLocate::Addresses::* which)
+{
+    auto located = ScctEdAddresses();
+    if (!located || !(located->found.*which))
+        return nullptr;
+    return reinterpret_cast<void*>(located->module + located->found.*which);
+}
 void EditorHost::SetLinkTick(void (*tick)()) { g_linkTick = tick; }
 
 // Single test for whether editor launch was requested. Config is loaded before PreInit.

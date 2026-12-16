@@ -134,7 +134,17 @@ and lines starting with `#` or `;` are ignored. Each command and return value is
 or `.done.failed`. `QUIT` posts a thread quit message after the commands finish. The ASI waits until the editor has
 ticked 60 times and startup modal dialogs are closed. It reads `GEditor` from `SCCTEd.dll`, locates the secondary
 `FExec` interface at object offset `+40`, verifies vtable slot 0 against the DLL's `Exec` address, and passes the
-`FOutputDevice` object stored in the game's `GLog` global. This interface adjustment is necessary; calling slot 56
+`FOutputDevice` object stored in the game's `GLog` global.
+
+**SCCTEd builds:** `SCCTEd.dll` is prebuilt and exports only `SCCTEd_Register` and `SCCTEd_Report`, and its builds
+differ: the GitHub release `Enhanced-SCCT-v1.0.7z` (what EnhancedLauncher.exe installs, 3,449,344 bytes, PE timestamp
+`6B1CDBC0`) moved every function of the earlier preview build (3,437,056 bytes, `6B135FFC`). `sced_locate.hpp` finds
+`GEditor`, `UEditorEngine::Exec`, `MakePatrolInfo`, the `STATICMESH ADD NAV=TRUE` nav mesh factory and the brush CSG
+entry by code patterns both builds share. A pattern that misses in a known build falls back to that build's table
+entry, with a warning. An unknown build with a missed pattern logs `unsupported SCCTEd.dll build`, and the features
+that need the missing address stay off. Every build's addresses are logged once as `EditorLaunch: SCCTEd.dll ...`.
+`tools/sced_locate_test.exe [SCCTEd.dll ...]` checks synthetic images and, given SCCTEd.dll files, that the patterns
+find the table's addresses. It reads the files as data and never loads them. This interface adjustment is necessary; calling slot 56
 on the primary vtable passed the wrong `this` pointer and hung inside `Exec`.
 
 The reusable runner is `tools/run_editor_map_commands.ps1`. Its default command file is:

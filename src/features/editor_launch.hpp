@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sced_locate.hpp"
+
 // What the editor launch (editor_launch.cpp) offers the SCCTEd link (scctedit_link.cpp). Execute, MainWindow and the
 // link tick run on the editor's UI thread only.
 namespace EditorHost
@@ -19,6 +21,10 @@ namespace EditorHost
 
     // GEditor (the UEditorEngine), or null.
     void* EditorEngine();
+
+    // A function or global of the loaded SCCTEd.dll, whichever build it is (sced_locate.hpp), or null when this build's
+    // address was not found (logged once).
+    void* ScctEd(uint32_t ScctEdLocate::Addresses::* which);
 
     // The link's worker posts this to the main frame; the dispatch hook calls the tick for it on the UI thread.
     constexpr UINT LinkMessage = WM_APP + 0x3A2;

@@ -109,10 +109,8 @@ namespace
     bool AddRoute(scct::ScctTArray& routes, int id, std::span<const Stop> stops)
     {
         // SCCTEd 1.0 Patrol Tool's MakePatrolInfo(EInfoPoint*), including point registration.
-        auto dll = reinterpret_cast<Object>(GetModuleHandleW(L"SCCTEd.dll"));
-        if (!dll || Field<uint32_t>(dll, 0x16f5a5) != 0x8b575653 ||
-            Field<uint32_t>(dll, 0x16f64c) != 0xc35bc38b) return false;
-        auto make = reinterpret_cast<Object(__cdecl*)(Object)>(dll + 0x16f5a0);
+        auto make = reinterpret_cast<Object(__cdecl*)(Object)>(EditorHost::ScctEd(&ScctEdLocate::Addresses::patrolInfo));
+        if (!make) return false;
         std::vector<Object> entries;
         for (auto& stop : stops)
         {
@@ -208,10 +206,9 @@ namespace
         if (!verify)
         {
             // SCCTEd 1.0 uses this factory for STATICMESH ADD NAV=TRUE.
-            auto dll = reinterpret_cast<Object>(GetModuleHandleW(L"SCCTEd.dll"));
-            if (*mesh || !dll || Field<uint32_t>(dll, 0x131a70) != 0x5360ec83 ||
-                Field<uint32_t>(dll, 0x131f51) != 0xc360c483) return false;
-            auto create = reinterpret_cast<int(__cdecl*)(Object, Object, const char*)>(dll + 0x131a70);
+            auto create = reinterpret_cast<int(__cdecl*)(Object, Object, const char*)>(
+                EditorHost::ScctEd(&ScctEdLocate::Addresses::navMeshFactory));
+            if (*mesh || !create) return false;
             if (!create(CurrentLevel(), actor, "Gameplay")) return false;
             mesh = ue::Read<Object>(ref.Open(), field);
         }

@@ -21,7 +21,8 @@ $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $paths = Get-ScctPaths
 if (-not $Snapshot) { $Snapshot = $paths.Snapshot }
 if (-not $Snapshot) { throw "no test snapshot: pass -Snapshot or set ""snapshot"" in $(Get-ScctConfigFile)" }
-if (-not $Release -and $paths.Release) { $Release = Join-Path $paths.Release 'System' }
+# The release users get (the GitHub 7z EnhancedLauncher.exe caches), unless -Release names another System folder
+if (-not $Release -and $Install -and -not $ProfileOnly) { $Release = Get-ScctReleaseSystem $paths }
 $game = $paths.Game
 $sys = "$game\System"
 $profilePath = $paths.Profile
@@ -47,7 +48,7 @@ if ($Install) {
     if (Get-InstallProcesses) { throw 'the game or the editor is running' }
     if (Test-Path $original) { throw "$original exists" }
     if (Get-ScctInstallKind $paths) { throw 'the launcher has the mod installed; restore it first (EnhancedLauncher.exe)' }
-    if (-not $Release -or -not (Test-Path "$Release\plugins\SCCTEd.dll")) { throw 'no Enhanced SCCT release: pass -Release <release>\System or set "release" in the settings file' }
+    if (-not $ProfileOnly -and (-not $Release -or -not (Test-Path "$Release\plugins\SCCTEd.dll"))) { throw 'no Enhanced SCCT release: pass -Release <release>\System or set "release" in the settings file' }
     python "$Snapshot\snapshot.py" verify
     if ($LASTEXITCODE) { throw 'the install differs from the snapshot; not touching it' }
     Set-Content $marker (Get-Date -Format o)
