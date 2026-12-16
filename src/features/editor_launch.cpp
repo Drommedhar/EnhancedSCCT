@@ -12,6 +12,9 @@
 
 #include <atomic>
 #include <deque>
+#include <set>
+#include "scctedit/properties.hpp"
+#include "scctedit/catalog.hpp"
 
 // Launches the editor through SCCTEd.dll when GIsEditor is set.
 // The editor needs the game's GIsEditor store disabled, shared viewport device release skipped,
@@ -520,12 +523,68 @@ namespace
 
     bool ClearDoorPortals();
 
+    namespace Batch
+    {
+        using namespace EditorObjects;
+
+        bool MatchesPath(Object item, const std::string& path)
+        {
+            std::string remaining = path;
+            while (item)
+            {
+                auto dot = remaining.rfind('.');
+                if (_stricmp(remaining.c_str() + (dot + 1), NameOf(item))) return false;
+                item = Field<Object>(item, ObjectOuter);
+                if (dot == remaining.npos) return !item;
+                remaining.resize(dot);
+            }
+            return false;
+        }
+
+        Object PropertyTarget(const std::string& actorName)
+        {
+            if (actorName.find('.') != std::string::npos)
+            {
+                auto leaf = actorName.substr(actorName.rfind('.') + 1);
+                for (auto item : EditorCatalog::Loaded())
+                    if (item && !_stricmp(NameOf(item), leaf.c_str())
+                        && EditorCatalog::Derives(ClassOf(item), "Shader") && MatchesPath(item, actorName))
+                        return item;
+                return nullptr;
+            }
+            Object actor = nullptr;
+            auto actors = Field<scct::ScctTArray>(CurrentLevel(), LevelActors);
+            if (actors.ArrayNum > 0 && actors.ArrayNum < 200000 && scct::IsReadable(actors.Data, actors.ArrayNum * sizeof(Object)))
+                for (auto item : std::span(static_cast<Object*>(actors.Data), size_t(actors.ArrayNum)))
+                    if (item && !_stricmp(NameOf(item), actorName.c_str())) { actor = item; break; }
+            return actor;
+        }
+
+        bool SetProperty(const std::wstring& command)
+        {
+            auto assignment = EditorCommandFile::Assignment(command);
+            if (assignment.target.empty()) return false;
+            auto target = PropertyTarget(Utf8(assignment.target));
+            if (!target) return false;
+            auto key = Utf8(assignment.property);
+            bool written = false;
+            EditorProperties::Visit(target, [&](const EditorProperties::Item& item, uint32_t) {
+                if (_stricmp(key.c_str(), item.name.c_str())) return false;
+                written = item.Write(target, assignment.value);
+                spdlog::info("EditorCommands: {} -> {} ({})", Utf8(command), written, Utf8(item.Read()));
+                return true;
+            });
+            return written;
+        }
+    }
+
     // A command of the command file or of the SCCTEd link: an UnrealEd command, or a PLUGIN verb
     int ExecuteCommand(EditorExec_t exec, void* execThis, void* output, const std::wstring& command)
     {
         auto verb = EditorCommandFile::PluginVerb(command);
         if (verb.empty())
             return exec(execThis, command.c_str(), output);
+        if (verb == L"SETPROP") return Batch::SetProperty(command);
         if (verb == L"STARTAT" || verb == L"CHECKSTART")
             return EditorHost::StartAt(EditorCommandFile::Value(command, L"FILE"), verb == L"CHECKSTART");
         if (verb == L"BIND" || verb == L"CHECKBIND")
