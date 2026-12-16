@@ -60,6 +60,7 @@ namespace
 
     bool         g_presenterPrompt = false;
     bool         g_presenterFailed = false;
+    bool         g_boxOpen = false;         // the presenter has seen the prompt's box on screen
     int          g_pendingBox = 0;          // opened at the page's next tick
     bool         g_restartOffered = false;
     uint8_t*     g_handler = nullptr;       // the page's handler, as of its last Bind
@@ -430,7 +431,19 @@ void EnhancedGraphics_Shown(uint8_t* page)
 
 bool EnhancedGraphics_RequestTracing(bool on, void* menus)
 {
-    if (g_presenterPrompt || (on && !pt::Device::Supported())) return false;
+    // A prompt left open by a box that closed without answering (the game's own Back, a click beside it) must not
+    // refuse every later change: the Graphics page is on screen again, so the prompt is over
+    if (g_presenterPrompt && !g_boxOpen && g_pendingBox == 0)
+    {
+        spdlog::info("GameUI: path tracing prompt was left open, cleared");
+        g_presenterPrompt = false;
+    }
+    if (g_presenterPrompt || (on && !pt::Device::Supported()))
+    {
+        spdlog::info("GameUI: path tracing {} refused: {}", on ? "on" : "off",
+            g_presenterPrompt ? "a prompt is open" : "the GPU does not support it");
+        return false;
+    }
     g_pendingBox = 0;
     if (on) AskNext();
     if (g_pendingBox)
@@ -438,17 +451,37 @@ bool EnhancedGraphics_RequestTracing(bool on, void* menus)
         auto handler = EnhancedSettings_GraphicsHandler(menus);
         if (!handler || !g_msgBox)
         {
+            spdlog::warn("GameUI: path tracing prompt {:#x} cannot open: settings handler {} message box {}", g_pendingBox,
+                static_cast<void*>(handler), reinterpret_cast<void*>(g_msgBox));
             g_pendingBox = 0;
             return false;
         }
         g_handler = handler;
         BindListener(handler);
         g_presenterPrompt = true;
+        g_boxOpen = false;
         return true;
     }
-    if (!PathTracing_Set(on)) return false;
+    if (!PathTracing_Set(on))
+    {
+        spdlog::warn("GameUI: path tracing {} could not be saved to the ini", on ? "on" : "off");
+        return false;
+    }
     g_shown.pathTracing = on;
     return true;
+}
+
+void EnhancedGraphics_BoxWatch(bool boxOnScreen)
+{
+    if (boxOnScreen)
+        g_boxOpen = true;
+    else if (g_boxOpen && g_presenterPrompt && !g_pendingBox)
+    {
+        // The box is gone and no answer ran
+        g_boxOpen = false;
+        g_presenterPrompt = false;
+        spdlog::info("GameUI: path tracing prompt closed without an answer");
+    }
 }
 
 void EnhancedGraphics_PresenterTick()

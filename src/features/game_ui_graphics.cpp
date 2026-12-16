@@ -298,9 +298,11 @@ namespace GameUI
     {
         if (!negotiated || !IsGraphics(frame.page) || !EnhancedPage::Resolve())
         {
-            if (frame.page != Crc32("P_MsgBox")) current = nullptr;
+            if (frame.page == Crc32("P_MsgBox")) EnhancedGraphics_BoxWatch(true);
+            else current = nullptr;
             return false;
         }
+        EnhancedGraphics_BoxWatch(false);
         auto owner = Field<uint8_t*>(view, 0x1f0);
         window = owner ? Field<HWND>(owner, 4) : nullptr;
         if (!window) return false;
