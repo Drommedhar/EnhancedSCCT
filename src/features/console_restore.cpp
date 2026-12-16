@@ -2,6 +2,7 @@
 #include "config.hpp"
 #include "elite_difficulty.hpp"
 #include "feature.hpp"
+#include "game_ui.hpp"
 #include "scct_globals.hpp"
 #include "script_call.hpp"
 #include "ue_reflect.hpp"
@@ -367,7 +368,9 @@ namespace
             return result;
         }
 
-        if (bEnableConsole && static_cast<uint8_t>(key) == IK_PageUp && static_cast<uint8_t>(action) == IST_Press && viewport && !(console && (FlagsOf(console) & Interaction_bVisible)))
+        // Page Up switches tabs on our settings pages, so the ghost toggle only listens outside them.
+        const bool menu = GameUI::MenuActive() || GameUI::GraphicsActive();
+        if (bEnableConsole && !menu && static_cast<uint8_t>(key) == IK_PageUp && static_cast<uint8_t>(action) == IST_Press && viewport && !(console && (FlagsOf(console) & Interaction_bVisible)))
         {
             if (auto actor = FieldAt(viewport, Viewport_Actor))
             {

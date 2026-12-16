@@ -205,13 +205,15 @@ namespace
 
         auto top = TopPage(self);
         bool click = key == IK_LeftMouse && GameUI::MenuActive();
-        if (click || (key >= 0 && key < 256 && GameUI::GraphicsActive()))
+        bool tab = (key == VK_TAB || key == VK_PRIOR || key == VK_NEXT) && GameUI::MenuActive();
+        if (click || tab || (key >= 0 && key < 256 && GameUI::GraphicsActive()))
         {
             auto context = Context(self);
             int16_t pos[2]{-1, -1};
             if (context) std::memcpy(pos, context + 0x16, sizeof pos);
             POINT pointer{pos[0], pos[1]};
-            auto action = click ? GameUI::MenuClick(top, pointer) : GameUI::GraphicsKey(top, key, pointer);
+            auto action = click ? GameUI::MenuClick(top, pointer) :
+                tab ? GameUI::SettingsKey(top, key) : GameUI::GraphicsKey(top, key, pointer);
             if (action != GameUI::KeyResult::Native)
             {
                 s_swallowRelease[key] = true;
