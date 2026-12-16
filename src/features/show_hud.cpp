@@ -182,11 +182,11 @@ namespace
     {
         // The frame before the HUD and menus draw on it, which the HDR output keeps them out of
         PathTracing_HdrBeforeUi();
-        GameUI::BeforeStack(stack);
+        const bool presenterStack = GameUI::BeforeStack(stack);
         const bool popObject = InPopObjectView();
         const bool showHUD = bShowHUD && !popObject;
         const auto opsat = GameUI::OpsatPage();
-        if (!opsat && showHUD && bShowGoggleBorder)
+        if (!opsat && !presenterStack && showHUD && bShowGoggleBorder)
         {
             g_drawStack.fastcall<void>(stack);
             CoopLoadingReady_DrawPage();
@@ -211,6 +211,14 @@ namespace
                 for (auto child : Children(page))
                     if (child && (!content || At<uint32_t>(page, Page_Id) != opsat || At<uint32_t>(child, Element_Id) != content))
                         Hide(child, hidden);
+                continue;
+            }
+
+            if (presenterStack)
+            {
+                // Draw only. Capture and menu input see each child's original visibility.
+                for (auto child : Children(page))
+                    if (child) Hide(child, hidden);
                 continue;
             }
 

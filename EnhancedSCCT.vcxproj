@@ -175,6 +175,8 @@
     <ClCompile Include="src\features\game_ui_composite.cpp" />
     <ClCompile Include="src\features\game_ui_menu.cpp" />
     <ClCompile Include="src\features\game_ui_hud.cpp" />
+    <ClCompile Include="src\features\game_ui_hud_pages.cpp" />
+    <ClCompile Include="src\features\game_ui_save.cpp" />
     <ClCompile Include="src\features\game_ui_opsat.cpp" />
     <ClCompile Include="src\vendor\enhanced_engine\gamelink\producer.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>

@@ -1,11 +1,13 @@
 #include "stdafx.h"
 #include "config.hpp"
 #include "feature.hpp"
+#include "game_ui.hpp"
 #include "pathtracing/pathtracing.hpp"
 #include "scct_addrs.h"
 #include "scct_globals.hpp"
 #include "ue_reflect.hpp"
 
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <d3d9.h>
@@ -640,7 +642,7 @@ namespace
     void __fastcall WarmUpBar_Hook(void* device, void*, int a1, int a2, float a3, float a4, int a5, int a6,
                                    float a7, float a8, float a9, float a10, float a11)
     {
-        if (g_state == State::Holding)
+        if (g_state == State::Holding || GameUI::ProgressBar(a3 - std::bit_cast<float>(a1)))
             return;
         auto vtable = reinterpret_cast<const uintptr_t*>(scct::VTableOf(device));
         reinterpret_cast<DrawTile_t>(vtable[Device_DrawTile])(device, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);

@@ -19,44 +19,22 @@ Graphics with its restart timing. The first-use notice and renderer-file
 prompt use the active settings controller, including from the Solo and
 pause menus.
 
-Quick inventory and interactions (2026-12-16)
+### Quick inventory, interactions and system pages (2026-12-16)
 
-The presenter leaves both quick inventory pages native. Ctrl and the
-right stick button retain the game's cursor targets, icon layout, counts,
-attachment navigation and release handling. On Lighthouse both held
-pages advanced level time at normal speed with input depth one.
-The presenter resumes when the page closes. The old inventory rendering
-path remains for compatibility with earlier producers.
+The presenter draws both quick inventory pages with the game's item art.
+Ctrl and the right stick button use the original hit targets, item order,
+counts, attachment navigation and release handling. The HUD sends all
+interaction rows in game order, including lists outside the inline record.
+The selected index persists at rest and the highlight activates on held Use.
 
-Short D-pad presses moved from Airfoil Round to Sticky Camera. With
-NumPad0 held, Escape opened Pause and discarded the hovered replacement.
-After resume the presenter now gives each equipped name its own line
-above the counts. The hidden test checks both labels and both counts.
+Mission results, game-over menus, message boxes, saving, training, the
+virtual keyboard and Music List use presenter layouts. The game retains
+its input and page logic. World overlays keep the pre-Magma scene, while
+the blocking quicksave continues publishing its progress between stack draws.
 
-The HUD reads the first column of every interaction row in native order.
-The current index persists at rest. The row marker activates on held Use.
-An incomplete, oversized or unrecognized list keeps the native HUD.
-Lighthouse verified both sides of a door, computer, Grab Character,
-Interrogate and Body. Bank verified keypad, locked door and no action
-list at the ladder. Wheel down, down, up with Space held and D-pad down
-with B held matched the original. Live captures used 2560x1440, with
-1920x1080 covered by the hidden HUD render test. Local comparison index
-is D:/SCCT-w4a/index.html.
-
-After a Release Win32 build, run the interaction regression from the
-mod root in an x86 VS prompt. It links the production HUD reader and
-menu label decoder with a synthetic Magma page. It checks row order,
-inactive and active selection, invalid columns, packet capacity, and
-native inventory fallback. Keep assertions enabled.
-
-```bat
-set obj=build\EnhancedSCCT\Release
-cl /nologo /std:c++latest /O2 /MT /EHsc /utf-8 /Isrc tools\game_ui_interaction_test.cpp /Fobuild\interaction.obj %obj%\game_ui_hud.obj %obj%\game_ui_menu.obj %obj%\stdafx.obj /Fe:build\interaction.exe /link /LTCG /OPT:REF
-build\interaction.exe
-```
 ### OPSAT, computer files and devices (2026-12-16)
 
-State on mod/u2-opsat. game_ui_opsat.cpp uses the page's localized strings and real Magma list indices. Longer
+game_ui_opsat.cpp uses the page's localized strings and real Magma list indices. Longer
 labels continue in adjacent records. DeviceSnapshot reads only visible gameplay state, including the typed code,
 selected key, indicator lights, candidate addresses, scanned columns and timer. The game retains its interaction
 and pause logic. The menu layout and projected device centres are shared with eng/u2-opsat. show_hud.cpp hides
@@ -73,8 +51,7 @@ A_Communications L_Text only while the game opens the box: back_black grows from
 to bottom 110. Between transmissions the element stays visible with its .mgm placeholder, which must never be shown.
 HUD frames send the text in a slot-backed hud::Extra block, so it never competes with the 448-byte inline record.
 Speech changes and box opening and closing are logged. The live Displace log shows the game revealing the line one
-character at a time, which the presenter follows. The subsequent OPSAT pass supersedes the native device pages. P_endmission,
-P_MenuGameOver, P_GameOverOnline and, during a mission, P_SavingScreen and the training pop-ups stay native.
+character at a time, which the presenter follows. The presenter reads system messages and mission results from their own page controls.
 Evidence and limits are in the engine's docs/gameui.md State.
 
 ### Phase 10 state

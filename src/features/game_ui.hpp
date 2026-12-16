@@ -7,7 +7,8 @@ namespace GameUI
 {
     void Install(const std::string& channel, bool diagnostics);
     void Playing();
-    void BeforeStack(uint8_t* stack);
+    bool BeforeStack(uint8_t* stack);
+    bool ProgressBar(float progress);
     bool GraphicsActive();
     void PausedCamera(IDirect3DDevice9*, IDirect3DSurface9*);
     void ReleaseTargets();
