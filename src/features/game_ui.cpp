@@ -20,6 +20,7 @@ namespace GameUI
     void SelectCamera(SafetyHookContext&);
     void SelectWorld(SafetyHookContext&);
     void WorldDrawn(SafetyHookContext&);
+    bool SaveMenuLoad();
     bool Capture(uint8_t*, uint8_t*, bool);
     void PublishSaveProgress(Producer&, float);
     void SendLayer(Producer&, uint8_t*, uint8_t*, bool);
@@ -56,6 +57,7 @@ namespace GameUI
         bool sentKey = false;
         bool preload = false;
         bool restoringSave = false;
+        bool saveLoaded = false;
         uint8_t* pendingScreen = nullptr;
 
         template<class T> T& Field(uint8_t* object, size_t offset)
@@ -148,7 +150,7 @@ namespace GameUI
             top = pendingScreen = nullptr;
             started = confirmed = finished = 0;
             inventoryApplied = playing = releasing = false;
-            sentKey = false;
+            sentKey = saveLoaded = false;
             preload = false;
             mission.clear();
             offered.clear();
@@ -167,6 +169,7 @@ namespace GameUI
             ResetLoad();
             if (trace) spdlog::info("GameUI: restoring save");
             const auto result = loadSave.thiscall<int>(engine, filename);
+            saveLoaded = result != 0 && game && game->linked();
             if (trace) spdlog::info("GameUI: save restore finished {}", result);
             return result;
         }
@@ -178,7 +181,7 @@ namespace GameUI
             if (!game || !game->linked()) return;
             auto engine = reinterpret_cast<uint8_t*>(ctx.ebx);
             auto url = *reinterpret_cast<void**>(ctx.ebp + 8);
-            const bool saved = restoringSave || (url && option(url, L"load", nullptr));
+            const bool saved = restoringSave || SaveMenuLoad() || (url && option(url, L"load", nullptr));
             if (trace && engine && ctx.eax)
                 spdlog::info("GameUI: load map {} net {} save {}", Lower(reinterpret_cast<const wchar_t*>(ctx.eax)),
                     Field<int>(engine, 0xa8), saved);
@@ -239,7 +242,8 @@ namespace GameUI
         void __fastcall Done(uint8_t* screen, void*, bool wait)
         {
             done.thiscall<void>(screen, wait);
-            if (!game || !wait || sentKey || !game->activeLoad() || !screen[0x5d]) return;
+            if (!game || !wait || sentKey || (!game->activeLoad() && !saveLoaded) || !screen[0x5d]) return;
+            if (trace) spdlog::info("GameUI: loading prompt after save {}", saveLoaded);
             pendingScreen = screen;
             loadingPage = Field<uint8_t*>(screen, 4);
         }
@@ -247,10 +251,11 @@ namespace GameUI
         void AdvancePrompt()
         {
             auto screen = pendingScreen;
-            if (!screen || !finished || !game->presenting()) return;
+            if (!screen || (!saveLoaded && (!finished || !game->presenting()))) return;
             pendingScreen = nullptr;
             if (!screen[0x5d]) return;
             sentKey = true;
+            saveLoaded = false;
             uint32_t event[] = {0, *pressKey, 0};
             using Key = bool(__thiscall*)(void*, void*, int);
             auto listener = screen + 8;
@@ -347,7 +352,7 @@ namespace GameUI
 
     bool MenuTick(uint8_t* current)
     {
-        if (!game || !game->activeLoad()) return false;
+        if (!game || (!game->activeLoad() && !(saveLoaded && pendingScreen))) return false;
         bool stable = top == current;
         top = current;
         if (!top || !stable) return false;

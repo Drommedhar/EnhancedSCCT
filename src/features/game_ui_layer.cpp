@@ -314,6 +314,12 @@ namespace GameUI
         }
     }
 
+    bool SaveMenuLoad()
+    {
+        // Continue starts map travel from the solo list, before the engine calls LoadGame.
+        return frame.page == Id("P_MenuLoadGame") || (frame.page == Id("P_MenuSolo") && frame.selection == 0);
+    }
+
     uint32_t OpsatPage()
     {
         return captured && ee::gameui::opsat::handles(frame.page) ? frame.page : 0;
