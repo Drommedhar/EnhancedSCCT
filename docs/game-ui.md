@@ -7,6 +7,8 @@ decision as Magma. Mode, Solo and pause snapshots carry native controls,
 including action buttons and the active controller prompt labels. Load, Save
 and Missions preserve the native preview and mission details.
 
+Music List uses the native two-column formatter for mission and track names.
+
 Path tracing persists [PathTracing] Enabled in the plugins copy of
 EnhancedSCCT.ini. Startup configures the game's renderer and reads that
 value before installing the tracing device. EnhancedSCCT_PathTracing.ini

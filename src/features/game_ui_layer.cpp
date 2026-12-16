@@ -107,7 +107,7 @@ namespace GameUI
                 return HudSnapshot(frame, view, page, hud) ? EE_UI_SURFACE_HUD : EE_UI_SURFACE_NONE;
             }
             if (id == Id("P_MsgBox") || id == Id("P_MsgBox_Training") || id == Id("P_MsgBox_Training2") ||
-                id == Id("P_VirtualKeyboard") || id == Id("P_TrainingVideo") ||
+                id == Id("P_VirtualKeyboard") || id == Id("P_TrainingVideo") || id == Id("P_MusicsList") ||
                 id == Id("P_LoadingScreen") || id == Id("P_SavingScreen") || id == Id("P_SavingScreen1"))
                 return EE_UI_SURFACE_NONE;
             if (!MenuSnapshot(controls, page)) return EE_UI_SURFACE_NONE;
