@@ -21,6 +21,9 @@ constexpr bool handled(uint32_t page){
         page==controlId("P_GameOverOnline") || page==controlId("P_MsgBox") ||
         page==controlId("P_VirtualKeyboard") || page==controlId("P_MusicsList");
 }
+inline constexpr std::array savingSteps{
+    controlId("square2"),controlId("square1"),controlId("square"),controlId("square3"),controlId("square4")
+};
 
 constexpr bool world(uint32_t page){
     return inventory(page) || saving(page) || training(page) || page==controlId("P_endmission");
@@ -28,6 +31,17 @@ constexpr bool world(uint32_t page){
 
 inline menu::Layout dialogLayout(const menu::Page& controls,uint32_t page){
     menu::Layout layout(controls,false,page);
+    if(page==controlId("P_GameOverOnline")){
+        for(unsigned i=0;i<controls.count;++i){
+            switch(controls.controls[i].id){
+            case controlId("L_ChatBox"): layout.cells[i]={480,171,466,475}; break;
+            case controlId("Slider_chat"): layout.cells[i]={480,661,466,44}; break;
+            case controlId("L_Chat"): layout.cells[i]={480,720,336,55}; break;
+            case controlId("B_Send"): layout.cells[i]={828,720,118,55}; break;
+            }
+        }
+        return layout;
+    }
     if(page!=controlId("P_MsgBox") && !training(page)) return layout;
 
     unsigned action=0,prompt=0;

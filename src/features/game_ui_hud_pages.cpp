@@ -38,6 +38,10 @@ Node child(Node node,uint32_t id){
 
 Node element(Node node,uint32_t id){ return read<Node>(child(node,id),8); }
 
+uint8_t frameAlpha(Node node,uint32_t id){
+    return read<uint8_t>(read<Node>(element(node,id),4),7);
+}
+
 std::string label(Node node,uint32_t id,size_t offset=0x38){
     if(auto type=element(node,id)) return MenuLabel(type+offset);
     return {};
@@ -144,11 +148,13 @@ void music(Page& out,Node page){
 }
 
 void continuePrompt(Page& out,Node node){
-    for(const auto id:{controlId("L_Continue"),controlId("L_Waiting")}) caption(out,node,id);
+    for(const auto id:{controlId("L_Continue"),controlId("L_Waiting")})
+        add(out,Kind::Text,id,label(node,id),false,frameAlpha(node,id));
     auto press=label(node,controlId("L_Press"));
     auto next=label(node,controlId("L_ContinuePad"));
     if(!press.empty() && !next.empty())
-        add(out,Kind::Text,controlId("L_ContinuePad"),press+" A "+next);
+        add(out,Kind::Text,controlId("L_ContinuePad"),press+" A "+next,false,
+            frameAlpha(node,controlId("L_ContinuePad")));
 }
 
 void training(Page& out,Node page,Node active){
@@ -174,6 +180,8 @@ void training(Page& out,Node page,Node active){
 
 void saveNotice(Page& out,Node page){
     for(auto id:{controlId("T_saving"),controlId("T_Warning")}) caption(out,page,id);
+    if(read<uint32_t>(page,0x14)==controlId("P_SavingScreen1")) for(auto id:hud_pages::savingSteps)
+        add(out,Kind::Slider,id," ",false,frameAlpha(page,id));
     auto progress=read<Node>(element(page,controlId("progress")),4);
     if(progress){
         const auto width=read<int16_t>(progress,10)-read<int16_t>(progress,8);
@@ -182,10 +190,15 @@ void saveNotice(Page& out,Node page){
 }
 
 void missionResult(Page& out,Node page){
-    auto result=label(page,controlId("L_missionfailed"));
-    if(result.empty()) result=label(page,controlId("L_missionsuccess"));
-    else add(out,Kind::Text,controlId("L_missionfailed"),result);
+    auto id=controlId("L_missionfailed");
+    auto result=label(page,id);
+    if(result.empty()){
+        id=controlId("L_missionsuccess");
+        result=label(page,id);
+    }
     copy(out.name,result);
+    add(out,Kind::Text,id,result,false,frameAlpha(page,id));
+    add(out,Kind::Text,controlId("Black")," ",false,frameAlpha(page,controlId("Black")));
     continuePrompt(out,page);
 }
 }
@@ -209,9 +222,10 @@ bool HudPageSnapshot(menu::Page& out,uint8_t* page,uint8_t* trainingPage){
     }else{
         MenuSnapshot(out,page);
         if(id==controlId("P_MusicsList")) music(out,page);
-        if(id==controlId("P_MsgBox")){
-            remove(out,controlId("L_MSG"));
-            caption(out,page,controlId("L_MSG"));
+        if(id==controlId("P_MsgBox") || id==controlId("P_GameOverOnline")){
+            const auto body=id==controlId("P_MsgBox")?controlId("L_MSG"):controlId("L_ChatBox");
+            remove(out,body);
+            caption(out,page,body);
         }
     }
     return true;
