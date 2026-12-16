@@ -280,6 +280,7 @@ namespace GameUI
             if (id == Id("P_hud") || id == Id("P_hudCoop")) hud = layer;
         }
         surface = Snapshot(view, page, hud, graphics);
+        if (surface == EE_UI_SURFACE_NONE) return;
         auto device = Read<IDirect3DDevice9*>(renderer, 0x4d3c);
         Surface back;
         if (device && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))

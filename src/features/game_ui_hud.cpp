@@ -70,6 +70,34 @@ void readList(Writer& out,Node list){
     }
 }
 
+// Interaction labels are in the first column of each Magma row, not its title.
+// The selected index persists even while the interaction key is up.
+bool interactions(Writer& out,const ee_ui_layer& frame,Node page){
+    auto list=element(page,Crc32("List_interaction"));
+    if(!list) return true;
+    auto first=get<uintptr_t>(list,0x6c);
+    auto end=get<uintptr_t>(list,0x70);
+    if(first==end) return true;
+    constexpr size_t stride=0x3c, maxRows=12;
+    if(!first || end<first || (end-first)%stride || end-first>maxRows*stride ||
+       !scct::IsReadable(reinterpret_cast<Node>(first),end-first)) return false;
+    auto add=[&](Field field,const std::string& value){
+        return value.size()<=255 && frame.length+2+value.size()<=sizeof frame.labels && out.add(field,value);
+    };
+    auto prompt=caption(element(page,Crc32("B_interact")),0x28);
+    if(!prompt.empty() && !add(Field::Prompt,prompt)) return false;
+    auto selected=get<int16_t>(list,0xa8);
+    for(auto at=first;at<end;at+=stride){
+        auto row=reinterpret_cast<Node>(at);
+        auto column=get<uintptr_t>(row,0x24);
+        auto last=get<uintptr_t>(row,0x28);
+        if(!column || last<=column || last-column!=0x20) return false;
+        bool active=get<uint32_t>(row,0x30)!=0 && int((at-first)/stride)==selected;
+        if(!add(active?Field::Selected:Field::Row,caption(reinterpret_cast<Node>(column),0))) return false;
+    }
+    return true;
+}
+
 void readPlay(Header& h,Writer& out,Node page){
     auto panel=area(page,Crc32("A_HUD"));
     auto life=area(panel,Crc32("AInst_Life"));
@@ -89,33 +117,10 @@ void readPlay(Header& h,Writer& out,Node page){
     out.add(Field::Alarms,caption(element(page,Crc32("L_Alarms"))));
     out.add(Field::Timer,caption(element(area(page,Crc32("A_timer")),Crc32("L_Timer"))));
     out.add(Field::Chat,caption(element(area(page,Crc32("A_Chat")),Crc32("L_Chat"))));
-    out.add(Field::Prompt,caption(element(page,Crc32("B_interact")),0x28));
-    readList(out,element(page,Crc32("List_interaction")));
     for(auto id:{Crc32("A_Goals"),Crc32("A_Notes")})
         out.add(Field::Objective,caption(element(area(page,id),Crc32("L_Text"))));
     for(auto id:{Crc32("A_missionMessage2lines"),Crc32("A_missionMessage4lines"),Crc32("A_missionMessage6lines")})
         out.add(Field::Message,caption(element(area(page,id),Crc32("L_Msg"))));
-}
-
-void readInventory(Writer& out,Node page,bool radial){
-    out.add(Field::Item,caption(element(page,Crc32("L_SelectedItemName"))));
-    out.add(Field::Count,caption(element(page,Crc32("L_SelectedItemAmmo"))));
-    out.add(Field::Prompt,caption(element(page,Crc32("L_Switch"))));
-    auto focused=get<uint32_t>(get<Node>(page,0x24),4);
-    auto slot=[&](uint32_t id,std::string_view label){
-        if(!element(page,id)) return;
-        out.add(focused==id?Field::Selected:Field::Row,label);
-    };
-    if(radial){
-        slot(Crc32("B_SlotLeft"),"Left");
-        slot(Crc32("B_SlotUp"),"Up");
-        slot(Crc32("B_SlotCenter"),"Current");
-        slot(Crc32("B_SlotDown"),"Down");
-        slot(Crc32("B_SlotRight"),"Right");
-    }else{
-        for(int i=1;i<=7;++i) slot(Crc32("B_SlotItem0"+std::to_string(i)),std::to_string(i));
-        for(int i=1;i<=5;++i) slot(Crc32("B_SlotAmmo0"+std::to_string(i)),"A"+std::to_string(i));
-    }
 }
 
 void readOpsat(Writer& out,Node page){
@@ -133,6 +138,11 @@ bool HudSnapshot(ee_ui_layer& frame,uint8_t*,uint8_t* page,uint8_t* hudPage){
     if(!page) return false;
     Writer out(frame);
     Header header;
+    auto play=[&](Node source){
+        if(!interactions(out,frame,source)) return false;
+        readPlay(header,out,source);
+        return true;
+    };
     switch(frame.page){
     case Crc32("P_Opsat"): case Crc32("P_Goals"): case Crc32("P_Goals_details"): case Crc32("P_Notes"):
     case Crc32("P_Datas"): case Crc32("P_Map"): case Crc32("P_map"): case Crc32("P_Equipment"):
@@ -141,20 +151,20 @@ bool HudSnapshot(ee_ui_layer& frame,uint8_t*,uint8_t* page,uint8_t* hudPage){
         readOpsat(out,page);
         break;
     case Crc32("P_QuickInventory_pc"): case Crc32("P_QuickInventory_New"):
-        header.mode=Mode::Inventory;
-        readInventory(out,page,frame.page==Crc32("P_QuickInventory_New"));
-        break;
+        // The PC cursor hits native icon rectangles. The pad page uses a different
+        // spatial layout. Leave both on the same draw path as their input handlers.
+        return false;
     case Crc32("P_Sniper"): case Crc32("P_EEV"): case Crc32("P_opticcable"): case Crc32("P_Camera"):
         header.mode=Mode::Optics;
-        readPlay(header,out,page);
+        if(!play(page)) return false;
         out.add(Field::Message,caption(element(page,Crc32("L_Scan"))));
         break;
     case Crc32("P_ChatIngame"):
         out.add(Field::Chat,caption(element(page,Crc32("L_Chat")),0x6c));
-        if(hudPage) readPlay(header,out,hudPage);
+        if(hudPage && !play(hudPage)) return false;
         break;
     default:
-        readPlay(header,out,hudPage?hudPage:page);
+        if(!play(hudPage?hudPage:page)) return false;
         break;
     }
     out.finish(header);
