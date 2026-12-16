@@ -366,6 +366,11 @@ namespace GameUI
             }
             state.error = !Apply(row.key, value, step);
             if (!state.error) previous = value;
+            if (!state.error && row.key == LightingMode && PathTracing_LightingEmissiveAtStart() != (value != 0))
+            {
+                tracing.open = TracingPrompt::Restart;
+                Opened(TracingPrompt::None);
+            }
             spdlog::info("GameUI: graphics {} index {} applied {}", row.id, value, !state.error);
         }
 
