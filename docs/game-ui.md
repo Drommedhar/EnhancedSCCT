@@ -6,7 +6,8 @@ The presenter reads the native menu cursor and uses the same visibility
 decision as Magma. Mode, Solo and pause snapshots carry native controls,
 including action buttons and the active controller prompt labels. Load, Save
 and Missions preserve the native preview and mission details.
-Save Game takes timestamps from the second native list column.
+Save Game takes timestamps from the second native list column and sends
+the selection state with both fields.
 
 Music List uses the native two-column formatter for mission and track names.
 
