@@ -158,7 +158,8 @@ namespace
 
     char __fastcall MouseMove_Hook(void* self, void*, void* event)
     {
-        if (s_hudMouseMove || GameUI::OpsatHover(static_cast<uint8_t*>(self), static_cast<uint8_t*>(event)))
+        if (s_hudMouseMove || GameUI::OpsatHover(static_cast<uint8_t*>(self), static_cast<uint8_t*>(event)) ||
+            GameUI::MenuHover(static_cast<uint8_t*>(self), static_cast<uint8_t*>(event)))
             return 0;
 
         return g_mouseMove.thiscall<char>(self, event);
