@@ -148,13 +148,6 @@ bool HudSnapshot(ee_ui_layer& frame,Extra* extra,uint8_t* page,uint8_t* hudPage)
         else interactions(out,source);
     };
     switch(frame.page){
-    case Crc32("P_Opsat"): case Crc32("P_Goals"): case Crc32("P_Goals_details"): case Crc32("P_Notes"):
-    case Crc32("P_Datas"): case Crc32("P_Map"): case Crc32("P_map"): case Crc32("P_Equipment"):
-    case Crc32("P_Email"): case Crc32("P_Image"): case Crc32("P_Sound"): case Crc32("P_Computer"):
-    case Crc32("P_KeyPad"):
-        // The OPSAT tabs, the map, data images and audio, terminals and keypads are native pages whose mouse
-        // targets are the game's own rectangles. Our list cannot show them fully, so the game draws them.
-        return false;
     case Crc32("P_Sniper"): case Crc32("P_EEV"): case Crc32("P_opticcable"): case Crc32("P_Camera"):
         header.mode=Mode::Optics;
         play(page);

@@ -161,6 +161,8 @@ namespace GameUI
         saves = std::move(names);
     }
 
+    std::string MenuUtf8(std::wstring_view text) { return Utf8(text); }
+
     std::string MenuLabel(const uint8_t* item)
     {
         if (!item || !scct::IsReadable(item, 28)) return {};

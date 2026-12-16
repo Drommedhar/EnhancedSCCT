@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include "feature.hpp"
 #include "menu_navigation.hpp"
-#include "game_ui.hpp"
+#include "game_ui_opsat.hpp"
 #include "button_prompts.hpp"
 #include "virtual_keyboard.hpp"
 #include "coop_netsync.hpp"
@@ -157,7 +157,7 @@ namespace
 
     char __fastcall MouseMove_Hook(void* self, void*, void* event)
     {
-        if (s_hudMouseMove)
+        if (s_hudMouseMove || GameUI::OpsatHover(static_cast<uint8_t*>(self), static_cast<uint8_t*>(event)))
             return 0;
 
         return g_mouseMove.thiscall<char>(self, event);

@@ -6,3 +6,5 @@ void MenuCursor_Update(uint64_t lastPadInput);
 void MenuCursor_Tick(void* menus);
 
 bool MenuCursor_Visible();
+
+void MenuCursor_Suppress(bool suppress);
