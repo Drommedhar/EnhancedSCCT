@@ -129,6 +129,12 @@ void SpeechSnapshot(Extra& out,uint8_t* page,uint8_t* hudPage){
     auto box=area(hudPage?hudPage:page,Crc32("A_Communications"));
     auto back=get<Node>(element(box,Crc32("back_black")),4);
     int height=back?get<int16_t>(back,14)-get<int16_t>(back,12):0;
+    static int open=-1;
+    if(open!=(height>0)){
+        open=height>0;
+        spdlog::info("GameUI: speech box {} back_black {} top {} bottom {}",open?"open":"closed",!!back,
+            back?get<int16_t>(back,12):0,back?get<int16_t>(back,14):0);
+    }
     auto text=height>0?caption(element(box,Crc32("L_Text"))):std::string{};
     if(text.starts_with("COMMUNICATION ...") || text.find_first_not_of(" \r\n\t")==std::string::npos) text.clear();
     static std::string shown;
