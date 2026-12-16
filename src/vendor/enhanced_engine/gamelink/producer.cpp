@@ -232,20 +232,28 @@ uint32_t Producer::sceneShown() const {
     return isLinked?shownSurface.load():EE_UI_SURFACE_NONE;
 }
 bool Producer::layer(ee_ui_layer metadata,const menu::Page* page){
+    if(page && !menu::valid(*page)) return false;
+    return sendLayer(metadata,page,page?sizeof(*page):0);
+}
+bool Producer::layer(ee_ui_layer metadata,const hud::Extra& extra){
+    if(!hud::valid(extra)) return false;
+    return sendLayer(metadata,&extra,extra.length?sizeof extra:0);
+}
+bool Producer::sendLayer(ee_ui_layer metadata,const void* block,size_t bytes){
     std::scoped_lock guard(lock);
     if(load || !isLinked || !currentScene.surface) return false;
     metadata.serial=currentScene.serial;
     if(!(acknowledged&EE_UI_CAP_SEMANTIC)) return false;
     metadata.slot=UINT32_MAX;
     metadata.sequence=++frameSequence;
-    if(page){
-        if(!menu::valid(*page) || sizeof(*page)+sizeof(ee_ui_slot)>slotBytes) return false;
+    if(bytes){
+        if(bytes+sizeof(ee_ui_slot)>slotBytes) return false;
         metadata.slot=nextVideo++%config.videoSlots;
         auto at=pixels+sizeof(ee_ui_pixels)+size_t(metadata.slot)*slotBytes;
         auto header=reinterpret_cast<ee_ui_slot*>(at);
         store(header->begin,metadata.sequence);
         header->width=header->height=header->stride=header->format=0;
-        std::memcpy(at+sizeof(*header),page,sizeof(*page));
+        std::memcpy(at+sizeof(*header),block,bytes);
         store(header->end,metadata.sequence);
     }
     pendingLayer=packet(metadata,EE_UI_LAYER);

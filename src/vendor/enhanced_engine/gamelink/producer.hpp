@@ -4,6 +4,7 @@
 // current load back to the game's own UI. Build it into the game mod and into test producers unchanged.
 #include "../protocol/ee_gameui_protocol.h"
 #include "../protocol/ee_gameui_menu.hpp"
+#include "../protocol/ee_gameui_hud.hpp"
 #include "../sim/wire.hpp"
 #include <atomic>
 #include <deque>
@@ -81,6 +82,8 @@ public:
     void scene(uint32_t surface,uint32_t flags);
     uint32_t sceneShown() const;
     bool layer(ee_ui_layer metadata,const menu::Page* page=nullptr);
+    // A HUD layer with records beyond the inline budget. An empty block sends the layer inline.
+    bool layer(ee_ui_layer metadata,const hud::Extra& extra);
     // Pad input read by the game while the presenter has the foreground.
     void input(uint32_t button,uint32_t state,float x=0,float y=0);
 private:
@@ -119,6 +122,7 @@ private:
     template<class T> void enqueue(T message,uint16_t type);
     template<class T> sim::Packet packet(T message,uint16_t type) const;
     bool writeSlot(uint32_t slot,uint32_t sequence,PixelView view);
+    bool sendLayer(ee_ui_layer metadata,const void* block,size_t bytes);
     static DWORD WINAPI entry(void* self);
     void run();
     void flush(sim::Channel& channel,uint64_t session,uint64_t& sequence);

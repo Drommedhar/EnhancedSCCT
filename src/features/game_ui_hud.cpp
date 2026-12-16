@@ -55,21 +55,6 @@ uint8_t gauge(Node panel,uint32_t track,uint32_t fill,bool marker=false){
     return fraction(marker?(left+right)*.5f-start:float(right-left),float(end-start));
 }
 
-void readList(Writer& out,Node list){
-    auto first=get<uintptr_t>(list,0x6c);
-    auto last=get<uintptr_t>(list,0x70);
-    constexpr size_t stride=0x3c;
-    if(!first || last<=first || (last-first)%stride || (last-first)/stride>4096) return;
-    auto selected=get<int16_t>(list,0xa8);
-    int count=int((last-first)/stride);
-    int start=std::clamp(int(selected)-3,0,std::max(0,count-7));
-    for(int i=start;i<std::min(count,start+7);++i){
-        auto row=reinterpret_cast<Node>(first+i*stride);
-        auto text=caption(row,0);
-        out.add(i==selected?Field::Selected:Field::Row,text);
-    }
-}
-
 // Interaction labels are in the first column of each Magma row, not its title.
 // The selected index persists even while the interaction key is up.
 bool interactions(Writer& out,const ee_ui_layer& frame,Node page){
@@ -123,15 +108,31 @@ void readPlay(Header& h,Writer& out,Node page){
         out.add(Field::Message,caption(element(area(page,id),Crc32("L_Msg"))));
 }
 
-void readOpsat(Writer& out,Node page){
-    out.add(Field::Title,caption(element(page,Crc32("L_Title"))));
-    for(auto id:{Crc32("Lst_Main_Menu"),Crc32("Lst_Goals"),Crc32("Lst_Notes"),Crc32("Lst_Datas"),Crc32("Lst_Slots")})
-        readList(out,element(page,id));
-    for(auto id:{Crc32("L_GoalType"),Crc32("L_GoalDetails"),Crc32("L_DatasType"),Crc32("L_DatasLocation"),
-                 Crc32("L_DatasFrom"),Crc32("L_DatasName"),Crc32("L_Objective"),Crc32("L_Alarm_triggered_nbr"),
-                 Crc32("L_item"),Crc32("L_ammo"),Crc32("L_infos"),Crc32("T_datatext"),Crc32("T_audio"),Crc32("L_Text")})
-        out.add(Field::Detail,caption(element(page,id)));
 }
+
+// The conversation box (Lambert, Grim, NPC speech, interrogations): its text exactly as the game set it.
+// A_Communications stays visible between transmissions with its .mgm placeholder text; the game opens the box by
+// animating its backing image (back_black) from zero height (top 39, bottom 39) to bottom 110 and closes it the same
+// way. Only an open box is a transmission.
+void SpeechSnapshot(Extra& out,uint8_t* page,uint8_t* hudPage){
+    out={};
+    auto box=area(hudPage?hudPage:page,Crc32("A_Communications"));
+    auto back=get<Node>(element(box,Crc32("back_black")),4);
+    int height=back?get<int16_t>(back,14)-get<int16_t>(back,12):0;
+    static int open=-1;
+    if(open!=(height>0)){
+        open=height>0;
+        spdlog::info("GameUI: speech box {} back_black {} top {} bottom {}",open?"open":"closed",!!back,
+            back?get<int16_t>(back,12):0,back?get<int16_t>(back,14):0);
+    }
+    auto text=height>0?caption(element(box,Crc32("L_Text"))):std::string{};
+    if(text.starts_with("COMMUNICATION ...") || text.find_first_not_of(" \r\n\t")==std::string::npos) text.clear();
+    static std::string shown;
+    if(text!=shown){
+        spdlog::info("GameUI: speech height {} bytes {} {}",height,text.size(),text);
+        shown=text;
+    }
+    if(!text.empty()) out.add(Field::Speech,text);
 }
 
 bool HudSnapshot(ee_ui_layer& frame,uint8_t*,uint8_t* page,uint8_t* hudPage){
@@ -147,9 +148,10 @@ bool HudSnapshot(ee_ui_layer& frame,uint8_t*,uint8_t* page,uint8_t* hudPage){
     case Crc32("P_Opsat"): case Crc32("P_Goals"): case Crc32("P_Goals_details"): case Crc32("P_Notes"):
     case Crc32("P_Datas"): case Crc32("P_Map"): case Crc32("P_map"): case Crc32("P_Equipment"):
     case Crc32("P_Email"): case Crc32("P_Image"): case Crc32("P_Sound"): case Crc32("P_Computer"):
-        header.mode=frame.page==Crc32("P_Computer")?Mode::Terminal:Mode::Opsat;
-        readOpsat(out,page);
-        break;
+    case Crc32("P_KeyPad"):
+        // The OPSAT tabs, the map, data images and audio, terminals and keypads are native pages whose mouse
+        // targets are the game's own rectangles. Our list cannot show them fully, so the game draws them.
+        return false;
     case Crc32("P_QuickInventory_pc"): case Crc32("P_QuickInventory_New"):
         // The PC cursor hits native icon rectangles. The pad page uses a different
         // spatial layout. Leave both on the same draw path as their input handlers.

@@ -15,6 +15,7 @@ namespace GameUI
     bool MenuSnapshot(ee::gameui::menu::Page&, uint8_t*);
     std::string MenuLabel(const uint8_t*);
     bool HudSnapshot(ee_ui_layer&, uint8_t*, uint8_t*, uint8_t*);
+    void SpeechSnapshot(ee::gameui::hud::Extra&, uint8_t*, uint8_t*);
     namespace
     {
         using Microsoft::WRL::ComPtr;
@@ -27,6 +28,7 @@ namespace GameUI
         Target before, camera;
         ee_ui_layer frame{};
         ee::gameui::menu::Page controls{};
+        ee::gameui::hud::Extra extra{};
         unsigned surface = 0;
         bool captured = false, rendered = false;
         constexpr auto Id = EnhancedPage::Crc32;
@@ -98,13 +100,26 @@ namespace GameUI
             return std::find(std::begin(pages), std::end(pages), page) != std::end(pages);
         }
 
+        // Pages the game draws itself, exactly as the original: mission end (MISSION FAILED / COMPLETE, press a key),
+        // the game over menu with its options and reason, and, over a running mission, the saving notice and
+        // training pop-ups that our generic menu page would replace with a full panel.
+        bool NativeOnly(uint32_t id, bool inMission)
+        {
+            if (id == Id("P_endmission") || id == Id("P_MenuGameOver") || id == Id("P_GameOverOnline")) return true;
+            return inMission && (id == Id("P_SavingScreen") || id == Id("P_SavingScreen1") ||
+                id == Id("P_MsgBox_Training") || id == Id("P_MsgBox_Training2") || id == Id("P_Footer_training2"));
+        }
+
         unsigned Snapshot(uint8_t* view, uint8_t* page, uint8_t* hud, bool graphics)
         {
             if (GraphicsSnapshot(frame, view, page, graphics)) return EE_UI_SURFACE_GRAPHICS;
             auto id = frame.page;
+            if (NativeOnly(id, hud != nullptr)) return EE_UI_SURFACE_NONE;
             if (HudPage(id) || (hud && id == Id("P_Panel")))
             {
-                return HudSnapshot(frame, view, page, hud) ? EE_UI_SURFACE_HUD : EE_UI_SURFACE_NONE;
+                if (!HudSnapshot(frame, view, page, hud)) return EE_UI_SURFACE_NONE;
+                SpeechSnapshot(extra, page, hud);
+                return EE_UI_SURFACE_HUD;
             }
             if (id == Id("P_MsgBox") || id == Id("P_MsgBox_Training") || id == Id("P_MsgBox_Training2") ||
                 id == Id("P_VirtualKeyboard") || id == Id("P_TrainingVideo") || id == Id("P_MusicsList") ||
@@ -138,7 +153,8 @@ namespace GameUI
             if (!device || !captured || surface == EE_UI_SURFACE_NONE) return false;
             game.scene(surface, frame.page);
             bool complex = surface == EE_UI_SURFACE_MENU;
-            if (!game.layer(frame, complex ? &controls : nullptr)) return false;
+            bool sent = surface == EE_UI_SURFACE_HUD ? game.layer(frame, extra) : game.layer(frame, complex ? &controls : nullptr);
+            if (!sent) return false;
             Surface back;
             if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
             if (preview && !rendered) return SUCCEEDED(device->ColorFill(back.Get(), nullptr, 0xff030906));
